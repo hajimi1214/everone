@@ -18,4 +18,8 @@ Observed defects and discoveries:
 
 28 targeted tests pass as of this entry (physical invariants, nontrivial priority differences, import/storage atomicity, report integrity/escaping). The built-in browser has demonstrated optimization and rejected invalid edits; narrow-screen document width stays within its viewport. No actual target-user study or field measurement has been run.
 
-Next valuable work: show both priorities side by side so users can inspect the tradeoff; deploy a freely accessible static demo; then improve occupancy-time understanding rather than add generic project management features. Keep model limits visible. Publish each meaningful increment.
+The first runnable instrument was committed and pushed as `d26e1e5`. Both priorities are now calculated together and shown side by side, with one-click application to the actual scene. The default comparison explicitly exposes the approximately 17.7 person-hour aggregate tradeoff. Browser interaction verified both switches change the plotted scene and displayed totals. Manual edits invalidate comparison alternatives; saved scenes never retain stale optimization labels.
+
+Free GitHub Pages target is configured at `https://hajimi1214.github.io/everone/`. First workflow passed all tests and uploaded its static artifact, but immediate deployment reported no artifact even though the API subsequently listed it. Separated build/upload and deployment into dependent jobs following the official deploy-pages recommendation. Deployment still needs verification after this increment; do not report the target as live before it responds.
+
+Next valuable work: verify the public demo and improve understanding of occupancy time (an entire day's colored ground is not the same thing as a group's occupied hours). Add only the smallest interaction that makes this distinction understandable. No user validation or field survey yet.

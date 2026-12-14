@@ -105,6 +105,12 @@
           </div>
           <div class="score-footnote"><span aria-hidden="true">⌁</span> 点选活动区域，可调整位置、人数与常见时段。</div>
         </section>
+        <section class="tradeoff-card" id="tradeoff-card" aria-labelledby="tradeoff-title" hidden>
+          <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，两种选择。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
+          <p class="tradeoff-intro">把取舍摊开，再决定。两种摆法均是候选搜索结果，不保证全局最优。</p>
+          <div class="tradeoff-options" id="tradeoff-options"></div>
+          <p class="tradeoff-note" id="tradeoff-note"></p>
+        </section>
       </section>
 
       <aside class="control-column" aria-label="场地方案设计">
@@ -136,7 +142,7 @@
             <label><input type="radio" name="objective" value="fair" checked /><span class="priority-dot fair-dot" aria-hidden="true"></span><span><strong>最晒的人</strong><small>先改善最少被遮荫的一群</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
             <label><input type="radio" name="objective" value="total" /><span class="priority-dot total-dot" aria-hidden="true"></span><span><strong>更多人</strong><small>压低大家的总直晒人时</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
           </fieldset>
-          <button class="primary-action" id="plan-button" type="button"><span>给出一个摆法</span><span class="action-arrow" aria-hidden="true">↗</span></button>
+          <button class="primary-action" id="plan-button" type="button"><span>比较两种摆法</span><span class="action-arrow" aria-hidden="true">↗</span></button>
           <p class="optimizer-caption">透明方案启发式搜索；可能存在其他更好的摆法。</p>
         </section>
 

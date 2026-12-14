@@ -30,6 +30,7 @@ const state = {
   objectEditorId: null,
   explanation: '',
   appliedObjective: 'manual',
+  alternatives: null,
   history: [],
   lastMoveId: null,
   lastMoveAt: 0,
@@ -98,6 +99,8 @@ function replaceScene(nextScene, message = '', remember = true) {
   state.comparison = null;
   state.explanation = '';
   state.appliedObjective = 'manual';
+  state.alternatives = null;
+  $('#tradeoff-card').hidden = true;
   state.lastMoveId = null;
   $('#report-button').disabled = true;
   state.zoneEditorId = null;
@@ -175,7 +178,7 @@ function fallbackTask(type, payload) {
 }
 
 async function compute(type, payload) {
-  if (!state.worker) return fallbackTask(type, payload);
+  if (type === 'compare' || !state.worker) return fallbackTask(type, payload);
   try { return await runTask(type, payload); }
   catch (error) {
     if (!state.worker) return fallbackTask(type, payload);
@@ -190,6 +193,7 @@ async function requestAnalysis(message = '') {
   state.analysisBusy = true;
   if (!state.optimizerBusy) setStateLabel('计算日照', 'working');
   $('#plan-button').disabled = true;
+  $('#report-button').disabled = true;
   try {
     const comparison = await compute('compare', { scene: snapshot, options: analysisOptions });
     if (revision !== state.analysisRevision) return;
@@ -462,6 +466,8 @@ function moveObject(id, x, z) {
   state.scene = next;
   state.explanation = '';
   state.appliedObjective = 'manual';
+  state.alternatives = null;
+  $('#tradeoff-card').hidden = true;
   $('#report-button').disabled = true;
   setStateLabel('等待日照更新', 'working');
   try { saveProject(state.scene); } catch (error) { notify(error.message || '场景未能保存到本机'); }
@@ -552,6 +558,82 @@ async function exportReport() {
   } catch (error) { notify(`报告未生成：${error.message}`); }
 }
 
+function activeMinimum(result) {
+  const ids = new Set(state.scene.zones.filter((zone) => zone.people > 0).map((zone) => zone.id));
+  const fractions = result.comparison.proposal.zones.filter((zone) => ids.has(zone.id) && zone.scheduledHours > 0).map((zone) => zone.shadeFraction);
+  return fractions.length ? Math.min(...fractions) : 0;
+}
+
+function applyAlternative(objective, remember = true) {
+  const result = state.alternatives?.[objective];
+  if (!result) return;
+  const next = structuredClone(state.scene);
+  next.objects = structuredClone(result.objects);
+  saveProject(next);
+  if (remember) rememberScene();
+  state.scene = next;
+  state.selectedId = null;
+  state.placing = null;
+  state.baseline = false;
+  state.analysisRevision += 1;
+  state.comparison = result.comparison;
+  state.explanation = result.explanation;
+  state.appliedObjective = objective;
+  state.objective = objective;
+  $$('input[name="objective"]').forEach((input) => { input.checked = input.value === objective; });
+  $('#baseline-button').setAttribute('aria-pressed', 'false');
+  $('#baseline-button').textContent = '看现状';
+  $('#report-button').disabled = false;
+  closeZoneEditor();
+  closeObjectEditor();
+  syncPlacementButtons();
+  renderActivities();
+  renderWorld();
+  renderAlternatives();
+}
+
+function renderAlternatives() {
+  const alternatives = state.alternatives;
+  $('#tradeoff-card').hidden = !alternatives;
+  if (!alternatives) return;
+  $('#tradeoff-resource').textContent = `最多 ${alternatives.count} 座${objectNames[alternatives.kind]}`;
+  const titles = { fair: '先照顾最晒的人', total: '先减少总暴露' };
+  const buttons = ['fair', 'total'].map((objective) => {
+    const result = alternatives[objective];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tradeoff-option';
+    button.setAttribute('aria-pressed', String(state.appliedObjective === objective));
+    button.setAttribute('aria-label', `采用${titles[objective]}的摆法`);
+    button.innerHTML = `<h3>${titles[objective]}</h3><strong>${formatNumber(result.comparison.avoidedPersonHours)}</strong><small>相较现状少的直晒人时</small><div class="tradeoff-zone-list"></div><div class="tradeoff-foot"><span>最弱组 ${formatNumber(activeMinimum(result) * 100)}% 遮蔽</span><b>${state.appliedObjective === objective ? '正在画布上' : '查看摆法 ↗'}</b></div>`;
+    const rows = result.comparison.proposal.zones.map((zoneResult) => {
+      const zone = state.scene.zones.find((candidate) => candidate.id === zoneResult.id);
+      const row = document.createElement('span');
+      row.className = 'tradeoff-zone';
+      row.innerHTML = `<span>${escapeHtml(zone?.label ?? zoneResult.id)}</span><i><b></b></i><span>${formatNumber(zoneResult.shadeFraction * 100, 0)}%</span>`;
+      const bar = row.querySelector('b');
+      bar.style.width = `${zoneResult.shadeFraction * 100}%`;
+      bar.style.background = zone?.color ?? '#8ca182';
+      return row;
+    });
+    button.querySelector('.tradeoff-zone-list').replaceChildren(...rows);
+    button.addEventListener('click', () => {
+      if (state.analysisBusy || state.optimizerBusy) return;
+      try { applyAlternative(objective); } catch (error) { notify(error.message); }
+    });
+    return button;
+  });
+  $('#tradeoff-options').replaceChildren(...buttons);
+  const total = alternatives.total.comparison.proposal.totalPersonHours;
+  const fair = alternatives.fair.comparison.proposal.totalPersonHours;
+  const difference = fair - total;
+  $('#tradeoff-note').textContent = Math.abs(difference) < .1
+    ? '在当前输入与候选位置里，两种优先级的总量结果接近。改变人数、时段或空间，取舍也可能改变。'
+    : difference > 0
+      ? `把最弱组放在前面，本次多留下 ${formatNumber(difference)} 人时的全体直射暴露。这个代价是否值得，交给你判断。`
+      : `当前候选搜索中，公平摆法还少 ${formatNumber(-difference)} 人时暴露。贪心搜索可能漏掉更好的总量摆法；这不是最优性证明。`;
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
@@ -583,26 +665,17 @@ function bind() {
     if (state.optimizerBusy || state.analysisBusy) return;
     const revision = state.analysisRevision;
     const snapshot = structuredClone(state.scene);
+    const configuration = { count: state.facilityCount, kind: state.facilityKind, objective: state.objective };
     state.optimizerBusy = true;
     $('#plan-button').disabled = true;
     setStateLabel('寻找摆法', 'working');
     try {
-      const result = await compute('optimize', { scene: snapshot, options: { count: state.facilityCount, kind: state.facilityKind, objective: state.objective, ...analysisOptions } });
+      const [fair, total] = await Promise.all(['fair', 'total'].map((objective) => compute('optimize', { scene: snapshot, options: { count: configuration.count, kind: configuration.kind, objective, ...analysisOptions } })));
       if (revision !== state.analysisRevision) { notify('场景刚有变化，先刷新日照结果再比较摆法。'); return; }
-      const next = structuredClone(snapshot);
-      next.objects = [...next.objects.filter((object) => !object.added), ...result.objects.filter((object) => object.added)];
-      saveProject(next);
-      rememberScene();
-      state.scene = next;
-      state.selectedId = null;
-      state.comparison = result.comparison;
-      state.explanation = result.explanation;
-      state.appliedObjective = state.objective;
-      $('#report-button').disabled = false;
-      renderActivities();
-      renderWorld();
+      state.alternatives = { fair, total, count: configuration.count, kind: configuration.kind };
+      applyAlternative(configuration.objective);
       setStateLabel('已更新');
-      notify(result.objects.filter((object) => object.added).length ? `给你一个${state.objective === 'fair' ? '照顾最晒人' : '减少总暴露'}的摆法。` : '当前候选位置没有带来明显改善。');
+      notify('两种摆法都已算好；下方可切换比较取舍。');
     } catch (error) { setStateLabel('计算失败', 'error'); notify(error.message || '方案计算失败'); }
     finally { state.optimizerBusy = false; $('#plan-button').disabled = state.analysisBusy; }
   });
