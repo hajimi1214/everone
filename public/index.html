@@ -112,11 +112,35 @@
           <div class="timeline-legend"><span><i class="legend-unoccupied"></i> 未占用</span><span><i class="legend-night"></i> 无日间直射</span><span class="timeline-gradient-label"><i></i> 遮蔽多 → 直射多</span></div>
           <p class="timeline-note">颜色是该活动区域的面积平均，不代表每个人都站在阴影里；人数与时段来自输入假设。</p>
         </section>
+        <section class="calendar-card" aria-labelledby="calendar-title">
+          <div class="calendar-heading"><div><span class="panel-kicker">SAME PLACE / DIFFERENT DATES</span><h2 id="calendar-title">同一摆法，换个日子呢？</h2></div></div>
+          <p class="calendar-intro">六月接住人的阴影，十二月可能已经移开。选几个日期，检查眼前这套设施；不重新摆放，也不把几天的结果当成全年收益。</p>
+          <div class="calendar-date-fields">
+            <label for="calendar-date-0">日期一（可留空）<input id="calendar-date-0" type="date" /></label>
+            <label for="calendar-date-1">日期二（可留空）<input id="calendar-date-1" type="date" /></label>
+            <label for="calendar-date-2">日期三（可留空）<input id="calendar-date-2" type="date" /></label>
+            <label for="calendar-date-3">日期四（可留空）<input id="calendar-date-3" type="date" /></label>
+          </div>
+          <div class="calendar-actions"><button class="calendar-compare-button" id="calendar-compare" type="button">比较已填写日期 <span aria-hidden="true">↗</span></button><p id="calendar-status" role="status">填写 1–4 个日期；空白项会跳过。</p></div>
+          <div id="calendar-results" class="calendar-results" role="region" aria-label="跨日期的固定布局比较，可横向滚动" tabindex="0"><p class="calendar-empty">填写一至四个日期，比较当前设施在不同日子的表现。</p></div>
+          <p class="calendar-assumption">日期默认取当年 3、6、9、12 月的 21 日，不代表精确节气；<span id="calendar-time-basis">按场地固定 UTC 偏移、本地 06:00–20:00，每 30 分钟和 2 米区域采样。</span>树冠大小与透射率、人数、时段都保持不变；没有模拟落叶、天气和夏令时。直射少不自动代表这个季节更舒适。</p>
+        </section>
         <section class="tradeoff-card" id="tradeoff-card" aria-labelledby="tradeoff-title" hidden>
           <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，两种选择。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
           <p class="tradeoff-intro">把取舍摊开，再决定。两种摆法均是候选搜索结果，不保证全局最优。</p>
           <div class="tradeoff-options" id="tradeoff-options"></div>
           <p class="tradeoff-note" id="tradeoff-note"></p>
+          <section class="sensitivity-panel" aria-labelledby="sensitivity-title">
+            <div class="sensitivity-heading"><h3 id="sensitivity-title">人数没估准，结论还站得住吗？</h3><output id="sensitivity-percentage" for="sensitivity-range">±25%</output></div>
+            <label class="sensitivity-label" for="sensitivity-range">假设每组人数可在多大范围内独立变化</label>
+            <input id="sensitivity-range" type="range" min="0" max="100" step="5" value="25" />
+            <div class="sensitivity-range-labels" aria-hidden="true"><span>不浮动</span><span>±50%</span><span>±100%</span></div>
+            <p class="sensitivity-summary" id="sensitivity-summary" aria-live="polite">根据当前两个摆法计算人数范围…</p>
+            <div class="sensitivity-people" id="sensitivity-people"></div>
+            <p class="sensitivity-difference" id="sensitivity-difference"></p>
+            <div class="sensitivity-witnesses" id="sensitivity-witnesses"></div>
+            <p class="sensitivity-assumption">这是你设定的规划范围，不是统计置信区间。非零范围的人数向外取整；两端各是一组可同时出现的人数，没有概率含义。固定日期、时段和几何，只比较眼前两个已算好的布局，不重新布置设施。</p>
+          </section>
         </section>
       </section>
 

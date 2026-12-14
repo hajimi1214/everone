@@ -3,6 +3,9 @@ import { createWorldView } from './world.mjs';
 import { sampleScene, cloneScene } from './presets.mjs';
 import { validateProject, parseProject, saveProject, loadSavedProject, exportProject } from './project.mjs';
 import { createTimelineView } from './timeline-view.mjs';
+import { compareOccupancyRanges } from './engine/sensitivity.mjs';
+import { compareDates } from './engine/calendar.mjs';
+import { renderDateComparison } from './calendar-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -33,6 +36,12 @@ const state = {
   explanation: '',
   appliedObjective: 'manual',
   alternatives: null,
+  sensitivityPercent: 25,
+  calendar: null,
+  calendarBusy: false,
+  calendarRequestId: 0,
+  calendarYear: null,
+  calendarDefaults: null,
   history: [],
   lastMoveId: null,
   lastMoveAt: 0,
@@ -86,7 +95,7 @@ function rememberScene() {
   $('#undo-button').disabled = state.history.length === 0;
 }
 
-function replaceScene(nextScene, message = '', remember = true) {
+function replaceScene(nextScene, message = '', remember = true, { preserveCalendar = false } = {}) {
   const issues = validateProject(nextScene);
   if (issues.length) {
     notify(`场景没有保存：${issues[0].path} ${issues[0].message}`);
@@ -105,21 +114,40 @@ function replaceScene(nextScene, message = '', remember = true) {
   state.appliedObjective = 'manual';
   state.alternatives = null;
   $('#tradeoff-card').hidden = true;
+  if (!preserveCalendar) clearCalendar();
   state.lastMoveId = null;
   $('#report-button').disabled = true;
   state.zoneEditorId = null;
   closeZoneEditor();
   closeObjectEditor();
-  updateStaticText();
+  updateStaticText(!preserveCalendar);
   renderActivities();
   syncPlacementButtons();
   renderWorld();
+  if (preserveCalendar) renderCalendar();
   requestAnalysis(message);
   return true;
 }
 
-function updateStaticText() {
+function updateStaticText(resetDates = false) {
   const site = state.scene.site;
+  const year = site.date.slice(0, 4);
+  const days = ['03-21', '06-21', '09-21', '12-21'];
+  if (state.calendarDefaults === null) {
+    state.calendarDefaults = days.map((day) => `${year}-${day}`);
+    state.calendarDefaults.forEach((date, index) => { $(`#calendar-date-${index}`).value = date; });
+  } else if (resetDates && state.calendarYear !== year) {
+    const nextDefaults = days.map((day) => `${year}-${day}`);
+    state.calendarDefaults.forEach((previous, index) => {
+      const input = $(`#calendar-date-${index}`);
+      if (input.value === previous) input.value = nextDefaults[index];
+    });
+    state.calendarDefaults = nextDefaults;
+  }
+  if (resetDates || state.calendarYear === null) state.calendarYear = year;
+  const offsetMinutes = Math.round(Math.abs(site.utcOffset) * 60);
+  const utcOffsetLabel = `UTC${site.utcOffset < 0 ? '−' : '+'}${String(Math.floor(offsetMinutes / 60)).padStart(2, '0')}:${String(offsetMinutes % 60).padStart(2, '0')}`;
+  $('#calendar-time-basis').textContent = `${utcOffsetLabel} 固定偏移 · 本地 06:00–20:00 · 每 30 分钟、2 米区域采样。`;
   $('#project-state').textContent = `本地原型 · ${state.scene.title}`;
   $('#scene-title').textContent = state.scene.title;
   $('#site-coordinate').textContent = `${Math.abs(site.latitude).toFixed(2)}° ${site.latitude >= 0 ? 'N' : 'S'}　${Math.abs(site.longitude).toFixed(2)}° ${site.longitude >= 0 ? 'E' : 'W'}`;
@@ -175,6 +203,7 @@ function runTask(type, payload) {
 }
 
 function fallbackTask(type, payload) {
+  if (type === 'calendar') return Promise.resolve(compareDates(payload.scene, payload.dates, payload.options));
   return import('./engine/analysis.mjs').then(({ analyzePlan, comparePlans, optimizePlan }) => {
     if (type === 'analyze') return analyzePlan(payload.scene, payload.options);
     if (type === 'compare') return comparePlans(payload.scene, payload.options);
@@ -495,6 +524,7 @@ function moveEntity(id, x, z) {
   state.appliedObjective = 'manual';
   state.alternatives = null;
   $('#tradeoff-card').hidden = true;
+  clearCalendar();
   $('#report-button').disabled = true;
   setStateLabel('等待日照更新', 'working');
   if (zone && state.zoneEditorId === id) {
@@ -574,7 +604,7 @@ async function importFile(file) {
 }
 
 async function exportReport() {
-  if (!state.comparison || state.analysisBusy || state.optimizerBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
+  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
   try {
     const { createReportHtml } = await import('./report.mjs');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -582,7 +612,7 @@ async function exportReport() {
     view.render({ scene: state.scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
     const svgMarkup = new XMLSerializer().serializeToString(svg);
     view.destroy();
-    const html = createReportHtml({ scene: state.scene, comparison: state.comparison, hour: state.hour, objective: state.appliedObjective, explanation: state.explanation, svgMarkup });
+    const html = createReportHtml({ scene: state.scene, comparison: state.comparison, hour: state.hour, objective: state.appliedObjective, explanation: state.explanation, svgMarkup, alternatives: state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -606,6 +636,7 @@ function applyAlternative(objective, remember = true) {
   saveProject(next);
   if (remember) rememberScene();
   state.scene = next;
+  clearCalendar();
   state.selectedId = null;
   state.placing = null;
   state.baseline = false;
@@ -668,6 +699,115 @@ function renderAlternatives() {
     : difference > 0
       ? `把最弱组放在前面，本次多留下 ${formatNumber(difference)} 人时的全体直射暴露。这个代价是否值得，交给你判断。`
       : `当前候选搜索中，公平摆法还少 ${formatNumber(-difference)} 人时暴露。贪心搜索可能漏掉更好的总量摆法；这不是最优性证明。`;
+  updateSensitivity().catch((error) => { $('#sensitivity-summary').textContent = `人数范围未能计算：${error.message}`; });
+}
+
+async function updateSensitivity() {
+  const alternatives = state.alternatives;
+  const percentage = state.sensitivityPercent;
+  if (!alternatives) return;
+  const result = compareOccupancyRanges(state.scene, alternatives, percentage);
+  const crossesZero = result.minimumDifference < -1e-9 && result.maximumDifference > 1e-9;
+  const summaries = {
+    total: '在这些人数范围里，总量摆法始终带来更少的全体直晒人时。它仍可能让某一组分不到荫。',
+    fair: '在这些人数范围里，公平摆法的全体直晒人时始终更少。这也提示候选搜索可能还有更好的总量摆法。',
+    tie: '在这些人数范围里，两种布局的全体直晒人时相同；可以继续看各组得到的遮蔽。',
+    sensitive: crossesZero
+      ? '单看全体直晒人时，排名可能随人数变化而反转。下面两个人数组合给出了实际的反例。'
+      : '这个人数范围包含两种布局总暴露持平的情况；目前不能说排名会反转。'
+  };
+  const summary = $('#sensitivity-summary');
+  summary.textContent = summaries[result.stability];
+  summary.classList.toggle('is-sensitive', result.stability === 'sensitive');
+  $('#sensitivity-people').replaceChildren(...result.ranges.map((range) => {
+    const name = state.scene.zones.find((zone) => zone.id === range.id)?.label ?? range.id;
+    const label = document.createElement('span');
+    label.textContent = `${name} ${range.minimum}–${range.maximum} 人`;
+    return label;
+  }));
+  const signed = (value) => `${value >= .005 ? '+' : ''}${formatNumber(Math.abs(value) < .005 ? 0 : value, 2)}`;
+  $('#sensitivity-difference').textContent = `公平布局减总量布局的全体直晒差值：${signed(result.minimumDifference)} 至 ${signed(result.maximumDifference)} 人时；负值表示公平布局的全体暴露更少。`;
+  $('#sensitivity-range').setAttribute('aria-valuetext', `每组人数上下浮动 ${percentage}%`);
+  const witnesses = [
+    { title: '差值最低的人数组合', counts: result.minimumCounts, difference: result.minimumDifference },
+    { title: '差值最高的人数组合', counts: result.maximumCounts, difference: result.maximumDifference }
+  ].map(({ title, counts, difference }) => {
+    const card = document.createElement('article');
+    card.className = 'sensitivity-witness';
+    const heading = document.createElement('h4');
+    heading.textContent = title;
+    const people = document.createElement('p');
+    people.textContent = state.scene.zones.map((zone) => `${zone.label} ${formatNumber(counts[zone.id], Number.isInteger(counts[zone.id]) ? 0 : 1)} 人`).join(' · ');
+    const outcome = document.createElement('strong');
+    outcome.textContent = Math.abs(difference) < 1e-9
+      ? '两个固定布局的总暴露持平'
+      : `${difference > 0 ? '总量' : '公平'}布局少 ${formatNumber(Math.abs(difference), 2)} 人时`;
+    card.append(heading, people, outcome);
+    return card;
+  });
+  $('#sensitivity-witnesses').replaceChildren(...witnesses);
+}
+
+function clearCalendar() {
+  state.calendarRequestId += 1;
+  state.calendar = null;
+  state.calendarBusy = false;
+  $('#calendar-compare').disabled = false;
+  $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy;
+  $('#calendar-status').classList.remove('has-error');
+  $('#calendar-status').textContent = '只改日期，保留当前设施与占用假设。';
+  renderCalendar();
+}
+
+function renderCalendar() {
+  renderDateComparison($('#calendar-results'), state.scene, state.calendar, (date) => {
+    if (date === state.scene.site.date) return;
+    const next = structuredClone(state.scene);
+    next.site.date = date;
+    replaceScene(next, `沙盘已切到 ${date}，设施位置保持一致`, true, { preserveCalendar: true });
+  });
+}
+
+async function compareCalendarDates() {
+  if (state.calendarBusy || state.analysisBusy || state.optimizerBusy) {
+    notify('请等当前场地计算完成，再比较日期。');
+    return;
+  }
+  const dates = [0, 1, 2, 3].map((index) => $(`#calendar-date-${index}`).value).filter(Boolean);
+  if (dates.length === 0) {
+    const status = $('#calendar-status');
+    status.classList.add('has-error');
+    status.textContent = '请至少填写一个比较日期。';
+    return;
+  }
+  const snapshot = structuredClone(state.scene);
+  const revision = state.analysisRevision;
+  const requestId = ++state.calendarRequestId;
+  const status = $('#calendar-status');
+  state.calendar = null;
+  state.calendarBusy = true;
+  $('#calendar-compare').disabled = true;
+  $('#report-button').disabled = true;
+  status.classList.remove('has-error');
+  status.textContent = '正在比较同一套设施…';
+  renderCalendar();
+  try {
+    const result = await compute('calendar', { scene: snapshot, dates, options: analysisOptions });
+    if (requestId !== state.calendarRequestId || revision !== state.analysisRevision) return;
+    state.calendar = result;
+    renderCalendar();
+    status.textContent = `已比较 ${result.entries.length} 个日期；这是逐日结果，不是全年估计。`;
+  } catch (error) {
+    if (requestId !== state.calendarRequestId || revision !== state.analysisRevision) return;
+    status.classList.add('has-error');
+    status.textContent = `日期未能比较：${error.message}`;
+  } finally {
+    if (requestId === state.calendarRequestId) {
+      state.calendarBusy = false;
+      $('#calendar-compare').disabled = false;
+      $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy;
+    }
+  }
 }
 
 function escapeHtml(value) {
@@ -675,6 +815,13 @@ function escapeHtml(value) {
 }
 
 function bind() {
+  $('#calendar-compare').addEventListener('click', compareCalendarDates);
+  [0, 1, 2, 3].forEach((index) => $(`#calendar-date-${index}`).addEventListener('input', clearCalendar));
+  $('#sensitivity-range').addEventListener('input', (event) => {
+    state.sensitivityPercent = Number(event.target.value);
+    $('#sensitivity-percentage').textContent = `±${state.sensitivityPercent}%`;
+    updateSensitivity().catch((error) => { $('#sensitivity-summary').textContent = `人数范围未能计算：${error.message}`; });
+  });
   $('#undo-button').addEventListener('click', () => {
     const previous = state.history.at(-1);
     if (!previous) return;

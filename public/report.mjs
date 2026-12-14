@@ -1,9 +1,12 @@
+import { compareOccupancyRanges } from './engine/sensitivity.mjs';
+
 const facilityNames = new Map([
   ['tree', '树冠'], ['sail', '遮阳帆'], ['building', '建筑']
 ]);
 const objectiveNames = new Map([
   ['total', '减少总暴露：优先减少全体占用者的直射日照人时'],
-  ['fair', '照顾最晒的人：优先提升有日间占用群体中最低的遮阴比例']
+  ['fair', '照顾最晒的人：优先提升有日间占用群体中最低的遮阴比例'],
+  ['manual', '手动方案：按当前布局评估，未指定自动优化目标']
 ]);
 const svgTags = new Set([
   'svg', 'g', 'defs', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse',
@@ -56,6 +59,16 @@ function requireText(value, path) {
   if (typeof value !== 'string' || !value.trim()) {
     throw new TypeError(`报告数据不完整：${path} 必须是非空文本。`);
   }
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function validateReport(scene, comparison, hour) {
@@ -129,6 +142,72 @@ function validateReport(scene, comparison, hour) {
   requireNumber(comparison.avoidedPersonHours, 'comparison.avoidedPersonHours');
   requireNumber(comparison.improvementPercent, 'comparison.improvementPercent', 0, 100);
   return results;
+}
+
+function validateCalendarComparison(scene, comparison, path, stepMinutes, cellSize) {
+  if (!isRecord(comparison)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+  const sceneZoneIds = new Set(scene.zones.map(zone => zone.id));
+  const layouts = {};
+
+  for (const layout of ['baseline', 'proposal']) {
+    const result = comparison[layout];
+    const resultPath = `${path}.${layout}`;
+    if (!isRecord(result) || !Array.isArray(result.zones) || result.zones.length !== sceneZoneIds.size) {
+      throw new TypeError(`报告数据不完整：${resultPath}.zones 必须完整覆盖全部区域。`);
+    }
+    for (const field of ['totalPersonHours', 'totalOccupiedPersonHours', 'daylightHours']) {
+      requireNumber(result[field], `${resultPath}.${field}`);
+    }
+    requireNumber(result.protection, `${resultPath}.protection`, 0, 1);
+    requireNumber(result.stepMinutes, `${resultPath}.stepMinutes`, Number.MIN_VALUE);
+    requireNumber(result.cellSize, `${resultPath}.cellSize`, Number.MIN_VALUE);
+    if (result.stepMinutes !== stepMinutes || result.cellSize !== cellSize) {
+      throw new TypeError(`报告数据不完整：${resultPath} 的采样设置必须与 calendar 一致。`);
+    }
+
+    const zonesById = new Map();
+    for (const [index, zone] of result.zones.entries()) {
+      const zonePath = `${resultPath}.zones[${index}]`;
+      if (!isRecord(zone) || !sceneZoneIds.has(zone.id) || zonesById.has(zone.id)) {
+        throw new TypeError(`报告数据不完整：${zonePath}.id 必须与场景区域一一对应且唯一。`);
+      }
+      for (const field of ['exposureHours', 'shadeHours', 'personHours', 'scheduledHours']) {
+        requireNumber(zone[field], `${zonePath}.${field}`);
+      }
+      requireNumber(zone.shadeFraction, `${zonePath}.shadeFraction`, 0, 1);
+      zonesById.set(zone.id, zone);
+    }
+    layouts[layout] = zonesById;
+  }
+
+  requireNumber(comparison.avoidedPersonHours, `${path}.avoidedPersonHours`);
+  requireNumber(comparison.improvementPercent, `${path}.improvementPercent`, 0, 100);
+  return layouts;
+}
+
+function validateCalendar(scene, calendar) {
+  if (!isRecord(calendar)) throw new TypeError('报告数据不完整：calendar 必须是对象。');
+  if (!Array.isArray(calendar.entries)) {
+    throw new TypeError('报告数据不完整：calendar.entries 必须是数组。');
+  }
+  if (calendar.entries.length < 1 || calendar.entries.length > 12) {
+    throw new TypeError('报告数据不完整：calendar.entries 数量必须是 1 到 12 个。');
+  }
+  requireNumber(calendar.stepMinutes, 'calendar.stepMinutes', Number.MIN_VALUE);
+  requireNumber(calendar.cellSize, 'calendar.cellSize', Number.MIN_VALUE);
+
+  const seenDates = new Set();
+  return calendar.entries.map((entry, index) => {
+    const path = `calendar.entries[${index}]`;
+    if (!isRecord(entry)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+    if (!isCalendarDate(entry.date)) {
+      throw new TypeError(`报告数据不完整：${path}.date 必须是有效的 YYYY-MM-DD 日历日期。`);
+    }
+    if (seenDates.has(entry.date)) throw new TypeError(`报告数据不完整：${path}.date 不能重复。`);
+    seenDates.add(entry.date);
+    const layouts = validateCalendarComparison(scene, entry.comparison, `${path}.comparison`, calendar.stepMinutes, calendar.cellSize);
+    return { date: entry.date, comparison: entry.comparison, ...layouts };
+  });
 }
 
 function decodeSvgEntities(value) {
@@ -259,8 +338,130 @@ function methodRow(label, result) {
   return `<tr><th scope="row">${escapeHtml(label)}</th><td class="numeric">${number(result.stepMinutes)}</td><td class="numeric">${number(result.cellSize)}</td><td class="numeric">${number(result.daylightHours)}</td><td class="numeric">${number(result.totalOccupiedPersonHours)}</td><td class="numeric">${protection}</td></tr>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '' }) {
+function countLabel(value) {
+  return Number.isInteger(value) ? number(value, 0) : escapeHtml(value);
+}
+
+function signedNumber(value, digits = 2) {
+  const rounded = Number(value.toFixed(digits));
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+  return `${sign}${number(Math.abs(rounded), digits)}`;
+}
+
+function sensitivityInterpretation(sensitivity) {
+  const { minimumDifference, maximumDifference } = sensitivity;
+  if (minimumDifference < 0 && maximumDifference > 0) {
+    return { label: '可能反转', detail: '精确人数范围严格跨越 0，公平布局（fair）与总量布局（total）的累计暴露排序可能反转。' };
+  }
+  if (minimumDifference === 0 && maximumDifference === 0) {
+    return { label: '可持平', detail: '整个范围内两布局的累计暴露差为 0。' };
+  }
+  if (minimumDifference === 0 || maximumDifference === 0) {
+    const direction = maximumDifference > 0 ? '公平布局累计直射人时较多' : '公平布局累计直射人时较少';
+    return { label: '可持平', detail: `范围触及 0；在其余范围内，${direction}。` };
+  }
+  return minimumDifference > 0
+    ? { label: '公平布局较多', detail: '整个范围内公平布局（fair）的累计直射人时均较多。' }
+    : { label: '公平布局较少', detail: '整个范围内公平布局（fair）的累计直射人时均较少。' };
+}
+
+function sensitivitySection(scene, alternatives, sensitivity) {
+  const zonesById = new Map(scene.zones.map(zone => [zone.id, zone]));
+  const fairById = new Map(alternatives.fair.comparison.proposal.zones.map(zone => [zone.id, zone.exposureHours]));
+  const totalById = new Map(alternatives.total.comparison.proposal.zones.map(zone => [zone.id, zone.exposureHours]));
+  const rows = sensitivity.ranges.map(({ id, nominal, minimum, maximum, coefficient }) => {
+    const zone = zonesById.get(id);
+    return `<tr>
+      <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(id)}</small></th>
+      <td class="numeric">${countLabel(nominal)}</td>
+      <td class="numeric">${countLabel(minimum)}</td>
+      <td class="numeric">${countLabel(maximum)}</td>
+      <td class="numeric">${number(fairById.get(id), 3)} h</td>
+      <td class="numeric">${number(totalById.get(id), 3)} h</td>
+      <td class="numeric">${signedNumber(coefficient, 3)} h</td>
+    </tr>`;
+  }).join('');
+  const percentage = `${number(sensitivity.percentage, Number.isInteger(sensitivity.percentage) ? 0 : 3)}%`;
+  const interpretation = sensitivityInterpretation(sensitivity);
+
+  return `<section aria-labelledby="sensitivity-heading">
+    <div class="section-number">03 / 人数敏感性</div>
+    <h2 id="sensitivity-heading">人数变化下两个固定布局的暴露差</h2>
+    <p>这里只比较公平布局（fair）与总量布局（total）优化结果给出的两个固定布局；人数变化时不重新运行优化。各区域人数分别、独立地在下表范围内变化。fair − total 的正差表示公平布局累计直射暴露较总量布局更多；本范围是规划假设，不是统计置信区间。</p>
+    <dl class="metrics">
+      <div class="metric"><dt>公平 − 总量（fair − total）· 当前人数名义差</dt><dd>${signedNumber(sensitivity.nominalDifference, 3)}</dd><small>人·小时 / 分析日</small></div>
+      <div class="metric"><dt>独立人数范围内的精确差值极差</dt><dd>${signedNumber(sensitivity.minimumDifference, 3)} 至 ${signedNumber(sensitivity.maximumDifference, 3)}</dd><small>人·小时 / 分析日</small></div>
+      <div class="metric"><dt>区间解读</dt><dd>${escapeHtml(interpretation.label)}</dd><small>${escapeHtml(interpretation.detail)}</small></div>
+    </dl>
+    <p class="note">人数按当前值上下浮动 ${percentage}；上下界由敏感性计算给出。极差根据独立人数边界精确求得；每人暴露为优化器结果中的区域平均等效直射日照小时，结果显示到小数点后三位。</p>
+    <div class="table-wrap">
+      <table>
+        <caption>区域按 ID 对齐；人数范围中的各组变化彼此独立。每人暴露单位为等效直射小时 / 人。</caption>
+        <thead><tr><th scope="col">使用群体 / ID</th><th scope="col">当前人数</th><th scope="col">人数下界</th><th scope="col">人数上界</th><th scope="col">公平布局 fair / 人</th><th scope="col">总量布局 total / 人</th><th scope="col">公平 − 总量 / 人</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="7" class="empty">未设置使用区域。</td></tr>'}</tbody>
+      </table>
+    </div>
+  </section>`;
+}
+
+function calendarShadeCell(result) {
+  return result.scheduledHours > 0
+    ? `<td class="numeric">${number(result.shadeFraction * 100)}%</td>`
+    : '<td class="numeric">—<small>无日间占用</small></td>';
+}
+
+function calendarSection(scene, calendar, entries, offset, sectionNumber) {
+  const dailyRows = entries.map(({ date, comparison }) => `<tr>
+    <th scope="row">${escapeHtml(date)}</th>
+    <td class="numeric">${number(comparison.baseline.totalPersonHours)}</td>
+    <td class="numeric">${number(comparison.proposal.totalPersonHours)}</td>
+    <td class="numeric">${number(comparison.avoidedPersonHours)}</td>
+  </tr>`).join('');
+  const zoneRows = entries.flatMap(entry => scene.zones.map(zone => {
+    const baseline = entry.baseline.get(zone.id);
+    const proposal = entry.proposal.get(zone.id);
+    return `<tr class="calendar-zone">
+      <th scope="row">${escapeHtml(entry.date)}<small>${escapeHtml(zone.label)} · ${escapeHtml(zone.id)}</small></th>
+      <td class="numeric">${number(baseline.scheduledHours)} h</td>
+      ${calendarShadeCell(baseline)}
+      <td class="numeric">${number(baseline.exposureHours)} h</td>
+      <td class="numeric">${number(proposal.scheduledHours)} h</td>
+      ${calendarShadeCell(proposal)}
+      <td class="numeric">${number(proposal.exposureHours)} h</td>
+    </tr>`;
+  })).join('');
+
+  return `<section aria-labelledby="calendar-heading">
+    <div class="section-number">${sectionNumber} / 跨日期对照</div>
+    <h2 id="calendar-heading">同一场地与布局在所选日期的日照差异</h2>
+    <p>各日仅替换分析日期；场地几何、既有与新增设施布局、区域位置与人数及时段均固定，使用同一固定民用时间偏移（${escapeHtml(offset)}），不自动切换夏令时。时间步长 ${number(calendar.stepMinutes)} 分钟，空间采样 ${number(calendar.cellSize)} 米。</p>
+    <div class="table-wrap">
+      <table>
+        <caption>逐日直射日照人时；减少量为现状基准减去当前布局，单位为人·小时 / 日。</caption>
+        <thead><tr><th scope="col">日期</th><th scope="col">现状 / 基准</th><th scope="col">当前布局</th><th scope="col">减少量</th></tr></thead>
+        <tbody>${dailyRows}</tbody>
+      </table>
+    </div>
+    <h3>逐日、逐组的面积加权结果</h3>
+    <div class="table-wrap">
+      <table>
+        <caption>日间占用小时为有效采样时长；遮蔽率及直射小时为区域面积加权平均。— 表示无日间占用，遮蔽率不适用。</caption>
+        <thead><tr><th scope="col">日期 / 使用群体</th><th scope="col">现状日间占用</th><th scope="col">现状面积加权遮蔽率</th><th scope="col">现状直射小时 / 人</th><th scope="col">当前日间占用</th><th scope="col">当前面积加权遮蔽率</th><th scope="col">当前直射小时 / 人</th></tr></thead>
+        <tbody>${zoneRows || '<tr><td colspan="7" class="empty">未设置使用区域。</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="note">这些数值仅对应所列日期，不外推全年或季节变化，也不据此推断舒适性。</p>
+  </section>`;
+}
+
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar }) {
   const results = validateReport(scene, comparison, hour);
+  const sensitivity = alternatives === undefined
+    ? null
+    : compareOccupancyRanges(scene, alternatives, sensitivityPercentage);
+  const hasSensitivity = sensitivity !== null;
+  const hasCalendar = calendar !== undefined && calendar !== null;
+  const calendarEntries = hasCalendar ? validateCalendar(scene, calendar) : null;
   const added = scene.objects.filter(object => object.added);
   const svg = sanitizeSvg(svgMarkup);
   const offset = offsetLabel(scene.site.utcOffset);
@@ -269,6 +470,14 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const improvement = comparison.baseline.totalPersonHours > 0
     ? `相对基准减少 ${number(comparison.improvementPercent)}%`
     : '基准直射人时为 0；相对减少比例不适用。';
+  const facilitySectionNumber = String(3 + Number(hasSensitivity) + Number(hasCalendar)).padStart(2, '0');
+  const methodSectionNumber = String(Number(facilitySectionNumber) + 1).padStart(2, '0');
+  const sourcesSectionNumber = String(Number(methodSectionNumber) + 1).padStart(2, '0');
+  const calendarSectionNumber = String(3 + Number(hasSensitivity)).padStart(2, '0');
+  const optionalSections = [
+    hasSensitivity ? sensitivitySection(scene, alternatives, sensitivity) : '',
+    hasCalendar ? calendarSection(scene, calendar, calendarEntries, offset, calendarSectionNumber) : ''
+  ].filter(Boolean).join('\n\n  ');
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -404,8 +613,10 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
     <p class="note">日间占用是占用时段与分析窗口、日照条件相交后的采样时长。“—”表示无日间占用，比例不适用（引擎约定为 0）；人数为 0 的区域仍展示几何结果，但不贡献人时。分组人数不去重。</p>
   </section>
 
+  ${optionalSections}
+
   <section aria-labelledby="facilities-heading">
-    <div class="section-number">03 / 当前干预</div>
+    <div class="section-number">${facilitySectionNumber} / 当前干预</div>
     <h2 id="facilities-heading">新增设施清单</h2>
     <table>
       <caption>全部位置为中心坐标，单位为米；x 向东，z 向南，高度向上。透射率 0% 表示不透光，100% 表示完全透过。</caption>
@@ -417,7 +628,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   </section>
 
   <section aria-labelledby="method-heading">
-    <div class="section-number">04 / 计算依据</div>
+    <div class="section-number">${methodSectionNumber} / 计算依据</div>
     <h2 id="method-heading">把采样设置和假设一起带走</h2>
     <table>
       <caption>前后分析设置分别记录；日照时长仅指 06:00–20:00 分析窗口内的采样日照时长。</caption>
@@ -436,7 +647,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   </section>
 
   <section aria-labelledby="sources-heading">
-    <div class="section-number">05 / 可核查来源</div>
+    <div class="section-number">${sourcesSectionNumber} / 可核查来源</div>
     <h2 id="sources-heading">参考资料</h2>
     <p><a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html" rel="noreferrer">NOAA · 太阳位置计算方法与精度说明</a><span class="source-url">https://gml.noaa.gov/grad/solcalc/calcdetails.html</span></p>
     <p><a href="https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands" rel="noreferrer">EPA · 树木与植被的遮阴背景资料</a><span class="source-url">https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands</span></p>

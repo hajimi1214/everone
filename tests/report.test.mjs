@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzePlan, comparePlans } from '../public/engine/analysis.mjs';
+import { compareDates } from '../public/engine/calendar.mjs';
 import { createReportHtml } from '../public/report.mjs';
 
 function reportFixture() {
@@ -29,6 +30,28 @@ function reportFixture() {
   };
 }
 
+function reportAlternatives(input, fairExposure, totalExposure, reverseFair = false) {
+  const zonesFor = exposureById => input.scene.zones.map(zone => ({
+    id: zone.id,
+    exposureHours: exposureById[zone.id]
+  }));
+  const fairZones = zonesFor(fairExposure);
+  if (reverseFair) fairZones.reverse();
+  return {
+    fair: { comparison: { proposal: { zones: fairZones } } },
+    total: { comparison: { proposal: { zones: zonesFor(totalExposure) } } }
+  };
+}
+
+function reportCalendar(input, dates = ['2026-06-21']) {
+  const comparison = input.comparison;
+  return {
+    entries: dates.map(date => ({ date, comparison: structuredClone(comparison) })),
+    stepMinutes: comparison.proposal.stepMinutes,
+    cellSize: comparison.proposal.cellSize
+  };
+}
+
 function rowContaining(html, text) {
   const row = html.match(/<tr>[\s\S]*?<\/tr>/g)?.find(candidate => candidate.includes(text));
   assert.ok(row, `expected a table row containing ${text}`);
@@ -37,6 +60,14 @@ function rowContaining(html, text) {
 
 function diagramOf(html) {
   return html.match(/<figure>([\s\S]*?)<figcaption>/)?.[1] ?? '';
+}
+
+function sensitivitySectionOf(html) {
+  return html.match(/<section aria-labelledby="sensitivity-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+}
+
+function calendarSectionOf(html) {
+  return html.match(/<section aria-labelledby="calendar-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
 }
 
 test('report is a standalone Chinese print document with actual engine totals and group data', () => {
@@ -62,6 +93,11 @@ test('report is a standalone Chinese print document with actual engine totals an
   assert.match(html, /@media print/);
   assert.match(html, /table-header-group/);
   assert.doesNotMatch(html, /<script\b|<link\b|<img\b|<iframe\b/i);
+  assert.doesNotMatch(html, /人数敏感性/);
+  assert.doesNotMatch(html, /跨日期对照/);
+  assert.match(html, /03 \/ 当前干预/);
+  assert.match(html, /04 \/ 计算依据/);
+  assert.match(html, /05 \/ 可核查来源/);
 
   const restRow = rowContaining(html, '休憩长椅');
   assert.match(restRow, /<th scope="row">/);
@@ -269,5 +305,189 @@ test('incomplete, duplicate, unknown or nonfinite result records cannot silently
     const before = structuredClone(input);
     assert.throws(() => createReportHtml(input), TypeError);
     assert.deepEqual(input, before);
+  }
+});
+
+test('occupancy sensitivity defaults to 25%, pairs layouts by ID and leaves inputs unchanged', () => {
+  const input = reportFixture();
+  const alternatives = reportAlternatives(input, { rest: 2, queue: 0 }, { rest: 1, queue: 1 }, true);
+  const before = structuredClone({ input, alternatives });
+  const html = createReportHtml({ ...input, alternatives });
+  const sensitivity = sensitivitySectionOf(html);
+  const restRow = rowContaining(sensitivity, '休憩长椅');
+  const queueRow = rowContaining(sensitivity, '等候区域');
+
+  assert.match(html, /03 \/ 人数敏感性/);
+  assert.match(sensitivity, /上下浮动 25%/);
+  assert.match(sensitivity, /只比较公平布局（fair）与总量布局（total）优化结果给出的两个固定布局/);
+  assert.match(sensitivity, /各区域人数分别、独立地/);
+  assert.match(sensitivity, /正差表示公平布局累计直射暴露较总量布局更多/);
+  assert.match(sensitivity, /不是统计置信区间/);
+  assert.match(sensitivity, /不重新运行优化/);
+  assert.match(sensitivity, /公平 − 总量（fair − total）· 当前人数名义差<\/dt><dd>\+2\.000<\/dd>/);
+  assert.match(sensitivity, /0\.000 至 \+4\.000/);
+  assert.match(sensitivity, /范围触及 0/);
+  assert.match(sensitivity, /可持平/);
+  assert.doesNotMatch(sensitivity, /可能反转/);
+  assert.match(restRow, /休憩长椅/);
+  assert.match(restRow, /<td class="numeric">4<\/td>\s*<td class="numeric">3<\/td>\s*<td class="numeric">5<\/td>/);
+  assert.match(restRow, /<td class="numeric">2\.000 h<\/td>\s*<td class="numeric">1\.000 h<\/td>/);
+  assert.match(queueRow, /<td class="numeric">2<\/td>\s*<td class="numeric">1<\/td>\s*<td class="numeric">3<\/td>/);
+  assert.match(queueRow, /<td class="numeric">0\.000 h<\/td>\s*<td class="numeric">1\.000 h<\/td>/);
+  assert.deepEqual({ input, alternatives }, before);
+  assert.equal(createReportHtml({ ...input, alternatives }), html);
+  assert.doesNotMatch(html, /<script\b/i);
+});
+
+test('occupancy sensitivity reports strict sign crossings and zero-percent fixed counts', () => {
+  const crossingInput = reportFixture();
+  const crossingAlternatives = reportAlternatives(
+    crossingInput,
+    { rest: 0.5, queue: 0 },
+    { rest: 0, queue: 1 }
+  );
+  const crossing = sensitivitySectionOf(createReportHtml({ ...crossingInput, alternatives: crossingAlternatives }));
+
+  assert.match(crossing, /−1\.500 至 \+1\.500/);
+  assert.match(crossing, /人·小时 \/ 分析日/);
+  assert.match(crossing, /严格跨越 0/);
+  assert.match(crossing, /可能反转/);
+
+  const fixedInput = reportFixture();
+  const fixedAlternatives = reportAlternatives(fixedInput, { rest: 2, queue: 0 }, { rest: 1, queue: 1 });
+  fixedInput.objective = 'manual';
+  const fixedHtml = createReportHtml({
+    ...fixedInput,
+    alternatives: fixedAlternatives,
+    sensitivityPercentage: 0
+  });
+  const fixed = sensitivitySectionOf(fixedHtml);
+
+  assert.match(fixed, /上下浮动 0%/);
+  assert.match(rowContaining(fixed, '休憩长椅'), /<td class="numeric">4<\/td>\s*<td class="numeric">4<\/td>\s*<td class="numeric">4<\/td>/);
+  assert.match(rowContaining(fixed, '等候区域'), /<td class="numeric">2<\/td>\s*<td class="numeric">2<\/td>\s*<td class="numeric">2<\/td>/);
+  assert.match(fixed, /\+2\.000/);
+  assert.match(fixedHtml, /手动方案：按当前布局评估，未指定自动优化目标/);
+  assert.doesNotMatch(fixedHtml, /其他目标：manual/);
+});
+
+test('sensitivity section escapes dynamic labels and emits no executable markup', () => {
+  const input = reportFixture();
+  const attack = '</th><script>alert("x")</script>&';
+  input.scene.zones[0].label = attack;
+  const alternatives = reportAlternatives(input, { rest: 2, queue: 0 }, { rest: 1, queue: 1 });
+  const html = createReportHtml({ ...input, alternatives });
+
+  assert.ok(sensitivitySectionOf(html).includes('&lt;/th&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;'));
+  assert.doesNotMatch(html, /<script\b|<img\b/i);
+});
+
+test('calendar report lists daily and per-zone results with stable optional numbering', () => {
+  const input = reportFixture();
+  const dates = ['2026-06-21', '2026-12-21'];
+  const calendar = compareDates(input.scene, dates, { stepMinutes: 15, cellSize: 0.5 });
+  calendar.entries[1].comparison.baseline.zones.reverse();
+  const calendarBefore = structuredClone(calendar);
+  const attack = '</th><script>alert("x")</script>&';
+  input.scene.zones[0].label = attack;
+  const sceneBefore = structuredClone(input.scene);
+  const html = createReportHtml({ ...input, calendar });
+  const section = calendarSectionOf(html);
+  const firstComparison = calendar.entries[0].comparison;
+  const firstDayRow = rowContaining(section, dates[0]);
+  const zoneRows = section.match(/<tr class="calendar-zone">[\s\S]*?<\/tr>/g) ?? [];
+  const restRow = zoneRows.find(row => row.includes(dates[0]) && row.includes('rest'));
+
+  assert.ok(section);
+  assert.match(section, /各日仅替换分析日期/);
+  assert.match(section, /场地几何、既有与新增设施布局、区域位置与人数及时段均固定/);
+  assert.match(section, /固定民用时间偏移（UTC\+00:00）/);
+  assert.match(section, /现状 \/ 基准/);
+  assert.match(section, /当前布局/);
+  assert.match(section, /减少量/);
+  assert.match(section, /面积加权/);
+  assert.match(section, /不外推全年或季节变化，也不据此推断舒适性/);
+  assert.match(section, /2026-06-21/);
+  assert.match(section, /2026-12-21/);
+  assert.ok(firstDayRow.includes(firstComparison.baseline.totalPersonHours.toFixed(2)));
+  assert.ok(firstDayRow.includes(firstComparison.proposal.totalPersonHours.toFixed(2)));
+  assert.ok(firstDayRow.includes(firstComparison.avoidedPersonHours.toFixed(2)));
+  assert.equal(zoneRows.length, dates.length * input.scene.zones.length);
+  assert.ok(restRow);
+  const baselineRest = firstComparison.baseline.zones.find(zone => zone.id === 'rest');
+  const proposalRest = firstComparison.proposal.zones.find(zone => zone.id === 'rest');
+  assert.ok(restRow.includes(`${baselineRest.scheduledHours.toFixed(2)} h`));
+  assert.ok(restRow.includes(`${(baselineRest.shadeFraction * 100).toFixed(2)}%`));
+  assert.ok(restRow.includes(`${baselineRest.exposureHours.toFixed(2)} h`));
+  assert.ok(restRow.includes(`${proposalRest.scheduledHours.toFixed(2)} h`));
+  assert.ok(restRow.includes(`${(proposalRest.shadeFraction * 100).toFixed(2)}%`));
+  assert.ok(restRow.includes(`${proposalRest.exposureHours.toFixed(2)} h`));
+  assert.ok(section.includes('&lt;/th&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;'));
+  assert.doesNotMatch(html, /<script\b|<img\b/i);
+  assert.deepEqual(calendar, calendarBefore);
+  assert.deepEqual(input.scene, sceneBefore);
+
+  assert.match(html, /03 \/ 跨日期对照/);
+  assert.match(html, /04 \/ 当前干预/);
+  assert.match(html, /05 \/ 计算依据/);
+  assert.match(html, /06 \/ 可核查来源/);
+
+  const alternatives = reportAlternatives(input, { rest: 2, queue: 0 }, { rest: 1, queue: 1 });
+  const withSensitivity = createReportHtml({ ...input, alternatives, calendar });
+  const sensitivityIndex = withSensitivity.indexOf('aria-labelledby="sensitivity-heading"');
+  const calendarIndex = withSensitivity.indexOf('aria-labelledby="calendar-heading"');
+  const facilitiesIndex = withSensitivity.indexOf('aria-labelledby="facilities-heading"');
+  assert.ok(sensitivityIndex < calendarIndex && calendarIndex < facilitiesIndex);
+  assert.match(withSensitivity, /03 \/ 人数敏感性/);
+  assert.match(withSensitivity, /04 \/ 跨日期对照/);
+  assert.match(withSensitivity, /05 \/ 当前干预/);
+  assert.match(withSensitivity, /06 \/ 计算依据/);
+  assert.match(withSensitivity, /07 \/ 可核查来源/);
+});
+
+test('calendar polar night marks shade ratios inapplicable when no daytime occupancy exists', () => {
+  const input = reportFixture();
+  input.scene.site = { latitude: 90, longitude: 0, utcOffset: 0, date: '2026-12-21' };
+  input.scene.zones.forEach(zone => { zone.start = 6; zone.end = 20; });
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 15, cellSize: 0.5 });
+  const calendar = compareDates(input.scene, ['2026-12-21'], { stepMinutes: 15, cellSize: 0.5 });
+  const section = calendarSectionOf(createReportHtml({ ...input, calendar }));
+  const rows = section.match(/<tr class="calendar-zone">[\s\S]*?<\/tr>/g) ?? [];
+
+  assert.equal(rows.length, input.scene.zones.length);
+  for (const [index, row] of rows.entries()) {
+    const baseline = calendar.entries[0].comparison.baseline.zones[index];
+    const proposal = calendar.entries[0].comparison.proposal.zones[index];
+    assert.equal(baseline.scheduledHours, 0);
+    assert.equal(proposal.scheduledHours, 0);
+    assert.match(row, /0\.00 h/);
+    assert.equal((row.match(/—<small>无日间占用<\/small>/g) ?? []).length, 2);
+    assert.doesNotMatch(row, /0\.00%/);
+  }
+  assert.match(section, /遮蔽率不适用/);
+});
+
+test('calendar report rejects invalid dates, counts, comparisons and zone metrics', () => {
+  const input = reportFixture();
+  const corruptions = [
+    { pattern: /calendar\.entries 数量/, mutate: calendar => { calendar.entries = []; } },
+    { pattern: /calendar\.entries 数量/, mutate: calendar => { calendar.entries = Array(13).fill(calendar.entries[0]); } },
+    { pattern: /calendar\.entries 必须/, mutate: calendar => { calendar.entries = {}; } },
+    { pattern: /entries\[0\]\.date 必须是有效/, mutate: calendar => { calendar.entries[0].date = '2026-02-30'; } },
+    { pattern: /entries\[1\]\.date 不能重复/, mutate: calendar => { calendar.entries.push(structuredClone(calendar.entries[0])); } },
+    { pattern: /entries\[0\]\.comparison\.baseline\.zones/, mutate: calendar => { calendar.entries[0].comparison.baseline.zones.pop(); } },
+    { pattern: /zones\[0\]\.id 必须/, mutate: calendar => { calendar.entries[0].comparison.proposal.zones[0].id = 'unknown-zone'; } },
+    { pattern: /zones\[1\]\.id 必须/, mutate: calendar => { calendar.entries[0].comparison.baseline.zones[1].id = calendar.entries[0].comparison.baseline.zones[0].id; } },
+    { pattern: /baseline\.totalPersonHours/, mutate: calendar => { calendar.entries[0].comparison.baseline.totalPersonHours = -1; } },
+    { pattern: /proposal\.zones\[0\]\.exposureHours/, mutate: calendar => { calendar.entries[0].comparison.proposal.zones[0].exposureHours = Infinity; } },
+    { pattern: /avoidedPersonHours/, mutate: calendar => { calendar.entries[0].comparison.avoidedPersonHours = NaN; } },
+    { pattern: /calendar\.cellSize/, mutate: calendar => { calendar.cellSize = 0; } },
+    { pattern: /采样设置必须与 calendar 一致/, mutate: calendar => { calendar.entries[0].comparison.baseline.stepMinutes += 1; } }
+  ];
+
+  for (const { mutate, pattern } of corruptions) {
+    const calendar = reportCalendar(input);
+    mutate(calendar);
+    assert.throws(() => createReportHtml({ ...input, calendar }), pattern);
   }
 });

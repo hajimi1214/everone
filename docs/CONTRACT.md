@@ -68,6 +68,12 @@ Occupied-zone rectangles and their label cards also support pointer capture and 
 
 ## Evidence and limits
 
+`public/engine/sensitivity.mjs`: `compareOccupancyRanges(scene, alternatives, percentage=25)` compares `fair` and `total` fixed-layout proposal results by zone ID. Each zone contributes `(fair exposure hours per person − total exposure hours per person) × people`. At a positive percentage, independent count bounds are rounded outward to nonnegative integers; at 0%, each bound equals the nominal count, including fractional estimated counts. Exact extrema follow the signs of each coefficient. `minimumCounts` and `maximumCounts` are witness vectors that actually attain the corresponding difference, not collections of all lower/all upper bounds. Missing, duplicate or unknown IDs and nonfinite values are rejected before calculating. No optimization is rerun, inputs are unchanged, and the envelope has no statistical probability interpretation.
+
+The interface and optional report section distinguish a strict zero crossing (ranking can reverse), touching zero (can tie) and equal layouts. The slider updates synchronously so its readout and result cannot momentarily show different percentages. The report accepts optional `alternatives` and `sensitivityPercentage` alongside its existing arguments; manual edits continue to invalidate alternatives.
+
+`public/engine/calendar.mjs`: `compareDates(scene, dates, options={stepMinutes:30,cellSize:2})` fully preflights a valid `schemaVersion: 1` scene, 1–12 unique real `YYYY-MM-DD` dates and positive finite sampling options before any calculation. It returns `{entries:[{date,comparison}],stepMinutes,cellSize}` in the given order. Each entry is the ordinary `comparePlans` result at that date, with baseline and current facilities, no exposure grid, same count/schedule/geometry and fixed UTC offset; it does not optimize, mutate the input or imply annual performance. Weather, daylight saving, changing foliage and thermal comfort are outside the model. The interface allows at most four dates at once, keeps a completed comparison when switching the calendar year/date in the solar scene, and invalidates it after changes to people, geometry or facilities. `public/calendar-view.mjs` renders the comparison table using text nodes. Reports accept the optional completed `calendar` result.
+
 NOAA solar calculation details: https://gml.noaa.gov/grad/solcalc/calcdetails.html
 
 EPA shade and vegetation context: https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands

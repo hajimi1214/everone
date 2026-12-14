@@ -14,9 +14,13 @@ An open, local-first instrument for exploring how shade is shared across people,
 - 半小时活动日照时间轴：区分无人时段、无日间直射和等效遮蔽，点击时段同步沙盘；键盘方向键浏览。
 - 活动区域本体与标注卡片均可直接拖动，也支持方向键移动；修改人数与时段后一次应用完整假设。
 - 透明的确定性候选搜索，不使用生成式 AI 或不可审查的评分。
+- 人数范围分析：不重新摆放设施，检查两种布局的总暴露排名能否反转，并展示实现差值两端的具体人数组合；报告保留范围与每人暴露。
+- 跨日期对照：界面填写 1–4 个日期，以相同设施、人数、时段和 UTC 偏移逐日比较现状与摆法；报告结果不年化，点击日期可在沙盘检查同一设施位置下的日影。独立引擎支持最多 12 个日期。
 - 本机保存、撤销编辑、完整校验的 JSON 导入导出，以及独立可打印 HTML 报告。
 
 [查看一次真实导出的示例报告](https://hajimi1214.github.io/everone/examples/courtyard-report.html)（使用虚构小院数据，含图表、模型假设与前后对照）。
+
+[查看人数范围与跨日期报告](https://hajimi1214.github.io/everone/examples/courtyard-resilience-report.html) · [下载对应场地 JSON](https://hajimi1214.github.io/everone/examples/courtyard-resilience.json)，可用界面“导入”复算。该报告在 ±75% 人数范围下展示排名反转，并比较同一套设施在四个日期的结果；不是现场观测或全年收益预测。
 
 Native browser modules. No build step, accounts, analytics, paid services or runtime network dependencies.
 
