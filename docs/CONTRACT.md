@@ -31,7 +31,7 @@ Objects and zones are axis-aligned, center-anchored rectangles in metres. Trees 
 - `geometry.mjs`: `transmissionAt(x, z, objects, sun) -> number [0,1]`; `shadowPolygon(object, sun) -> [{x,z}]` for display (empty below horizon). Return convex hull of ground and projected roof for buildings; projected ellipse polygon for trees; projected roof rectangle for sails.
 - `analysis.mjs`: `analyzePlan(scene, options={includeAdded:true, stepMinutes:30, cellSize:2, grid:true})` -> result below. Integrate full day 06:00–20:00; only daylight and each zone's occupancy window count. Midpoint temporal samples, area-weighted spatial samples clipped to zone dimensions. Grid values are direct-sun equivalent hours for the full analysis window; `grid:false` can omit grid calculation.
 - `analysis.mjs`: `comparePlans(scene, options) -> { baseline, proposal, avoidedPersonHours, improvementPercent }`.
-- `analysis.mjs`: `optimizePlan(scene, {count:2, kind:'sail', objective:'total'|'fair'}) -> {objects, comparison, objective, explanation, evaluated}`. Replace previously added objects, preserve fixed ones; deterministic greedy candidate search. Count is a max 1–4 facilities, not a monetary budget. Pick only positive-benefit placements; return actual count. Avoid buildings; clamp within bounds. `total` minimizes total person-hours in direct sun. `fair` first maximizes the minimum zone shade fraction, then total shade, so the worst protected group is visible; evaluate all occupied zones. Use coarse candidates and zone sampling, then full comparison for the selected result. State heuristic and candidate/grid limitations.
+- `analysis.mjs`: `optimizePlan(scene, {count:2, kind:'sail', objective:'total'|'fair'}) -> {objects, comparison, objective, explanation, evaluated}`. Replace previously added objects, preserve fixed ones; deterministic greedy candidate search. The returned `objects` contains fixed and new facilities. Count is a max 1–4 added facilities, not a monetary budget. Pick only positive-benefit placements; return actual count. Avoid buildings; clamp within bounds. `total` minimizes total person-hours in direct sun. `fair` compares sorted occupied-zone shade fractions lexicographically from worst to best (leximin), then shaded person-hours for ties. Both search and final comparison use 30-minute, 2-metre sampling; only candidate positions are coarse. State heuristic and candidate/grid limitations.
 
 Analysis result:
 
@@ -58,7 +58,9 @@ Analysis result:
 
 ## Main agent owns
 
-`public/app.mjs`, `public/styles.css`, `public/index.html`, `public/presets.mjs`, `public/project.mjs`, `public/worker.mjs`, `server.mjs`, package/CI/docs. The app handles UI, state, validated persistence, scenario presets, event wiring, worker requests and exports. Rendering and analysis never mutate scene inputs.
+`public/app.mjs`, `public/styles.css`, `public/index.html`, `public/presets.mjs`, `public/project.mjs`, `public/worker.mjs`, `server.mjs`, package/CI/docs. The app handles UI, state, validated persistence, scenario presets, event wiring, worker requests and exports. Rendering and analysis never mutate scene inputs. Results carry scene revisions to reject stale calculations. User-input validation completes before local persistence or scene replacement; failed imports preserve both the current scene and the stored project.
+
+`public/report.mjs`: `createReportHtml({scene, comparison, hour, objective, explanation, svgMarkup}) -> string`. Standalone Chinese HTML report with print CSS, before/after numerical tables, modeled scene, editable-input assumptions, new facilities, sampling and source URLs. No runtime scripts or external assets. Dynamic text is escaped; SVG is reconstructed from a static allowlist. `objective:'manual'` is used after manual edits; prior optimization explanations are cleared when the scene changes.
 
 ## Evidence and limits
 

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6ef" />
+    <meta
+      name="description"
+      content="一把尺子量阴影不够，还要看它落在谁身上、几点发生。"
+    />
+    <title>共荫 · 让阴凉有去处</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#main" aria-label="共荫首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">共<span>荫</span></span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-english">COMMONSHADE</span>
+      </a>
+      <div class="project-chip"><span class="live-dot" aria-hidden="true"></span><span id="project-state">本地原型 · 草地边角</span></div>
+      <div class="top-actions">
+        <button class="text-button" id="reset-button" type="button" title="恢复一方小院的初始演示场景">恢复场景</button>
+        <button class="text-button" id="undo-button" type="button" title="撤销最近一次场地编辑" disabled>撤销</button>
+        <button class="text-button" id="import-button" type="button" title="导入项目文件">导入</button>
+        <button class="text-button" id="report-button" type="button" title="下载带图表和模型假设的独立 HTML 方案报告" disabled>方案报告</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden />
+        <button class="export-button" id="export-button" type="button"><span aria-hidden="true">↗</span> 导出场地</button>
+      </div>
+    </header>
+
+    <main id="main" class="layout">
+      <section class="field-column" aria-labelledby="main-title">
+        <div class="masthead-copy">
+          <p class="eyebrow"><span>OPEN FIELD NOTE</span><span aria-hidden="true">·</span><span>01 / SHARING SHADE</span></p>
+          <div class="title-row">
+            <div>
+              <h1 id="main-title">阴凉，有<span>分配方式。</span></h1>
+              <p class="intro">同一棵树，落在不同地方，是两种结果。<br class="desktop-break" />先看人在哪里、几点出现，再决定把荫留给谁。</p>
+            </div>
+            <button type="button" class="latitude-card" id="location-button" aria-label="修改模拟地点与计算日期">
+              <span class="latitude-symbol" aria-hidden="true">◌</span>
+              <span>SIMULATED PLACE</span>
+              <strong id="site-coordinate">31.23° N　121.47° E</strong>
+              <span class="location-edit-label">修改日期、位置与时区 ↗</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="model-strip" aria-label="日照模型范围">
+          <span class="model-sun" aria-hidden="true">☼</span>
+          <p><strong>我们计算直射日照与场地遮挡。</strong> 这是几何方案比较，不预测温度、UV 或健康风险。</p>
+          <button class="plain-info" id="method-button" type="button" aria-expanded="false" aria-controls="method-note">模型边界 <span aria-hidden="true">↗</span></button>
+        </section>
+        <p class="method-note" id="method-note" hidden>画布初始人数、地点与物件均为演示假设，不是真实测量。结果只积分当地 06:00–20:00 之间有阳光且有人在场的时段，以 30 分钟和 2 米网格采样。树冠是水平椭圆透光面，建筑是长方体，棚是水平矩形。百分比表示占用日间的等效遮蔽比例，不表示安全概率；所有人假设均匀分布在活动区。未计天气、地形、周边未录入建筑、漫反射与蒸散降温，不能用于建筑合规或健康判断。</p>
+
+        <section class="canvas-card" aria-labelledby="scene-title">
+          <div class="canvas-topline">
+            <div class="canvas-heading">
+              <span class="step-index">01</span>
+              <div>
+                <h2 id="scene-title">一方小院</h2>
+                <p>抬眼看影子的方向，停下看它落在哪一群人身上。</p>
+              </div>
+            </div>
+            <div class="view-controls">
+            <button class="baseline-button" id="baseline-button" type="button" aria-pressed="false">看现状</button>
+            <div class="view-switch" role="group" aria-label="场地显示层">
+              <button id="layer-shadows" class="view-tab is-active" type="button" aria-pressed="true"><span class="tab-dot tab-dot-shadow" aria-hidden="true"></span>日影</button>
+              <button id="layer-exposure" class="view-tab" type="button" aria-pressed="false"><span class="tab-dot tab-dot-exposure" aria-hidden="true"></span>暴露分布</button>
+            </div>
+            </div>
+          </div>
+
+          <div class="site-viewport" id="site-viewport">
+            <svg id="site-svg" class="site-svg" role="img" aria-label="可拖动编辑的小院日照场地示意图"></svg>
+            <div class="scene-disclaimer">示意沙盘 · 非实地测量</div>
+            <div id="selection-chip" class="selection-chip" hidden></div>
+          </div>
+
+          <div class="time-controller">
+            <div class="time-now"><span class="time-symbol" aria-hidden="true" id="sun-symbol">◷</span><div><span class="time-overline">LOCAL SOLAR SCENE</span><strong id="hour-readout">12:00</strong></div></div>
+            <div class="time-range-wrap">
+              <input id="hour-slider" type="range" min="6" max="19" step="0.25" value="12" aria-label="选择场地时间" />
+              <div class="time-ticks" aria-hidden="true"><span>06</span><span>09</span><span>12</span><span>15</span><span>19</span></div>
+            </div>
+            <span id="sun-readout" class="sun-angle">太阳位置计算中</span>
+          </div>
+        </section>
+
+        <section class="score-card" aria-labelledby="question-title">
+          <div class="score-intro">
+            <div class="score-icon" aria-hidden="true"><span>✳</span></div>
+            <div>
+              <h2 id="question-title">哪一块阴影，真正接住了人？</h2>
+              <p id="score-caption">同一份预算，试着放在不同的地方看看。</p>
+            </div>
+            <span id="analysis-status" class="analysis-state"><span></span><span>计算日照</span></span>
+          </div>
+          <div class="score-rule"></div>
+          <div class="score-columns" id="zone-list" aria-live="polite" aria-relevant="all">
+            <div class="loading-placeholder"><span class="placeholder-pulse"></span>正在计算日照如何分配…</div>
+          </div>
+          <div class="score-footnote"><span aria-hidden="true">⌁</span> 点选活动区域，可调整位置、人数与常见时段。</div>
+        </section>
+      </section>
+
+      <aside class="control-column" aria-label="场地方案设计">
+        <section class="design-card investment-card" aria-labelledby="plan-title">
+          <div class="panel-topline"><span class="panel-badge">02</span><span class="panel-kicker">CO-DESIGN TOOL</span><span class="panel-time" id="site-date-readout">JUN 21</span></div>
+          <h2 id="plan-title">怎么分这一片荫？</h2>
+          <p class="panel-intro">把树或棚放到沙盘上，场景里的阴影随位置生长。</p>
+
+          <div class="asset-row" aria-label="添加物件到场地">
+            <button class="asset-button" id="place-tree" type="button" aria-pressed="false"><span class="asset-symbol tree-symbol" aria-hidden="true">♧</span><span><strong>种一棵树</strong><small>成荫树冠 · 6 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
+            <button class="asset-button" id="place-sail" type="button" aria-pressed="false"><span class="asset-symbol sail-symbol" aria-hidden="true"><svg viewBox="0 0 30 30" fill="none"><path d="M4 19.6 15.3 5l10.1 14.8L4 19.6Z" fill="currentColor" fill-opacity=".24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 19.6v5M15.3 5v3M25.4 19.8v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span><strong>搭一座棚</strong><small>遮阳帆布 · 5 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
+          </div>
+          <p class="placement-hint" id="placement-hint" aria-live="polite" hidden>点击沙盘空位，放置新设施；拖动设施可调整位置。</p>
+
+          <div class="control-divider"></div>
+          <div class="facility-options">
+            <div class="field-label-row"><label for="facility-count">最多新建几座</label><output id="facility-count-readout" for="facility-count">2 座</output></div>
+            <label class="kind-label" for="facility-kind">比较哪一类</label>
+            <select id="facility-kind" aria-label="优化中新增的设施类型">
+              <option value="sail">快速搭设的遮阳棚</option>
+              <option value="tree">长期成荫的树冠</option>
+            </select>
+          </div>
+          <div class="stepper-control"><span class="stepper-hint">限制设施数量 · 不计价格</span><input id="facility-count" type="range" min="1" max="4" step="1" value="2" aria-label="可新增设施数量" /><div class="range-steps" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span></div></div>
+
+          <div class="field-label-row priority-label"><span>方案优先照顾</span><span class="private-tag">仅本机计算</span></div>
+          <fieldset class="priority-switch" aria-label="遮阴方案优化目标">
+            <legend class="sr-only">方案优先照顾</legend>
+            <label><input type="radio" name="objective" value="fair" checked /><span class="priority-dot fair-dot" aria-hidden="true"></span><span><strong>最晒的人</strong><small>先改善最少被遮荫的一群</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
+            <label><input type="radio" name="objective" value="total" /><span class="priority-dot total-dot" aria-hidden="true"></span><span><strong>更多人</strong><small>压低大家的总直晒人时</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
+          </fieldset>
+          <button class="primary-action" id="plan-button" type="button"><span>给出一个摆法</span><span class="action-arrow" aria-hidden="true">↗</span></button>
+          <p class="optimizer-caption">透明方案启发式搜索；可能存在其他更好的摆法。</p>
+        </section>
+
+        <section class="design-card group-card" aria-labelledby="groups-title">
+          <div class="group-card-heading">
+            <div><span class="panel-kicker">03 / OCCUPIED TIME</span><h2 id="groups-title">空间里的日常</h2></div>
+            <span class="people-symbol" aria-hidden="true">◎</span>
+          </div>
+          <p class="group-helper">这些是可改动的社区假设，不是真实人数。</p>
+          <div class="activity-list" id="activity-list"></div>
+          <section class="zone-editor" id="zone-editor" aria-label="编辑活动区域假设" hidden>
+            <div class="zone-editor-head"><strong>调整这群人的假设</strong><button type="button" id="close-zone-editor" class="icon-close" aria-label="关闭活动区域编辑">×</button></div>
+            <label class="editor-field" for="edit-label">活动名称
+              <input id="edit-label" type="text" maxlength="48" />
+            </label>
+            <div class="editor-input-pair">
+              <label class="editor-field" for="edit-people">同时在场人数
+                <input id="edit-people" type="number" inputmode="numeric" min="1" max="200" step="1" />
+              </label>
+              <label class="editor-field" for="edit-start">常见开始时刻
+                <input id="edit-start" type="number" inputmode="decimal" min="6" max="19" step="0.5" />
+              </label>
+              <label class="editor-field" for="edit-end">常见结束时刻
+                <input id="edit-end" type="number" inputmode="decimal" min="6" max="20" step="0.5" />
+              </label>
+            </div>
+            <div class="editor-geometry-grid">
+              <label class="editor-field" for="edit-zone-x">中心东向 / m<input id="edit-zone-x" type="number" step="0.5" /></label>
+              <label class="editor-field" for="edit-zone-z">中心南向 / m<input id="edit-zone-z" type="number" step="0.5" /></label>
+              <label class="editor-field" for="edit-zone-width">区域宽度 / m<input id="edit-zone-width" type="number" min="1" step="0.5" /></label>
+              <label class="editor-field" for="edit-zone-depth">区域深度 / m<input id="edit-zone-depth" type="number" min="1" step="0.5" /></label>
+            </div>
+            <p class="editor-note">只是输入中的人数与钟点。系统不会上传这些数据，也不会推算热伤害。</p>
+            <button type="button" class="delete-zone-button" id="delete-zone">移除这个活动区域</button>
+          </section>
+          <div class="activity-add-row"><button type="button" id="add-zone" class="add-zone-button"><span aria-hidden="true">＋</span> 添加一群人</button><span>你的场地 · 本机保存</span></div>
+        </section>
+
+        <section class="design-card object-editor" id="object-editor" aria-labelledby="object-editor-title" hidden>
+          <div class="zone-editor-head"><strong id="object-editor-title">物件尺寸与位置</strong><button type="button" id="close-object-editor" class="icon-close" aria-label="关闭物件编辑">×</button></div>
+          <p class="group-helper" id="object-editor-context"></p>
+          <div class="editor-geometry-grid">
+            <label class="editor-field" for="edit-object-x">中心东向 / m<input id="edit-object-x" type="number" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-z">中心南向 / m<input id="edit-object-z" type="number" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-width">宽度 / m<input id="edit-object-width" type="number" min="0.5" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-depth">深度 / m<input id="edit-object-depth" type="number" min="0.5" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-height">高度 / m<input id="edit-object-height" type="number" min="0.5" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-transmission">透射率 / %<input id="edit-object-transmission" type="number" min="0" max="100" step="1" /></label>
+          </div>
+          <button type="button" id="apply-object" class="dialog-save object-apply">应用物件假设</button>
+          <button type="button" id="delete-object" class="delete-zone-button">移除这个物件</button>
+        </section>
+
+        <details class="site-tools">
+          <summary>把这方小院改成自己的场地</summary>
+          <p>尺寸是草图估算；点选建筑可编辑位置与高度。</p>
+          <button type="button" id="place-building" class="secondary-action">＋ 添加现状建筑</button>
+          <button type="button" id="edit-site-button" class="secondary-action">场地尺寸、日期与地点 ↗</button>
+        </details>
+
+        <section class="discovery-note" aria-label="项目探索原则"><span class="discovery-sun" aria-hidden="true">☼</span><p>阴影可以画在地图上。<br />谁被它改变，得由人来决定。</p><span class="discovery-foot">FIELD NOTE · 01</span></section>
+      </aside>
+    </main>
+
+    <dialog id="site-dialog" class="site-dialog" aria-labelledby="site-dialog-title">
+      <form id="site-form" novalidate>
+        <div class="dialog-topline"><span class="panel-kicker">LOCATION &amp; DAYLIGHT</span><button type="button" id="cancel-site" class="icon-close" aria-label="取消更改">×</button></div>
+        <h2 id="site-dialog-title">换一个日子和地点</h2>
+        <p class="dialog-copy">太阳走过的角度不同，阴影也会不同。</p>
+        <label class="editor-field" for="site-title">场地名称<input id="site-title" type="text" maxlength="48" required /></label>
+        <div class="dialog-grid site-dimensions">
+          <label class="editor-field" for="site-width">场地宽度 / m<input id="site-width" type="number" min="8" max="200" step="1" required /></label>
+          <label class="editor-field" for="site-depth">场地深度 / m<input id="site-depth" type="number" min="8" max="200" step="1" required /></label>
+        </div>
+        <label class="editor-field" for="site-date">计算的本地日期
+          <input id="site-date" type="date" required />
+        </label>
+        <div class="dialog-grid">
+          <label class="editor-field" for="site-latitude">纬度
+            <input id="site-latitude" type="number" min="-90" max="90" step="0.01" required />
+          </label>
+          <label class="editor-field" for="site-longitude">经度
+            <input id="site-longitude" type="number" min="-180" max="180" step="0.01" required />
+          </label>
+          <label class="editor-field" for="site-offset">UTC 时区偏移
+            <input id="site-offset" type="number" min="-12" max="14" step="0.5" required />
+          </label>
+        </div>
+        <p class="editor-note">采用固定时区偏移；不自动处理夏令时。这里只计算直射日照模型。</p>
+        <div class="dialog-actions"><button id="cancel-site-secondary" class="dialog-cancel" type="button">取消</button><button class="dialog-save" type="submit">更新日照场景 <span aria-hidden="true">↗</span></button></div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="fatal-error" class="fatal-error" role="alert" hidden></div>
+    <footer class="page-footer"><a class="footer-brand" href="#main">COMMONSHADE / EVERONE</a><span>本机运行 · 不上传你的场地</span><span>直接日照 ≠ 气温与健康风险</span></footer>
+  </body>
+</html>

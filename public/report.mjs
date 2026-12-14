@@ -1,0 +1,449 @@
+const facilityNames = new Map([
+  ['tree', '树冠'], ['sail', '遮阳帆'], ['building', '建筑']
+]);
+const objectiveNames = new Map([
+  ['total', '减少总暴露：优先减少全体占用者的直射日照人时'],
+  ['fair', '照顾最晒的人：优先提升有日间占用群体中最低的遮阴比例']
+]);
+const svgTags = new Set([
+  'svg', 'g', 'defs', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse',
+  'line', 'polyline', 'polygon', 'text', 'tspan', 'linearGradient',
+  'radialGradient', 'stop', 'clipPath', 'filter', 'feGaussianBlur', 'feDropShadow'
+]);
+const svgNumericAttributes = new Set([
+  'viewBox', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
+  'width', 'height', 'dx', 'dy', 'opacity', 'fill-opacity', 'stroke-opacity',
+  'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'font-size',
+  'letter-spacing', 'word-spacing', 'offset', 'stop-opacity', 'stdDeviation', 'flood-opacity'
+]);
+const svgWordAttributes = new Set([
+  'preserveAspectRatio', 'fill-rule', 'clip-rule', 'stroke-linejoin',
+  'stroke-linecap', 'text-anchor', 'dominant-baseline', 'alignment-baseline',
+  'font-weight', 'font-style', 'font-variant-numeric', 'gradientUnits',
+  'spreadMethod', 'clipPathUnits', 'filterUnits', 'primitiveUnits', 'color-interpolation-filters'
+]);
+const svgIdentifier = /^[A-Za-z_][\w.-]*$/;
+const htmlEntities = new Map([
+  ['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;'], ['"', '&quot;'], ["'", '&#39;']
+]);
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => htmlEntities.get(character));
+}
+
+function number(value, digits = 2) {
+  return escapeHtml(value.toFixed(digits));
+}
+
+function timeLabel(hour) {
+  const minutes = Math.round(hour * 60);
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function offsetLabel(offset) {
+  const absolute = Math.abs(offset);
+  const label = Number.isInteger(absolute * 60) ? timeLabel(absolute) : `${absolute} 小时`;
+  return `UTC${offset < 0 ? '−' : '+'}${label}`;
+}
+
+function requireNumber(value, path, minimum = 0, maximum = Infinity) {
+  if (!Number.isFinite(value) || value < minimum || value > maximum) {
+    throw new TypeError(`报告数据不完整：${path} 必须是范围内的有限数值。`);
+  }
+}
+
+function requireText(value, path) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new TypeError(`报告数据不完整：${path} 必须是非空文本。`);
+  }
+}
+
+function validateReport(scene, comparison, hour) {
+  if (!scene?.site || !scene.bounds || !Array.isArray(scene.zones) || !Array.isArray(scene.objects)) {
+    throw new TypeError('报告需要完整的 scene.site、scene.bounds、scene.zones 和 scene.objects。');
+  }
+  requireText(scene.id, 'scene.id');
+  requireText(scene.title, 'scene.title');
+  requireText(scene.site.date, 'scene.site.date');
+  requireNumber(scene.site.latitude, 'scene.site.latitude', -90, 90);
+  requireNumber(scene.site.longitude, 'scene.site.longitude', -180, 180);
+  requireNumber(scene.site.utcOffset, 'scene.site.utcOffset', -14, 14);
+  requireNumber(hour, 'hour', 0, 24);
+  for (const field of ['width', 'depth']) {
+    requireNumber(scene.bounds[field], `scene.bounds.${field}`, Number.MIN_VALUE);
+  }
+
+  const ids = new Set();
+  for (const [collection, records] of [['objects', scene.objects], ['zones', scene.zones]]) {
+    for (const [index, record] of records.entries()) {
+      const path = `scene.${collection}[${index}]`;
+      requireText(record?.id, `${path}.id`);
+      if (ids.has(record.id)) throw new TypeError(`报告数据不完整：${path}.id 重复。`);
+      ids.add(record.id);
+      for (const field of ['x', 'z', 'width', 'depth']) {
+        requireNumber(record[field], `${path}.${field}`, field === 'x' || field === 'z' ? 0 : Number.MIN_VALUE);
+      }
+      if (collection === 'objects') {
+        if (!facilityNames.has(record.kind) || typeof record.added !== 'boolean') {
+          throw new TypeError(`报告数据不完整：${path}.kind 或 ${path}.added 无效。`);
+        }
+        requireNumber(record.height, `${path}.height`, Number.MIN_VALUE);
+        requireNumber(record.transmission, `${path}.transmission`, 0, 1);
+      } else {
+        requireText(record.label, `${path}.label`);
+        requireNumber(record.people, `${path}.people`);
+        requireNumber(record.start, `${path}.start`, 0, 24);
+        requireNumber(record.end, `${path}.end`, record.start, 24);
+      }
+    }
+  }
+
+  const zoneIds = new Set(scene.zones.map(zone => zone.id));
+  const results = {};
+  for (const name of ['baseline', 'proposal']) {
+    const result = comparison?.[name];
+    if (!result || !Array.isArray(result.zones) || result.zones.length !== zoneIds.size) {
+      throw new TypeError(`报告数据不完整：comparison.${name}.zones 必须覆盖全部区域。`);
+    }
+    for (const field of ['totalPersonHours', 'totalOccupiedPersonHours', 'daylightHours']) {
+      requireNumber(result[field], `comparison.${name}.${field}`);
+    }
+    requireNumber(result.protection, `comparison.${name}.protection`, 0, 1);
+    for (const field of ['stepMinutes', 'cellSize']) {
+      requireNumber(result[field], `comparison.${name}.${field}`, Number.MIN_VALUE);
+    }
+    const byId = new Map();
+    for (const [index, zone] of result.zones.entries()) {
+      const path = `comparison.${name}.zones[${index}]`;
+      if (!zoneIds.has(zone?.id) || byId.has(zone.id)) {
+        throw new TypeError(`报告数据不完整：${path}.id 必须与场景区域一一对应。`);
+      }
+      for (const field of ['exposureHours', 'shadeHours', 'personHours', 'scheduledHours']) {
+        requireNumber(zone[field], `${path}.${field}`);
+      }
+      requireNumber(zone.shadeFraction, `${path}.shadeFraction`, 0, 1);
+      byId.set(zone.id, zone);
+    }
+    results[name] = byId;
+  }
+  requireNumber(comparison.avoidedPersonHours, 'comparison.avoidedPersonHours');
+  requireNumber(comparison.improvementPercent, 'comparison.improvementPercent', 0, 100);
+  return results;
+}
+
+function decodeSvgEntities(value) {
+  const named = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]]);
+  return value.replace(/&(?:#(x[\da-f]+|\d+)|(amp|lt|gt|quot|apos));/gi, (_entity, numeric, name) => {
+    if (!numeric) return named.get(name.toLowerCase());
+    const code = /^x/i.test(numeric) ? parseInt(numeric.slice(1), 16) : Number(numeric);
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+      ? String.fromCodePoint(code) : '\ufffd';
+  });
+}
+
+function svgAttribute(name, rawValue) {
+  const value = decodeSvgEntities(rawValue).trim();
+  if (name === 'id') return svgIdentifier.test(value) ? `report-diagram-${value}` : null;
+  if (['fill', 'stroke', 'filter', 'clip-path'].includes(name)) {
+    const local = /^url\(\s*(['"]?)#([A-Za-z_][\w.-]*)\1\s*\)$/i.exec(value);
+    if (local) return `url(#report-diagram-${local[2]})`;
+    if (name === 'filter' || name === 'clip-path') return value === 'none' ? value : null;
+  }
+  if (['fill', 'stroke', 'stop-color', 'flood-color'].includes(name)) {
+    return /^(?:[a-z]+|#[\da-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d.,%+\s-]+\))$/i.test(value) ? value : null;
+  }
+  if (svgNumericAttributes.has(name)) return /^[-+.\deE%,\s]+$/.test(value) ? value : null;
+  if (svgWordAttributes.has(name)) return /^[\w\s-]+$/.test(value) ? value : null;
+  if (name === 'font-family') return /^[\p{L}\p{N}\s"',.-]+$/u.test(value) ? value : null;
+  if (name === 'd') return /^[MmZzLlHhVvCcSsQqTtAa\d\s.,+eE-]*$/.test(value) ? value : null;
+  if (name === 'points') return /^[-+.\deE,\s]+$/.test(value) ? value : null;
+  if (name === 'transform' || name === 'gradientTransform') {
+    return /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([-+.\deE,\s]+\)\s*)+$/.test(value) ? value : null;
+  }
+  return null;
+}
+
+// Rebuild only static renderer primitives; malformed XML fails closed in both Node and browsers.
+function sanitizeSvg(markup) {
+  if (typeof markup !== 'string' || !markup.trim()) return '';
+  const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(?:"[^"]*"|'[^']*'|[^'">])*?>|[^<]+/g;
+  const attributes = /\s+([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+  const stack = [];
+  const output = [];
+  let position = 0;
+  let rootSeen = false;
+  for (const tokenMatch of markup.matchAll(tokens)) {
+    if (tokenMatch.index !== position) return '';
+    const token = tokenMatch[0];
+    position += token.length;
+    if (token.startsWith('<!--')) continue;
+    if (token.startsWith('<![CDATA[')) {
+      if (stack.at(-1)?.emit) output.push(escapeHtml(token.slice(9, -3)));
+      else if (!stack.length) return '';
+      continue;
+    }
+    if (!token.startsWith('<')) {
+      if (stack.at(-1)?.emit) output.push(escapeHtml(decodeSvgEntities(token)));
+      else if (!stack.length && token.trim()) return '';
+      continue;
+    }
+    const tag = /^<(\/?)([A-Za-z][\w:-]*)([\s\S]*?)>$/.exec(token);
+    if (!tag) return '';
+    const [, closing, name, body] = tag;
+    if (closing) {
+      const opened = stack.pop();
+      if (body.trim() || opened?.name !== name) return '';
+      if (opened.emit) output.push(`</${name}>`);
+      continue;
+    }
+    if (!stack.length && (rootSeen || name !== 'svg')) return '';
+    const emit = (!rootSeen || stack.at(-1)?.emit) && svgTags.has(name) && (name !== 'svg' || !rootSeen);
+    rootSeen = true;
+    const selfClosing = /\/$/.test(body);
+    const source = selfClosing ? body.slice(0, -1) : body;
+    const safeAttributes = [];
+    const seen = new Set();
+    let attributePosition = 0;
+    while (source.slice(attributePosition).trim()) {
+      attributes.lastIndex = attributePosition;
+      const attribute = attributes.exec(source);
+      if (!attribute || seen.has(attribute[1].toLowerCase())) return '';
+      seen.add(attribute[1].toLowerCase());
+      attributePosition = attributes.lastIndex;
+      if (emit) {
+        const value = svgAttribute(attribute[1], attribute[2] ?? attribute[3]);
+        if (value !== null) safeAttributes.push(` ${attribute[1]}="${escapeHtml(value)}"`);
+      }
+    }
+    if (emit) {
+      const rootAttributes = name === 'svg' ? ' xmlns="http://www.w3.org/2000/svg" role="img" aria-label="场地静态图，详细指标见报告表格"' : '';
+      output.push(`<${name}${rootAttributes}${safeAttributes.join('')}>`);
+      if (selfClosing) output.push(`</${name}>`);
+    }
+    if (!selfClosing) stack.push({ name, emit });
+  }
+  return rootSeen && position === markup.length && !stack.length ? output.join('') : '';
+}
+
+function shadeCell(result) {
+  const fraction = result.scheduledHours > 0 ? `${number(result.shadeFraction * 100)}%` : '—';
+  return `<td class="numeric">${fraction}<small>${number(result.shadeHours)} h 等效遮阴 / 人</small></td>`;
+}
+
+function groupRows(scene, results) {
+  return scene.zones.map(zone => {
+    const baseline = results.baseline.get(zone.id);
+    const proposal = results.proposal.get(zone.id);
+    return `<tr>
+      <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
+      <td class="numeric">${number(zone.people, 0)}</td>
+      <td>${escapeHtml(timeLabel(zone.start))}–${escapeHtml(timeLabel(zone.end))}<small>日间占用：<br>前 ${number(baseline.scheduledHours)} h / 后 ${number(proposal.scheduledHours)} h</small></td>
+      ${shadeCell(baseline)}<td class="numeric">${number(baseline.exposureHours)}</td><td class="numeric">${number(baseline.personHours)}</td>
+      ${shadeCell(proposal)}<td class="numeric">${number(proposal.exposureHours)}</td><td class="numeric">${number(proposal.personHours)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" class="empty">未设置使用区域；没有可分配到群体的日照指标。</td></tr>';
+}
+
+function facilityRows(objects) {
+  return objects.map(object => `<tr>
+    <th scope="row">${escapeHtml(facilityNames.get(object.kind))}<small>${escapeHtml(object.id)}</small></th>
+    <td class="numeric">x ${number(object.x)} / z ${number(object.z)}</td>
+    <td class="numeric">${number(object.width)} × ${number(object.depth)}</td>
+    <td class="numeric">${number(object.height)}</td>
+    <td class="numeric">${number(object.transmission * 100)}%</td>
+  </tr>`).join('') || '<tr><td colspan="5" class="empty">没有新增设施；当前方案与基准使用相同的设施。</td></tr>';
+}
+
+function methodRow(label, result) {
+  const protection = result.totalOccupiedPersonHours > 0 ? `${number(result.protection * 100)}%` : '—';
+  return `<tr><th scope="row">${escapeHtml(label)}</th><td class="numeric">${number(result.stepMinutes)}</td><td class="numeric">${number(result.cellSize)}</td><td class="numeric">${number(result.daylightHours)}</td><td class="numeric">${number(result.totalOccupiedPersonHours)}</td><td class="numeric">${protection}</td></tr>`;
+}
+
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '' }) {
+  const results = validateReport(scene, comparison, hour);
+  const added = scene.objects.filter(object => object.added);
+  const svg = sanitizeSvg(svgMarkup);
+  const offset = offsetLabel(scene.site.utcOffset);
+  const objectiveText = objectiveNames.get(objective) ?? (objective ? `其他目标：${String(objective)}` : '手动方案 / 未指定优化目标');
+  const explanationText = String(explanation ?? '').trim() || '本报告记录当前方案；未提供自动布置说明，不能据此推断方案经过优化。';
+  const improvement = comparison.baseline.totalPersonHours > 0
+    ? `相对基准减少 ${number(comparison.improvementPercent)}%`
+    : '基准直射人时为 0；相对减少比例不适用。';
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>${escapeHtml(scene.title)} · 共荫场景报告</title>
+  <style>
+    :root { color-scheme: light; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #263e35; background: #e9eee8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-size: 14px; line-height: 1.75; }
+    main { max-width: 1100px; margin: 36px auto; padding: 48px 52px; background: #fffef9; border-top: 5px solid #39705b; box-shadow: 0 10px 44px #263e3512; }
+    header { border-bottom: 1px solid #cbd5ca; padding-bottom: 24px; }
+    .eyebrow, .section-number { color: #52725f; font-size: 11px; letter-spacing: .13em; }
+    h1 { margin: 12px 0 6px; font-family: "Songti SC", SimSun, serif; font-size: 36px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+    .subtitle { margin: 0; color: #586a5d; }
+    .metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin: 22px 0 0; }
+    .metadata div { min-width: 0; }
+    dt { font-size: 11px; color: #647568; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    section { margin-top: 30px; }
+    h2 { font-size: 19px; font-weight: 600; margin: 2px 0 12px; }
+    p { margin: 8px 0; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #cbd5ca; margin-top: 18px; }
+    .metric { padding: 18px; min-width: 0; }
+    .metric + .metric { border-left: 1px solid #cbd5ca; }
+    .metric dt { font-size: 12px; }
+    .metric dd { font-size: 32px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+    .metric small { font-size: 11px; color: #586a5d; }
+    .metric:last-child { background: #edf3e9; }
+    .note { color: #586a5d; font-size: 12px; }
+    figure { margin: 24px 0 0; padding: 16px; border: 1px solid #d9dfd3; break-inside: avoid; }
+    figure svg { display: block; width: 100%; height: auto; max-height: 420px; }
+    figcaption { margin-top: 12px; color: #586a5d; font-size: 11px; }
+    .empty { padding: 24px 12px; text-align: center; color: #647568; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; line-height: 1.55; }
+    caption { text-align: left; color: #586a5d; font-size: 11px; padding: 0 0 10px; }
+    th, td { padding: 10px 7px; text-align: left; border-bottom: 1px solid #dce2d8; vertical-align: top; overflow-wrap: anywhere; }
+    thead th { color: #405e4c; background: #eef2e9; font-weight: 600; }
+    thead tr:first-child th { border-top: 1px solid #cbd5ca; }
+    tbody th { font-weight: 500; }
+    tbody tr:nth-child(even) { background: #f8f9f3; }
+    small { display: block; color: #647568; font-size: 10px; font-weight: 400; }
+    .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+    .group-name { width: 17%; }
+    .group-people { width: 6%; }
+    .group-window { width: 19%; }
+    .explanation { padding: 14px 18px; border-left: 3px solid #97ad91; background: #f4f6ee; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .limits { padding-left: 20px; }
+    .limits li { margin: 7px 0; }
+    a { color: #285d49; text-underline-offset: 3px; overflow-wrap: anywhere; }
+    .source-url { display: block; color: #586a5d; font-size: 10px; }
+    footer { border-top: 1px solid #cbd5ca; margin-top: 30px; padding-top: 12px; font-size: 11px; color: #647568; }
+    @media (max-width: 700px) {
+      main { margin: 0; padding: 24px 18px; }
+      h1 { font-size: 28px; }
+      .metadata { grid-template-columns: 1fr; }
+      .metric { padding: 12px 8px; }
+      .metric dd { font-size: 23px; }
+      .groups { min-width: 700px; }
+    }
+    @page { size: A4; margin: 16mm 13mm; }
+    @media print {
+      :root, body { background: white; color: #20382d; font-size: 10pt; }
+      main { width: auto; max-width: none; margin: 0; padding: 0; border-top-width: 2pt; box-shadow: none; }
+      header { padding-top: 5mm; padding-bottom: 4mm; }
+      h1 { font-size: 25pt; }
+      h2 { font-size: 14pt; break-after: avoid; }
+      .metadata { grid-template-columns: 1fr 1fr; gap: 2mm 6mm; margin-top: 4mm; }
+      section { margin-top: 6mm; }
+      .metrics, tr, .explanation { break-inside: avoid; }
+      .metric { padding: 3mm; }
+      .metric dd { font-size: 23pt; }
+      figure { padding: 3mm; margin-top: 5mm; }
+      figure svg { max-height: 90mm; }
+      .table-wrap { overflow: visible; }
+      table, .groups { min-width: 0; font-size: 8pt; }
+      th, td { padding: 2mm 1.2mm; }
+      thead { display: table-header-group; }
+      caption { break-after: avoid; }
+      small, .source-url { font-size: 7pt; }
+      footer { margin-top: 6mm; }
+      a { color: inherit; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">共荫 / COMMONSHADE · 场景报告</div>
+    <h1>${escapeHtml(scene.title)}</h1>
+    <p class="subtitle">让遮阴落在人们停留的地方 · 直射日照分配记录</p>
+    <dl class="metadata">
+      <div><dt>分析日期</dt><dd>${escapeHtml(scene.site.date)}</dd></div>
+      <div><dt>场地位置</dt><dd>纬度 ${number(scene.site.latitude, 5)}° / 经度 ${number(scene.site.longitude, 5)}°</dd></div>
+      <div><dt>本地民用时间</dt><dd>${escapeHtml(offset)}，固定偏移；不自动切换夏令时</dd></div>
+      <div><dt>场地尺寸与标识</dt><dd>${number(scene.bounds.width)} × ${number(scene.bounds.depth)} m · ${escapeHtml(scene.id)}</dd></div>
+    </dl>
+  </header>
+
+  <section aria-labelledby="summary-heading">
+    <div class="section-number">01 / 对比结果</div>
+    <h2 id="summary-heading">同一日、同一群体，实施前与实施后</h2>
+    <p>基准保留既有设施、移除全部新增设施；当前方案包含 ${number(added.length, 0)} 项新增设施与 ${number(scene.objects.length - added.length, 0)} 项既有设施。两者使用相同的场地、日期与占用假设。</p>
+    <dl class="metrics">
+      <div class="metric"><dt>实施前 · 直射日照人时</dt><dd>${number(comparison.baseline.totalPersonHours)}</dd><small>人·小时 / 分析日</small></div>
+      <div class="metric"><dt>实施后 · 直射日照人时</dt><dd>${number(comparison.proposal.totalPersonHours)}</dd><small>人·小时 / 分析日</small></div>
+      <div class="metric"><dt>减少的直射日照人时</dt><dd>${number(comparison.avoidedPersonHours)}</dd><small>${improvement}</small></div>
+    </dl>
+    <p class="note">1 人时 = 1 人在区域平均条件下累计 1 小时等效直射日照。数值按两位小数显示，舍入不代表模型精度。</p>
+    <figure>
+      ${svg || '<p class="empty">未附场地图，或图形未通过静态 SVG 检查。数值记录见下列表格。</p>'}
+      <figcaption>图 1 · 当前视图快照，${escapeHtml(timeLabel(hour))}（${escapeHtml(offset)}）。图层及基准 / 方案状态由调用方快照决定；读图时刻不改变 06:00–20:00 的全天统计。</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="groups-heading">
+    <div class="section-number">02 / 谁获得了遮阴</div>
+    <h2 id="groups-heading">每个使用群体都保留在账上</h2>
+    <div class="table-wrap">
+      <table class="groups">
+        <caption>群体与占用时段；遮阴比例及等效直射时长为区域面积加权平均，直射人时另按人数加权。</caption>
+        <colgroup><col class="group-name"><col class="group-people"><col class="group-window"></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+        <thead>
+          <tr><th scope="col" rowspan="2">使用群体 / 区域</th><th scope="col" rowspan="2">人数</th><th scope="col" rowspan="2">占用时段</th><th scope="colgroup" colspan="3">实施前 · 基准</th><th scope="colgroup" colspan="3">实施后 · 当前方案</th></tr>
+          <tr><th scope="col">遮阴比例</th><th scope="col">直射小时 / 人</th><th scope="col">直射人时</th><th scope="col">遮阴比例</th><th scope="col">直射小时 / 人</th><th scope="col">直射人时</th></tr>
+        </thead>
+        <tbody>${groupRows(scene, results)}</tbody>
+      </table>
+    </div>
+    <p class="note">日间占用是占用时段与分析窗口、日照条件相交后的采样时长。“—”表示无日间占用，比例不适用（引擎约定为 0）；人数为 0 的区域仍展示几何结果，但不贡献人时。分组人数不去重。</p>
+  </section>
+
+  <section aria-labelledby="facilities-heading">
+    <div class="section-number">03 / 当前干预</div>
+    <h2 id="facilities-heading">新增设施清单</h2>
+    <table>
+      <caption>全部位置为中心坐标，单位为米；x 向东，z 向南，高度向上。透射率 0% 表示不透光，100% 表示完全透过。</caption>
+      <thead><tr><th scope="col">设施 / 标识</th><th scope="col">中心 x / z（m）</th><th scope="col">宽 × 深（m）</th><th scope="col">高度（m）</th><th scope="col">透射率</th></tr></thead>
+      <tbody>${facilityRows(added)}</tbody>
+    </table>
+    <p><strong>方案目标：</strong>${escapeHtml(objectiveText)}</p>
+    <p class="explanation">${escapeHtml(explanationText)}</p>
+  </section>
+
+  <section aria-labelledby="method-heading">
+    <div class="section-number">04 / 计算依据</div>
+    <h2 id="method-heading">把采样设置和假设一起带走</h2>
+    <table>
+      <caption>前后分析设置分别记录；日照时长仅指 06:00–20:00 分析窗口内的采样日照时长。</caption>
+      <thead><tr><th scope="col">分析</th><th scope="col">时间步长（分钟）</th><th scope="col">空间采样（m）</th><th scope="col">窗口内日照（h）</th><th scope="col">日间占用人时</th><th scope="col">总遮阴比例</th></tr></thead>
+      <tbody>${methodRow('实施前 · 基准', comparison.baseline)}${methodRow('实施后 · 当前方案', comparison.proposal)}</tbody>
+    </table>
+    <p>分析窗口固定为本地民用时间 06:00–20:00；仅在太阳位于地平线以上、且区域被占用时累计暴露。时间积分采用区间中点采样；空间采样方格裁切至区域边缘，按实际面积加权。每个群体的等效直射小时乘以人数，再求和得到总直射日照人时。</p>
+    <p>区域遮阴比例 = 1 − 等效直射小时 / 日间占用小时；总遮阴比例 = 1 − 总直射人时 / 日间占用人时。重叠树冠与遮阳帆的透射率相乘；半透覆盖形成的是<strong>等效时长</strong>，不等于二元阴影时长或太阳能量。</p>
+    <ul class="limits">
+      <li>人数与时段是可编辑的规划假设；人数在时段内保持不变，人在区域内视为均匀分布。没有模拟个人移动轨迹，分组之间也未去重。</li>
+      <li>地面视为平坦；建筑为不透光长方体，树冠为给定高度的水平椭圆冠面，遮阳帆为水平矩形。树冠宽深为两个直径，冠面高度不代表幼树生长预测；新增树冠按已具备的成熟冠幅建模。</li>
+      <li>未纳入天气、云层、散射与反射辐射、地形起伏、叶片季节变化及真实光谱透射。采样、太阳位置近似及近地平线条件会带来误差。</li>
+      <li>若使用自动布置，确定性贪心启发式受候选位置、固定设施尺寸与粗采样限制，不保证全局最优。具体搜索设置以方案说明为准，设施数量不是货币预算。</li>
+      <li>本报告仅描述模型中的直射日照暴露，不推断温度、紫外线（UV）剂量或健康安全，也不评估成本、结构稳定、施工许可或工程适用性。演示场地为虚构；实际场地需另行测量与专业核验。</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="sources-heading">
+    <div class="section-number">05 / 可核查来源</div>
+    <h2 id="sources-heading">参考资料</h2>
+    <p><a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html" rel="noreferrer">NOAA · 太阳位置计算方法与精度说明</a><span class="source-url">https://gml.noaa.gov/grad/solcalc/calcdetails.html</span></p>
+    <p><a href="https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands" rel="noreferrer">EPA · 树木与植被的遮阴背景资料</a><span class="source-url">https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands</span></p>
+    <p class="note">NOAA 提供太阳计算参考；EPA 提供一般背景，不能据此把本模型结果换算为温度、紫外线剂量或健康收益。这些来源不表示机构为本方案背书。</p>
+  </section>
+  <footer>共荫 / Commonshade · 本地优先的参与式遮阴设计原型 · 静态报告，可离线阅读或使用浏览器打印 / 另存为 PDF。</footer>
+</main>
+</body>
+</html>`;
+}

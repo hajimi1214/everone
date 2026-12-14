@@ -1,0 +1,673 @@
+import { sunPosition } from './engine/solar.mjs';
+import { createWorldView } from './world.mjs';
+import { sampleScene, cloneScene } from './presets.mjs';
+import { validateProject, parseProject, saveProject, loadSavedProject, exportProject } from './project.mjs';
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const analysisOptions = { stepMinutes: 30, cellSize: 2 };
+const zoneColors = ['#d5815a', '#d5ae67', '#819d9c', '#8c89aa', '#789d78'];
+const zoneLabels = ['活动区', '社区花园', '临时等候'];
+const state = {
+  scene: null,
+  layer: 'shadows',
+  baseline: false,
+  hour: 12,
+  objective: 'fair',
+  facilityCount: 2,
+  facilityKind: 'sail',
+  selectedId: null,
+  placing: null,
+  comparison: null,
+  analysisBusy: false,
+  optimizerBusy: false,
+  analysisRevision: 0,
+  worker: null,
+  pendingTasks: new Map(),
+  taskId: 0,
+  toastTimer: null,
+  zoneEditorId: null,
+  objectEditorId: null,
+  explanation: '',
+  appliedObjective: 'manual',
+  history: [],
+  lastMoveId: null,
+  lastMoveAt: 0,
+  siteDialog: null
+};
+
+const objectNames = { tree: '树冠', sail: '遮阳棚', building: '建筑' };
+
+function makeScene() {
+  const saved = loadSavedProject();
+  const candidate = saved ?? cloneScene(sampleScene);
+  const issues = validateProject(candidate);
+  return issues.length === 0 ? candidate : cloneScene(sampleScene);
+}
+
+function formatHour(hour) {
+  const hours = Math.floor(hour);
+  const minutes = Math.round((hour - hours) * 60);
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function formatNumber(value, digits = 1) {
+  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);
+}
+
+function readableDate(date) {
+  const parsed = new Date(`${date}T12:00:00Z`);
+  return new Intl.DateTimeFormat('en', { month: 'short', day: '2-digit', timeZone: 'UTC' }).format(parsed).toUpperCase();
+}
+
+function notify(message) {
+  const toast = $('#toast');
+  toast.textContent = message;
+  toast.classList.add('is-visible');
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 3400);
+}
+
+function setStateLabel(message, tone = 'ready') {
+  const label = $('#analysis-status');
+  label.classList.toggle('is-working', tone === 'working');
+  label.classList.toggle('has-error', tone === 'error');
+  label.querySelector('span:last-child').textContent = message;
+}
+
+function rememberScene() {
+  if (!state.scene) return;
+  state.history.push(structuredClone(state.scene));
+  if (state.history.length > 24) state.history.shift();
+  $('#undo-button').disabled = state.history.length === 0;
+}
+
+function replaceScene(nextScene, message = '', remember = true) {
+  const issues = validateProject(nextScene);
+  if (issues.length) {
+    notify(`场景没有保存：${issues[0].path} ${issues[0].message}`);
+    return false;
+  }
+  const acceptedScene = structuredClone(nextScene);
+  try { saveProject(acceptedScene); }
+  catch (error) { notify(error.message || '无法保存；当前布置保持不变'); return false; }
+  if (remember) rememberScene();
+  state.scene = acceptedScene;
+  state.selectedId = null;
+  state.placing = null;
+  state.comparison = null;
+  state.explanation = '';
+  state.appliedObjective = 'manual';
+  state.lastMoveId = null;
+  $('#report-button').disabled = true;
+  state.zoneEditorId = null;
+  closeZoneEditor();
+  closeObjectEditor();
+  updateStaticText();
+  renderActivities();
+  syncPlacementButtons();
+  renderWorld();
+  requestAnalysis(message);
+  return true;
+}
+
+function updateStaticText() {
+  const site = state.scene.site;
+  $('#project-state').textContent = `本地原型 · ${state.scene.title}`;
+  $('#scene-title').textContent = state.scene.title;
+  $('#site-coordinate').textContent = `${Math.abs(site.latitude).toFixed(2)}° ${site.latitude >= 0 ? 'N' : 'S'}　${Math.abs(site.longitude).toFixed(2)}° ${site.longitude >= 0 ? 'E' : 'W'}`;
+  $('#site-date-readout').textContent = readableDate(site.date);
+  $('#site-dialog-title').textContent = `换一个日子和地点`;
+  $('#hour-readout').textContent = formatHour(state.hour);
+}
+
+function createWorker() {
+  if (typeof Worker === 'undefined') return null;
+  try {
+    const worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', (event) => {
+      const task = state.pendingTasks.get(event.data?.requestId);
+      if (!task) return;
+      state.pendingTasks.delete(event.data.requestId);
+      if (event.data.ok) task.resolve(event.data.result);
+      else task.reject(Object.assign(new Error(event.data.error?.message ?? '计算失败'), event.data.error));
+    });
+    const failPending = (message) => {
+      for (const task of state.pendingTasks.values()) task.reject(new Error(message));
+      state.pendingTasks.clear();
+      worker.terminate();
+      if (state.worker === worker) state.worker = null;
+    };
+    worker.addEventListener('error', (event) => failPending(`本地计算线程未能启动：${event.message || '模块导入失败'}`));
+    worker.addEventListener('messageerror', () => failPending('本地计算线程返回了无法读取的结果。'));
+    return worker;
+  } catch { return null; }
+}
+
+function runTask(type, payload) {
+  if (!state.worker) return Promise.reject(new Error('当前浏览器不支持本地计算线程'));
+  const requestId = ++state.taskId;
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      const task = state.pendingTasks.get(requestId);
+      if (!task) return;
+      state.pendingTasks.delete(requestId);
+      const worker = state.worker;
+      state.worker = null;
+      worker?.terminate();
+      task.reject(new Error('本地计算线程超时，已切换到页面内计算。'));
+    }, 5000);
+    state.pendingTasks.set(requestId, {
+      resolve: (value) => { clearTimeout(timeout); resolve(value); },
+      reject: (error) => { clearTimeout(timeout); reject(error); }
+    });
+    try { state.worker.postMessage({ requestId, type, payload }); }
+    catch (error) { state.pendingTasks.delete(requestId); clearTimeout(timeout); reject(error); }
+  });
+}
+
+function fallbackTask(type, payload) {
+  return import('./engine/analysis.mjs').then(({ analyzePlan, comparePlans, optimizePlan }) => {
+    if (type === 'analyze') return analyzePlan(payload.scene, payload.options);
+    if (type === 'compare') return comparePlans(payload.scene, payload.options);
+    return optimizePlan(payload.scene, payload.options);
+  });
+}
+
+async function compute(type, payload) {
+  if (!state.worker) return fallbackTask(type, payload);
+  try { return await runTask(type, payload); }
+  catch (error) {
+    if (!state.worker) return fallbackTask(type, payload);
+    throw error;
+  }
+}
+
+async function requestAnalysis(message = '') {
+  if (!state.scene) return;
+  const revision = ++state.analysisRevision;
+  const snapshot = structuredClone(state.scene);
+  state.analysisBusy = true;
+  if (!state.optimizerBusy) setStateLabel('计算日照', 'working');
+  $('#plan-button').disabled = true;
+  try {
+    const comparison = await compute('compare', { scene: snapshot, options: analysisOptions });
+    if (revision !== state.analysisRevision) return;
+    state.comparison = comparison;
+    $('#report-button').disabled = false;
+    renderActivities();
+    renderWorld();
+    setStateLabel('已更新');
+    if (message) notify(message);
+  } catch (error) {
+    if (revision !== state.analysisRevision) return;
+    setStateLabel('计算失败', 'error');
+    notify(error.message || '计算失败，请检查场景数据');
+  } finally {
+    if (revision === state.analysisRevision) {
+      state.analysisBusy = false;
+      $('#plan-button').disabled = state.optimizerBusy;
+    }
+  }
+}
+
+function renderWorld() {
+  if (!state.world) return;
+  state.world.render({ scene: state.scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline });
+  updateSunReadout();
+  const selected = [...state.scene.objects, ...state.scene.zones].find((item) => item.id === state.selectedId);
+  const chip = $('#selection-chip');
+  if (selected) {
+    chip.hidden = false;
+    const label = document.createElement('span');
+    label.textContent = selected.kind ? `${objectNames[selected.kind]} · ${selected.added ? '可调整' : '固定物件'}` : selected.label;
+    chip.replaceChildren(label);
+    if (selected.kind && selected.added) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '移除';
+      remove.setAttribute('aria-label', `移除${objectNames[selected.kind]}`);
+      remove.addEventListener('click', removeSelectedObject);
+      chip.append(remove);
+    }
+  } else chip.hidden = true;
+}
+
+function updateSunReadout() {
+  const position = sunPosition(state.scene.site, state.hour);
+  const altitude = Math.max(0, position.altitude);
+  $('#sun-readout').textContent = altitude > 0 ? `高度 ${Math.round(altitude)}° · ${Math.round(position.azimuth)}°` : '太阳在地平线下';
+  $('#sun-symbol').textContent = altitude > 0 ? '☼' : '◌';
+  $('#hour-readout').textContent = formatHour(state.hour);
+}
+
+function setLayer(layer) {
+  state.layer = layer;
+  $('#layer-shadows').classList.toggle('is-active', layer === 'shadows');
+  $('#layer-exposure').classList.toggle('is-active', layer === 'exposure');
+  $('#layer-shadows').setAttribute('aria-pressed', String(layer === 'shadows'));
+  $('#layer-exposure').setAttribute('aria-pressed', String(layer === 'exposure'));
+  renderWorld();
+}
+
+function renderActivities() {
+  const list = $('#activity-list');
+  if (!state.scene) return;
+  const displayed = state.baseline ? state.comparison?.baseline : state.comparison?.proposal;
+  const byId = new Map(displayed?.zones?.map((zone) => [zone.id, zone]) ?? []);
+  list.replaceChildren(...state.scene.zones.map((zone) => {
+    const result = byId.get(zone.id);
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `activity-card${state.selectedId === zone.id ? ' is-selected' : ''}`;
+    item.style.setProperty('--zone-color', zone.color);
+    item.setAttribute('aria-label', `编辑${zone.label}活动区域`);
+    item.innerHTML = `<span class="zone-dot" aria-hidden="true"></span><span class="activity-details"><strong>${escapeHtml(zone.label)}</strong><small>${zone.people} 人 · ${formatHour(zone.start)}–${formatHour(zone.end)}</small></span><span class="activity-exposure">${result ? formatNumber(result.shadeFraction * 100, 0) : '—'}%<span>被遮蔽</span></span>`;
+    item.addEventListener('click', () => openZoneEditor(zone.id));
+    return item;
+  }));
+  if (!state.scene.zones.length) {
+    const empty = document.createElement('p');
+    empty.className = 'group-helper';
+    empty.textContent = '还没有活动区域；在沙盘里放一块，或点击下方添加。';
+    list.append(empty);
+  }
+  const footnote = $('.score-footnote');
+  if (state.comparison) {
+    const gain = state.comparison.avoidedPersonHours;
+    $('#score-caption').textContent = state.baseline
+      ? `正在看现状：${formatNumber(state.comparison.baseline.totalPersonHours)} 人时直射暴露。`
+      : gain > 0 ? `现状 ${formatNumber(state.comparison.baseline.totalPersonHours)} → 方案 ${formatNumber(state.comparison.proposal.totalPersonHours)} 人时，少 ${formatNumber(gain)}。`
+        : '先放置一座树或棚，再看谁得到更多阴凉。';
+  }
+  footnote.innerHTML = `<span aria-hidden="true">⌁</span> 点击活动区域，可调整位置、人数与常见时段。`;
+  updateZoneScores();
+}
+
+function updateZoneScores() {
+  const wrap = $('#zone-list');
+  const results = (state.baseline ? state.comparison?.baseline : state.comparison?.proposal)?.zones ?? [];
+  if (!state.scene || !results.length) {
+    wrap.innerHTML = '<div class="loading-placeholder"><span class="placeholder-pulse"></span>添加活动区域后，这里会显示谁得到阴凉。</div>';
+    return;
+  }
+  wrap.replaceChildren(...results.map((result) => {
+    const zone = state.scene.zones.find((candidate) => candidate.id === result.id);
+    const article = document.createElement('article');
+    article.className = 'zone-score';
+    article.style.setProperty('--zone-color', zone?.color ?? '#7d9779');
+    article.innerHTML = `<div class="zone-score-heading"><span class="zone-dot" aria-hidden="true"></span><span class="zone-name">${escapeHtml(zone?.label ?? result.id)}</span><span class="zone-fraction">${formatNumber(result.shadeFraction * 100, 0)}%</span></div><div class="zone-scale"><span></span></div><div class="zone-hours-row"><span class="zone-hours">${formatNumber(result.shadeHours, 1)} h 阴凉</span><span class="zone-human-hours">${formatNumber(result.personHours, 1)} 人时直射</span></div>`;
+    article.querySelector('.zone-scale > span').style.width = `${Math.max(0, Math.min(100, result.shadeFraction * 100))}%`;
+    article.querySelector('.zone-dot').style.color = zone?.color ?? '#7d9779';
+    return article;
+  }));
+}
+
+function openZoneEditor(id) {
+  const zone = state.scene.zones.find((item) => item.id === id);
+  if (!zone) return;
+  state.selectedId = id;
+  state.zoneEditorId = id;
+  $('#zone-editor').hidden = false;
+  $('#edit-label').value = zone.label;
+  $('#edit-people').value = zone.people;
+  $('#edit-start').value = zone.start;
+  $('#edit-end').value = zone.end;
+  $('#edit-zone-x').value = zone.x;
+  $('#edit-zone-z').value = zone.z;
+  $('#edit-zone-width').value = zone.width;
+  $('#edit-zone-depth').value = zone.depth;
+  closeObjectEditor();
+  renderActivities();
+  renderWorld();
+  $('#edit-label').focus();
+}
+
+function closeZoneEditor() {
+  $('#zone-editor').hidden = true;
+  state.zoneEditorId = null;
+}
+
+function updateOpenZone() {
+  const id = state.zoneEditorId;
+  const existing = state.scene?.zones.find((item) => item.id === id);
+  if (!existing) return;
+  const label = $('#edit-label').value.trim();
+  const people = Number($('#edit-people').value);
+  const start = Number($('#edit-start').value);
+  const end = Number($('#edit-end').value);
+  if (!label || !Number.isFinite(people) || !Number.isFinite(start) || !Number.isFinite(end) || people < 1 || start < 6 || end > 20 || end <= start) {
+    notify('请填写有效的名称、人数和时段（结束时间要晚于开始时间）。');
+    return;
+  }
+  const next = structuredClone(state.scene);
+  const updated = next.zones.find((item) => item.id === id);
+  updated.label = label;
+  updated.people = Math.round(people);
+  updated.start = start;
+  updated.end = end;
+  for (const field of ['x', 'z', 'width', 'depth']) updated[field] = Number($(`#edit-zone-${field}`).value);
+  if (replaceScene(next)) openZoneEditor(id);
+}
+
+function openObjectEditor(id) {
+  const object = state.scene.objects.find((item) => item.id === id);
+  if (!object) return;
+  closeZoneEditor();
+  state.objectEditorId = id;
+  $('#object-editor').hidden = false;
+  $('#object-editor-title').textContent = `${objectNames[object.kind]} · 尺寸与位置`;
+  $('#object-editor-context').textContent = object.added ? '改变提案设施；只影响方案结果。' : '这是现状的一部分；修改后现状与方案一并重算。';
+  for (const field of ['x', 'z', 'width', 'depth', 'height']) $(`#edit-object-${field}`).value = object[field];
+  $('#edit-object-transmission').value = Math.round(object.transmission * 100);
+  $('#edit-object-transmission').disabled = object.kind === 'building';
+}
+
+function closeObjectEditor() {
+  state.objectEditorId = null;
+  $('#object-editor').hidden = true;
+}
+
+function updateObject() {
+  const id = state.objectEditorId;
+  const next = structuredClone(state.scene);
+  const object = next.objects.find((item) => item.id === id);
+  if (!object) return;
+  for (const field of ['x', 'z', 'width', 'depth', 'height']) object[field] = Number($(`#edit-object-${field}`).value);
+  object.transmission = object.kind === 'building' ? 0 : Number($('#edit-object-transmission').value) / 100;
+  if (replaceScene(next, '物件假设已更新')) { state.selectedId = id; openObjectEditor(id); renderWorld(); }
+}
+
+function addZone() {
+  const index = state.scene.zones.length;
+  const width = 8;
+  const depth = 5;
+  const overlaps = (first, second) => Math.abs(first.x - second.x) * 2 < first.width + second.width
+    && Math.abs(first.z - second.z) * 2 < first.depth + second.depth;
+  let position = null;
+  for (let z = depth / 2; z <= state.scene.bounds.depth - depth / 2 && !position; z += 2.5) {
+    for (let x = width / 2; x <= state.scene.bounds.width - width / 2; x += 2.5) {
+      const candidate = { x, z, width, depth };
+      const collides = state.scene.zones.some((other) => overlaps(candidate, other))
+        || state.scene.objects.some((object) => object.kind === 'building' && overlaps(candidate, object));
+      if (!collides) { position = { x, z }; break; }
+    }
+  }
+  if (!position) { notify('场地里已经没有足够空位容纳新活动区域。'); return; }
+  const zone = { id: `zone-${Date.now()}`, label: zoneLabels[index % zoneLabels.length], color: zoneColors[index % zoneColors.length], ...position, width, depth, people: 8, start: 11, end: 15 };
+  const next = structuredClone(state.scene);
+  next.zones.push(zone);
+  if (replaceScene(next)) openZoneEditor(zone.id);
+}
+
+function deleteOpenZone() {
+  const id = state.zoneEditorId;
+  if (!id) return;
+  const next = structuredClone(state.scene);
+  next.zones = next.zones.filter((zone) => zone.id !== id);
+  replaceScene(next, '活动区域已移除');
+}
+
+function syncPlacementButtons() {
+  for (const kind of ['tree', 'sail', 'building']) {
+    const button = $(`#place-${kind}`);
+    const armed = state.placing === kind;
+    button.classList.toggle('is-armed', armed);
+    button.setAttribute('aria-pressed', String(armed));
+  }
+  const hint = $('#placement-hint');
+  hint.hidden = !state.placing;
+  if (state.placing) hint.textContent = `点击沙盘空位放置${objectNames[state.placing]}，也可以拖动已放置的设施。`;
+}
+
+function togglePlacement(kind) {
+  if (state.baseline && kind !== 'building') {
+    state.baseline = false;
+    $('#baseline-button').setAttribute('aria-pressed', 'false');
+    $('#baseline-button').textContent = '看现状';
+  }
+  state.placing = state.placing === kind ? null : kind;
+  syncPlacementButtons();
+  renderWorld();
+}
+
+function placeObject(kind, x, z) {
+  const defaults = kind === 'tree' ? { width: 6, depth: 6, height: 5, transmission: .15 }
+    : kind === 'building' ? { width: 8, depth: 6, height: 6, transmission: 0 }
+      : { width: 6, depth: 6, height: 3.5, transmission: 0 };
+  const next = structuredClone(state.scene);
+  const object = {
+    id: `${kind}-${Date.now()}`, kind,
+    x: Math.max(defaults.width / 2, Math.min(next.bounds.width - defaults.width / 2, x)),
+    z: Math.max(defaults.depth / 2, Math.min(next.bounds.depth - defaults.depth / 2, z)),
+    ...defaults, added: kind !== 'building'
+  };
+  next.objects.push(object);
+  state.placing = null;
+  replaceScene(next, `${objectNames[kind]}已放置，正在重新计算`);
+}
+
+function moveObject(id, x, z) {
+  const object = state.scene.objects.find((item) => item.id === id);
+  if (!object || !object.added) return;
+  const next = structuredClone(state.scene);
+  const updated = next.objects.find((item) => item.id === id);
+  updated.x = x;
+  updated.z = z;
+  if (validateProject(next).length) return;
+  const now = Date.now();
+  if (state.lastMoveId !== id || now - state.lastMoveAt > 500) rememberScene();
+  state.lastMoveId = id;
+  state.lastMoveAt = now;
+  state.scene = next;
+  state.explanation = '';
+  state.appliedObjective = 'manual';
+  $('#report-button').disabled = true;
+  setStateLabel('等待日照更新', 'working');
+  try { saveProject(state.scene); } catch (error) { notify(error.message || '场景未能保存到本机'); }
+  state.analysisRevision += 1;
+  renderWorld();
+  clearTimeout(state.moveTimer);
+  state.moveTimer = setTimeout(() => requestAnalysis(), 180);
+}
+
+function removeSelectedObject() {
+  const object = state.scene.objects.find((item) => item.id === state.selectedId);
+  if (!object) return;
+  const next = structuredClone(state.scene);
+  next.objects = next.objects.filter((item) => item.id !== object.id);
+  replaceScene(next, `${objectNames[object.kind]}已移除`);
+}
+
+function openSiteDialog() {
+  const site = state.scene.site;
+  $('#site-date').value = site.date;
+  $('#site-latitude').value = site.latitude;
+  $('#site-longitude').value = site.longitude;
+  $('#site-offset').value = site.utcOffset;
+  $('#site-title').value = state.scene.title;
+  $('#site-width').value = state.scene.bounds.width;
+  $('#site-depth').value = state.scene.bounds.depth;
+  $('#site-dialog').showModal();
+}
+
+function saveSite(event) {
+  event.preventDefault();
+  const date = $('#site-date').value;
+  const latitude = Number($('#site-latitude').value);
+  const longitude = Number($('#site-longitude').value);
+  const utcOffset = Number($('#site-offset').value);
+  if (!date || !Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(utcOffset) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 || utcOffset < -12 || utcOffset > 14) {
+    notify('请填写范围内的日期、经纬度和 UTC 偏移。');
+    return;
+  }
+  const next = structuredClone(state.scene);
+  next.site = { ...next.site, date, latitude, longitude, utcOffset };
+  next.title = $('#site-title').value.trim();
+  next.bounds = { width: Number($('#site-width').value), depth: Number($('#site-depth').value) };
+  if (replaceScene(next, '场地与日照假设已更新')) $('#site-dialog').close();
+}
+
+function exportCurrent() {
+  try {
+    const text = exportProject(state.scene);
+    const blob = new Blob([text], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${state.scene.id || 'commonshade'}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 0);
+    notify('场景已导出；这是一个独立 JSON 文件。');
+  } catch (error) { notify(error.message || '场景导出失败'); }
+}
+
+async function importFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const imported = parseProject(text);
+    replaceScene(imported, '场景已导入');
+  } catch (error) {
+    const detail = error.issues?.[0];
+    notify(detail ? `文件 ${file.name} · ${detail.path} ${detail.message} 原值 ${detail.raw}` : `导入未完成：${error.message}`);
+  }
+}
+
+async function exportReport() {
+  if (!state.comparison || state.analysisBusy || state.optimizerBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
+  try {
+    const { createReportHtml } = await import('./report.mjs');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const view = createWorldView(svg);
+    view.render({ scene: state.scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
+    const svgMarkup = new XMLSerializer().serializeToString(svg);
+    view.destroy();
+    const html = createReportHtml({ scene: state.scene, comparison: state.comparison, hour: state.hour, objective: state.appliedObjective, explanation: state.explanation, svgMarkup });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    link.download = `${state.scene.id}-方案报告.html`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    notify('报告已下载；打开后可直接打印，也可以独立分享。');
+  } catch (error) { notify(`报告未生成：${error.message}`); }
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+}
+
+function bind() {
+  $('#undo-button').addEventListener('click', () => {
+    const previous = state.history.at(-1);
+    if (!previous) return;
+    if (replaceScene(previous, '已撤销上一次场地编辑', false)) state.history.pop();
+    $('#undo-button').disabled = state.history.length === 0;
+  });
+  $('#baseline-button').addEventListener('click', () => {
+    state.baseline = !state.baseline;
+    $('#baseline-button').setAttribute('aria-pressed', String(state.baseline));
+    $('#baseline-button').textContent = state.baseline ? '回到方案' : '看现状';
+    renderActivities();
+    renderWorld();
+  });
+  $('#hour-slider').addEventListener('input', (event) => { state.hour = Number(event.target.value); renderWorld(); });
+  $('#layer-shadows').addEventListener('click', () => setLayer('shadows'));
+  $('#layer-exposure').addEventListener('click', () => setLayer('exposure'));
+  $('#place-tree').addEventListener('click', () => togglePlacement('tree'));
+  $('#place-sail').addEventListener('click', () => togglePlacement('sail'));
+  $('#place-building').addEventListener('click', () => togglePlacement('building'));
+  $('#facility-count').addEventListener('input', (event) => { state.facilityCount = Number(event.target.value); $('#facility-count-readout').textContent = `${state.facilityCount} 座`; });
+  $('#facility-kind').addEventListener('change', (event) => { state.facilityKind = event.target.value; });
+  $$('input[name="objective"]').forEach((input) => input.addEventListener('change', (event) => { state.objective = event.target.value; }));
+  $('#plan-button').addEventListener('click', async () => {
+    if (state.optimizerBusy || state.analysisBusy) return;
+    const revision = state.analysisRevision;
+    const snapshot = structuredClone(state.scene);
+    state.optimizerBusy = true;
+    $('#plan-button').disabled = true;
+    setStateLabel('寻找摆法', 'working');
+    try {
+      const result = await compute('optimize', { scene: snapshot, options: { count: state.facilityCount, kind: state.facilityKind, objective: state.objective, ...analysisOptions } });
+      if (revision !== state.analysisRevision) { notify('场景刚有变化，先刷新日照结果再比较摆法。'); return; }
+      const next = structuredClone(snapshot);
+      next.objects = [...next.objects.filter((object) => !object.added), ...result.objects.filter((object) => object.added)];
+      saveProject(next);
+      rememberScene();
+      state.scene = next;
+      state.selectedId = null;
+      state.comparison = result.comparison;
+      state.explanation = result.explanation;
+      state.appliedObjective = state.objective;
+      $('#report-button').disabled = false;
+      renderActivities();
+      renderWorld();
+      setStateLabel('已更新');
+      notify(result.objects.filter((object) => object.added).length ? `给你一个${state.objective === 'fair' ? '照顾最晒人' : '减少总暴露'}的摆法。` : '当前候选位置没有带来明显改善。');
+    } catch (error) { setStateLabel('计算失败', 'error'); notify(error.message || '方案计算失败'); }
+    finally { state.optimizerBusy = false; $('#plan-button').disabled = state.analysisBusy; }
+  });
+  $('#add-zone').addEventListener('click', addZone);
+  $('#close-zone-editor').addEventListener('click', closeZoneEditor);
+  $('#delete-zone').addEventListener('click', deleteOpenZone);
+  ['edit-label', 'edit-people', 'edit-start', 'edit-end', 'edit-zone-x', 'edit-zone-z', 'edit-zone-width', 'edit-zone-depth'].forEach((id) => $(`#${id}`).addEventListener('change', updateOpenZone));
+  $('#apply-object').addEventListener('click', updateObject);
+  $('#close-object-editor').addEventListener('click', closeObjectEditor);
+  $('#delete-object').addEventListener('click', () => {
+    state.selectedId = state.objectEditorId;
+    removeSelectedObject();
+  });
+  $('#edit-site-button').addEventListener('click', openSiteDialog);
+  $('#method-button').addEventListener('click', () => { const note = $('#method-note'); note.hidden = !note.hidden; $('#method-button').setAttribute('aria-expanded', String(!note.hidden)); });
+  $('#export-button').addEventListener('click', exportCurrent);
+  $('#report-button').addEventListener('click', exportReport);
+  $('#import-button').addEventListener('click', () => $('#import-file').click());
+  $('#import-file').addEventListener('change', (event) => { importFile(event.target.files?.[0]); event.target.value = ''; });
+  $('#reset-button').addEventListener('click', () => {
+    if (window.confirm('恢复到演示小院？本机保存的布置会被替换；先导出场景可以保留。')) replaceScene(cloneScene(sampleScene), '已恢复演示场景');
+  });
+  $('#location-button').addEventListener('click', openSiteDialog);
+  $('#site-dialog').addEventListener('click', (event) => { if (event.target === $('#site-dialog')) $('#site-dialog').close(); });
+  $('#site-form').addEventListener('submit', saveSite);
+  $('#cancel-site').addEventListener('click', () => $('#site-dialog').close());
+  $('#cancel-site-secondary').addEventListener('click', () => $('#site-dialog').close());
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Delete' || !event.target.closest?.('#site-svg')) return;
+    removeSelectedObject();
+  });
+}
+
+function showFatal(error) {
+  const target = $('#fatal-error');
+  target.hidden = false;
+  target.textContent = `这个本地原型没有成功启动。\n\n${error.message || error}`;
+}
+
+async function start() {
+  try {
+    state.scene = makeScene();
+    state.worker = createWorker();
+    bind();
+    state.world = createWorldView($('#site-svg'), {
+      onSelect: (id) => {
+        const zone = state.scene.zones.find((item) => item.id === id);
+        if (zone) { openZoneEditor(id); return; }
+        closeZoneEditor();
+        state.selectedId = id;
+        if (id) openObjectEditor(id); else closeObjectEditor();
+        renderActivities();
+        renderWorld();
+      },
+      onMove: moveObject,
+      onPlace: placeObject
+    });
+    updateStaticText();
+    $('#facility-count').value = state.facilityCount;
+    $('#facility-count-readout').textContent = `${state.facilityCount} 座`;
+    renderActivities();
+    syncPlacementButtons();
+    renderWorld();
+    await requestAnalysis();
+  } catch (error) { showFatal(error); throw error; }
+}
+
+start();

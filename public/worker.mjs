@@ -1,0 +1,15 @@
+import { analyzePlan, comparePlans, optimizePlan } from './engine/analysis.mjs';
+
+self.onmessage = (event) => {
+  const { requestId, type, payload } = event.data ?? {};
+  try {
+    let result;
+    if (type === 'analyze') result = analyzePlan(payload.scene, payload.options);
+    else if (type === 'compare') result = comparePlans(payload.scene, payload.options);
+    else if (type === 'optimize') result = optimizePlan(payload.scene, payload.options);
+    else throw new Error(`未知计算任务：${type}`);
+    self.postMessage({ requestId, ok: true, result });
+  } catch (error) {
+    self.postMessage({ requestId, ok: false, error: { code: error.code ?? 'ANALYSIS_ERROR', message: error.message } });
+  }
+};

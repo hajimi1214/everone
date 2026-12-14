@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { analyzePlan, comparePlans } from '../public/engine/analysis.mjs';
+import { createReportHtml } from '../public/report.mjs';
+
+function reportFixture() {
+  const scene = {
+    schemaVersion: 1,
+    id: 'report-courtyard',
+    title: '共享午后的小院',
+    site: { latitude: 0, longitude: 0, utcOffset: 0, date: '2026-03-20' },
+    bounds: { width: 30, depth: 24 },
+    objects: [
+      { id: 'existing-tree', kind: 'tree', x: 26, z: 20, width: 2, depth: 2, height: 3, transmission: 0.15, added: false },
+      { id: 'new-sail', kind: 'sail', x: 10, z: 10, width: 10, depth: 8, height: 1, transmission: 0.25, added: true }
+    ],
+    zones: [
+      { id: 'rest', label: '休憩长椅', color: '#dd8352', x: 10, z: 10, width: 2, depth: 2, people: 4, start: 12.25, end: 13.75 },
+      { id: 'queue', label: '等候区域', color: '#819d9c', x: 20, z: 10, width: 2, depth: 2, people: 2, start: 12, end: 13 }
+    ]
+  };
+  return {
+    scene,
+    comparison: comparePlans(scene, { grid: false, stepMinutes: 15, cellSize: 0.5 }),
+    hour: 12.5,
+    objective: 'fair',
+    explanation: '确定性贪心启发式；候选网格限制结果精度。',
+    svgMarkup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><path d="M0,0L100,80" stroke="#39705b"/><text x="5" y="20">小院 &amp; 人们</text></svg>'
+  };
+}
+
+function rowContaining(html, text) {
+  const row = html.match(/<tr>[\s\S]*?<\/tr>/g)?.find(candidate => candidate.includes(text));
+  assert.ok(row, `expected a table row containing ${text}`);
+  return row;
+}
+
+function diagramOf(html) {
+  return html.match(/<figure>([\s\S]*?)<figcaption>/)?.[1] ?? '';
+}
+
+test('report is a standalone Chinese print document with actual engine totals and group data', () => {
+  const input = reportFixture();
+  const html = createReportHtml(input);
+
+  assert.equal(input.comparison.baseline.totalPersonHours, 8);
+  assert.equal(input.comparison.proposal.totalPersonHours, 3.5);
+  assert.equal(input.comparison.avoidedPersonHours, 4.5);
+  assert.equal(input.comparison.improvementPercent, 56.25);
+  assert.match(html, /^<!DOCTYPE html>\s*<html lang="zh-CN">/);
+  assert.match(html, /<title>共享午后的小院 · 共荫场景报告<\/title>/);
+  assert.match(html, /<dd>8\.00<\/dd>/);
+  assert.match(html, /<dd>3\.50<\/dd>/);
+  assert.match(html, /<dd>4\.50<\/dd>/);
+  assert.match(html, /相对基准减少 56\.25%/);
+  assert.match(html, /2026-03-20/);
+  assert.match(html, /纬度 0\.00000° \/ 经度 0\.00000°/);
+  assert.match(html, /UTC\+00:00/);
+  assert.match(html, /12:30/);
+  assert.match(html, /30\.00 × 24\.00 m · report-courtyard/);
+  assert.match(html, /@page\s*\{\s*size: A4/);
+  assert.match(html, /@media print/);
+  assert.match(html, /table-header-group/);
+  assert.doesNotMatch(html, /<script\b|<link\b|<img\b|<iframe\b/i);
+
+  const restRow = rowContaining(html, '休憩长椅');
+  assert.match(restRow, /<th scope="row">/);
+  assert.match(restRow, /<td class="numeric">4<\/td>/);
+  assert.match(restRow, /12:15–13:45/);
+  assert.match(restRow, /前 1\.50 h \/ 后 1\.50 h/);
+  assert.match(restRow, /75\.00%/);
+  assert.match(restRow, /0\.38<\/td>/);
+  assert.match(restRow, /1\.13 h 等效遮阴 \/ 人/);
+  assert.match(restRow, /6\.00<\/td>/);
+  assert.match(restRow, /1\.50<\/td>/);
+
+  const queueRow = rowContaining(html, '等候区域');
+  assert.match(queueRow, /<td class="numeric">2<\/td>/);
+  assert.match(queueRow, /12:00–13:00/);
+  assert.equal((queueRow.match(/0\.00%/g) ?? []).length, 2);
+  assert.equal((queueRow.match(/>2\.00<\/td>/g) ?? []).length, 2);
+});
+
+test('report records all added facility dimensions, method settings, assumptions and evidence', () => {
+  const input = reportFixture();
+  input.scene.objects.push({ id: 'new-tree', kind: 'tree', x: 25, z: 5, width: 3, depth: 4, height: 5.25, transmission: 0.15, added: true });
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 15, cellSize: 0.5 });
+  input.comparison.proposal = analyzePlan(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const html = createReportHtml(input);
+
+  const sailRow = rowContaining(html, 'new-sail');
+  assert.match(sailRow, /遮阳帆/);
+  assert.match(sailRow, /x 10\.00 \/ z 10\.00/);
+  assert.match(sailRow, /10\.00 × 8\.00/);
+  assert.match(sailRow, /1\.00<\/td>/);
+  assert.match(sailRow, /25\.00%/);
+  const treeRow = rowContaining(html, 'new-tree');
+  assert.match(treeRow, /树冠/);
+  assert.match(treeRow, /x 25\.00 \/ z 5\.00/);
+  assert.match(treeRow, /3\.00 × 4\.00/);
+  assert.match(treeRow, /5\.25<\/td>/);
+  assert.match(treeRow, /15\.00%/);
+  assert.doesNotMatch(html, /existing-tree/);
+  assert.match(html, /2 项新增设施与 1 项既有设施/);
+  assert.match(html, /照顾最晒的人/);
+  assert.match(html, /确定性贪心启发式；候选网格限制结果精度。/);
+  assert.match(rowContaining(html, '<th scope="row">实施前 · 基准'), /15\.00<\/td>.*0\.50<\/td>/);
+  assert.match(rowContaining(html, '<th scope="row">实施后 · 当前方案'), /30\.00<\/td>.*2\.00<\/td>/);
+  for (const detail of ['06:00–20:00', '区间中点', '按实际面积加权', '透射率相乘', '成熟冠幅', '不保证全局最优', '人数在时段内保持不变', '不推断温度', '紫外线（UV）剂量或健康安全', '工程适用性']) {
+    assert.ok(html.includes(detail), `missing model detail: ${detail}`);
+  }
+  assert.match(html, /href="https:\/\/gml\.noaa\.gov\/grad\/solcalc\/calcdetails\.html"/);
+  assert.match(html, /href="https:\/\/www\.epa\.gov\/heatislands\/using-trees-and-vegetation-reduce-heat-islands"/);
+  assert.match(html, /scope="colgroup" colspan="3"/);
+  assert.equal((html.match(/<colgroup span="3"><\/colgroup>/g) ?? []).length, 2);
+  assert.match(html, /<caption>/);
+});
+
+test('groups are paired by ID despite reordered results and inputs are not mutated', () => {
+  const input = reportFixture();
+  input.comparison.baseline.zones.reverse();
+  const before = structuredClone(input);
+  const html = createReportHtml(input);
+
+  assert.match(rowContaining(html, '休憩长椅'), /75\.00%/);
+  assert.doesNotMatch(rowContaining(html, '等候区域'), /75\.00%/);
+  assert.deepEqual(input, before);
+  assert.equal(createReportHtml(input), html);
+});
+
+test('all dynamic text is escaped including titles, IDs, labels, objectives and explanations', () => {
+  const input = reportFixture();
+  const attack = '</title></style><script>alert("x")</script><img src=x onerror=alert(1)>&\'';
+  const escaped = '&lt;/title&gt;&lt;/style&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;&amp;&#39;';
+  input.scene.title = attack;
+  input.scene.id = attack;
+  input.scene.site.date = attack;
+  input.scene.zones[0].label = attack;
+  input.scene.zones[0].id = `${attack}-zone`;
+  input.comparison.baseline.zones[0].id = `${attack}-zone`;
+  input.comparison.proposal.zones[0].id = `${attack}-zone`;
+  input.scene.objects[1].id = `${attack}-facility`;
+  input.objective = attack;
+  input.explanation = attack;
+  const html = createReportHtml(input);
+
+  assert.ok(html.includes(`<title>${escaped} · 共荫场景报告</title>`));
+  assert.ok(html.includes(`<h1>${escaped}</h1>`));
+  assert.ok(html.includes(`${escaped}-zone`));
+  assert.ok(html.includes(`${escaped}-facility`));
+  assert.ok(html.includes(`其他目标：${escaped}`));
+  assert.ok(html.includes(`<p class="explanation">${escaped}</p>`));
+  assert.doesNotMatch(html, /<script\b|<img\b|<\/title><\/style>/i);
+
+  input.comparison.baseline.totalPersonHours = '<img src=x onerror=alert(1)>';
+  assert.throws(() => createReportHtml(input), /comparison\.baseline\.totalPersonHours/);
+});
+
+test('SVG retains renderer geometry, gradients, filters and safely encoded text', () => {
+  const input = reportFixture();
+  input.svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" style="cursor:grab" tabindex="0">
+    <defs><linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#fffef9"/></linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="0.9"/><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2f493b" flood-opacity="0.1"/></filter>
+    <clipPath id="ground" clipPathUnits="userSpaceOnUse"><path d="M0,0L100,0L100,80Z"/></clipPath></defs>
+    <g font-family="&quot;PingFang SC&quot;, sans-serif" role="button" tabindex="0" clip-path="url(#ground)" transform="translate(2 3) scale(1)">
+      <path d="M0,0L100,80" fill="url('#paper')" filter="url(#soft)"/>
+      <text x="5" y="20" aria-label="3 > 2">小院 &amp; 人们 &lt;script&gt; &#x4e2d; &#39; &quot;</text>
+    </g></svg>`;
+  const diagram = diagramOf(createReportHtml(input));
+
+  assert.match(diagram, /<svg[^>]*role="img"[^>]*viewBox="0 0 100 80"/);
+  assert.match(diagram, /<linearGradient id="report-diagram-paper"/);
+  assert.match(diagram, /fill="url\(#report-diagram-paper\)"/);
+  assert.match(diagram, /filter="url\(#report-diagram-soft\)"/);
+  assert.match(diagram, /clip-path="url\(#report-diagram-ground\)"/);
+  assert.match(diagram, /<feGaussianBlur stdDeviation="0.9"><\/feGaussianBlur>/);
+  assert.match(diagram, /<feDropShadow/);
+  assert.match(diagram, /transform="translate\(2 3\) scale\(1\)"/);
+  assert.match(diagram, /小院 &amp; 人们 &lt;script&gt; 中 &#39; &quot;/);
+  assert.doesNotMatch(diagram, /style=|tabindex=|role="button"|<script\b|&amp;lt;/);
+});
+
+test('SVG strips scripts, embedded HTML, animation, CSS and all external references', () => {
+  const input = reportFixture();
+  input.svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 80" onload="alert(1)">
+    <script>alert('active')</script><style>@import 'https://attacker.example/style';</style>
+    <foreignObject><div><img src="https://attacker.example/pixel" onerror="alert(1)"/></div></foreignObject>
+    <image href="https://attacker.example/image"/><use xlink:href="https://attacker.example/file#id"/>
+    <a href="javascript:alert(1)"><text>bad link</text></a>
+    <animate attributeName="href" values="javascript:alert(1)"/><set attributeName="onload" to="alert(1)"/>
+    <filter id="unsafe"><feImage href="https://attacker.example/filter"/></filter>
+    <path d="M0,0L1,1" onClick="alert(1)" href="javascript:alert(1)" style="fill:url(https://attacker.example/a)" fill="url(https://attacker.example/a)" stroke="u&#114;l(//attacker.example/a)" filter="url(data:image/svg+xml,bad)"/>
+    <path d="M1,1L2,2" fill="u\\72l(//attacker.example/a)" clip-path="url(&quot;//attacker.example/a&quot;)"/>
+    <text x="5" y="20">&lt;/text&gt;&lt;script&gt;alert(1)&lt;/script&gt;</text>
+  </svg>`;
+  const diagram = diagramOf(createReportHtml(input));
+
+  assert.match(diagram, /<path d="M0,0L1,1"><\/path>/);
+  assert.match(diagram, /<path d="M1,1L2,2"><\/path>/);
+  assert.match(diagram, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(diagram, /<(?:script|style|foreignObject|image|use|a|animate|set|feImage)\b/i);
+  assert.doesNotMatch(diagram, /\bon\w+\s*=|\b(?:href|src|style)=|attacker\.example|javascript:|data:image/i);
+  assert.match(createReportHtml(input), /Content-Security-Policy/);
+});
+
+test('missing or malformed SVG fails closed while the complete numerical report stays usable', () => {
+  for (const svgMarkup of ['', '<svg><g></svg>', '<svg><path fill=red /></svg>', '<!DOCTYPE svg [<!ENTITY remote SYSTEM "https://attacker.example">]><svg>&remote;</svg>', '<svg></svg><script>alert(1)</script>']) {
+    const html = createReportHtml({ ...reportFixture(), svgMarkup });
+    assert.match(html, /未附场地图，或图形未通过静态 SVG 检查/);
+    assert.doesNotMatch(diagramOf(html), /<svg\b|<script\b|attacker\.example/);
+    assert.match(html, /<dd>3\.50<\/dd>/);
+  }
+});
+
+test('fractional fixed offsets and rounded clock minutes do not depend on host timezone', () => {
+  const input = reportFixture();
+  input.scene.site.utcOffset = 5.75;
+  input.hour = 13.999;
+  assert.match(createReportHtml(input), /UTC\+05:45/);
+  assert.match(createReportHtml(input), /图 1 · 当前视图快照，14:00/);
+  input.scene.site.utcOffset = -3.5;
+  assert.match(createReportHtml(input), /UTC−03:30/);
+  input.scene.site.utcOffset = 5.751;
+  assert.match(createReportHtml(input), /UTC\+5\.751 小时/);
+  assert.match(createReportHtml(input), /不自动切换夏令时/);
+});
+
+test('zero daylight, zero people and empty scenarios remain explicit without invalid ratios', () => {
+  const input = reportFixture();
+  input.scene.site = { latitude: 90, longitude: 0, utcOffset: 0, date: '2026-12-21' };
+  input.scene.zones[0].people = 0;
+  input.scene.zones[0].start = 1;
+  input.scene.zones[0].end = 3;
+  input.comparison = comparePlans(input.scene, { grid: false });
+  let html = createReportHtml(input);
+
+  assert.match(html, /基准直射人时为 0；相对减少比例不适用/);
+  assert.match(rowContaining(html, '休憩长椅'), /<td class="numeric">0<\/td>/);
+  assert.match(rowContaining(html, '休憩长椅'), /01:00–03:00/);
+  assert.match(rowContaining(html, '等候区域'), />—<small>/);
+  assert.doesNotMatch(html, /NaN|Infinity|100\.00%/);
+
+  input.scene.zones = [];
+  input.scene.objects = [];
+  input.comparison = comparePlans(input.scene, { grid: false });
+  input.explanation = '';
+  html = createReportHtml(input);
+  assert.match(html, /未设置使用区域/);
+  assert.match(html, /没有新增设施/);
+  assert.match(html, /未提供自动布置说明/);
+});
+
+test('incomplete, duplicate, unknown or nonfinite result records cannot silently omit a group', () => {
+  const corruptions = [
+    input => { input.comparison = null; },
+    input => { input.comparison.proposal.zones.pop(); },
+    input => { input.comparison.baseline.zones[1] = { ...input.comparison.baseline.zones[0] }; },
+    input => { input.comparison.proposal.zones[0].id = 'unknown-zone'; },
+    input => { delete input.comparison.baseline.zones[0].shadeHours; },
+    input => { input.comparison.proposal.zones[0].personHours = NaN; },
+    input => { input.comparison.baseline.totalPersonHours = Infinity; },
+    input => { input.comparison.proposal.stepMinutes = 0; },
+    input => { input.scene.objects[1].transmission = 2; },
+    input => { input.scene.zones[1].id = input.scene.zones[0].id; }
+  ];
+  for (const corrupt of corruptions) {
+    const input = reportFixture();
+    corrupt(input);
+    const before = structuredClone(input);
+    assert.throws(() => createReportHtml(input), TypeError);
+    assert.deepEqual(input, before);
+  }
+});

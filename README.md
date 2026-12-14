@@ -2,9 +2,15 @@
 
 **让有限的阴凉，抵达真正需要它的人。**
 
-An open, local-first instrument for exploring how shade is shared across people, places and time. First working prototype under construction.
+An open, local-first instrument for exploring how shade is shared across people, places and time.
 
-The experiment connects a hand-drawn small site, solar geometry and editable occupancy schedules. It compares a site's current direct-sun exposure with proposed trees and shade sails, then asks who benefits and who remains exposed.
+把日照几何与社区日常放在同一张可编辑沙盘里：拖动树冠和棚，改变日期与纬经度，调整每群人的地点、人数与时段。共荫会计算现状与方案的直接日照人时，并展示两种优先级为什么可能给出不同答案。
+
+- **先照顾最晒的人**：按各活动区的遮蔽比例从低到高逐项改善，再用遮荫人时打破并列。
+- **减少全体暴露**：优先减少人员加权的总直射日照人时。
+- 即时日影、全天暴露网格、现状对照与可编辑物件/活动区域。
+- 透明的确定性候选搜索，不使用生成式 AI 或不可审查的评分。
+- 本机保存、撤销编辑、完整校验的 JSON 导入导出，以及独立可打印 HTML 报告。
 
 Native browser modules. No build step, accounts, analytics, paid services or runtime network dependencies.
 
@@ -14,6 +20,20 @@ Run with Node 22 or newer:
 node server.mjs
 ```
 
-Open the local address printed by the server. Project state lives in the browser and can be exported as a separate JSON file. Demonstration sites are fictional; direct sunlight is modeled, not temperature, UV dose or health risk.
+Open [the local prototype](http://127.0.0.1:4173/) after starting the server. `PORT` can select a different local port. The server binds to `127.0.0.1` and exposes only `public/`.
 
-See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOURNAL.md). License: MIT.
+无需 npm、安装依赖或构建步骤。也可以把 `public/` 部署到任意静态托管；相对模块路径支持 GitHub Pages 子目录。
+
+To validate the physical invariants, scenario format and report:
+
+```sh
+node --test tests/*.test.mjs
+```
+
+初始场地是虚构的 48 × 34 米小院，人数和时段是输入假设。太阳向量采用 NOAA 近似公式；建筑为长方体，树冠为水平椭圆透光面，棚为水平矩形。按当地固定 UTC 偏移、06:00–20:00、30 分钟和 2 米采样积分。对照和候选排名使用相同分辨率。
+
+这不是温度、紫外线、热舒适度或健康风险预测，也不是建筑日照合规工具。未录入的遮挡、天气、地形、漫反射、树木生长与蒸散不在模型内。活动区人数假设在给定时段内保持不变、均匀分布；不代表实测人流。树冠方案假设已经成荫，不能把结果解释为幼树即时收益。贪心搜索不保证全局最优，也不计价格和施工约束。
+
+Physical context and method: [NOAA calculation details](https://gml.noaa.gov/grad/solcalc/calcdetails.html), [EPA trees and vegetation](https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands). Related tools already include ShadeMap and CanopyCast Pro. This project's hypothesis concerns an understandable, local instrument for discussing who receives shade; it does not claim to invent solar analysis. No real-world user study has been completed.
+
+See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOURNAL.md) to resume development. License: MIT.
