@@ -1,0 +1,69 @@
+# Commonshade prototype contract
+
+## Product experiment
+
+Can someone with no GIS knowledge change a small public space and understand **who gains shade, at what time, and who is still left exposed**? The first instrument is a fictional courtyard, not a surveyed real site. All people counts and schedules are editable planning assumptions.
+
+## Shared scene schema
+
+```js
+{
+  schemaVersion: 1,
+  id: 'courtyard',
+  title: '一方小院',
+  site: { latitude: 31.23, longitude: 121.47, utcOffset: 8, date: '2026-06-21' },
+  bounds: { width: 48, depth: 34 },
+  objects: [
+    { id: 'building-1', kind: 'building', x: 6, z: 5, width: 10, depth: 8, height: 7, transmission: 0, added: false },
+    { id: 'tree-1', kind: 'tree', x: 20, z: 18, width: 6, depth: 6, height: 5, transmission: 0.15, added: true }
+  ],
+  zones: [
+    { id: 'rest', label: '老人休憩', color: '#dd8352', x: 29, z: 22, width: 10, depth: 7, people: 12, start: 13, end: 17 }
+  ]
+}
+```
+
+Objects and zones are axis-aligned, center-anchored rectangles in metres. Trees are elliptical, horizontal crown planes at `height` with `width`/`depth` diameters. Sails are horizontal rectangles. Buildings are opaque rectangular prisms from ground to height. Transmission is multiplicative through overlapping canopies. A tree represents an existing mature crown, not a prediction of sapling growth. `added: true` identifies interventions; the baseline omits them. Object footprints must fit inside bounds; overlapping canopy footprints are allowed. Occupied zones must not intersect a building footprint. IDs are unique across all objects and zones.
+
+## Domain modules (engine agent owns public/engine/* and tests/engine.test.mjs)
+
+- `solar.mjs`: `sunPosition(site, hour) -> { east, north, up, altitude, azimuth }`; angles degrees, azimuth clockwise from north, normalized vector. Date and local hour use explicit UTC offset. Below-horizon sun contributes no exposure.
+- `geometry.mjs`: `transmissionAt(x, z, objects, sun) -> number [0,1]`; `shadowPolygon(object, sun) -> [{x,z}]` for display (empty below horizon). Return convex hull of ground and projected roof for buildings; projected ellipse polygon for trees; projected roof rectangle for sails.
+- `analysis.mjs`: `analyzePlan(scene, options={includeAdded:true, stepMinutes:30, cellSize:2, grid:true})` -> result below. Integrate full day 06:00–20:00; only daylight and each zone's occupancy window count. Midpoint temporal samples, area-weighted spatial samples clipped to zone dimensions. Grid values are direct-sun equivalent hours for the full analysis window; `grid:false` can omit grid calculation.
+- `analysis.mjs`: `comparePlans(scene, options) -> { baseline, proposal, avoidedPersonHours, improvementPercent }`.
+- `analysis.mjs`: `optimizePlan(scene, {count:2, kind:'sail', objective:'total'|'fair'}) -> {objects, comparison, objective, explanation, evaluated}`. Replace previously added objects, preserve fixed ones; deterministic greedy candidate search. Count is a max 1–4 facilities, not a monetary budget. Pick only positive-benefit placements; return actual count. Avoid buildings; clamp within bounds. `total` minimizes total person-hours in direct sun. `fair` first maximizes the minimum zone shade fraction, then total shade, so the worst protected group is visible; evaluate all occupied zones. Use coarse candidates and zone sampling, then full comparison for the selected result. State heuristic and candidate/grid limitations.
+
+Analysis result:
+
+```js
+{
+  grid: { cols, rows, cellSize, values: [] },
+  zones: [{ id, exposureHours, shadeHours, shadeFraction, personHours, scheduledHours }],
+  totalPersonHours,
+  totalOccupiedPersonHours,
+  protection,
+  daylightHours,
+  stepMinutes,
+  cellSize
+}
+```
+
+`protection` is 1 - total direct-sun person-hours / occupied daylight person-hours (0 when denominator is 0). Tree translucency produces equivalent exposure hours; this is not binary shade or solar energy. `scheduledHours` is occupied daylight hours. Improvements are relative to baseline direct-sun person-hours, 0 if baseline is 0.
+
+## Renderer (view agent owns public/world.mjs only)
+
+`createWorldView(svg, {onSelect, onMove, onPlace}) -> {render, destroy}`.
+
+`render({scene, hour, layer:'shadows'|'exposure', comparison, selectedId, baseline:false, placing:null|'tree'|'sail'|'building'|'zone'})` creates a polished isometric SVG site using `sunPosition` and `shadowPolygon`. Scenes have a white/paper ground, thin survey grid, daylight shadows, extruded buildings, modeled canopy trees, shade sails, and labeled occupied zones. The SVG viewBox is stable and scales within its container. Exposure mode uses the proposal grid (or baseline grid when baseline=true), with a color scale that remains constant (0–14 equivalent hours). Zone labels include people and occupancy times. Selected added facilities can be dragged on the ground; invoke `onMove(id,x,z)` with clamped center coordinates. Existing fixed objects can be selected but not dragged. Click background in placing mode invokes `onPlace(kind,x,z)`; otherwise clears selection with onSelect(null). Every object has an accessible label/title. Use pointer capture and screen-to-world inverse for dragging. Selection must not break drag. No global CSS assumptions except inline SVG styling/attributes. Import domain functions relatively.
+
+## Main agent owns
+
+`public/app.mjs`, `public/styles.css`, `public/index.html`, `public/presets.mjs`, `public/project.mjs`, `public/worker.mjs`, `server.mjs`, package/CI/docs. The app handles UI, state, validated persistence, scenario presets, event wiring, worker requests and exports. Rendering and analysis never mutate scene inputs.
+
+## Evidence and limits
+
+NOAA solar calculation details: https://gml.noaa.gov/grad/solcalc/calcdetails.html
+
+EPA shade and vegetation context: https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands
+
+Related work already exists: ShadeMap, CanopyCast Pro. Novelty is a hypothesis about a transparent, offline instrument connecting time-specific public-space use to distribution of shade, not a claim to invent solar analysis. No actual user study has been run.
