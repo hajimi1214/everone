@@ -2,6 +2,7 @@ import { sunPosition } from './engine/solar.mjs';
 import { createWorldView } from './world.mjs';
 import { sampleScene, cloneScene } from './presets.mjs';
 import { validateProject, parseProject, saveProject, loadSavedProject, exportProject } from './project.mjs';
+import { createTimelineView } from './timeline-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -19,6 +20,7 @@ const state = {
   selectedId: null,
   placing: null,
   comparison: null,
+  timeline: null,
   analysisBusy: false,
   optimizerBusy: false,
   analysisRevision: 0,
@@ -47,8 +49,9 @@ function makeScene() {
 }
 
 function formatHour(hour) {
-  const hours = Math.floor(hour);
-  const minutes = Math.round((hour - hours) * 60);
+  const totalMinutes = Math.round(hour * 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
@@ -97,6 +100,7 @@ function replaceScene(nextScene, message = '', remember = true) {
   state.selectedId = null;
   state.placing = null;
   state.comparison = null;
+  state.timeline = null;
   state.explanation = '';
   state.appliedObjective = 'manual';
   state.alternatives = null;
@@ -122,6 +126,7 @@ function updateStaticText() {
   $('#site-date-readout').textContent = readableDate(site.date);
   $('#site-dialog-title').textContent = `换一个日子和地点`;
   $('#hour-readout').textContent = formatHour(state.hour);
+  $('#hour-slider').setAttribute('aria-valuetext', formatHour(state.hour));
 }
 
 function createWorker() {
@@ -198,6 +203,8 @@ async function requestAnalysis(message = '') {
     const comparison = await compute('compare', { scene: snapshot, options: analysisOptions });
     if (revision !== state.analysisRevision) return;
     state.comparison = comparison;
+    await updateTimeline(snapshot, revision);
+    if (revision !== state.analysisRevision) return;
     $('#report-button').disabled = false;
     renderActivities();
     renderWorld();
@@ -219,6 +226,7 @@ function renderWorld() {
   if (!state.world) return;
   state.world.render({ scene: state.scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline });
   updateSunReadout();
+  renderTimeline();
   const selected = [...state.scene.objects, ...state.scene.zones].find((item) => item.id === state.selectedId);
   const chip = $('#selection-chip');
   if (selected) {
@@ -235,6 +243,18 @@ function renderWorld() {
       chip.append(remove);
     }
   } else chip.hidden = true;
+}
+
+function renderTimeline() {
+  state.timelineView?.render({ scene: state.scene, timeline: state.timeline, hour: state.hour, baseline: state.baseline });
+}
+
+async function updateTimeline(scene = structuredClone(state.scene), revision = state.analysisRevision) {
+  const { analyzeTimeline } = await import('./engine/timeline.mjs');
+  const timeline = analyzeTimeline(scene, analysisOptions);
+  if (revision !== state.analysisRevision) return;
+  state.timeline = timeline;
+  renderTimeline();
 }
 
 function updateSunReadout() {
@@ -284,7 +304,7 @@ function renderActivities() {
       : gain > 0 ? `现状 ${formatNumber(state.comparison.baseline.totalPersonHours)} → 方案 ${formatNumber(state.comparison.proposal.totalPersonHours)} 人时，少 ${formatNumber(gain)}。`
         : '先放置一座树或棚，再看谁得到更多阴凉。';
   }
-  footnote.innerHTML = `<span aria-hidden="true">⌁</span> 点击活动区域，可调整位置、人数与常见时段。`;
+  footnote.innerHTML = `<span aria-hidden="true">⌁</span> 拖动活动区域改变位置；点选可调整人数与常见时段。`;
   updateZoneScores();
 }
 
@@ -307,7 +327,7 @@ function updateZoneScores() {
   }));
 }
 
-function openZoneEditor(id) {
+function openZoneEditor(id, focusInput = true) {
   const zone = state.scene.zones.find((item) => item.id === id);
   if (!zone) return;
   state.selectedId = id;
@@ -324,7 +344,7 @@ function openZoneEditor(id) {
   closeObjectEditor();
   renderActivities();
   renderWorld();
-  $('#edit-label').focus();
+  if (focusInput) $('#edit-label').focus();
 }
 
 function closeZoneEditor() {
@@ -351,7 +371,10 @@ function updateOpenZone() {
   updated.start = start;
   updated.end = end;
   for (const field of ['x', 'z', 'width', 'depth']) updated[field] = Number($(`#edit-zone-${field}`).value);
-  if (replaceScene(next)) openZoneEditor(id);
+  if (replaceScene(next)) {
+    openZoneEditor(id, false);
+    $('#apply-zone').focus({ preventScroll: true });
+  }
 }
 
 function openObjectEditor(id) {
@@ -451,26 +474,37 @@ function placeObject(kind, x, z) {
   replaceScene(next, `${objectNames[kind]}已放置，正在重新计算`);
 }
 
-function moveObject(id, x, z) {
+function moveEntity(id, x, z) {
   const object = state.scene.objects.find((item) => item.id === id);
-  if (!object || !object.added) return;
+  const zone = state.scene.zones.find((item) => item.id === id);
+  if (!zone && !object?.added) return;
   const next = structuredClone(state.scene);
-  const updated = next.objects.find((item) => item.id === id);
+  const updated = [...next.objects, ...next.zones].find((item) => item.id === id);
   updated.x = x;
   updated.z = z;
   if (validateProject(next).length) return;
+  try { saveProject(next); }
+  catch (error) { notify(error.message || '场景未能保存到本机'); return; }
   const now = Date.now();
   if (state.lastMoveId !== id || now - state.lastMoveAt > 500) rememberScene();
   state.lastMoveId = id;
   state.lastMoveAt = now;
   state.scene = next;
+  state.timeline = null;
   state.explanation = '';
   state.appliedObjective = 'manual';
   state.alternatives = null;
   $('#tradeoff-card').hidden = true;
   $('#report-button').disabled = true;
   setStateLabel('等待日照更新', 'working');
-  try { saveProject(state.scene); } catch (error) { notify(error.message || '场景未能保存到本机'); }
+  if (zone && state.zoneEditorId === id) {
+    $('#edit-zone-x').value = formatNumber(x, 1).replaceAll(',', '');
+    $('#edit-zone-z').value = formatNumber(z, 1).replaceAll(',', '');
+  }
+  if (object && state.objectEditorId === id) {
+    $('#edit-object-x').value = formatNumber(x, 1).replaceAll(',', '');
+    $('#edit-object-z').value = formatNumber(z, 1).replaceAll(',', '');
+  }
   state.analysisRevision += 1;
   renderWorld();
   clearTimeout(state.moveTimer);
@@ -577,6 +611,7 @@ function applyAlternative(objective, remember = true) {
   state.baseline = false;
   state.analysisRevision += 1;
   state.comparison = result.comparison;
+  state.timeline = null;
   state.explanation = result.explanation;
   state.appliedObjective = objective;
   state.objective = objective;
@@ -590,6 +625,7 @@ function applyAlternative(objective, remember = true) {
   renderActivities();
   renderWorld();
   renderAlternatives();
+  updateTimeline().catch((error) => notify(`时段分布未能更新：${error.message}`));
 }
 
 function renderAlternatives() {
@@ -682,7 +718,7 @@ function bind() {
   $('#add-zone').addEventListener('click', addZone);
   $('#close-zone-editor').addEventListener('click', closeZoneEditor);
   $('#delete-zone').addEventListener('click', deleteOpenZone);
-  ['edit-label', 'edit-people', 'edit-start', 'edit-end', 'edit-zone-x', 'edit-zone-z', 'edit-zone-width', 'edit-zone-depth'].forEach((id) => $(`#${id}`).addEventListener('change', updateOpenZone));
+  $('#apply-zone').addEventListener('click', updateOpenZone);
   $('#apply-object').addEventListener('click', updateObject);
   $('#close-object-editor').addEventListener('click', closeObjectEditor);
   $('#delete-object').addEventListener('click', () => {
@@ -719,18 +755,25 @@ async function start() {
   try {
     state.scene = makeScene();
     state.worker = createWorker();
+    state.timelineView = createTimelineView($('#timeline-view'), {
+      onTime: (hour) => {
+        state.hour = hour;
+        $('#hour-slider').value = hour;
+        renderWorld();
+      }
+    });
     bind();
     state.world = createWorldView($('#site-svg'), {
       onSelect: (id) => {
         const zone = state.scene.zones.find((item) => item.id === id);
-        if (zone) { openZoneEditor(id); return; }
+        if (zone) { openZoneEditor(id, false); return; }
         closeZoneEditor();
         state.selectedId = id;
         if (id) openObjectEditor(id); else closeObjectEditor();
         renderActivities();
         renderWorld();
       },
-      onMove: moveObject,
+      onMove: moveEntity,
       onPlace: placeObject
     });
     updateStaticText();

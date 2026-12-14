@@ -137,7 +137,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   }
 
   const description = element('desc', { id: `${prefix}-description` }, [
-    '等轴测场地模型，单位为米。东向右下，南向左下，北向右上。点击设施或使用区域查看详情；新增设施可拖动，也可聚焦后按方向键移动，Shift 加大步长。',
+    '等轴测场地模型，单位为米。东向右下，南向左下，北向右上。点击设施或使用区域查看详情；使用区域与新增设施可拖动，也可聚焦后按方向键移动，Shift 加大步长。既有设施固定，可通过表单编辑。',
   ]);
   const definitions = element('defs', {}, [
     gradient('paper', [['0%', '#fffef9'], ['100%', '#f4f4eb']]),
@@ -243,8 +243,8 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function renderZone(zone) {
     const selected = state.selectedId === zone.id;
-    const title = `${zone.label}，${zone.people} 人，${timeLabel(zone.start)} 至 ${timeLabel(zone.end)}，${zone.width} × ${zone.depth} 米`;
-    const group = entityGroup(zone, title);
+    const title = `${zone.label}，${zone.people} 人，${timeLabel(zone.start)} 至 ${timeLabel(zone.end)}，${zone.width} × ${zone.depth} 米，可拖动`;
+    const group = entityGroup(zone, title, true);
     const points = corners(zone);
     group.append(path(points, { fill: zone.color, 'fill-opacity': selected ? 0.18 : 0.09, stroke: zone.color, 'stroke-width': selected ? 2.3 : 1.2 }));
     group.append(path(points, { fill: 'none', stroke: zone.color, 'stroke-width': 3.5, class: 'cs-hover', opacity: 0, 'pointer-events': 'none' }));
@@ -390,7 +390,12 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best, candidates[0]);
       occupied.push(box);
       const connection = { x: clamp(anchor.x, box.x + 10 * scale, box.x + width - 10 * scale), y: clamp(anchor.y, box.y + 8 * scale, box.y + height - 8 * scale) };
-      const group = element('g', { 'data-entity-id': zone.id, 'aria-hidden': 'true' });
+      const group = element('g', {
+        'data-entity-id': zone.id,
+        'data-draggable': true,
+        'aria-hidden': 'true',
+        cursor: press?.moved && press?.draggable ? 'grabbing' : 'grab',
+      });
       group.append(
         line(anchor, connection, { stroke: zone.color, 'stroke-width': 0.9, opacity: 0.65, 'pointer-events': 'none' }),
         element('circle', { cx: anchor.x, cy: anchor.y, r: 2.3, fill: '#fffdf5', stroke: zone.color, 'stroke-width': 1.2, 'pointer-events': 'none' }),
@@ -545,7 +550,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     root.append(placementLayer);
     updatePlacement();
     if (press?.entityId && !objects.some(object => object.id === press.entityId) && !scene.zones.some(zone => zone.id === press.entityId)) finishPress();
-    if (press?.draggable && !objects.some(object => object.id === press.entityId && object.added)) finishPress();
+    if (press?.draggable
+      && !scene.zones.some(zone => zone.id === press.entityId)
+      && !objects.some(object => object.id === press.entityId && object.added)) finishPress();
     if (focusedId) {
       const focused = [...root.querySelectorAll('[tabindex="0"]')].find(node => node.getAttribute('data-entity-id') === focusedId);
       (focused ?? svg).focus?.({ preventScroll: true });
@@ -644,15 +651,15 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     const point = screenToWorld(event.clientX, event.clientY);
     if (!point) return;
     const entityId = targetId(event);
-    const object = state.scene.objects.find(candidate => candidate.id === entityId && (!state.baseline || !candidate.added));
+    const zone = state.scene.zones.find(candidate => candidate.id === entityId);
+    const object = zone ?? state.scene.objects.find(candidate => candidate.id === entityId && (!state.baseline || !candidate.added));
     press = {
       pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
       start: point, entityId, object: object ? { ...object } : null,
-      draggable: object?.added === true, moved: false, ground: insideGround(point),
+      draggable: Boolean(zone || object?.added === true), moved: false, ground: insideGround(point),
       placing: state.placing,
     };
-    // Selection can replace the picked group; capture belongs to the persistent SVG.
-    try { svg.setPointerCapture(event.pointerId); } catch { /* A detached SVG cannot capture a pointer. */ }
+    try { svg.setPointerCapture(event.pointerId); } catch {}
     event.preventDefault();
     updatePlacement(null);
     if (entityId !== null) {
@@ -707,8 +714,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     }
     const directions = { ArrowLeft: [-1, 1], ArrowRight: [1, -1], ArrowUp: [-1, -1], ArrowDown: [1, 1] };
     const direction = directions[event.key];
-    if (!direction || entityId === null || state.baseline) return;
-    const object = state.scene.objects.find(candidate => candidate.id === entityId && candidate.added);
+    if (!direction || entityId === null) return;
+    const zone = state.scene.zones.find(candidate => candidate.id === entityId);
+    const object = zone ?? (state.baseline ? null : state.scene.objects.find(candidate => candidate.id === entityId && candidate.added));
     if (!object) return;
     const step = event.shiftKey ? 2 : 0.5;
     const point = boundedCenter(object, object.x + direction[0] * step, object.z + direction[1] * step);

@@ -62,6 +62,10 @@ Analysis result:
 
 `public/report.mjs`: `createReportHtml({scene, comparison, hour, objective, explanation, svgMarkup}) -> string`. Standalone Chinese HTML report with print CSS, before/after numerical tables, modeled scene, editable-input assumptions, new facilities, sampling and source URLs. No runtime scripts or external assets. Dynamic text is escaped; SVG is reconstructed from a static allowlist. `objective:'manual'` is used after manual edits; prior optimization explanations are cleared when the scene changes.
 
+`public/engine/timeline.mjs`: `analyzeTimeline(scene,{stepMinutes:30,cellSize:2}={})` uses the same midpoint-based solar, zone and occupancy calculations as `comparePlans`, split into 06:00–20:00 local half-hour slots. This prevents a time-bar total from contradicting the full-day people-hour measure. Unoccupied bins carry null exposure values; occupied bins with no sun have zero exposure and no shade fraction. Every zone retains the same ID and one entry per slot. The UI additionally shows per-slot zone-level average shade color as an explanatory summary, not individual-level experience. Clicking a cell changes the shared instant-time solar scene. Timeline is derived, never persisted.
+
+Occupied-zone rectangles and their label cards also support pointer capture and keyboard movement through `onMove(id,x,z)`, including in baseline view. Main scene validation rejects building-overlapping positions before saving or committing them. Fixed existing facilities remain non-draggable. The main app synchronizes open coordinate fields after dragging and records one grouped undo step per movement gesture. Numeric edits are applied together through the activity/object editor button. Timeline cells use one Tab stop per zone with arrow/Home/End navigation; a partially occupied cell selects a time inside the occupancy intersection rather than the full-bin midpoint.
+
 ## Evidence and limits
 
 NOAA solar calculation details: https://gml.noaa.gov/grad/solcalc/calcdetails.html

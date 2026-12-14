@@ -4,13 +4,19 @@
 
 An open, local-first instrument for exploring how shade is shared across people, places and time.
 
+**[打开共荫 · 在线演示](https://hajimi1214.github.io/everone/)**
+
 把日照几何与社区日常放在同一张可编辑沙盘里：拖动树冠和棚，改变日期与纬经度，调整每群人的地点、人数与时段。共荫会计算现状与方案的直接日照人时，并展示两种优先级为什么可能给出不同答案。
 
 - **先照顾最晒的人**：按各活动区的遮蔽比例从低到高逐项改善，再用遮荫人时打破并列。
 - **减少全体暴露**：优先减少人员加权的总直射日照人时。
 - 即时日影、全天暴露网格、现状对照与可编辑物件/活动区域。
+- 半小时活动日照时间轴：区分无人时段、无日间直射和等效遮蔽，点击时段同步沙盘；键盘方向键浏览。
+- 活动区域本体与标注卡片均可直接拖动，也支持方向键移动；修改人数与时段后一次应用完整假设。
 - 透明的确定性候选搜索，不使用生成式 AI 或不可审查的评分。
 - 本机保存、撤销编辑、完整校验的 JSON 导入导出，以及独立可打印 HTML 报告。
+
+[查看一次真实导出的示例报告](https://hajimi1214.github.io/everone/examples/courtyard-report.html)（使用虚构小院数据，含图表、模型假设与前后对照）。
 
 Native browser modules. No build step, accounts, analytics, paid services or runtime network dependencies.
 

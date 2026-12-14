@@ -83,8 +83,8 @@
           <div class="time-controller">
             <div class="time-now"><span class="time-symbol" aria-hidden="true" id="sun-symbol">◷</span><div><span class="time-overline">LOCAL SOLAR SCENE</span><strong id="hour-readout">12:00</strong></div></div>
             <div class="time-range-wrap">
-              <input id="hour-slider" type="range" min="6" max="19" step="0.25" value="12" aria-label="选择场地时间" />
-              <div class="time-ticks" aria-hidden="true"><span>06</span><span>09</span><span>12</span><span>15</span><span>19</span></div>
+              <input id="hour-slider" type="range" min="6" max="20" step="any" value="12" aria-label="选择场地时间" />
+              <div class="time-ticks" aria-hidden="true"><span>06</span><span>09</span><span>12</span><span>15</span><span>20</span></div>
             </div>
             <span id="sun-readout" class="sun-angle">太阳位置计算中</span>
           </div>
@@ -103,7 +103,14 @@
           <div class="score-columns" id="zone-list" aria-live="polite" aria-relevant="all">
             <div class="loading-placeholder"><span class="placeholder-pulse"></span>正在计算日照如何分配…</div>
           </div>
-          <div class="score-footnote"><span aria-hidden="true">⌁</span> 点选活动区域，可调整位置、人数与常见时段。</div>
+          <div class="score-footnote"><span aria-hidden="true">⌁</span> 拖动活动区域改变位置；点选可调整人数与常见时段。</div>
+        </section>
+        <section class="timeline-card" aria-labelledby="timeline-title">
+          <div class="timeline-heading"><div><span class="panel-kicker">PEOPLE × PLACE × TIME</span><h2 id="timeline-title">阴影到的时候，人还在吗？</h2></div><span class="timeline-step">每格半小时</span></div>
+          <p class="timeline-intro">这里看每群人的停留时段；画布上的暴露分布是全天地面的累计。点击一格，把沙盘拨到对应占用时刻。键盘可用方向键移动，Enter 选择。</p>
+          <div id="timeline-view"></div>
+          <div class="timeline-legend"><span><i class="legend-unoccupied"></i> 未占用</span><span><i class="legend-night"></i> 无日间直射</span><span class="timeline-gradient-label"><i></i> 遮蔽多 → 直射多</span></div>
+          <p class="timeline-note">颜色是该活动区域的面积平均，不代表每个人都站在阴影里；人数与时段来自输入假设。</p>
         </section>
         <section class="tradeoff-card" id="tradeoff-card" aria-labelledby="tradeoff-title" hidden>
           <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，两种选择。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
@@ -121,7 +128,7 @@
 
           <div class="asset-row" aria-label="添加物件到场地">
             <button class="asset-button" id="place-tree" type="button" aria-pressed="false"><span class="asset-symbol tree-symbol" aria-hidden="true">♧</span><span><strong>种一棵树</strong><small>成荫树冠 · 6 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
-            <button class="asset-button" id="place-sail" type="button" aria-pressed="false"><span class="asset-symbol sail-symbol" aria-hidden="true"><svg viewBox="0 0 30 30" fill="none"><path d="M4 19.6 15.3 5l10.1 14.8L4 19.6Z" fill="currentColor" fill-opacity=".24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 19.6v5M15.3 5v3M25.4 19.8v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span><strong>搭一座棚</strong><small>遮阳帆布 · 5 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
+            <button class="asset-button" id="place-sail" type="button" aria-pressed="false"><span class="asset-symbol sail-symbol" aria-hidden="true"><svg viewBox="0 0 30 30" fill="none"><path d="M4 19.6 15.3 5l10.1 14.8L4 19.6Z" fill="currentColor" fill-opacity=".24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 19.6v5M15.3 5v3M25.4 19.8v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span><strong>搭一座棚</strong><small>水平矩形棚面 · 6 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
           </div>
           <p class="placement-hint" id="placement-hint" aria-live="polite" hidden>点击沙盘空位，放置新设施；拖动设施可调整位置。</p>
 
@@ -176,6 +183,7 @@
               <label class="editor-field" for="edit-zone-depth">区域深度 / m<input id="edit-zone-depth" type="number" min="1" step="0.5" /></label>
             </div>
             <p class="editor-note">只是输入中的人数与钟点。系统不会上传这些数据，也不会推算热伤害。</p>
+            <button type="button" class="dialog-save object-apply" id="apply-zone">应用活动假设</button>
             <button type="button" class="delete-zone-button" id="delete-zone">移除这个活动区域</button>
           </section>
           <div class="activity-add-row"><button type="button" id="add-zone" class="add-zone-button"><span aria-hidden="true">＋</span> 添加一群人</button><span>你的场地 · 本机保存</span></div>
