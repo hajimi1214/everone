@@ -481,6 +481,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .resolution-button:disabled { opacity: .55; cursor: progress; }
 .resolution-panel { margin-top: 10px; padding: 12px; border: 1px solid #dfe6d5; border-radius: 6px; background: #fafbf5; }
 .resolution-status { margin: 0 0 10px; color: #667b5b; font-size: 12px; line-height: 1.8; }
+.resolution-ready { margin: 6px 0 0; color: #5d7b55; font-size: 10px; }
 .resolution-note { margin: 10px 0 0; color: #8a9480; font-size: 10px; line-height: 1.7; }
 #resolution-results { max-width: 100%; overflow-x: auto; }
 .resolution-table { width: 100%; border-collapse: collapse; color: #62725b; font-size: 11px; font-variant-numeric: tabular-nums; }

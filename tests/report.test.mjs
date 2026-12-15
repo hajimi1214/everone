@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzePlan, comparePlans } from '../public/engine/analysis.mjs';
+import { analyzePlan, comparePlans, optimizePlan } from '../public/engine/analysis.mjs';
 import { compareDates } from '../public/engine/calendar.mjs';
+import { compareResolutions } from '../public/engine/resolution.mjs';
+import { cloneScene, sampleScene } from '../public/presets.mjs';
 import { createReportHtml } from '../public/report.mjs';
 
 function reportFixture() {
@@ -68,6 +70,20 @@ function sensitivitySectionOf(html) {
 
 function calendarSectionOf(html) {
   return html.match(/<section aria-labelledby="calendar-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+}
+
+function resolutionSectionOf(html) {
+  return html.match(/<section aria-labelledby="resolution-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+}
+
+function resolutionFixture(scene, cellSizes = [2, 1, 0.5]) {
+  return {
+    stepMinutes: 30,
+    entries: cellSizes.map(cellSize => ({
+      cellSize,
+      comparison: comparePlans(scene, { stepMinutes: 30, cellSize, grid: false })
+    }))
+  };
 }
 
 test('report is a standalone Chinese print document with actual engine totals and group data', () => {
@@ -617,5 +633,89 @@ test('calendar report rejects invalid dates, counts, comparisons and zone metric
     const calendar = reportCalendar(input);
     mutate(calendar);
     assert.throws(() => createReportHtml({ ...input, calendar }), pattern);
+  }
+});
+
+test('resolution report records fixed-layout sampling sensitivity, changed weakest group and escaped labels', () => {
+  const scene = cloneScene(sampleScene);
+  const fair = optimizePlan(scene, { count: 2, kind: 'sail', objective: 'fair' });
+  scene.objects = fair.objects;
+  const comparison = comparePlans(scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const resolution = compareResolutions(scene);
+  const attack = '</th><script>alert("x")</script>&';
+  scene.zones.find(zone => zone.id === 'older-rest').label = attack;
+
+  const html = createReportHtml({
+    scene,
+    comparison,
+    hour: 12,
+    objective: 'fair',
+    explanation: fair.explanation,
+    resolution
+  });
+  const section = resolutionSectionOf(html);
+
+  assert.ok(section);
+  assert.match(section, /空间采样敏感性核对/);
+  assert.match(section, /2\.00 m/);
+  assert.match(section, /1\.00 m/);
+  assert.match(section, /0\.50 m/);
+  assert.match(section, /bus-queue/);
+  assert.ok(section.includes('&lt;\/th&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;\/script&gt;&amp;'));
+  assert.match(section, /固定布局/);
+  assert.match(section, /不重新优化/);
+  assert.match(section, /不是真值、误差界或置信区间/);
+  assert.match(section, /虚构小院/);
+  assert.doesNotMatch(section, /<script\b/i);
+
+  const summaryRows = section.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? '';
+  const twoMetre = rowContaining(summaryRows, '2.00 m');
+  const halfMetre = rowContaining(summaryRows, '0.50 m');
+  assert.match(twoMetre, /公交候车（bus-queue）/);
+  assert.ok(halfMetre.includes(`${attack.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}（older-rest）`));
+});
+
+test('resolution report marks shade fractions and weakest group inapplicable during polar night', () => {
+  const input = reportFixture();
+  input.scene.site = { latitude: 90, longitude: 0, utcOffset: 0, date: '2026-12-21' };
+  input.scene.zones.forEach(zone => { zone.start = 6; zone.end = 20; });
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const resolution = compareResolutions(input.scene);
+  const section = resolutionSectionOf(createReportHtml({ ...input, resolution }));
+  const rows = section.match(/<tr class="resolution-group">[\s\S]*?<\/tr>/g) ?? [];
+
+  assert.equal(rows.length, input.scene.zones.length);
+  for (const row of rows) {
+    assert.equal((row.match(/<td class="numeric">—<\/td>/g) ?? []).length, 3);
+    assert.doesNotMatch(row, /0\.00%/);
+  }
+  assert.equal((section.match(/<td>—<\/td>/g) ?? []).length, 3);
+  assert.match(section, /“—”表示无日间占用/);
+});
+
+test('resolution report rejects invalid entry counts, IDs, size order and sampling mismatches', () => {
+  const input = reportFixture();
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const corruptions = [
+    { pattern: /resolution\.entries 数量必须恰为 3 个/, mutate: value => { value.entries.pop(); } },
+    { pattern: /resolution\.stepMinutes 必须为 30 分钟/, mutate: value => { value.stepMinutes = 15; } },
+    { pattern: /cellSize 必须依序为 2、1、0\.5 米/, mutate: value => { [value.entries[0], value.entries[1]] = [value.entries[1], value.entries[0]]; } },
+    { pattern: /cellSize 必须依序为 2、1、0\.5 米/, mutate: value => { value.entries[1].cellSize = 2; } },
+    { pattern: /zones 必须完整覆盖全部区域/, mutate: value => { value.entries[0].comparison.proposal.zones.pop(); } },
+    { pattern: /zones\[1\]\.id 必须与场景区域一一对应且唯一/, mutate: value => {
+      value.entries[0].comparison.baseline.zones[1].id = value.entries[0].comparison.baseline.zones[0].id;
+    } },
+    { pattern: /zones\[0\]\.id 必须与场景区域一一对应且唯一/, mutate: value => {
+      value.entries[0].comparison.proposal.zones[0].id = 'unknown-zone';
+    } },
+    { pattern: /resolution\.stepMinutes/, mutate: value => { value.stepMinutes = 0; } },
+    { pattern: /采样设置必须与 calendar 一致/, mutate: value => { value.entries[2].comparison.proposal.cellSize = 1; } },
+    { pattern: /采样设置必须与 calendar 一致/, mutate: value => { value.entries[1].comparison.baseline.stepMinutes = 15; } }
+  ];
+
+  for (const { mutate, pattern } of corruptions) {
+    const resolution = resolutionFixture(input.scene);
+    mutate(resolution);
+    assert.throws(() => createReportHtml({ ...input, resolution }), pattern);
   }
 });

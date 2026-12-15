@@ -49,6 +49,7 @@ const state = {
   calendarPreview: null,
   resolutionRequestId: 0,
   resolutionBusy: false,
+  resolution: null,
   history: [],
   lastMoveId: null,
   lastMoveAt: 0,
@@ -264,7 +265,6 @@ async function requestAnalysis(message = '') {
     state.comparison = comparison;
     await updateTimeline(snapshot, revision);
     if (revision !== state.analysisRevision) return;
-    $('#report-button').disabled = false;
     renderActivities();
     renderWorld();
     setStateLabel('已更新');
@@ -277,6 +277,7 @@ async function requestAnalysis(message = '') {
     if (revision === state.analysisRevision) {
       state.analysisBusy = false;
       $('#plan-button').disabled = state.optimizerBusy;
+      syncReportButton();
     }
   }
 }
@@ -441,25 +442,34 @@ function updateZoneScores() {
   }
 }
 
+function syncReportButton() {
+  $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy
+    || state.calendarBusy || state.resolutionBusy;
+}
+
 function clearResolution() {
   state.resolutionRequestId += 1;
   state.resolutionBusy = false;
+  state.resolution = null;
   $('#resolution-button').disabled = false;
   $('#resolution-button').setAttribute('aria-expanded', 'false');
   $('#resolution-panel').hidden = true;
   $('#resolution-results').replaceChildren();
+  $('#resolution-ready').hidden = true;
+  syncReportButton();
 }
 
 async function checkResolution() {
   if (state.resolutionBusy || state.analysisBusy || state.optimizerBusy || !state.comparison) return;
   const panel = $('#resolution-panel');
-  if (!panel.hidden) { clearResolution(); return; }
-  panel.hidden = false;
-  $('#resolution-button').setAttribute('aria-expanded', 'true');
+  panel.hidden = !panel.hidden;
+  $('#resolution-button').setAttribute('aria-expanded', String(!panel.hidden));
+  if (panel.hidden || state.resolution) return;
   const requestId = ++state.resolutionRequestId;
   const revision = state.analysisRevision;
   state.resolutionBusy = true;
   $('#resolution-button').disabled = true;
+  syncReportButton();
   $('#resolution-status').textContent = '用 2、1、0.5 米空间采样核对中…';
   const scene = structuredClone(activeScene());
   try {
@@ -501,12 +511,15 @@ async function checkResolution() {
     }
     table.append(caption, head, body);
     $('#resolution-results').replaceChildren(table);
+    state.resolution = result;
+    $('#resolution-ready').hidden = false;
   } catch (error) {
     if (requestId === state.resolutionRequestId) $('#resolution-status').textContent = `采样核对未完成：${error.message}`;
   } finally {
     if (requestId === state.resolutionRequestId) {
       state.resolutionBusy = false;
       $('#resolution-button').disabled = false;
+      syncReportButton();
     }
   }
 }
@@ -762,7 +775,7 @@ async function importFile(file) {
 }
 
 async function exportReport() {
-  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
+  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
   try {
     const { createReportHtml } = await import('./report.mjs');
     const scene = activeScene();
@@ -771,7 +784,7 @@ async function exportReport() {
     view.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
     const svgMarkup = new XMLSerializer().serializeToString(svg);
     view.destroy();
-    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined });
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, resolution: state.resolution ?? undefined });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -929,7 +942,7 @@ function clearCalendar({ recalculatePreview = true, redrawControls = true } = {}
   state.calendar = null;
   state.calendarBusy = false;
   $('#calendar-compare').disabled = false;
-  $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy;
+  syncReportButton();
   $('#calendar-status').classList.remove('has-error');
   $('#calendar-status').textContent = '填写 1–4 个日期；空白项会跳过。';
   if (wasPreviewing && recalculatePreview) {
@@ -1079,7 +1092,7 @@ async function compareCalendarDates() {
     if (requestId === state.calendarRequestId) {
       state.calendarBusy = false;
       $('#calendar-compare').disabled = false;
-      $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy;
+      syncReportButton();
     }
   }
 }

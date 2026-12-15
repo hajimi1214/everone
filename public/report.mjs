@@ -186,6 +186,34 @@ function validateCalendarComparison(scene, comparison, path, stepMinutes, cellSi
   return layouts;
 }
 
+function validateResolution(scene, resolution) {
+  if (!isRecord(resolution)) throw new TypeError('报告数据不完整：resolution 必须是对象。');
+  if (!Array.isArray(resolution.entries)) {
+    throw new TypeError('报告数据不完整：resolution.entries 必须是数组。');
+  }
+  if (resolution.entries.length !== 3) {
+    throw new TypeError('报告数据不完整：resolution.entries 数量必须恰为 3 个。');
+  }
+  requireNumber(resolution.stepMinutes, 'resolution.stepMinutes', Number.MIN_VALUE);
+  if (resolution.stepMinutes !== 30) {
+    throw new TypeError('报告数据不完整：resolution.stepMinutes 必须为 30 分钟。');
+  }
+
+  const expectedCellSizes = [2, 1, 0.5];
+  return resolution.entries.map((entry, index) => {
+    const path = `resolution.entries[${index}]`;
+    if (!isRecord(entry)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+    requireNumber(entry.cellSize, `${path}.cellSize`, Number.MIN_VALUE);
+    if (entry.cellSize !== expectedCellSizes[index]) {
+      throw new TypeError(`报告数据不完整：${path}.cellSize 必须依序为 2、1、0.5 米。`);
+    }
+    const layouts = validateCalendarComparison(
+      scene, entry.comparison, `${path}.comparison`, resolution.stepMinutes, entry.cellSize
+    );
+    return { cellSize: entry.cellSize, comparison: entry.comparison, ...layouts };
+  });
+}
+
 function validateTreeTransmissions(scene, entry, path) {
   const trees = scene.objects.filter(object => object.kind === 'tree');
   const transmissions = new Map(trees.map(tree => [tree.id, tree.transmission]));
@@ -514,7 +542,52 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar }) {
+function resolutionSection(scene, resolution, entries) {
+  const summaryRows = entries.map(entry => {
+    const active = scene.zones.filter(zone => zone.people > 0 && entry.proposal.get(zone.id).scheduledHours > 0);
+    const leastShade = active.length
+      ? Math.min(...active.map(zone => entry.proposal.get(zone.id).shadeFraction))
+      : null;
+    const leastProtected = leastShade === null ? '—' : active
+      .filter(zone => Math.abs(entry.proposal.get(zone.id).shadeFraction - leastShade) <= 1e-9)
+      .map(zone => `${escapeHtml(zone.label)}（${escapeHtml(zone.id)}）`)
+      .join('、');
+    return `<tr>
+      <th scope="row">${number(entry.cellSize)} m</th>
+      <td class="numeric">${number(entry.comparison.proposal.totalPersonHours)} 人·小时</td>
+      <td>${leastProtected}</td>
+    </tr>`;
+  }).join('');
+  const groupRows = scene.zones.map(zone => `<tr class="resolution-group">
+    <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
+    ${entries.map(entry => {
+      const proposal = entry.proposal.get(zone.id);
+      return `<td class="numeric">${proposal.scheduledHours > 0 ? `${number(proposal.shadeFraction * 100)}%` : '—'}</td>`;
+    }).join('')}
+  </tr>`).join('');
+
+  return `<section aria-labelledby="resolution-heading">
+    <h2 id="resolution-heading">空间采样敏感性核对</h2>
+    <p>保持当前场景、设施布局和优化结果固定，以 ${number(resolution.stepMinutes)} 分钟时间步长分别按 2、1、0.5 米空间采样重新计算；不重新优化。</p>
+    <div class="table-wrap">
+      <table>
+        <caption>各采样尺寸下的方案直射日照人时与最低有效遮蔽群；仅把人数大于零且有日间占用的区域纳入最低组判定。</caption>
+        <thead><tr><th scope="col">空间采样</th><th scope="col">方案直射日照人时</th><th scope="col">最低有效遮蔽群</th></tr></thead>
+        <tbody>${summaryRows}</tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <caption>各群体方案遮蔽比例；“—”表示无日间占用，比例不适用。</caption>
+        <thead><tr><th scope="col">使用群体 / ID</th>${entries.map(entry => `<th scope="col" class="numeric">${number(entry.cellSize)} m</th>`).join('')}</tr></thead>
+        <tbody>${groupRows || '<tr><td colspan="4" class="empty">未设置使用区域。</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="note">这是固定布局的空间采样敏感性核对，不是真值、误差界或置信区间；更细的采样结果不保证更接近真实场地。当前结果只反映本报告中的场景输入；既有默认案例来自虚构小院，不据此外推实地表现。</p>
+  </section>`;
+}
+
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, resolution }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -524,6 +597,8 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const hasSensitivity = sensitivity !== null;
   const hasCalendar = calendar !== undefined && calendar !== null;
   const calendarEntries = hasCalendar ? validateCalendar(scene, calendar) : null;
+  const hasResolution = resolution !== undefined && resolution !== null;
+  const resolutionEntries = hasResolution ? validateResolution(scene, resolution) : null;
   const added = scene.objects.filter(object => object.added);
   const svg = sanitizeSvg(svgMarkup);
   const offset = offsetLabel(scene.site.utcOffset);
@@ -538,7 +613,8 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const calendarSectionNumber = String(3 + Number(hasSensitivity)).padStart(2, '0');
   const optionalSections = [
     hasSensitivity ? sensitivitySection(scene, alternatives, sensitivity) : '',
-    hasCalendar ? calendarSection(scene, calendar, calendarEntries, offset, calendarSectionNumber) : ''
+    hasCalendar ? calendarSection(scene, calendar, calendarEntries, offset, calendarSectionNumber) : '',
+    hasResolution ? resolutionSection(scene, resolution, resolutionEntries) : ''
   ].filter(Boolean).join('\n\n  ');
 
   return `<!DOCTYPE html>
