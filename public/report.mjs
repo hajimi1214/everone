@@ -1,4 +1,5 @@
 import { compareOccupancyRanges } from './engine/sensitivity.mjs';
+import { summarizeDistribution } from './distribution.mjs';
 
 const facilityNames = new Map([
   ['tree', '树冠'], ['sail', '遮阳帆'], ['building', '建筑']
@@ -185,6 +186,27 @@ function validateCalendarComparison(scene, comparison, path, stepMinutes, cellSi
   return layouts;
 }
 
+function validateTreeTransmissions(scene, entry, path) {
+  const trees = scene.objects.filter(object => object.kind === 'tree');
+  const transmissions = new Map(trees.map(tree => [tree.id, tree.transmission]));
+  if (!Object.hasOwn(entry, 'treeTransmissions')) return transmissions;
+
+  const values = entry.treeTransmissions;
+  const treeIds = new Set(trees.map(tree => tree.id));
+  if (!isRecord(values)) {
+    throw new TypeError(`报告数据不完整：${path}.treeTransmissions 必须是对象。`);
+  }
+  const keys = Reflect.ownKeys(values);
+  if (keys.length !== trees.length || keys.some(id => typeof id !== 'string' || !treeIds.has(id))) {
+    throw new TypeError(`报告数据不完整：${path}.treeTransmissions 必须且只能包含场景中的树木 ID。`);
+  }
+  for (const tree of trees) {
+    requireNumber(values[tree.id], `${path}.treeTransmissions.${tree.id}`, 0, 1);
+    transmissions.set(tree.id, values[tree.id]);
+  }
+  return transmissions;
+}
+
 function validateCalendar(scene, calendar) {
   if (!isRecord(calendar)) throw new TypeError('报告数据不完整：calendar 必须是对象。');
   if (!Array.isArray(calendar.entries)) {
@@ -206,7 +228,8 @@ function validateCalendar(scene, calendar) {
     if (seenDates.has(entry.date)) throw new TypeError(`报告数据不完整：${path}.date 不能重复。`);
     seenDates.add(entry.date);
     const layouts = validateCalendarComparison(scene, entry.comparison, `${path}.comparison`, calendar.stepMinutes, calendar.cellSize);
-    return { date: entry.date, comparison: entry.comparison, ...layouts };
+    const treeTransmissions = validateTreeTransmissions(scene, entry, path);
+    return { date: entry.date, comparison: entry.comparison, treeTransmissions, ...layouts };
   });
 }
 
@@ -304,21 +327,28 @@ function sanitizeSvg(markup) {
   return rootSeen && position === markup.length && !stack.length ? output.join('') : '';
 }
 
-function shadeCell(result) {
+function shadeCell(result, shadeChange = null) {
   const fraction = result.scheduledHours > 0 ? `${number(result.shadeFraction * 100)}%` : '—';
-  return `<td class="numeric">${fraction}<small>${number(result.shadeHours)} h 等效遮阴 / 人</small></td>`;
+  const change = shadeChange === null ? '' : `<small>${Math.abs(shadeChange) < .05 ? '遮蔽比例未变' : `较现状 ${signedNumber(shadeChange, 1)} 个百分点`}</small>`;
+  return `<td class="numeric">${fraction}<small>${number(result.shadeHours)} h 等效遮阴 / 人</small>${change}</td>`;
 }
 
-function groupRows(scene, results) {
+function groupRows(scene, results, distributionById) {
   return scene.zones.map(zone => {
     const baseline = results.baseline.get(zone.id);
     const proposal = results.proposal.get(zone.id);
+    const distribution = distributionById.get(zone.id);
+    const shadeChange = distribution.shadeFractionChange * 100;
+    const peopleHourChange = distribution.avoidedPersonHours;
+    const peopleHourLabel = Math.abs(peopleHourChange) < .005 ? '组内人时不变'
+      : peopleHourChange > 0 ? `较现状少 ${number(peopleHourChange)} 人时`
+        : `较现状多 ${number(Math.abs(peopleHourChange))} 人时`;
     return `<tr>
       <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
       <td class="numeric">${number(zone.people, 0)}</td>
       <td>${escapeHtml(timeLabel(zone.start))}–${escapeHtml(timeLabel(zone.end))}<small>日间占用：<br>前 ${number(baseline.scheduledHours)} h / 后 ${number(proposal.scheduledHours)} h</small></td>
       ${shadeCell(baseline)}<td class="numeric">${number(baseline.exposureHours)}</td><td class="numeric">${number(baseline.personHours)}</td>
-      ${shadeCell(proposal)}<td class="numeric">${number(proposal.exposureHours)}</td><td class="numeric">${number(proposal.personHours)}</td>
+      ${shadeCell(proposal, shadeChange)}<td class="numeric">${number(proposal.exposureHours)}</td><td class="numeric">${number(proposal.personHours)}<small>${peopleHourLabel}</small></td>
     </tr>`;
   }).join('') || '<tr><td colspan="9" class="empty">未设置使用区域；没有可分配到群体的日照指标。</td></tr>';
 }
@@ -410,7 +440,34 @@ function calendarShadeCell(result) {
     : '<td class="numeric">—<small>无日间占用</small></td>';
 }
 
+function calendarTreeTransmissionTable(scene, entries) {
+  const trees = scene.objects.filter(object => object.kind === 'tree');
+  if (!trees.length) return '<p class="note">场景没有树木，因此没有逐树透射率需要对照。</p>';
+
+  const headers = trees.map(tree => `<th scope="col">${escapeHtml(tree.id)}</th>`).join('');
+  const rows = entries.map(entry => `<tr>
+    <th scope="row">${escapeHtml(entry.date)}</th>
+    ${trees.map(tree => `<td class="numeric">${number(entry.treeTransmissions.get(tree.id) * 100)}%</td>`).join('')}
+  </tr>`).join('');
+  return `<div class="table-wrap">
+    <table class="compact-table">
+      <caption>逐日、逐树的有效直射透射率；未提供日历覆盖时沿用场景原值。</caption>
+      <thead><tr><th scope="col">日期</th>${headers}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+function hasTreeTransmissionOverrides(scene, entries) {
+  const trees = scene.objects.filter(object => object.kind === 'tree');
+  return entries.some(entry => trees.some(tree => entry.treeTransmissions.get(tree.id) !== tree.transmission));
+}
+
 function calendarSection(scene, calendar, entries, offset, sectionNumber) {
+  const hasTransmissionOverrides = hasTreeTransmissionOverrides(scene, entries);
+  const dateBasis = hasTransmissionOverrides
+    ? '各日除替换分析日期外，还采用表中逐树有效直射透射率假设；'
+    : '各日仅替换分析日期；';
   const dailyRows = entries.map(({ date, comparison }) => `<tr>
     <th scope="row">${escapeHtml(date)}</th>
     <td class="numeric">${number(comparison.baseline.totalPersonHours)}</td>
@@ -433,8 +490,10 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
 
   return `<section aria-labelledby="calendar-heading">
     <div class="section-number">${sectionNumber} / 跨日期对照</div>
-    <h2 id="calendar-heading">同一场地与布局在所选日期的日照差异</h2>
-    <p>各日仅替换分析日期；场地几何、既有与新增设施布局、区域位置与人数及时段均固定，使用同一固定民用时间偏移（${escapeHtml(offset)}），不自动切换夏令时。时间步长 ${number(calendar.stepMinutes)} 分钟，空间采样 ${number(calendar.cellSize)} 米。</p>
+    <h2 id="calendar-heading">${hasTransmissionOverrides ? '同一场地与布局在所选日期的日照差异（逐树有效直射透射率假设）' : '同一场地与布局在所选日期的日照差异'}</h2>
+    <p>${dateBasis}场地几何、既有与新增设施布局、区域位置与人数及时段均固定，使用同一固定民用时间偏移（${escapeHtml(offset)}），不自动切换夏令时。时间步长 ${number(calendar.stepMinutes)} 分钟，空间采样 ${number(calendar.cellSize)} 米。</p>
+    <p class="note">现状基准仍移除全部新增设施；对于保留的同一棵树，现状基准与当前布局使用同日相同的有效直射透射率输入。表中透射率是用户规划假设，不是树种、月份或日期的预测，也不是实测；模型不预测叶片季节变化或叶量。对照不改变当前场景的日期设置、固定 UTC 偏移或夏令时规则；天气不在模型中。</p>
+    ${calendarTreeTransmissionTable(scene, entries)}
     <div class="table-wrap">
       <table>
         <caption>逐日直射日照人时；减少量为现状基准减去当前布局，单位为人·小时 / 日。</caption>
@@ -456,6 +515,8 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
 
 export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar }) {
   const results = validateReport(scene, comparison, hour);
+  const distribution = summarizeDistribution(scene, comparison);
+  const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
   const sensitivity = alternatives === undefined
     ? null
     : compareOccupancyRanges(scene, alternatives, sensitivityPercentage);
@@ -516,6 +577,8 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
     .empty { padding: 24px 12px; text-align: center; color: #647568; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; line-height: 1.55; }
+    table.compact-table { width: auto; max-width: 100%; table-layout: auto; font-size: 11px; }
+    .compact-table th, .compact-table td { padding: 5px 8px; }
     caption { text-align: left; color: #586a5d; font-size: 11px; padding: 0 0 10px; }
     th, td { padding: 10px 7px; text-align: left; border-bottom: 1px solid #dce2d8; vertical-align: top; overflow-wrap: anywhere; }
     thead th { color: #405e4c; background: #eef2e9; font-weight: 600; }
@@ -607,7 +670,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
           <tr><th scope="col" rowspan="2">使用群体 / 区域</th><th scope="col" rowspan="2">人数</th><th scope="col" rowspan="2">占用时段</th><th scope="colgroup" colspan="3">实施前 · 基准</th><th scope="colgroup" colspan="3">实施后 · 当前方案</th></tr>
           <tr><th scope="col">遮阴比例</th><th scope="col">直射小时 / 人</th><th scope="col">直射人时</th><th scope="col">遮阴比例</th><th scope="col">直射小时 / 人</th><th scope="col">直射人时</th></tr>
         </thead>
-        <tbody>${groupRows(scene, results)}</tbody>
+        <tbody>${groupRows(scene, results, distributionById)}</tbody>
       </table>
     </div>
     <p class="note">日间占用是占用时段与分析窗口、日照条件相交后的采样时长。“—”表示无日间占用，比例不适用（引擎约定为 0）；人数为 0 的区域仍展示几何结果，但不贡献人时。分组人数不去重。</p>

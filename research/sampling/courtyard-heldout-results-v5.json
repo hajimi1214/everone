@@ -1,0 +1,671 @@
+{
+  "study": "Held-out spatial-phase stability in the fictional Commonshade courtyard",
+  "source": "public/presets.mjs sampleScene; fixed buildings and existing trees retained; added facilities removed before candidate evaluation.",
+  "assumptions": {
+    "date": "2026-06-21",
+    "fixedUtcOffset": 8,
+    "candidateSet": "Same deterministic bounded placement candidates as optimizePlan for 6x6 m facilities; building footprints excluded. The two-facility condition uses sequential greedy placement.",
+    "trainingOffsets": [
+      0,
+      0.5,
+      1,
+      1.5
+    ],
+    "holdoutOffsets": [
+      0.25,
+      0.75,
+      1.25,
+      1.75
+    ],
+    "phasesPerSet": 16,
+    "temporalStepMinutes": 30,
+    "temporalSampling": "same occupancy-clipped 30-minute midpoint integration for all candidates and phases; spatial phase is the only varied sample coordinate.",
+    "geometry": "Production sunPosition and transmissionAt with the fictional scene buildings, existing tree crowns, zones, schedules, and counts.",
+    "facilityTypes": "Sail: 6x6 m, 3.5 m high, opaque. Tree: 6x6 m, 5 m high, 15% direct transmission.",
+    "oracle": "Best candidate within this fixed finite candidate set for each held-out phase, not continuous-space or physical ground truth.",
+    "generalization": "Also compare each selected fixed greedy layout averaged over the 16 held-out phases against a fixed layout selected using the 16 held-out phase mean; this expected-score comparison is distinct from per-phase oracle regret.",
+    "fairLoss": "Leximin shade-fraction comparison first; shaded-person-hour tie-break separately. No total-person-hour regret is used for the fair objective."
+  },
+  "sourceScene": {
+    "schemaVersion": 1,
+    "id": "courtyard-01",
+    "title": "一方小院",
+    "site": {
+      "latitude": 31.23,
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "date": "2026-06-21"
+    },
+    "bounds": {
+      "width": 48,
+      "depth": 34
+    },
+    "objects": [
+      {
+        "id": "west-building",
+        "kind": "building",
+        "x": 9,
+        "z": 29,
+        "width": 14,
+        "depth": 7,
+        "height": 8.5,
+        "transmission": 0,
+        "added": false
+      },
+      {
+        "id": "east-building",
+        "kind": "building",
+        "x": 42,
+        "z": 7,
+        "width": 10,
+        "depth": 8,
+        "height": 6.5,
+        "transmission": 0,
+        "added": false
+      },
+      {
+        "id": "old-tree",
+        "kind": "tree",
+        "x": 26,
+        "z": 18,
+        "width": 6,
+        "depth": 6,
+        "height": 5.5,
+        "transmission": 0.16,
+        "added": false
+      },
+      {
+        "id": "edge-tree",
+        "kind": "tree",
+        "x": 44,
+        "z": 24,
+        "width": 5,
+        "depth": 5,
+        "height": 5,
+        "transmission": 0.18,
+        "added": false
+      }
+    ],
+    "zones": [
+      {
+        "id": "older-rest",
+        "label": "老人休憩",
+        "color": "#d5815a",
+        "x": 13,
+        "z": 17,
+        "width": 12,
+        "depth": 6,
+        "people": 9,
+        "start": 11,
+        "end": 15
+      },
+      {
+        "id": "child-play",
+        "label": "儿童游戏",
+        "color": "#d5ae67",
+        "x": 33,
+        "z": 25,
+        "width": 13,
+        "depth": 7,
+        "people": 18,
+        "start": 12,
+        "end": 16
+      },
+      {
+        "id": "bus-queue",
+        "label": "公交候车",
+        "color": "#819d9c",
+        "x": 31,
+        "z": 14,
+        "width": 8,
+        "depth": 5,
+        "people": 6,
+        "start": 11,
+        "end": 17
+      }
+    ]
+  },
+  "outputPreflight": {
+    "sceneValid": true,
+    "sourceIdsUnique": true,
+    "expectedConfigurationCount": 8,
+    "actualConfigurationCount": 8,
+    "identitiesUnique": true,
+    "finiteMetrics": true
+  },
+  "elapsedSeconds": 19.9410847,
+  "configurations": [
+    {
+      "kind": "sail",
+      "objective": "total",
+      "maxFacilityCount": 1,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 1,
+      "phaseAverageFacilitiesPlaced": 1,
+      "productionLayout": [
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 3,
+      "productionCandidateEvaluations": 125,
+      "phaseAverageCandidateEvaluations": 125,
+      "holdoutMeanCandidateEvaluations": 125,
+      "holdoutOracleCandidateEvaluations": 2000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "meanPersonHourRegret": 0.866929945054947,
+          "maximumPersonHourRegret": 1.502060439560438
+        },
+        "phaseAverage": {
+          "meanPersonHourRegret": 0.19702953296703107,
+          "maximumPersonHourRegret": 0.4759615384615472
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "personHourRegret": 0.6699004120879124
+        },
+        "phaseAverage": {
+          "personHourRegret": 0
+        }
+      },
+      "fairSelectionDiagnostics": null
+    },
+    {
+      "kind": "sail",
+      "objective": "fair",
+      "maxFacilityCount": 1,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 1,
+      "phaseAverageFacilitiesPlaced": 1,
+      "productionLayout": [
+        {
+          "x": 20,
+          "z": 17
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 20,
+          "z": 20
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 20,
+          "z": 20
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 2,
+      "productionCandidateEvaluations": 125,
+      "phaseAverageCandidateEvaluations": 125,
+      "holdoutMeanCandidateEvaluations": 125,
+      "holdoutOracleCandidateEvaluations": 2000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "worsePhaseCount": 12,
+          "meanFirstDifferenceFractionLoss": 0.0015453296703296718,
+          "maximumFirstDifferenceFractionLoss": 0.00472184065934067,
+          "tieLossPhaseCount": 0
+        },
+        "phaseAverage": {
+          "worsePhaseCount": 4,
+          "meanFirstDifferenceFractionLoss": 0.007606933593750011,
+          "maximumFirstDifferenceFractionLoss": 0.04155815972222232,
+          "tieLossPhaseCount": 0
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "worse": true,
+          "firstDifferenceLevel": 1,
+          "fractionLoss": 0.0015453296703296718,
+          "shadePersonHourTieLoss": null
+        },
+        "phaseAverage": {
+          "worse": false,
+          "firstDifferenceLevel": null,
+          "fractionLoss": 0,
+          "shadePersonHourTieLoss": 0
+        }
+      },
+      "fairSelectionDiagnostics": {
+        "productionUnderProductionPhase": [
+          0,
+          0.07133333333333336,
+          0.08333333333333326
+        ],
+        "phaseAverageUnderProductionPhase": [
+          0,
+          0.05555555555555558,
+          0.06299999999999983
+        ]
+      }
+    },
+    {
+      "kind": "tree",
+      "objective": "total",
+      "maxFacilityCount": 1,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 1,
+      "phaseAverageFacilitiesPlaced": 1,
+      "productionLayout": [
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 2,
+      "productionCandidateEvaluations": 125,
+      "phaseAverageCandidateEvaluations": 125,
+      "holdoutMeanCandidateEvaluations": 125,
+      "holdoutOracleCandidateEvaluations": 2000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "meanPersonHourRegret": 0.17601304945055052,
+          "maximumPersonHourRegret": 1.387087912087921
+        },
+        "phaseAverage": {
+          "meanPersonHourRegret": 0.14678700206044315,
+          "maximumPersonHourRegret": 0.7986263736263766
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "personHourRegret": 0.02922604739009671
+        },
+        "phaseAverage": {
+          "personHourRegret": 0
+        }
+      },
+      "fairSelectionDiagnostics": null
+    },
+    {
+      "kind": "tree",
+      "objective": "fair",
+      "maxFacilityCount": 1,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 1,
+      "phaseAverageFacilitiesPlaced": 1,
+      "productionLayout": [
+        {
+          "x": 20,
+          "z": 20
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 20,
+          "z": 20
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 20,
+          "z": 20
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 1,
+      "productionCandidateEvaluations": 125,
+      "phaseAverageCandidateEvaluations": 125,
+      "holdoutMeanCandidateEvaluations": 125,
+      "holdoutOracleCandidateEvaluations": 2000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "worsePhaseCount": 0,
+          "meanFirstDifferenceFractionLoss": 0,
+          "maximumFirstDifferenceFractionLoss": 0,
+          "tieLossPhaseCount": 0
+        },
+        "phaseAverage": {
+          "worsePhaseCount": 0,
+          "meanFirstDifferenceFractionLoss": 0,
+          "maximumFirstDifferenceFractionLoss": 0,
+          "tieLossPhaseCount": 0
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "worse": false,
+          "firstDifferenceLevel": null,
+          "fractionLoss": 0,
+          "shadePersonHourTieLoss": 0
+        },
+        "phaseAverage": {
+          "worse": false,
+          "firstDifferenceLevel": null,
+          "fractionLoss": 0,
+          "shadePersonHourTieLoss": 0
+        }
+      },
+      "fairSelectionDiagnostics": {
+        "productionUnderProductionPhase": [
+          0.004670329670329654,
+          0.02951388888888895,
+          0.06299999999999983
+        ],
+        "phaseAverageUnderProductionPhase": [
+          0.004670329670329654,
+          0.02951388888888895,
+          0.06299999999999983
+        ]
+      }
+    },
+    {
+      "kind": "sail",
+      "objective": "total",
+      "maxFacilityCount": 2,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 2,
+      "phaseAverageFacilitiesPlaced": 2,
+      "productionLayout": [
+        {
+          "x": 28.5,
+          "z": 25
+        },
+        {
+          "x": 33,
+          "z": 25
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 31,
+          "z": 25
+        },
+        {
+          "x": 28.5,
+          "z": 14
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 31,
+          "z": 25
+        },
+        {
+          "x": 28.5,
+          "z": 14
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 6,
+      "productionCandidateEvaluations": 250,
+      "phaseAverageCandidateEvaluations": 250,
+      "holdoutMeanCandidateEvaluations": 250,
+      "holdoutOracleCandidateEvaluations": 4000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "meanPersonHourRegret": 0.051954241071428875,
+          "maximumPersonHourRegret": 0.5629429945054909
+        },
+        "phaseAverage": {
+          "meanPersonHourRegret": 0.9750986435439541,
+          "maximumPersonHourRegret": 3.1338997252747163
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "personHourRegret": 0
+        },
+        "phaseAverage": {
+          "personHourRegret": 0
+        }
+      },
+      "fairSelectionDiagnostics": null
+    },
+    {
+      "kind": "sail",
+      "objective": "fair",
+      "maxFacilityCount": 2,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 2,
+      "phaseAverageFacilitiesPlaced": 2,
+      "productionLayout": [
+        {
+          "x": 20,
+          "z": 17
+        },
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 20,
+          "z": 20
+        },
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 20,
+          "z": 20
+        },
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 4,
+      "productionCandidateEvaluations": 250,
+      "phaseAverageCandidateEvaluations": 250,
+      "holdoutMeanCandidateEvaluations": 250,
+      "holdoutOracleCandidateEvaluations": 4000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "worsePhaseCount": 4,
+          "meanFirstDifferenceFractionLoss": 0.0032838255494505517,
+          "maximumFirstDifferenceFractionLoss": 0.014508928571428714,
+          "tieLossPhaseCount": 0
+        },
+        "phaseAverage": {
+          "worsePhaseCount": 12,
+          "meanFirstDifferenceFractionLoss": 0.009152263264079682,
+          "maximumFirstDifferenceFractionLoss": 0.04155815972222232,
+          "tieLossPhaseCount": 0
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "worse": false,
+          "firstDifferenceLevel": 1,
+          "fractionLoss": 0,
+          "shadePersonHourTieLoss": null
+        },
+        "phaseAverage": {
+          "worse": false,
+          "firstDifferenceLevel": null,
+          "fractionLoss": 0,
+          "shadePersonHourTieLoss": 0
+        }
+      },
+      "fairSelectionDiagnostics": {
+        "productionUnderProductionPhase": [
+          0.07133333333333336,
+          0.08333333333333326,
+          0.41208791208791207
+        ],
+        "phaseAverageUnderProductionPhase": [
+          0.05555555555555558,
+          0.06299999999999983,
+          0.41208791208791207
+        ]
+      }
+    },
+    {
+      "kind": "tree",
+      "objective": "total",
+      "maxFacilityCount": 2,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 2,
+      "phaseAverageFacilitiesPlaced": 2,
+      "productionLayout": [
+        {
+          "x": 31,
+          "z": 25
+        },
+        {
+          "x": 28.5,
+          "z": 14
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 28.5,
+          "z": 25
+        },
+        {
+          "x": 33,
+          "z": 25
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 28.5,
+          "z": 25
+        },
+        {
+          "x": 33,
+          "z": 25
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 4,
+      "productionCandidateEvaluations": 250,
+      "phaseAverageCandidateEvaluations": 250,
+      "holdoutMeanCandidateEvaluations": 250,
+      "holdoutOracleCandidateEvaluations": 4000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "meanPersonHourRegret": 1.6400038869333793,
+          "maximumPersonHourRegret": 4.04671514423076
+        },
+        "phaseAverage": {
+          "meanPersonHourRegret": 0.019374570741757857,
+          "maximumPersonHourRegret": 0.18494505494504665
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "personHourRegret": 2.724379346239715
+        },
+        "phaseAverage": {
+          "personHourRegret": 0
+        }
+      },
+      "fairSelectionDiagnostics": null
+    },
+    {
+      "kind": "tree",
+      "objective": "fair",
+      "maxFacilityCount": 2,
+      "candidateCount": 125,
+      "productionFacilitiesPlaced": 2,
+      "phaseAverageFacilitiesPlaced": 2,
+      "productionLayout": [
+        {
+          "x": 20,
+          "z": 20
+        },
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "phaseAverageLayout": [
+        {
+          "x": 20,
+          "z": 20
+        },
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "holdoutMeanLayout": [
+        {
+          "x": 20,
+          "z": 20
+        },
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "uniqueHoldoutOracleLayouts": 2,
+      "productionCandidateEvaluations": 250,
+      "phaseAverageCandidateEvaluations": 250,
+      "holdoutMeanCandidateEvaluations": 250,
+      "holdoutOracleCandidateEvaluations": 4000,
+      "heldoutLoss": {
+        "productionPhase": {
+          "worsePhaseCount": 9,
+          "meanFirstDifferenceFractionLoss": 0.0024446256868131677,
+          "maximumFirstDifferenceFractionLoss": 0.019265109890109988,
+          "tieLossPhaseCount": 0
+        },
+        "phaseAverage": {
+          "worsePhaseCount": 7,
+          "meanFirstDifferenceFractionLoss": 0.00203870836195056,
+          "maximumFirstDifferenceFractionLoss": 0.011092032967032872,
+          "tieLossPhaseCount": 0
+        }
+      },
+      "heldoutExpectedLoss": {
+        "productionPhase": {
+          "worse": true,
+          "firstDifferenceLevel": 3,
+          "fractionLoss": 0.00040591732486255916,
+          "shadePersonHourTieLoss": null
+        },
+        "phaseAverage": {
+          "worse": false,
+          "firstDifferenceLevel": null,
+          "fractionLoss": 0,
+          "shadePersonHourTieLoss": 0
+        }
+      },
+      "fairSelectionDiagnostics": {
+        "productionUnderProductionPhase": [
+          0.02951388888888895,
+          0.06299999999999983,
+          0.2790521978021977
+        ],
+        "phaseAverageUnderProductionPhase": [
+          0.02951388888888895,
+          0.06299999999999983,
+          0.2778846153846153
+        ]
+      }
+    }
+  ]
+}

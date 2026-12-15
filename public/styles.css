@@ -326,6 +326,21 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .calendar-date-button[aria-current="date"] { border-color: #b2c29f; background: #e8f0dc; color: #4a653d; }
 .calendar-date-button:hover { border-color: #a4b78e; }
 .calendar-assumption { margin: 12px 0 0; color: #89927e; font-size: 10px; line-height: 1.85; }
+.calendar-canopy-control { margin: 15px 0 6px; padding-top: 13px; border-top: 1px solid #e6eadd; }
+.calendar-canopy-control label { display: flex; align-items: center; gap: 7px; color: #637659; font-size: 12px; cursor: pointer; }
+.calendar-canopy-control input { accent-color: #6f8d56; }
+.calendar-canopy-control p { margin: 8px 0 0; color: #849176; font-size: 10px; line-height: 1.8; }
+.calendar-tree-fields { max-width: 100%; overflow-x: auto; margin-top: 12px; border: 1px solid #e2e8d9; border-radius: 6px; }
+.calendar-tree-table { width: 100%; border-collapse: collapse; color: #687a5d; font-size: 11px; }
+.calendar-tree-table caption { padding: 9px 11px; text-align: left; color: #829076; font-size: 10px; line-height: 1.8; }
+.calendar-tree-table th, .calendar-tree-table td { padding: 9px; border-top: 1px solid #e8ecdf; text-align: center; font-weight: 400; }
+.calendar-tree-table th:first-child { min-width: 115px; text-align: left; }
+.calendar-tree-table small { display: block; margin-top: 3px; color: #8c987f; font-size: 9px; overflow-wrap: anywhere; }
+.calendar-tree-table input { width: 75px; padding: 7px 5px; border: 1px solid #d9e2d0; border-radius: 4px; background: #fffef9; color: #5b7250; text-align: right; font: inherit; }
+.calendar-tree-table input:disabled { opacity: .4; }
+.calendar-preview-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; padding: 11px; border: 1px solid #d7e3cb; border-radius: 5px; background: #f3f8ec; }
+.calendar-preview-note p { flex: 1; min-width: min(210px, 100%); margin: 0; font-size: 11px; line-height: 1.8; color: #6c7f60; }
+.calendar-preview-note button { border: 1px solid #b6c9a4; border-radius: 4px; padding: 7px 9px; background: #fffef8; color: #587249; font: inherit; font-size: 11px; cursor: pointer; }
 .timeline-card { margin-top: 14px; padding: 18px; border: 1px solid #e0e5d8; border-radius: 10px; background: #fffefa; }
 .timeline-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .timeline-heading h2 { margin: 7px 0 0; font-family: var(--display); font-size: 19px; font-weight: 590; letter-spacing: -.05em; }
@@ -458,6 +473,29 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.distribution-summary { margin: 0; padding: 10px 12px; color: #60745d; background: #f2f6ec; font-size: 11px; line-height: 1.7; }
+.distribution-summary[data-tone="caution"] { color: #945d4b; background: #faf1e9; }
+.distribution-summary[data-tone="neutral"] { color: #7b8477; background: #f6f6f0; }
+.zone-score { padding: 12px 11px; }
+.zone-score-heading { margin-bottom: 4px; }
+.zone-fraction { padding: 3px 6px; border-radius: 4px; color: #58764f; background: #edf4e7; font-family: var(--body); font-size: 10px; text-align: right; }
+.zone-fraction.is-negative { color: #a35c49; background: #faeee7; }
+.zone-demographic { margin: 0 0 9px 14px; color: #94978b; font-size: 9px; }
+.zone-comparison { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 5px; align-items: center; }
+.zone-comparison > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.zone-comparison > div:last-child { text-align: right; }
+.zone-comparison > div > span { color: #8c9386; font-size: 8px; }
+.zone-comparison strong { color: #536852; font-family: var(--display); font-size: 15px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.zone-comparison-arrow { color: #a0a99a; font-size: 12px; }
+.zone-scale { margin-top: 8px; }
+.zone-hours-row { margin-top: 8px; align-items: baseline; }
+.zone-hours { color: #627262; font-size: 9px; }
+.zone-human-hours { color: #7d887b; font-size: 9px; }
+.zone-change-note { margin: 7px 0 0; color: #65835b; font-size: 9px; line-height: 1.55; }
+.zone-change-note.is-negative { color: #a05e49; }
+.zone-score.is-inactive .zone-comparison strong { color: #a2a496; }
+.zone-score.is-inactive .zone-scale { background: #f0f0e9; }
 
 .intro { font-size: 13px; }
 .eyebrow, .brand-english { font-size: 10px; }

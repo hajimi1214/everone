@@ -109,12 +109,15 @@ test('report is a standalone Chinese print document with actual engine totals an
   assert.match(restRow, /1\.13 h 等效遮阴 \/ 人/);
   assert.match(restRow, /6\.00<\/td>/);
   assert.match(restRow, /1\.50<\/td>/);
+  assert.match(restRow, /较现状 \+75\.0 个百分点/);
+  assert.match(restRow, /较现状少 4\.50 人时/);
 
   const queueRow = rowContaining(html, '等候区域');
   assert.match(queueRow, /<td class="numeric">2<\/td>/);
   assert.match(queueRow, /12:00–13:00/);
   assert.equal((queueRow.match(/0\.00%/g) ?? []).length, 2);
-  assert.equal((queueRow.match(/>2\.00<\/td>/g) ?? []).length, 2);
+  assert.match(queueRow, /<td class="numeric">2\.00<\/td>/);
+  assert.match(queueRow, /<td class="numeric">2\.00<small>组内人时不变<\/small><\/td>/);
 });
 
 test('report records all added facility dimensions, method settings, assumptions and evidence', () => {
@@ -394,7 +397,8 @@ test('calendar report lists daily and per-zone results with stable optional numb
   const html = createReportHtml({ ...input, calendar });
   const section = calendarSectionOf(html);
   const firstComparison = calendar.entries[0].comparison;
-  const firstDayRow = rowContaining(section, dates[0]);
+  const dailyRows = section.match(/<caption>逐日直射日照人时[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? '';
+  const firstDayRow = rowContaining(dailyRows, dates[0]);
   const zoneRows = section.match(/<tr class="calendar-zone">[\s\S]*?<\/tr>/g) ?? [];
   const restRow = zoneRows.find(row => row.includes(dates[0]) && row.includes('rest'));
 
@@ -445,6 +449,90 @@ test('calendar report lists daily and per-zone results with stable optional numb
   assert.match(withSensitivity, /07 \/ 可核查来源/);
 });
 
+test('calendar transmission assumptions vary by tree, qualify the date-only wording and escape tree IDs', () => {
+  const input = reportFixture();
+  const attack = 'tree-<script>alert("x")</script>&';
+  Object.assign(input.scene.objects[0], { x: 10, z: 10, width: 4, depth: 4, height: 1 });
+  input.scene.objects.push({
+    id: attack, kind: 'tree', x: 20, z: 10, width: 4, depth: 4,
+    height: 1, transmission: 0.4, added: true
+  });
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 15, cellSize: 0.5 });
+  const dates = ['2026-06-21', '2026-12-21'];
+  const calendar = compareDates(input.scene, dates, {
+    stepMinutes: 15, cellSize: 0.5,
+    treeTransmissions: {
+      [dates[0]]: { [attack]: 0.4, 'existing-tree': 0.25 },
+      [dates[1]]: { [attack]: 1, 'existing-tree': 0 }
+    }
+  });
+  const before = structuredClone({ input, calendar });
+
+  const html = createReportHtml({ ...input, calendar });
+  const section = calendarSectionOf(html);
+  const transmissionTable = section.match(/<table class="compact-table">([\s\S]*?)<\/table>/)?.[1] ?? '';
+  const escapedTreeId = 'tree-&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;';
+
+  assert.match(section, /所选日期的日照差异（逐树有效直射透射率假设）/);
+  assert.doesNotMatch(section, /各日仅替换分析日期/);
+  assert.match(section, /现状基准仍移除全部新增设施/);
+  assert.match(section, /现状基准与当前布局使用同日相同的有效直射透射率输入/);
+  assert.match(transmissionTable, /<caption>逐日、逐树的有效直射透射率/);
+  assert.match(transmissionTable, /existing-tree/);
+  assert.ok(transmissionTable.includes(escapedTreeId));
+  assert.match(transmissionTable, /2026-06-21/);
+  assert.match(transmissionTable, /2026-12-21/);
+  assert.match(transmissionTable, /25\.00%[\s\S]*40\.00%/);
+  assert.match(transmissionTable, /0\.00%[\s\S]*100\.00%/);
+  for (const detail of ['用户规划假设', '不是树种、月份或日期的预测', '不是实测', '不预测叶片季节变化或叶量', '不改变当前场景的日期设置', '不自动切换夏令时', '天气不在模型中']) {
+    assert.ok(section.includes(detail), `missing calendar transmission limit: ${detail}`);
+  }
+  const dailyRows = section.match(/<caption>逐日直射日照人时[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? '';
+  for (const entry of calendar.entries) {
+    const row = rowContaining(dailyRows, entry.date);
+    for (const total of [entry.comparison.baseline.totalPersonHours, entry.comparison.proposal.totalPersonHours, entry.comparison.avoidedPersonHours]) {
+      assert.ok(row.includes(`>${total.toFixed(2)}</td>`));
+    }
+  }
+  assert.doesNotMatch(html, /<script\b/i);
+  assert.deepEqual({ input, calendar }, before);
+  assert.equal(createReportHtml({ ...input, calendar }), html);
+});
+
+test('older calendar entries fall back to each scene tree transmission', () => {
+  const input = reportFixture();
+  input.scene.objects.push({
+    id: 'added-tree', kind: 'tree', x: 5, z: 20, width: 2, depth: 2,
+    height: 3, transmission: 0.4, added: true
+  });
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 15, cellSize: 0.5 });
+  const calendar = reportCalendar(input, ['2026-06-21', '2026-12-21']);
+  calendar.entries[1].treeTransmissions = { 'added-tree': 0.4, 'existing-tree': 0.15 };
+  const before = structuredClone({ input, calendar });
+  const section = calendarSectionOf(createReportHtml({ ...input, calendar }));
+  const transmissionTable = section.match(/<table class="compact-table">([\s\S]*?)<\/table>/)?.[1] ?? '';
+
+  assert.match(section, /各日仅替换分析日期/);
+  assert.doesNotMatch(section, /所选日期的日照差异（逐树有效直射透射率假设）/);
+  assert.equal((transmissionTable.match(/15\.00%/g) ?? []).length, 2);
+  assert.equal((transmissionTable.match(/40\.00%/g) ?? []).length, 2);
+  assert.match(transmissionTable, /未提供日历覆盖时沿用场景原值/);
+  assert.deepEqual({ input, calendar }, before);
+});
+
+test('a calendar entry with no trees accepts only an empty transmission map', () => {
+  const input = reportFixture();
+  input.scene.objects = input.scene.objects.filter(object => object.kind !== 'tree');
+  input.comparison = comparePlans(input.scene, { grid: false });
+  const calendar = compareDates(input.scene, ['2026-06-21']);
+  const section = calendarSectionOf(createReportHtml({ ...input, calendar }));
+
+  assert.match(section, /场景没有树木/);
+  assert.match(section, /各日仅替换分析日期/);
+  calendar.entries[0].treeTransmissions = { 'new-sail': 0 };
+  assert.throws(() => createReportHtml({ ...input, calendar }), /treeTransmissions 必须且只能包含场景中的树木 ID/);
+});
+
 test('calendar polar night marks shade ratios inapplicable when no daytime occupancy exists', () => {
   const input = reportFixture();
   input.scene.site = { latitude: 90, longitude: 0, utcOffset: 0, date: '2026-12-21' };
@@ -465,6 +553,34 @@ test('calendar polar night marks shade ratios inapplicable when no daytime occup
     assert.doesNotMatch(row, /0\.00%/);
   }
   assert.match(section, /遮蔽率不适用/);
+});
+
+test('calendar transmission maps reject missing, extra, non-tree and invalid values without mutation', () => {
+  const input = reportFixture();
+  const corruptions = [
+    { pattern: /treeTransmissions 必须且只能包含场景中的树木 ID/, value: {} },
+    { pattern: /treeTransmissions 必须且只能包含场景中的树木 ID/, value: { 'existing-tree': 0.2, 'new-sail': 0.3 } },
+    { pattern: /treeTransmissions 必须且只能包含场景中的树木 ID/, value: { 'existing-tree': 0.2, unknown: 0.3 } },
+    { pattern: /treeTransmissions 必须且只能包含场景中的树木 ID/, value: { 'new-sail': 0.2 } },
+    { pattern: /treeTransmissions 必须且只能包含场景中的树木 ID/, value: { 'existing-tree': 0.2, rest: 0.3 } },
+    { pattern: /treeTransmissions 必须是对象/, value: null },
+    { pattern: /treeTransmissions 必须是对象/, value: undefined },
+    { pattern: /treeTransmissions 必须是对象/, value: [] },
+    { pattern: /treeTransmissions\.existing-tree/, value: { 'existing-tree': -0.01 } },
+    { pattern: /treeTransmissions\.existing-tree/, value: { 'existing-tree': 1.01 } },
+    { pattern: /treeTransmissions\.existing-tree/, value: { 'existing-tree': NaN } },
+    { pattern: /treeTransmissions\.existing-tree/, value: { 'existing-tree': Infinity } },
+    { pattern: /treeTransmissions\.existing-tree/, value: { 'existing-tree': '0.2' } },
+    { pattern: /treeTransmissions\.existing-tree/, value: { 'existing-tree': undefined } }
+  ];
+
+  for (const { pattern, value } of corruptions) {
+    const calendar = reportCalendar(input);
+    calendar.entries[0].treeTransmissions = value;
+    const before = structuredClone(calendar);
+    assert.throws(() => createReportHtml({ ...input, calendar }), pattern);
+    assert.deepEqual(calendar, before);
+  }
 });
 
 test('calendar report rejects invalid dates, counts, comparisons and zone metrics', () => {

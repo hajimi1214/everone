@@ -62,15 +62,65 @@ function validateDates(dates) {
   return issues;
 }
 
-function validateOptions(options) {
+function mappingPath(parent, key) {
+  return `${parent}[${visibleRaw(key)}]`;
+}
+
+function isTransmissionRecord(value) {
+  return isRecord(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+}
+
+function validateTreeTransmissions(treeTransmissions, dates, scene) {
+  const issues = [];
+  if (!isTransmissionRecord(treeTransmissions)) {
+    issues.push(issue('options.treeTransmissions', '树透光率清单必须是对象。', treeTransmissions));
+    return issues;
+  }
+
+  const selectedDates = new Set(dates.filter(isCalendarDate));
+  const treeIds = new Set(Array.isArray(scene?.objects)
+    ? scene.objects
+      .filter((object) => isRecord(object) && object.kind === 'tree' && typeof object.id === 'string')
+      .map((object) => object.id)
+    : []);
+
+  for (const date of Object.keys(treeTransmissions)) {
+    const datePath = mappingPath('options.treeTransmissions', date);
+    if (!isCalendarDate(date) || !selectedDates.has(date)) {
+      issues.push(issue(datePath, '日期必须是本次对照所选的有效日期。', date));
+    }
+
+    const dateOverrides = treeTransmissions[date];
+    if (!isTransmissionRecord(dateOverrides)) {
+      issues.push(issue(datePath, '该日期的树透光率清单必须是对象。', dateOverrides));
+      continue;
+    }
+
+    for (const treeId of Object.keys(dateOverrides)) {
+      const treePath = mappingPath(datePath, treeId);
+      const transmission = dateOverrides[treeId];
+      if (!treeIds.has(treeId)) {
+        issues.push(issue(treePath, '设施 ID 必须对应场景中的树。', treeId));
+      }
+      if (typeof transmission !== 'number' || !Number.isFinite(transmission)
+        || transmission < 0 || transmission > 1) {
+        issues.push(issue(treePath, '树的直射透光率必须是 0 到 1 之间的有限数值。', transmission));
+      }
+    }
+  }
+
+  return issues;
+}
+
+function validateOptions(options, dates, scene) {
   const issues = [];
   if (!isRecord(options)) {
     issues.push(issue('options', '采样选项必须是对象。', options));
-    return { issues, stepMinutes: 30, cellSize: 2 };
+    return { issues, stepMinutes: 30, cellSize: 2, treeTransmissions: undefined };
   }
 
   for (const key of Object.keys(options)) {
-    if (!['stepMinutes', 'cellSize'].includes(key)) {
+    if (!['stepMinutes', 'cellSize', 'treeTransmissions'].includes(key)) {
       issues.push(issue(`options.${key}`, '不支持此采样选项。', options[key]));
     }
   }
@@ -84,7 +134,12 @@ function validateOptions(options) {
     issues.push(issue('options.cellSize', '空间采样尺寸必须是有限正数。', cellSize));
   }
 
-  return { issues, stepMinutes, cellSize };
+  const treeTransmissions = options.treeTransmissions;
+  if (treeTransmissions !== undefined) {
+    issues.push(...validateTreeTransmissions(treeTransmissions, Array.isArray(dates) ? dates : [], scene));
+  }
+
+  return { issues, stepMinutes, cellSize, treeTransmissions };
 }
 
 function throwIssues(issues) {
@@ -96,17 +151,34 @@ function throwIssues(issues) {
 export function compareDates(scene, dates, options = { stepMinutes: 30, cellSize: 2 }) {
   const dateIssues = validateDates(dates);
   const sceneIssues = validateProject(scene);
-  const { issues: optionIssues, stepMinutes, cellSize } = validateOptions(options);
+  const { issues: optionIssues, stepMinutes, cellSize, treeTransmissions } = validateOptions(options, dates, scene);
   const issues = [...dateIssues, ...sceneIssues, ...optionIssues];
   if (issues.length > 0) throwIssues(issues);
 
-  const entries = dates.map((date) => ({
-    date,
-    comparison: comparePlans({
+  const entries = dates.map((date) => {
+    const dateOverrides = treeTransmissions && Object.hasOwn(treeTransmissions, date)
+      ? treeTransmissions[date]
+      : {};
+    const effectiveTransmissions = Object.fromEntries(scene.objects
+      .filter((object) => object.kind === 'tree')
+      .map((tree) => [tree.id, Object.hasOwn(dateOverrides, tree.id)
+        ? dateOverrides[tree.id]
+        : tree.transmission]));
+    const dateScene = {
       ...scene,
-      site: { ...scene.site, date }
-    }, { stepMinutes, cellSize, grid: false })
-  }));
+      site: { ...scene.site, date },
+      objects: scene.objects.map((object) => object.kind === 'tree'
+        && Object.hasOwn(dateOverrides, object.id)
+        ? { ...object, transmission: dateOverrides[object.id] }
+        : object)
+    };
+
+    return {
+      date,
+      comparison: comparePlans(dateScene, { stepMinutes, cellSize, grid: false }),
+      treeTransmissions: effectiveTransmissions
+    };
+  });
 
   return { entries, stepMinutes, cellSize };
 }

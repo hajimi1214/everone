@@ -5,7 +5,8 @@ import { validateProject, parseProject, saveProject, loadSavedProject, exportPro
 import { createTimelineView } from './timeline-view.mjs';
 import { compareOccupancyRanges } from './engine/sensitivity.mjs';
 import { compareDates } from './engine/calendar.mjs';
-import { renderDateComparison } from './calendar-view.mjs';
+import { summarizeDistribution } from './distribution.mjs';
+import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -42,6 +43,9 @@ const state = {
   calendarRequestId: 0,
   calendarYear: null,
   calendarDefaults: null,
+  calendarTreeMode: false,
+  calendarTransmissionDrafts: Object.create(null),
+  calendarPreview: null,
   history: [],
   lastMoveId: null,
   lastMoveAt: 0,
@@ -95,7 +99,19 @@ function rememberScene() {
   $('#undo-button').disabled = state.history.length === 0;
 }
 
-function replaceScene(nextScene, message = '', remember = true, { preserveCalendar = false } = {}) {
+function activeScene() {
+  if (!state.scene || !state.calendarPreview) return state.scene;
+  const effectiveTransmission = state.calendarPreview.treeTransmissions ?? {};
+  return {
+    ...state.scene,
+    site: { ...state.scene.site, date: state.calendarPreview.date },
+    objects: state.scene.objects.map((object) => object.kind === 'tree' && effectiveTransmission[object.id] !== undefined
+      ? { ...object, transmission: effectiveTransmission[object.id] }
+      : object)
+  };
+}
+
+function replaceScene(nextScene, message = '', remember = true) {
   const issues = validateProject(nextScene);
   if (issues.length) {
     notify(`场景没有保存：${issues[0].path} ${issues[0].message}`);
@@ -114,23 +130,23 @@ function replaceScene(nextScene, message = '', remember = true, { preserveCalend
   state.appliedObjective = 'manual';
   state.alternatives = null;
   $('#tradeoff-card').hidden = true;
-  if (!preserveCalendar) clearCalendar();
+  resetCalendarTreeAssumptions();
+  clearCalendar({ recalculatePreview: false });
   state.lastMoveId = null;
   $('#report-button').disabled = true;
   state.zoneEditorId = null;
   closeZoneEditor();
   closeObjectEditor();
-  updateStaticText(!preserveCalendar);
+  updateStaticText(true);
   renderActivities();
   syncPlacementButtons();
   renderWorld();
-  if (preserveCalendar) renderCalendar();
   requestAnalysis(message);
   return true;
 }
 
 function updateStaticText(resetDates = false) {
-  const site = state.scene.site;
+  const site = activeScene().site;
   const year = site.date.slice(0, 4);
   const days = ['03-21', '06-21', '09-21', '12-21'];
   if (state.calendarDefaults === null) {
@@ -148,7 +164,10 @@ function updateStaticText(resetDates = false) {
   const offsetMinutes = Math.round(Math.abs(site.utcOffset) * 60);
   const utcOffsetLabel = `UTC${site.utcOffset < 0 ? '−' : '+'}${String(Math.floor(offsetMinutes / 60)).padStart(2, '0')}:${String(offsetMinutes % 60).padStart(2, '0')}`;
   $('#calendar-time-basis').textContent = `${utcOffsetLabel} 固定偏移 · 本地 06:00–20:00 · 每 30 分钟、2 米区域采样。`;
-  $('#project-state').textContent = `本地原型 · ${state.scene.title}`;
+  $('#project-state').textContent = `${state.calendarPreview ? '日期情景预览' : '本地原型'} · ${state.scene.title}`;
+  $('#export-button').title = state.calendarPreview
+    ? '导出当前日期与逐树透射率预览场景；完整跨日期假设请下载方案报告'
+    : '导出当前本机场景';
   $('#scene-title').textContent = state.scene.title;
   $('#site-coordinate').textContent = `${Math.abs(site.latitude).toFixed(2)}° ${site.latitude >= 0 ? 'N' : 'S'}　${Math.abs(site.longitude).toFixed(2)}° ${site.longitude >= 0 ? 'E' : 'W'}`;
   $('#site-date-readout').textContent = readableDate(site.date);
@@ -223,7 +242,7 @@ async function compute(type, payload) {
 async function requestAnalysis(message = '') {
   if (!state.scene) return;
   const revision = ++state.analysisRevision;
-  const snapshot = structuredClone(state.scene);
+  const snapshot = structuredClone(activeScene());
   state.analysisBusy = true;
   if (!state.optimizerBusy) setStateLabel('计算日照', 'working');
   $('#plan-button').disabled = true;
@@ -253,10 +272,11 @@ async function requestAnalysis(message = '') {
 
 function renderWorld() {
   if (!state.world) return;
-  state.world.render({ scene: state.scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline });
+  const scene = activeScene();
+  state.world.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline });
   updateSunReadout();
   renderTimeline();
-  const selected = [...state.scene.objects, ...state.scene.zones].find((item) => item.id === state.selectedId);
+  const selected = [...scene.objects, ...scene.zones].find((item) => item.id === state.selectedId);
   const chip = $('#selection-chip');
   if (selected) {
     chip.hidden = false;
@@ -275,10 +295,10 @@ function renderWorld() {
 }
 
 function renderTimeline() {
-  state.timelineView?.render({ scene: state.scene, timeline: state.timeline, hour: state.hour, baseline: state.baseline });
+  state.timelineView?.render({ scene: activeScene(), timeline: state.timeline, hour: state.hour, baseline: state.baseline });
 }
 
-async function updateTimeline(scene = structuredClone(state.scene), revision = state.analysisRevision) {
+async function updateTimeline(scene = structuredClone(activeScene()), revision = state.analysisRevision) {
   const { analyzeTimeline } = await import('./engine/timeline.mjs');
   const timeline = analyzeTimeline(scene, analysisOptions);
   if (revision !== state.analysisRevision) return;
@@ -287,7 +307,7 @@ async function updateTimeline(scene = structuredClone(state.scene), revision = s
 }
 
 function updateSunReadout() {
-  const position = sunPosition(state.scene.site, state.hour);
+  const position = sunPosition(activeScene().site, state.hour);
   const altitude = Math.max(0, position.altitude);
   $('#sun-readout').textContent = altitude > 0 ? `高度 ${Math.round(altitude)}° · ${Math.round(position.azimuth)}°` : '太阳在地平线下';
   $('#sun-symbol').textContent = altitude > 0 ? '☼' : '◌';
@@ -329,31 +349,81 @@ function renderActivities() {
   if (state.comparison) {
     const gain = state.comparison.avoidedPersonHours;
     $('#score-caption').textContent = state.baseline
-      ? `正在看现状：${formatNumber(state.comparison.baseline.totalPersonHours)} 人时直射暴露。`
+      ? `沙盘显示现状（${formatNumber(state.comparison.baseline.totalPersonHours)} 人时直射）；下方仍并列当前方案。`
       : gain > 0 ? `现状 ${formatNumber(state.comparison.baseline.totalPersonHours)} → 方案 ${formatNumber(state.comparison.proposal.totalPersonHours)} 人时，少 ${formatNumber(gain)}。`
         : '先放置一座树或棚，再看谁得到更多阴凉。';
   }
-  footnote.innerHTML = `<span aria-hidden="true">⌁</span> 拖动活动区域改变位置；点选可调整人数与常见时段。`;
+  footnote.innerHTML = `<span aria-hidden="true">⌁</span> 上方沙盘可切换现状或方案；下表始终并列两者。人均数值是活动区面积平均，不代表个人位置。`;
   updateZoneScores();
 }
 
 function updateZoneScores() {
   const wrap = $('#zone-list');
-  const results = (state.baseline ? state.comparison?.baseline : state.comparison?.proposal)?.zones ?? [];
-  if (!state.scene || !results.length) {
+  const comparison = state.comparison;
+  const summary = $('#distribution-summary');
+  if (!state.scene || !comparison) {
     wrap.innerHTML = '<div class="loading-placeholder"><span class="placeholder-pulse"></span>添加活动区域后，这里会显示谁得到阴凉。</div>';
+    summary.textContent = '等现状和方案完成计算后，会显示各活动组的遮蔽变化。';
+    summary.dataset.tone = 'neutral';
     return;
   }
-  wrap.replaceChildren(...results.map((result) => {
-    const zone = state.scene.zones.find((candidate) => candidate.id === result.id);
+  const distribution = summarizeDistribution(state.scene, comparison);
+  if (!distribution.zones.length) {
+    wrap.innerHTML = '<div class="loading-placeholder">还没有活动区域；添加一群人后，这里会显示谁得到阴凉。</div>';
+    summary.textContent = '还没有活动区域可供比较。';
+    summary.dataset.tone = 'neutral';
+    return;
+  }
+  const zonesById = new Map(state.scene.zones.map((zone) => [zone.id, zone]));
+  const items = distribution.zones.map((result) => {
+    const zone = zonesById.get(result.id);
     const article = document.createElement('article');
-    article.className = 'zone-score';
+    article.className = `zone-score${result.active ? '' : ' is-inactive'}`;
     article.style.setProperty('--zone-color', zone?.color ?? '#7d9779');
-    article.innerHTML = `<div class="zone-score-heading"><span class="zone-dot" aria-hidden="true"></span><span class="zone-name">${escapeHtml(zone?.label ?? result.id)}</span><span class="zone-fraction">${formatNumber(result.shadeFraction * 100, 0)}%</span></div><div class="zone-scale"><span></span></div><div class="zone-hours-row"><span class="zone-hours">${formatNumber(result.shadeHours, 1)} h 阴凉</span><span class="zone-human-hours">${formatNumber(result.personHours, 1)} 人时直射</span></div>`;
-    article.querySelector('.zone-scale > span').style.width = `${Math.max(0, Math.min(100, result.shadeFraction * 100))}%`;
+    const change = result.shadeFractionChange * 100;
+    const changeLabel = !result.active ? '不适用'
+      : Math.abs(change) < .05 ? '±0 个百分点'
+        : `${change > 0 ? '+' : '−'}${formatNumber(Math.abs(change), 1)} 个百分点`;
+    const directChange = result.baselineExposureHours - result.proposalExposureHours;
+    const directChangeLabel = !result.active ? (result.people > 0 ? '该时段没有日间直射' : '人数为 0，未计入人时')
+      : Math.abs(directChange) < .005 ? '人均直射时长没有变化'
+        : `每人${directChange > 0 ? '少晒' : '多晒'} ${formatNumber(Math.abs(directChange))} 小时`;
+    article.innerHTML = `<div class="zone-score-heading"><span class="zone-dot" aria-hidden="true"></span><span class="zone-name">${escapeHtml(zone?.label ?? result.id)}</span><span class="zone-fraction${change < -.05 ? ' is-negative' : ''}">${changeLabel}</span></div><p class="zone-demographic">${formatNumber(result.people, Number.isInteger(result.people) ? 0 : 1)} 人 · ${formatHour(zone?.start ?? 6)}–${formatHour(zone?.end ?? 20)}</p><div class="zone-comparison"><div><span>现状遮蔽</span><strong>${result.active ? `${formatNumber(result.baselineShadeFraction * 100, 0)}%` : '—'}</strong></div><span class="zone-comparison-arrow" aria-hidden="true">→</span><div><span>当前方案</span><strong>${result.active ? `${formatNumber(result.proposalShadeFraction * 100, 0)}%` : '—'}</strong></div></div><div class="zone-scale"><span></span></div><div class="zone-hours-row"><span class="zone-hours">人均直射 ${result.active ? `${formatNumber(result.baselineExposureHours)} → ${formatNumber(result.proposalExposureHours)} h` : '—'}</span><span class="zone-human-hours">直射人时 ${formatNumber(result.baselinePersonHours)} → ${formatNumber(result.proposalPersonHours)}</span></div><p class="zone-change-note${directChange < -.005 ? ' is-negative' : ''}">${directChangeLabel}${result.active ? ` · 组内${directChange > .005 ? `少 ${formatNumber(result.avoidedPersonHours)} 人时` : directChange < -.005 ? `多 ${formatNumber(Math.abs(result.avoidedPersonHours))} 人时` : '人时不变'}` : ''}</p>`;
+    const currentFraction = state.baseline ? result.baselineShadeFraction : result.proposalShadeFraction;
+    article.querySelector('.zone-scale > span').style.width = `${Math.max(0, Math.min(100, currentFraction * 100))}%`;
     article.querySelector('.zone-dot').style.color = zone?.color ?? '#7d9779';
     return article;
-  }));
+  });
+  wrap.replaceChildren(...items);
+  const active = distribution.zones.filter((zone) => zone.active);
+  const gainers = active.filter((zone) => zone.shadeFractionChange > 1e-9)
+    .sort((left, right) => right.shadeFractionChange - left.shadeFractionChange);
+  const decliners = active.filter((zone) => zone.shadeFractionChange < -1e-9);
+  const noGain = active.filter((zone) => Math.abs(zone.shadeFractionChange) <= 1e-9);
+  const leastProtected = distribution.leastProtectedIds
+    .map((id) => distribution.zones.find((zone) => zone.id === id))
+    .filter(Boolean);
+  const leastLabel = leastProtected.length
+    ? `当前遮蔽最低：${leastProtected.map((zone) => `${zonesById.get(zone.id)?.label ?? zone.id}（${formatNumber(zone.proposalShadeFraction * 100, 1)}%）`).join('、')}`
+    : '';
+  if (!active.length) {
+    summary.textContent = '本日没有同时满足“有人在场”和“有日间直射”的活动组，遮蔽比例不适用。';
+    summary.dataset.tone = 'neutral';
+  } else if (!gainers.length && !decliners.length) {
+    summary.textContent = [`当前方案没有改变 ${active.length} 个日间活动组的遮蔽分配`, leastLabel].filter(Boolean).join('。') + '。';
+    summary.dataset.tone = 'neutral';
+  } else {
+    const parts = [];
+    if (gainers.length) {
+      const lead = gainers[0];
+      parts.push(`改善最多：${zonesById.get(lead.id)?.label ?? lead.id}（每人多 ${formatNumber(lead.shadeFractionChange * 100, 0)} 个百分点遮蔽）`);
+    }
+    if (leastLabel) parts.push(leastLabel);
+    if (noGain.length) parts.push(`没有新增遮蔽：${noGain.map((zone) => zonesById.get(zone.id)?.label ?? zone.id).join('、')}`);
+    if (decliners.length) parts.push(`遮蔽有所下降：${decliners.map((zone) => zonesById.get(zone.id)?.label ?? zone.id).join('、')}`);
+    summary.textContent = parts.join('。') + '。';
+    summary.dataset.tone = decliners.length ? 'caution' : 'gain';
+  }
 }
 
 function openZoneEditor(id, focusInput = true) {
@@ -393,7 +463,7 @@ function updateOpenZone() {
     notify('请填写有效的名称、人数和时段（结束时间要晚于开始时间）。');
     return;
   }
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   const updated = next.zones.find((item) => item.id === id);
   updated.label = label;
   updated.people = Math.round(people);
@@ -407,7 +477,7 @@ function updateOpenZone() {
 }
 
 function openObjectEditor(id) {
-  const object = state.scene.objects.find((item) => item.id === id);
+  const object = activeScene().objects.find((item) => item.id === id);
   if (!object) return;
   closeZoneEditor();
   state.objectEditorId = id;
@@ -426,7 +496,7 @@ function closeObjectEditor() {
 
 function updateObject() {
   const id = state.objectEditorId;
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   const object = next.objects.find((item) => item.id === id);
   if (!object) return;
   for (const field of ['x', 'z', 'width', 'depth', 'height']) object[field] = Number($(`#edit-object-${field}`).value);
@@ -451,7 +521,7 @@ function addZone() {
   }
   if (!position) { notify('场地里已经没有足够空位容纳新活动区域。'); return; }
   const zone = { id: `zone-${Date.now()}`, label: zoneLabels[index % zoneLabels.length], color: zoneColors[index % zoneColors.length], ...position, width, depth, people: 8, start: 11, end: 15 };
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   next.zones.push(zone);
   if (replaceScene(next)) openZoneEditor(zone.id);
 }
@@ -459,7 +529,7 @@ function addZone() {
 function deleteOpenZone() {
   const id = state.zoneEditorId;
   if (!id) return;
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   next.zones = next.zones.filter((zone) => zone.id !== id);
   replaceScene(next, '活动区域已移除');
 }
@@ -491,7 +561,7 @@ function placeObject(kind, x, z) {
   const defaults = kind === 'tree' ? { width: 6, depth: 6, height: 5, transmission: .15 }
     : kind === 'building' ? { width: 8, depth: 6, height: 6, transmission: 0 }
       : { width: 6, depth: 6, height: 3.5, transmission: 0 };
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   const object = {
     id: `${kind}-${Date.now()}`, kind,
     x: Math.max(defaults.width / 2, Math.min(next.bounds.width - defaults.width / 2, x)),
@@ -507,7 +577,7 @@ function moveEntity(id, x, z) {
   const object = state.scene.objects.find((item) => item.id === id);
   const zone = state.scene.zones.find((item) => item.id === id);
   if (!zone && !object?.added) return;
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   const updated = [...next.objects, ...next.zones].find((item) => item.id === id);
   updated.x = x;
   updated.z = z;
@@ -524,7 +594,9 @@ function moveEntity(id, x, z) {
   state.appliedObjective = 'manual';
   state.alternatives = null;
   $('#tradeoff-card').hidden = true;
-  clearCalendar();
+  resetCalendarTreeAssumptions();
+  clearCalendar({ recalculatePreview: false });
+  updateStaticText(true);
   $('#report-button').disabled = true;
   setStateLabel('等待日照更新', 'working');
   if (zone && state.zoneEditorId === id) {
@@ -544,13 +616,13 @@ function moveEntity(id, x, z) {
 function removeSelectedObject() {
   const object = state.scene.objects.find((item) => item.id === state.selectedId);
   if (!object) return;
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   next.objects = next.objects.filter((item) => item.id !== object.id);
   replaceScene(next, `${objectNames[object.kind]}已移除`);
 }
 
 function openSiteDialog() {
-  const site = state.scene.site;
+  const site = activeScene().site;
   $('#site-date').value = site.date;
   $('#site-latitude').value = site.latitude;
   $('#site-longitude').value = site.longitude;
@@ -571,7 +643,7 @@ function saveSite(event) {
     notify('请填写范围内的日期、经纬度和 UTC 偏移。');
     return;
   }
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   next.site = { ...next.site, date, latitude, longitude, utcOffset };
   next.title = $('#site-title').value.trim();
   next.bounds = { width: Number($('#site-width').value), depth: Number($('#site-depth').value) };
@@ -580,7 +652,7 @@ function saveSite(event) {
 
 function exportCurrent() {
   try {
-    const text = exportProject(state.scene);
+    const text = exportProject(activeScene());
     const blob = new Blob([text], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -607,12 +679,13 @@ async function exportReport() {
   if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
   try {
     const { createReportHtml } = await import('./report.mjs');
+    const scene = activeScene();
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const view = createWorldView(svg);
-    view.render({ scene: state.scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
+    view.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
     const svgMarkup = new XMLSerializer().serializeToString(svg);
     view.destroy();
-    const html = createReportHtml({ scene: state.scene, comparison: state.comparison, hour: state.hour, objective: state.appliedObjective, explanation: state.explanation, svgMarkup, alternatives: state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined });
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -629,14 +702,20 @@ function activeMinimum(result) {
 }
 
 function applyAlternative(objective, remember = true) {
+  if (state.calendarPreview && state.alternatives?.sourceRevision !== state.analysisRevision) {
+    notify('日期情景预览中不能直接套用旧摆法；先回到原场地或重新比较摆法。');
+    return;
+  }
   const result = state.alternatives?.[objective];
   if (!result) return;
-  const next = structuredClone(state.scene);
+  const next = structuredClone(activeScene());
   next.objects = structuredClone(result.objects);
   saveProject(next);
   if (remember) rememberScene();
   state.scene = next;
-  clearCalendar();
+  resetCalendarTreeAssumptions();
+  clearCalendar({ recalculatePreview: false });
+  updateStaticText(true);
   state.selectedId = null;
   state.placing = null;
   state.baseline = false;
@@ -748,24 +827,114 @@ async function updateSensitivity() {
   $('#sensitivity-witnesses').replaceChildren(...witnesses);
 }
 
-function clearCalendar() {
+function clearCalendar({ recalculatePreview = true, redrawControls = true } = {}) {
+  const wasPreviewing = state.calendarPreview !== null;
+  state.calendarPreview = null;
+  if (wasPreviewing) {
+    state.selectedId = null;
+    closeZoneEditor();
+    closeObjectEditor();
+    state.analysisRevision += 1;
+    state.comparison = null;
+    state.timeline = null;
+  }
   state.calendarRequestId += 1;
   state.calendar = null;
   state.calendarBusy = false;
   $('#calendar-compare').disabled = false;
   $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy;
   $('#calendar-status').classList.remove('has-error');
-  $('#calendar-status').textContent = '只改日期，保留当前设施与占用假设。';
+  $('#calendar-status').textContent = '填写 1–4 个日期；空白项会跳过。';
+  if (wasPreviewing && recalculatePreview) {
+    updateStaticText();
+    renderActivities();
+    renderWorld();
+    requestAnalysis();
+  }
   renderCalendar();
+  if (redrawControls) renderCalendarTreeControls();
+}
+
+function selectedCalendarDates() {
+  return [0, 1, 2, 3].map((index) => $(`#calendar-date-${index}`).value);
+}
+
+function resetCalendarTreeAssumptions() {
+  state.calendarTreeMode = false;
+  state.calendarTransmissionDrafts = Object.create(null);
+  $('#calendar-tree-mode').checked = false;
+}
+
+function invalidateCalendarOnly() {
+  clearCalendar({ redrawControls: false });
+  $('#calendar-status').textContent = '树冠假设已变化，请重新比较日期。';
+}
+
+function renderCalendarTreeControls() {
+  const container = $('#calendar-tree-fields');
+  container.hidden = !state.calendarTreeMode;
+  if (!state.calendarTreeMode) {
+    container.replaceChildren();
+    return;
+  }
+  const dates = selectedCalendarDates();
+  const trees = state.scene.objects.filter((object) => object.kind === 'tree');
+  trees.forEach((tree) => {
+    state.calendarTransmissionDrafts[tree.id] ??= Object.create(null);
+    dates.filter(Boolean).forEach((date) => {
+      state.calendarTransmissionDrafts[tree.id][date] ??= String(tree.transmission * 100);
+    });
+  });
+  const draftsByTree = Object.fromEntries(trees.map((tree) => [
+    tree.id,
+    dates.map((date) => date ? state.calendarTransmissionDrafts[tree.id]?.[date] : undefined)
+  ]));
+  renderTreeAssumptions(container, state.scene, dates, draftsByTree, (treeId, dateIndex, rawValue) => {
+    const date = dates[dateIndex];
+    if (!date) return;
+    state.calendarTransmissionDrafts[treeId] ??= Object.create(null);
+    state.calendarTransmissionDrafts[treeId][date] = rawValue;
+    invalidateCalendarOnly();
+  });
 }
 
 function renderCalendar() {
-  renderDateComparison($('#calendar-results'), state.scene, state.calendar, (date) => {
-    if (date === state.scene.site.date) return;
-    const next = structuredClone(state.scene);
-    next.site.date = date;
-    replaceScene(next, `沙盘已切到 ${date}，设施位置保持一致`, true, { preserveCalendar: true });
+  $('#calendar-preview-note').hidden = !state.calendarPreview;
+  renderDateComparison($('#calendar-results'), activeScene(), state.calendar, (date) => {
+    const entry = state.calendar?.entries.find((candidate) => candidate.date === date);
+    if (!entry) return;
+    if (state.calendarPreview === entry) return;
+    state.calendarPreview = entry;
+    state.comparison = null;
+    state.timeline = null;
+    state.alternatives = null;
+    state.appliedObjective = 'manual';
+    state.explanation = '';
+    $('#tradeoff-card').hidden = true;
+    state.selectedId = null;
+    closeZoneEditor();
+    closeObjectEditor();
+    updateStaticText();
+    renderActivities();
+    renderWorld();
+    renderCalendar();
+    requestAnalysis(`临时预览 ${date}，设施位置与本机原场地保持不变`);
   });
+}
+
+function returnFromCalendarPreview() {
+  if (!state.calendarPreview) return;
+  state.calendarPreview = null;
+  state.selectedId = null;
+  closeZoneEditor();
+  closeObjectEditor();
+  state.comparison = null;
+  state.timeline = null;
+  updateStaticText();
+  renderActivities();
+  renderWorld();
+  renderCalendar();
+  requestAnalysis('已回到本机保存的原场地');
 }
 
 async function compareCalendarDates() {
@@ -773,13 +942,14 @@ async function compareCalendarDates() {
     notify('请等当前场地计算完成，再比较日期。');
     return;
   }
-  const dates = [0, 1, 2, 3].map((index) => $(`#calendar-date-${index}`).value).filter(Boolean);
+  const dates = selectedCalendarDates().filter(Boolean);
   if (dates.length === 0) {
     const status = $('#calendar-status');
     status.classList.add('has-error');
     status.textContent = '请至少填写一个比较日期。';
     return;
   }
+  if (state.calendarPreview) returnFromCalendarPreview();
   const snapshot = structuredClone(state.scene);
   const revision = state.analysisRevision;
   const requestId = ++state.calendarRequestId;
@@ -792,7 +962,24 @@ async function compareCalendarDates() {
   status.textContent = '正在比较同一套设施…';
   renderCalendar();
   try {
-    const result = await compute('calendar', { scene: snapshot, dates, options: analysisOptions });
+    const options = { ...analysisOptions };
+    if (state.calendarTreeMode) {
+      options.treeTransmissions = {};
+      for (const date of dates) {
+        const transmissions = Object.create(null);
+        for (const tree of snapshot.objects.filter((object) => object.kind === 'tree')) {
+          const rawValue = state.calendarTransmissionDrafts[tree.id]?.[date] ?? String(tree.transmission * 100);
+          const percentage = Number(rawValue);
+          if (rawValue.trim() === '' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
+            throw new RangeError(`${date} · ${tree.id} 的直射透射率须为 0–100%。当前值：${rawValue || '空'}`);
+          }
+          transmissions[tree.id] = percentage / 100;
+        }
+        if (Object.keys(transmissions).length) options.treeTransmissions[date] = transmissions;
+      }
+    }
+    if (Object.keys(options.treeTransmissions ?? {}).length === 0) delete options.treeTransmissions;
+    const result = await compute('calendar', { scene: snapshot, dates, options });
     if (requestId !== state.calendarRequestId || revision !== state.analysisRevision) return;
     state.calendar = result;
     renderCalendar();
@@ -816,7 +1003,13 @@ function escapeHtml(value) {
 
 function bind() {
   $('#calendar-compare').addEventListener('click', compareCalendarDates);
+  $('#calendar-return').addEventListener('click', returnFromCalendarPreview);
   [0, 1, 2, 3].forEach((index) => $(`#calendar-date-${index}`).addEventListener('input', clearCalendar));
+  $('#calendar-tree-mode').addEventListener('change', (event) => {
+    state.calendarTreeMode = event.target.checked;
+    invalidateCalendarOnly();
+    renderCalendarTreeControls();
+  });
   $('#sensitivity-range').addEventListener('input', (event) => {
     state.sensitivityPercent = Number(event.target.value);
     $('#sensitivity-percentage').textContent = `±${state.sensitivityPercent}%`;
@@ -847,7 +1040,7 @@ function bind() {
   $('#plan-button').addEventListener('click', async () => {
     if (state.optimizerBusy || state.analysisBusy) return;
     const revision = state.analysisRevision;
-    const snapshot = structuredClone(state.scene);
+    const snapshot = structuredClone(activeScene());
     const configuration = { count: state.facilityCount, kind: state.facilityKind, objective: state.objective };
     state.optimizerBusy = true;
     $('#plan-button').disabled = true;
@@ -855,7 +1048,7 @@ function bind() {
     try {
       const [fair, total] = await Promise.all(['fair', 'total'].map((objective) => compute('optimize', { scene: snapshot, options: { count: configuration.count, kind: configuration.kind, objective, ...analysisOptions } })));
       if (revision !== state.analysisRevision) { notify('场景刚有变化，先刷新日照结果再比较摆法。'); return; }
-      state.alternatives = { fair, total, count: configuration.count, kind: configuration.kind };
+      state.alternatives = { fair, total, count: configuration.count, kind: configuration.kind, sourceRevision: revision };
       applyAlternative(configuration.objective);
       setStateLabel('已更新');
       notify('两种摆法都已算好；下方可切换比较取舍。');

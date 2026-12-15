@@ -100,10 +100,11 @@
             <span id="analysis-status" class="analysis-state"><span></span><span>计算日照</span></span>
           </div>
           <div class="score-rule"></div>
+          <p id="distribution-summary" class="distribution-summary" aria-live="polite" data-tone="neutral">将同时比较每群人的现状和当前方案。</p>
           <div class="score-columns" id="zone-list" aria-live="polite" aria-relevant="all">
             <div class="loading-placeholder"><span class="placeholder-pulse"></span>正在计算日照如何分配…</div>
           </div>
-          <div class="score-footnote"><span aria-hidden="true">⌁</span> 拖动活动区域改变位置；点选可调整人数与常见时段。</div>
+          <div class="score-footnote"><span aria-hidden="true">⌁</span> 上方沙盘可切换现状或方案；下表始终并列两者。人均数值是活动区面积平均，不代表个人位置。</div>
         </section>
         <section class="timeline-card" aria-labelledby="timeline-title">
           <div class="timeline-heading"><div><span class="panel-kicker">PEOPLE × PLACE × TIME</span><h2 id="timeline-title">阴影到的时候，人还在吗？</h2></div><span class="timeline-step">每格半小时</span></div>
@@ -121,9 +122,15 @@
             <label for="calendar-date-2">日期三（可留空）<input id="calendar-date-2" type="date" /></label>
             <label for="calendar-date-3">日期四（可留空）<input id="calendar-date-3" type="date" /></label>
           </div>
+          <div class="calendar-canopy-control">
+            <label><input id="calendar-tree-mode" type="checkbox" /><span>按日期填写每棵树的直射透射率</span></label>
+            <p>默认沿用当前树冠。启用后可手动比较叶盛、稀疏等假设；不会根据日期猜测树种或落叶时间。</p>
+          </div>
+          <div id="calendar-tree-fields" class="calendar-tree-fields" hidden></div>
           <div class="calendar-actions"><button class="calendar-compare-button" id="calendar-compare" type="button">比较已填写日期 <span aria-hidden="true">↗</span></button><p id="calendar-status" role="status">填写 1–4 个日期；空白项会跳过。</p></div>
           <div id="calendar-results" class="calendar-results" role="region" aria-label="跨日期的固定布局比较，可横向滚动" tabindex="0"><p class="calendar-empty">填写一至四个日期，比较当前设施在不同日子的表现。</p></div>
-          <p class="calendar-assumption">日期默认取当年 3、6、9、12 月的 21 日，不代表精确节气；<span id="calendar-time-basis">按场地固定 UTC 偏移、本地 06:00–20:00，每 30 分钟和 2 米区域采样。</span>树冠大小与透射率、人数、时段都保持不变；没有模拟落叶、天气和夏令时。直射少不自动代表这个季节更舒适。</p>
+          <div id="calendar-preview-note" class="calendar-preview-note" hidden><p>沙盘正在临时预览所选日期及树冠假设，本机原场地没有改写。导出带走当前预览；继续编辑会保存当前假设。</p><button id="calendar-return" type="button">回到原场地</button></div>
+          <p class="calendar-assumption">日期默认取当年 3、6、9、12 月的 21 日，不代表精确节气；<span id="calendar-time-basis">按场地固定 UTC 偏移、本地 06:00–20:00，每 30 分钟和 2 米区域采样。</span>固定设施位置、冠幅、人数和时段。透射率默认不变，也可手动填写逐日假设；没有预测落叶、天气和夏令时。直射少不自动代表这个季节更舒适。</p>
         </section>
         <section class="tradeoff-card" id="tradeoff-card" aria-labelledby="tradeoff-title" hidden>
           <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，两种选择。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
