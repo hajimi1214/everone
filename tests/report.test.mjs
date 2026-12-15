@@ -109,7 +109,7 @@ test('report is a standalone Chinese print document with actual engine totals an
   assert.match(restRow, /1\.13 h 等效遮阴 \/ 人/);
   assert.match(restRow, /6\.00<\/td>/);
   assert.match(restRow, /1\.50<\/td>/);
-  assert.match(restRow, /较现状 \+75\.0 个百分点/);
+  assert.match(restRow, /较现状 \+75\.00 个百分点/);
   assert.match(restRow, /较现状少 4\.50 人时/);
 
   const queueRow = rowContaining(html, '等候区域');
@@ -165,6 +165,17 @@ test('groups are paired by ID despite reordered results and inputs are not mutat
   assert.doesNotMatch(rowContaining(html, '等候区域'), /75\.00%/);
   assert.deepEqual(input, before);
   assert.equal(createReportHtml(input), html);
+});
+
+test('report does not round a small real shade change into a no-change claim', () => {
+  const input = reportFixture();
+  input.scene.objects[1].transmission = 0.9996;
+  input.comparison = comparePlans(input.scene);
+  const html = createReportHtml(input);
+  const restRow = rowContaining(html, '休憩长椅');
+
+  assert.match(restRow, /较现状 \+0\.04 个百分点/);
+  assert.doesNotMatch(restRow, /显示精度内无变化/);
 });
 
 test('all dynamic text is escaped including titles, IDs, labels, objectives and explanations', () => {
@@ -277,6 +288,7 @@ test('zero daylight, zero people and empty scenarios remain explicit without inv
   assert.match(rowContaining(html, '休憩长椅'), /<td class="numeric">0<\/td>/);
   assert.match(rowContaining(html, '休憩长椅'), /01:00–03:00/);
   assert.match(rowContaining(html, '等候区域'), />—<small>/);
+  assert.doesNotMatch(rowContaining(html, '休憩长椅'), /遮蔽比例未变|显示精度内无变化/);
   assert.doesNotMatch(html, /NaN|Infinity|100\.00%/);
 
   input.scene.zones = [];

@@ -6,6 +6,7 @@ import { createTimelineView } from './timeline-view.mjs';
 import { compareOccupancyRanges } from './engine/sensitivity.mjs';
 import { compareDates } from './engine/calendar.mjs';
 import { summarizeDistribution } from './distribution.mjs';
+import { compareResolutions } from './engine/resolution.mjs';
 import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -46,6 +47,8 @@ const state = {
   calendarTreeMode: false,
   calendarTransmissionDrafts: Object.create(null),
   calendarPreview: null,
+  resolutionRequestId: 0,
+  resolutionBusy: false,
   history: [],
   lastMoveId: null,
   lastMoveAt: 0,
@@ -70,6 +73,12 @@ function formatHour(hour) {
 
 function formatNumber(value, digits = 1) {
   return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);
+}
+
+function formatChange(value) {
+  const magnitude = Math.abs(value);
+  if (magnitude > 1e-9 && magnitude < .01) return '<0.01';
+  return formatNumber(magnitude, magnitude < .1 ? 2 : 1);
 }
 
 function readableDate(date) {
@@ -222,6 +231,7 @@ function runTask(type, payload) {
 }
 
 function fallbackTask(type, payload) {
+  if (type === 'resolution') return Promise.resolve(compareResolutions(payload.scene));
   if (type === 'calendar') return Promise.resolve(compareDates(payload.scene, payload.dates, payload.options));
   return import('./engine/analysis.mjs').then(({ analyzePlan, comparePlans, optimizePlan }) => {
     if (type === 'analyze') return analyzePlan(payload.scene, payload.options);
@@ -241,6 +251,7 @@ async function compute(type, payload) {
 
 async function requestAnalysis(message = '') {
   if (!state.scene) return;
+  clearResolution();
   const revision = ++state.analysisRevision;
   const snapshot = structuredClone(activeScene());
   state.analysisBusy = true;
@@ -382,13 +393,17 @@ function updateZoneScores() {
     article.style.setProperty('--zone-color', zone?.color ?? '#7d9779');
     const change = result.shadeFractionChange * 100;
     const changeLabel = !result.active ? '不适用'
-      : Math.abs(change) < .05 ? '±0 个百分点'
-        : `${change > 0 ? '+' : '−'}${formatNumber(Math.abs(change), 1)} 个百分点`;
+      : Math.abs(change) < 1e-9 ? '±0 个百分点'
+        : `${change > 0 ? '+' : '−'}${formatChange(change)} 个百分点`;
     const directChange = result.baselineExposureHours - result.proposalExposureHours;
     const directChangeLabel = !result.active ? (result.people > 0 ? '该时段没有日间直射' : '人数为 0，未计入人时')
-      : Math.abs(directChange) < .005 ? '人均直射时长没有变化'
-        : `每人${directChange > 0 ? '少晒' : '多晒'} ${formatNumber(Math.abs(directChange))} 小时`;
-    article.innerHTML = `<div class="zone-score-heading"><span class="zone-dot" aria-hidden="true"></span><span class="zone-name">${escapeHtml(zone?.label ?? result.id)}</span><span class="zone-fraction${change < -.05 ? ' is-negative' : ''}">${changeLabel}</span></div><p class="zone-demographic">${formatNumber(result.people, Number.isInteger(result.people) ? 0 : 1)} 人 · ${formatHour(zone?.start ?? 6)}–${formatHour(zone?.end ?? 20)}</p><div class="zone-comparison"><div><span>现状遮蔽</span><strong>${result.active ? `${formatNumber(result.baselineShadeFraction * 100, 0)}%` : '—'}</strong></div><span class="zone-comparison-arrow" aria-hidden="true">→</span><div><span>当前方案</span><strong>${result.active ? `${formatNumber(result.proposalShadeFraction * 100, 0)}%` : '—'}</strong></div></div><div class="zone-scale"><span></span></div><div class="zone-hours-row"><span class="zone-hours">人均直射 ${result.active ? `${formatNumber(result.baselineExposureHours)} → ${formatNumber(result.proposalExposureHours)} h` : '—'}</span><span class="zone-human-hours">直射人时 ${formatNumber(result.baselinePersonHours)} → ${formatNumber(result.proposalPersonHours)}</span></div><p class="zone-change-note${directChange < -.005 ? ' is-negative' : ''}">${directChangeLabel}${result.active ? ` · 组内${directChange > .005 ? `少 ${formatNumber(result.avoidedPersonHours)} 人时` : directChange < -.005 ? `多 ${formatNumber(Math.abs(result.avoidedPersonHours))} 人时` : '人时不变'}` : ''}</p>`;
+      : Math.abs(directChange) < 1e-9 ? '人均直射时长没有变化'
+        : `每人${directChange > 0 ? '少晒' : '多晒'} ${formatChange(directChange)} 小时`;
+    const groupChangeLabel = !result.active ? ''
+      : Math.abs(result.avoidedPersonHours) < 1e-9 ? '人时不变'
+        : result.avoidedPersonHours > 0 ? `少 ${formatChange(result.avoidedPersonHours)} 人时`
+          : `多 ${formatChange(result.avoidedPersonHours)} 人时`;
+    article.innerHTML = `<div class="zone-score-heading"><span class="zone-dot" aria-hidden="true"></span><span class="zone-name">${escapeHtml(zone?.label ?? result.id)}</span><span class="zone-fraction${change < -.05 ? ' is-negative' : ''}">${changeLabel}</span></div><p class="zone-demographic">${formatNumber(result.people, Number.isInteger(result.people) ? 0 : 1)} 人 · ${formatHour(zone?.start ?? 6)}–${formatHour(zone?.end ?? 20)}</p><div class="zone-comparison"><div><span>现状遮蔽</span><strong>${result.active ? `${formatNumber(result.baselineShadeFraction * 100, 0)}%` : '—'}</strong></div><span class="zone-comparison-arrow" aria-hidden="true">→</span><div><span>当前方案</span><strong>${result.active ? `${formatNumber(result.proposalShadeFraction * 100, 0)}%` : '—'}</strong></div></div><div class="zone-scale"><span></span></div><div class="zone-hours-row"><span class="zone-hours">人均直射 ${result.active ? `${formatNumber(result.baselineExposureHours)} → ${formatNumber(result.proposalExposureHours)} h` : '—'}</span><span class="zone-human-hours">直射人时 ${formatNumber(result.baselinePersonHours)} → ${formatNumber(result.proposalPersonHours)}</span></div><p class="zone-change-note${directChange < -.005 ? ' is-negative' : ''}">${directChangeLabel}${groupChangeLabel ? ` · 组内${groupChangeLabel}` : ''}</p>`;
     const currentFraction = state.baseline ? result.baselineShadeFraction : result.proposalShadeFraction;
     article.querySelector('.zone-scale > span').style.width = `${Math.max(0, Math.min(100, currentFraction * 100))}%`;
     article.querySelector('.zone-dot').style.color = zone?.color ?? '#7d9779';
@@ -416,13 +431,83 @@ function updateZoneScores() {
     const parts = [];
     if (gainers.length) {
       const lead = gainers[0];
-      parts.push(`改善最多：${zonesById.get(lead.id)?.label ?? lead.id}（每人多 ${formatNumber(lead.shadeFractionChange * 100, 0)} 个百分点遮蔽）`);
+      parts.push(`改善最多：${zonesById.get(lead.id)?.label ?? lead.id}（每人多 ${formatChange(lead.shadeFractionChange * 100)} 个百分点遮蔽）`);
     }
     if (leastLabel) parts.push(leastLabel);
     if (noGain.length) parts.push(`没有新增遮蔽：${noGain.map((zone) => zonesById.get(zone.id)?.label ?? zone.id).join('、')}`);
     if (decliners.length) parts.push(`遮蔽有所下降：${decliners.map((zone) => zonesById.get(zone.id)?.label ?? zone.id).join('、')}`);
     summary.textContent = parts.join('。') + '。';
     summary.dataset.tone = decliners.length ? 'caution' : 'gain';
+  }
+}
+
+function clearResolution() {
+  state.resolutionRequestId += 1;
+  state.resolutionBusy = false;
+  $('#resolution-button').disabled = false;
+  $('#resolution-button').setAttribute('aria-expanded', 'false');
+  $('#resolution-panel').hidden = true;
+  $('#resolution-results').replaceChildren();
+}
+
+async function checkResolution() {
+  if (state.resolutionBusy || state.analysisBusy || state.optimizerBusy || !state.comparison) return;
+  const panel = $('#resolution-panel');
+  if (!panel.hidden) { clearResolution(); return; }
+  panel.hidden = false;
+  $('#resolution-button').setAttribute('aria-expanded', 'true');
+  const requestId = ++state.resolutionRequestId;
+  const revision = state.analysisRevision;
+  state.resolutionBusy = true;
+  $('#resolution-button').disabled = true;
+  $('#resolution-status').textContent = '用 2、1、0.5 米空间采样核对中…';
+  const scene = structuredClone(activeScene());
+  try {
+    const result = await compute('resolution', { scene });
+    if (requestId !== state.resolutionRequestId || revision !== state.analysisRevision) return;
+    const summaries = result.entries.map((entry) => summarizeDistribution(scene, entry.comparison));
+    const names = new Map(scene.zones.map((zone) => [zone.id, zone.label]));
+    const least = summaries.map((summary) => summary.leastProtectedIds.map((id) => names.get(id) ?? id).join('、') || '不适用');
+    const changed = summaries.some((summary) => [...summary.leastProtectedIds].sort().join('\n') !== [...summaries[0].leastProtectedIds].sort().join('\n'));
+    $('#resolution-status').textContent = changed
+      ? '最低遮蔽组随采样变了：请结合下表判断，别把粗网格的名次当成定论。'
+      : summaries[0].leastProtectedIds.length
+        ? '这三次采样中，最低遮蔽组保持一致；这不保证其他采样或现场也相同。'
+        : '这些采样下都没有有效的日间占用组，最低遮蔽组不适用。';
+    const table = document.createElement('table');
+    table.className = 'resolution-table';
+    const row = (values, header = false) => {
+      const tr = document.createElement('tr');
+      values.forEach((value, index) => {
+        const cell = document.createElement(header || index === 0 ? 'th' : 'td');
+        if (header) cell.scope = 'col'; else if (index === 0) cell.scope = 'row';
+        cell.textContent = value;
+        tr.append(cell);
+      });
+      return tr;
+    };
+    const caption = document.createElement('caption');
+    caption.textContent = '同一布局、30 分钟时间步长；下方为当前方案的等效遮蔽比例。';
+    const head = document.createElement('thead');
+    head.append(row(['固定布局核对', ...result.entries.map((entry) => `${entry.cellSize} 米`)], true));
+    const body = document.createElement('tbody');
+    body.append(row(['全体直射人时', ...result.entries.map((entry) => formatNumber(entry.comparison.proposal.totalPersonHours, 2))]));
+    body.append(row(['最低遮蔽组', ...least]));
+    for (const zone of scene.zones) {
+      body.append(row([zone.label, ...summaries.map((summary) => {
+        const metric = summary.zones.find((candidate) => candidate.id === zone.id);
+        return metric.active ? `${formatNumber(metric.proposalShadeFraction * 100, 1)}%` : '—';
+      })]));
+    }
+    table.append(caption, head, body);
+    $('#resolution-results').replaceChildren(table);
+  } catch (error) {
+    if (requestId === state.resolutionRequestId) $('#resolution-status').textContent = `采样核对未完成：${error.message}`;
+  } finally {
+    if (requestId === state.resolutionRequestId) {
+      state.resolutionBusy = false;
+      $('#resolution-button').disabled = false;
+    }
   }
 }
 
@@ -589,6 +674,7 @@ function moveEntity(id, x, z) {
   state.lastMoveId = id;
   state.lastMoveAt = now;
   state.scene = next;
+  clearResolution();
   state.timeline = null;
   state.explanation = '';
   state.appliedObjective = 'manual';
@@ -713,6 +799,7 @@ function applyAlternative(objective, remember = true) {
   saveProject(next);
   if (remember) rememberScene();
   state.scene = next;
+  clearResolution();
   resetCalendarTreeAssumptions();
   clearCalendar({ recalculatePreview: false });
   updateStaticText(true);
@@ -1002,6 +1089,7 @@ function escapeHtml(value) {
 }
 
 function bind() {
+  $('#resolution-button').addEventListener('click', checkResolution);
   $('#calendar-compare').addEventListener('click', compareCalendarDates);
   $('#calendar-return').addEventListener('click', returnFromCalendarPreview);
   [0, 1, 2, 3].forEach((index) => $(`#calendar-date-${index}`).addEventListener('input', clearCalendar));

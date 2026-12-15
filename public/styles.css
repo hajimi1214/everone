@@ -477,6 +477,17 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .distribution-summary { margin: 0; padding: 10px 12px; color: #60745d; background: #f2f6ec; font-size: 11px; line-height: 1.7; }
 .distribution-summary[data-tone="caution"] { color: #945d4b; background: #faf1e9; }
 .distribution-summary[data-tone="neutral"] { color: #7b8477; background: #f6f6f0; }
+.resolution-button { margin-top: 9px; padding: 7px 9px; border: 1px solid #dfe5d5; border-radius: 4px; background: #f6f8ef; color: #65785b; font-size: 11px; cursor: pointer; }
+.resolution-button:disabled { opacity: .55; cursor: progress; }
+.resolution-panel { margin-top: 10px; padding: 12px; border: 1px solid #dfe6d5; border-radius: 6px; background: #fafbf5; }
+.resolution-status { margin: 0 0 10px; color: #667b5b; font-size: 12px; line-height: 1.8; }
+.resolution-note { margin: 10px 0 0; color: #8a9480; font-size: 10px; line-height: 1.7; }
+#resolution-results { max-width: 100%; overflow-x: auto; }
+.resolution-table { width: 100%; border-collapse: collapse; color: #62725b; font-size: 11px; font-variant-numeric: tabular-nums; }
+.resolution-table caption { padding-bottom: 8px; text-align: left; color: #839077; font-size: 10px; line-height: 1.7; }
+.resolution-table th, .resolution-table td { min-width: 65px; padding: 8px; border-bottom: 1px solid #e4e9dc; text-align: right; font-weight: 400; }
+.resolution-table th:first-child { min-width: 100px; text-align: left; }
+.resolution-table thead { background: #eef3e6; }
 .zone-score { padding: 12px 11px; }
 .zone-score-heading { margin-bottom: 4px; }
 .zone-fraction { padding: 3px 6px; border-radius: 4px; color: #58764f; background: #edf4e7; font-family: var(--body); font-size: 10px; text-align: right; }

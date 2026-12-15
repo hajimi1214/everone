@@ -105,6 +105,12 @@
             <div class="loading-placeholder"><span class="placeholder-pulse"></span>正在计算日照如何分配…</div>
           </div>
           <div class="score-footnote"><span aria-hidden="true">⌁</span> 上方沙盘可切换现状或方案；下表始终并列两者。人均数值是活动区面积平均，不代表个人位置。</div>
+          <button class="resolution-button" id="resolution-button" type="button" aria-expanded="false">核对空间采样 <span aria-hidden="true">↗</span></button>
+          <div class="resolution-panel" id="resolution-panel" hidden>
+            <p class="resolution-status" id="resolution-status">用更细的空间采样重算当前固定布局，看看分组排序是否稳定。</p>
+            <div id="resolution-results"></div>
+            <p class="resolution-note">这是同一套几何和时间步长下的敏感性检查，不是误差界、实测真值或置信区间；它不会重新摆放设施。</p>
+          </div>
         </section>
         <section class="timeline-card" aria-labelledby="timeline-title">
           <div class="timeline-heading"><div><span class="panel-kicker">PEOPLE × PLACE × TIME</span><h2 id="timeline-title">阴影到的时候，人还在吗？</h2></div><span class="timeline-step">每格半小时</span></div>

@@ -52,6 +52,8 @@ Analysis result:
 
 `public/distribution.mjs`: `summarizeDistribution(scene, comparison)` pairs baseline and proposal zone results by ID, returns per-zone shade-fraction changes and direct-sun person-hour changes, and identifies the least-protected and unchanged-or-worse active groups. A group is active only when its assumed people count and modeled daylight occupancy are both positive. It reports area-average direct-sun hours per person; these are planning summaries, not individual trajectories. The score cards and static report use the same derived values; there is no new solar calculation.
 
+`public/engine/resolution.mjs`: `compareResolutions(scene)` validates the whole project before computing the same fixed layout at 2, 1 and 0.5 metre spatial sample sizes, each with a 30-minute time step and no exposure grid. This is a fixed-layout sampling-sensitivity comparison, not an error bound or alternative ground truth; it does not re-optimize or mutate the scene. The user may open it beside the per-group distribution, and subsequent scene analysis clears the result.
+
 ## Renderer (view agent owns public/world.mjs only)
 
 `createWorldView(svg, {onSelect, onMove, onPlace}) -> {render, destroy}`.

@@ -329,7 +329,8 @@ function sanitizeSvg(markup) {
 
 function shadeCell(result, shadeChange = null) {
   const fraction = result.scheduledHours > 0 ? `${number(result.shadeFraction * 100)}%` : '—';
-  const change = shadeChange === null ? '' : `<small>${Math.abs(shadeChange) < .05 ? '遮蔽比例未变' : `较现状 ${signedNumber(shadeChange, 1)} 个百分点`}</small>`;
+  const change = shadeChange === null || result.scheduledHours <= 0 ? ''
+    : `<small>${Math.abs(shadeChange) < .005 ? '显示精度内无变化' : `较现状 ${signedNumber(shadeChange, 2)} 个百分点`}</small>`;
   return `<td class="numeric">${fraction}<small>${number(result.shadeHours)} h 等效遮阴 / 人</small>${change}</td>`;
 }
 
