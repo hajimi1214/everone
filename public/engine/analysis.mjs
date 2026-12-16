@@ -210,7 +210,7 @@ export function comparePlans(scene, options = {}) {
   return { baseline, proposal, avoidedPersonHours, improvementPercent };
 }
 
-function candidatePositions(scene, width, depth, spacing) {
+export function candidatePositions(scene, width, depth, spacing) {
   const { bounds, zones } = scene;
 
   function axisPositions(extent, footprint, zoneCenters) {

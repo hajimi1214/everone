@@ -140,9 +140,10 @@
           <p class="calendar-assumption">日期默认取当年 3、6、9、12 月的 21 日，不代表精确节气；<span id="calendar-time-basis">按场地固定 UTC 偏移、本地 06:00–20:00，每 30 分钟和 2 米区域采样。</span>固定设施位置、冠幅、人数和时段。透射率默认不变，也可手动填写逐日假设；没有预测落叶、天气和夏令时。直射少不自动代表这个季节更舒适。</p>
         </section>
         <section class="tradeoff-card" id="tradeoff-card" aria-labelledby="tradeoff-title" hidden>
-          <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，两种选择。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
-          <p class="tradeoff-intro">把取舍摊开，再决定。两种摆法均是候选搜索结果，不保证全局最优。</p>
+          <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，不同的优先顺序。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
+          <p class="tradeoff-intro">把取舍摊开，再决定。摆法来自有限的候选搜索，不代表全场地的绝对最优。</p>
           <div class="tradeoff-options" id="tradeoff-options"></div>
+          <p id="floor-result-summary" class="floor-result-summary" role="status" hidden></p>
           <p class="tradeoff-note" id="tradeoff-note"></p>
           <section class="sensitivity-panel" aria-labelledby="sensitivity-title">
             <div class="sensitivity-heading"><h3 id="sensitivity-title">人数没估准，结论还站得住吗？</h3><output id="sensitivity-percentage" for="sensitivity-range">±25%</output></div>
@@ -186,9 +187,16 @@
             <legend class="sr-only">方案优先照顾</legend>
             <label><input type="radio" name="objective" value="fair" checked /><span class="priority-dot fair-dot" aria-hidden="true"></span><span><strong>最晒的人</strong><small>先改善最少被遮荫的一群</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
             <label><input type="radio" name="objective" value="total" /><span class="priority-dot total-dot" aria-hidden="true"></span><span><strong>更多人</strong><small>压低大家的总直晒人时</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
+            <label class="priority-floor"><input type="radio" name="objective" value="floor" /><span class="priority-dot floor-dot" aria-hidden="true"></span><span><strong>先守住底线</strong><small>每个有效活动组达标后，再减少全体总暴露</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
           </fieldset>
-          <button class="primary-action" id="plan-button" type="button"><span>比较两种摆法</span><span class="action-arrow" aria-hidden="true">↗</span></button>
-          <p class="optimizer-caption">透明方案启发式搜索；可能存在其他更好的摆法。</p>
+          <div class="shade-floor-control" id="shade-floor-control" hidden>
+            <label for="shade-floor-input">每组最低活动区平均遮蔽比例</label>
+            <div><input id="shade-floor-input" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="填写 0–100" /><span>%</span></div>
+            <p>只对有人且有日间占用的组设下限。按 30 分钟时间步长、2 米空间采样计算，最多搜索两座新设施；应用后自动检查 1 米与 0.5 米采样。这个比例是你的规划选择，不是安全或舒适标准。</p>
+            <p id="shade-floor-count-warning" class="shade-floor-warning" hidden>当前底线搜索最多枚举两座设施，请把“最多新建几座”调到 1 或 2。</p>
+          </div>
+          <button class="primary-action" id="plan-button" type="button"><span>比较方案选择</span><span class="action-arrow" aria-hidden="true">↗</span></button>
+          <p class="optimizer-caption">候选摆位与采样会限制结果；设施数量上限不是价格预算。</p>
         </section>
 
         <section class="design-card group-card" aria-labelledby="groups-title">

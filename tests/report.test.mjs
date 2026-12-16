@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzePlan, comparePlans, optimizePlan } from '../public/engine/analysis.mjs';
+import { optimizeWithShadeFloor } from '../public/engine/floor.mjs';
 import { compareDates } from '../public/engine/calendar.mjs';
 import { compareResolutions } from '../public/engine/resolution.mjs';
 import { cloneScene, sampleScene } from '../public/presets.mjs';
@@ -718,4 +719,72 @@ test('resolution report rejects invalid entry counts, IDs, size order and sampli
     mutate(resolution);
     assert.throws(() => createReportHtml({ ...input, resolution }), pattern);
   }
+});
+
+test('report records a feasible user shade floor and its group results', () => {
+  const scene = cloneScene(sampleScene);
+  const floorCheck = optimizeWithShadeFloor(scene, {
+    minimumShadeFraction: 0.05, count: 2, kind: 'sail'
+  });
+  assert.equal(floorCheck.status, 'feasible');
+  scene.objects = floorCheck.objects;
+  const comparison = comparePlans(scene, { stepMinutes: 30, cellSize: 2, grid: false });
+  const resolution = compareResolutions(scene);
+  const html = createReportHtml({
+    scene, comparison, hour: 12, objective: 'floor', explanation: floorCheck.explanation,
+    floorCheck, resolution
+  });
+  const section = html.match(/<section aria-labelledby="floor-check-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.ok(section);
+  assert.match(section, /用户设定的有效活动组遮蔽下限为 5\.00%/);
+  assert.match(section, /找到的达标候选布局减少 47\.67 人时/);
+  assert.match(section, /公交候车/);
+  assert.match(section, /6\.30%/);
+  assert.match(html, /先设遮蔽下限/);
+  assert.doesNotMatch(section, /未达标、未应用/);
+  const resolutionSection = resolutionSectionOf(html);
+  assert.match(resolutionSection, /距底线/);
+  assert.match(resolutionSection, /固定布局在 2、1、0\.5 米采样下均达到 5\.00% 底线/);
+  assert.match(resolutionSection, /\+1\.30 个百分点/);
+});
+
+test('report distinguishes an infeasible floor from the unchanged current proposal', () => {
+  const scene = cloneScene(sampleScene);
+  const currentComparison = comparePlans(scene, { stepMinutes: 30, cellSize: 2, grid: false });
+  const floorCheck = optimizeWithShadeFloor(scene, {
+    minimumShadeFraction: 1, count: 2, kind: 'sail'
+  });
+  assert.equal(floorCheck.status, 'infeasible');
+  const html = createReportHtml({
+    scene, comparison: currentComparison, hour: 12, objective: 'manual', floorCheck
+  });
+  const section = html.match(/<section aria-labelledby="floor-check-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.match(html, /<dd>141\.73<\/dd>/);
+  assert.match(section, /用户设定的有效活动组遮蔽下限为 100\.00%/);
+  assert.match(section, /当前离散候选搜索中的最高可达最低组遮蔽比例：7\.13%/);
+  assert.match(section, /仅供诊断、未应用的最高可达布局减少 32\.97 人时/);
+  assert.match(section, /不证明连续空间全局最优/);
+});
+
+test('report exposes a small fine-resolution floor miss for the unchanged applied layout', () => {
+  const scene = cloneScene(sampleScene);
+  scene.zones.forEach(zone => { zone.width *= 0.75; zone.depth *= 0.75; });
+  const floorCheck = optimizeWithShadeFloor(scene, {
+    minimumShadeFraction: 0.05, count: 2, kind: 'sail'
+  });
+  assert.equal(floorCheck.status, 'feasible');
+  scene.objects = floorCheck.objects;
+  const comparison = comparePlans(scene, { stepMinutes: 30, cellSize: 2, grid: false });
+  const resolution = compareResolutions(scene);
+  const html = createReportHtml({
+    scene, comparison, hour: 12, objective: 'floor', explanation: floorCheck.explanation,
+    floorCheck, resolution
+  });
+  const section = resolutionSectionOf(html);
+
+  assert.match(section, /细采样下未全部达到 5\.00% 底线/);
+  assert.match(section, /公交候车（1\.00 m：−0\.41 个百分点）/);
+  assert.match(section, /距底线/);
 });

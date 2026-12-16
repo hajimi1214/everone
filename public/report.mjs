@@ -7,6 +7,7 @@ const facilityNames = new Map([
 const objectiveNames = new Map([
   ['total', '减少总暴露：优先减少全体占用者的直射日照人时'],
   ['fair', '照顾最晒的人：优先提升有日间占用群体中最低的遮阴比例'],
+  ['floor', '先设遮蔽下限：满足用户指定的有效活动组最低遮蔽比例后，再减少总直射日照人时'],
   ['manual', '手动方案：按当前布局评估，未指定自动优化目标']
 ]);
 const svgTags = new Set([
@@ -212,6 +213,28 @@ function validateResolution(scene, resolution) {
     );
     return { cellSize: entry.cellSize, comparison: entry.comparison, ...layouts };
   });
+}
+
+function validateFloorCheck(scene, floorCheck) {
+  if (!isRecord(floorCheck)) throw new TypeError('报告数据不完整：floorCheck 必须是对象。');
+  if (!['feasible', 'infeasible', 'no-active-zones', 'candidate-limit'].includes(floorCheck.status)) {
+    throw new TypeError('报告数据不完整：floorCheck.status 无效。');
+  }
+  requireNumber(floorCheck.minimumShadeFraction, 'floorCheck.minimumShadeFraction', 0, 1);
+  requireText(floorCheck.message, 'floorCheck.message');
+  requireText(floorCheck.explanation, 'floorCheck.explanation');
+  if (floorCheck.maximumAttainableShadeFraction !== null) {
+    requireNumber(floorCheck.maximumAttainableShadeFraction, 'floorCheck.maximumAttainableShadeFraction', 0, 1);
+  }
+  if (floorCheck.status === 'feasible' || floorCheck.status === 'infeasible') {
+    const comparison = validateCalendarComparison(scene, floorCheck.comparison,
+      'floorCheck.comparison', 30, 2);
+    return { ...floorCheck, layouts: comparison };
+  }
+  if (floorCheck.comparison !== null) {
+    throw new TypeError(`报告数据不完整：floorCheck.${floorCheck.status} 不应附带方案比较。`);
+  }
+  return { ...floorCheck, layouts: null };
 }
 
 function validateTreeTransmissions(scene, entry, path) {
@@ -542,7 +565,7 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
   </section>`;
 }
 
-function resolutionSection(scene, resolution, entries) {
+function resolutionSection(scene, resolution, entries, floorTarget = null) {
   const summaryRows = entries.map(entry => {
     const active = scene.zones.filter(zone => zone.people > 0 && entry.proposal.get(zone.id).scheduledHours > 0);
     const leastShade = active.length
@@ -558,13 +581,36 @@ function resolutionSection(scene, resolution, entries) {
       <td>${leastProtected}</td>
     </tr>`;
   }).join('');
-  const groupRows = scene.zones.map(zone => `<tr class="resolution-group">
-    <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
-    ${entries.map(entry => {
+  const groupRows = scene.zones.map(zone => {
+    const shadeCells = entries.map(entry => {
       const proposal = entry.proposal.get(zone.id);
       return `<td class="numeric">${proposal.scheduledHours > 0 ? `${number(proposal.shadeFraction * 100)}%` : '—'}</td>`;
-    }).join('')}
-  </tr>`).join('');
+    }).join('');
+    const marginRow = floorTarget === null ? '' : `<tr class="resolution-floor-margin">
+      <th scope="row">${escapeHtml(zone.label)} · 距底线</th>
+      ${entries.map(entry => {
+        const proposal = entry.proposal.get(zone.id);
+        if (zone.people <= 0 || proposal.scheduledHours <= 0) return '<td class="numeric">—</td>';
+        const margin = (proposal.shadeFraction - floorTarget) * 100;
+        return `<td class="numeric">${margin < 0 ? '−' : '+'}${number(Math.abs(margin))} 个百分点</td>`;
+      }).join('')}
+    </tr>`;
+    return `<tr class="resolution-group">
+      <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
+      ${shadeCells}
+    </tr>${marginRow}`;
+  }).join('');
+  const floorStatus = floorTarget === null ? '' : (() => {
+    const failures = entries.slice(1).flatMap(entry => scene.zones.flatMap(zone => {
+      const proposal = entry.proposal.get(zone.id);
+      return zone.people > 0 && proposal.scheduledHours > 0 && proposal.shadeFraction < floorTarget
+        ? [`${escapeHtml(zone.label)}（${number(entry.cellSize)} m：−${number((floorTarget - proposal.shadeFraction) * 100)} 个百分点）`]
+        : [];
+    }));
+    return failures.length
+      ? `<p>细采样下未全部达到 ${(floorTarget * 100).toFixed(2)}% 底线：${failures.join('、')}。此布局已固定；这些复算是模型估算，不是现场保证。</p>`
+      : `<p>此固定布局在 2、1、0.5 米采样下均达到 ${(floorTarget * 100).toFixed(2)}% 底线；这些复算仍是模型估算，不是现场保证。</p>`;
+  })();
 
   return `<section aria-labelledby="resolution-heading">
     <h2 id="resolution-heading">空间采样敏感性核对</h2>
@@ -578,16 +624,54 @@ function resolutionSection(scene, resolution, entries) {
     </div>
     <div class="table-wrap">
       <table>
-        <caption>各群体方案遮蔽比例；“—”表示无日间占用，比例不适用。</caption>
+        <caption>各群体方案遮蔽比例${floorTarget === null ? '' : '及相对用户底线的有符号差值'}；“—”表示无日间占用，比例不适用。</caption>
         <thead><tr><th scope="col">使用群体 / ID</th>${entries.map(entry => `<th scope="col" class="numeric">${number(entry.cellSize)} m</th>`).join('')}</tr></thead>
         <tbody>${groupRows || '<tr><td colspan="4" class="empty">未设置使用区域。</td></tr>'}</tbody>
       </table>
     </div>
+    ${floorStatus}
     <p class="note">这是固定布局的空间采样敏感性核对，不是真值、误差界或置信区间；更细的采样结果不保证更接近真实场地。当前结果只反映本报告中的场景输入；既有默认案例来自虚构小院，不据此外推实地表现。</p>
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, resolution }) {
+function floorCheckSection(scene, floorCheck) {
+  const labels = {
+    feasible: '找到达标布局',
+    infeasible: '当前候选集没有达标布局',
+    'no-active-zones': '没有可设定下限的有效活动组',
+    'candidate-limit': '候选中心超过搜索上限'
+  };
+  const rows = floorCheck.layouts
+    ? scene.zones.map(zone => {
+      const proposal = floorCheck.layouts.proposal.get(zone.id);
+      const active = zone.people > 0 && proposal.scheduledHours > 0;
+      return `<tr>
+        <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
+        <td class="numeric">${zone.people > 0 ? number(zone.people, 0) : '0'}</td>
+        <td class="numeric">${active ? `${number(proposal.shadeFraction * 100)}%` : '—'}</td>
+        <td>${active ? `${number(proposal.exposureHours)} h / 人` : '—'}</td>
+      </tr>`;
+    }).join('') : '';
+  const total = floorCheck.layouts
+    ? `<p>${floorCheck.status === 'feasible' ? '找到的达标候选布局' : '仅供诊断、未应用的最高可达布局'}减少 ${number(floorCheck.comparison.avoidedPersonHours)} 人时。</p>`
+    : '';
+  const maximum = floorCheck.maximumAttainableShadeFraction === null ? ''
+    : `<p>当前离散候选搜索中的最高可达最低组遮蔽比例：${number(floorCheck.maximumAttainableShadeFraction * 100)}%。</p>`;
+  return `<section aria-labelledby="floor-check-heading">
+    <h2 id="floor-check-heading">每组遮蔽底线检查</h2>
+    <p>用户设定的有效活动组遮蔽下限为 ${number(floorCheck.minimumShadeFraction * 100)}%。${escapeHtml(floorCheck.message)}</p>
+    ${total}${maximum}
+    ${rows ? `<div class="table-wrap"><table>
+      <caption>检查布局中各组的活动区平均遮蔽率。只将人数和模型日间占用均为正的组纳入底线条件。</caption>
+      <thead><tr><th scope="col">使用群体 / ID</th><th scope="col">人数</th><th scope="col">活动区平均遮蔽</th><th scope="col">直射小时 / 人</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>` : ''}
+    <p class="note">此检查遍历最多两座设施的有限候选布局，采用 30 分钟与 2 米采样；只在所有有效组达标时提供可应用方案。未达标时的最高可达布局只供诊断，不会作为已达标方案应用。该下限是规划偏好，不是健康、舒适或安全标准，也不证明连续空间全局最优。</p>
+    <p class="explanation">${escapeHtml(floorCheck.explanation)}</p>
+  </section>`;
+}
+
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, resolution, floorCheck }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -599,6 +683,10 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const calendarEntries = hasCalendar ? validateCalendar(scene, calendar) : null;
   const hasResolution = resolution !== undefined && resolution !== null;
   const resolutionEntries = hasResolution ? validateResolution(scene, resolution) : null;
+  const hasFloorCheck = floorCheck !== undefined && floorCheck !== null;
+  const validatedFloorCheck = hasFloorCheck ? validateFloorCheck(scene, floorCheck) : null;
+  const appliedFloorTarget = objective === 'floor' && validatedFloorCheck?.status === 'feasible'
+    ? validatedFloorCheck.minimumShadeFraction : null;
   const added = scene.objects.filter(object => object.added);
   const svg = sanitizeSvg(svgMarkup);
   const offset = offsetLabel(scene.site.utcOffset);
@@ -614,7 +702,8 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const optionalSections = [
     hasSensitivity ? sensitivitySection(scene, alternatives, sensitivity) : '',
     hasCalendar ? calendarSection(scene, calendar, calendarEntries, offset, calendarSectionNumber) : '',
-    hasResolution ? resolutionSection(scene, resolution, resolutionEntries) : ''
+    hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget) : '',
+    hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : ''
   ].filter(Boolean).join('\n\n  ');
 
   return `<!DOCTYPE html>

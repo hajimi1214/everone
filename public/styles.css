@@ -182,14 +182,25 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .priority-switch { margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border: 0; }
 .priority-switch label { position: relative; min-height: 60px; padding: 8px 6px; display: grid; grid-template-columns: 13px minmax(0,1fr) 9px; gap: 5px; align-items: start; border: 1px solid #e9eae2; border-radius: 6px; background: #fff; cursor: pointer; }
 .priority-switch label:has(input:checked) { border-color: #91a68a; background: #f5f8ef; box-shadow: inset 0 0 0 1px #91a68a22; }
+.priority-switch .priority-floor { grid-column: 1 / -1; min-height: 56px; }
 .priority-switch input { position: absolute; opacity: 0; pointer-events: none; }
 .priority-switch label:focus-within { outline: 2px solid #b26e4f; outline-offset: 2px; }
 .priority-dot { width: 10px; height: 10px; margin-top: 1px; border: 1px solid #a2aca0; border-radius: 50%; }
 .fair-dot { border-color: #d88158; background: #f1d5c3; }
 .total-dot { border-color: #809787; background: #d2dfcf; }
+.floor-dot { border-color: #8a835a; background: #e8e2c7; }
+.priority-switch input[value="floor"]:checked ~ .choice-mark { color: #8a835a; }
 .priority-switch label > span:nth-of-type(2) { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .priority-switch strong { color: #5e695f; font-size: 8px; font-weight: 650; white-space: nowrap; }
 .priority-switch small { color: #8a8d82; font-size: 7px; line-height: 1.55; }
+.shade-floor-control { margin-top: 9px; padding: 10px; border: 1px solid #e3e4d4; border-radius: 5px; background: #faf9ef; }
+.shade-floor-control[hidden] { display: none; }
+.shade-floor-control > label { display: block; margin-bottom: 6px; color: #736f55; font-size: 10px; }
+.shade-floor-control > div { display: flex; width: max-content; align-items: center; gap: 6px; color: #827d5b; }
+.shade-floor-control input { width: 116px; padding: 7px 8px; border: 1px solid #dedcc9; border-radius: 4px; background: #fffefa; color: #595b4b; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.shade-floor-control input:focus { outline: 2px solid #aaa57f; outline-offset: 1px; }
+.shade-floor-control p { margin: 6px 0 0; color: #8a886f; font-size: 9px; line-height: 1.65; }
+.shade-floor-control .shade-floor-warning { color: #a16d4b; }
 .choice-mark { color: transparent; font-size: 8px; }
 .priority-switch label:has(input:checked) .choice-mark { color: #769071; }
 .priority-switch input[value="fair"]:checked ~ .choice-mark { color: #d07950; }
@@ -272,6 +283,9 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .tradeoff-option { min-width: 0; padding: 14px; border: 1px solid #e1e7d9; border-radius: 8px; background: #fffefa; color: #5c705b; text-align: left; cursor: pointer; }
 .tradeoff-option:hover { border-color: #a9bc9d; background: #fcfff7; }
 .tradeoff-option[aria-pressed="true"] { border-color: #7c9b6c; box-shadow: inset 0 0 0 1px #7c9b6c; background: #f4f9ed; }
+.tradeoff-option.floor-result-option { grid-column: 1 / -1; }
+.floor-result-summary { margin: 10px 0 0; padding: 9px 11px; border-radius: 5px; color: #68744f; background: #f3f4e6; font-size: 11px; line-height: 1.75; }
+.floor-result-summary.is-unmet { color: #965f49; background: #f8f0e9; }
 .tradeoff-option h3 { margin: 0 0 10px; font-size: 13px; font-weight: 620; }
 .tradeoff-option > strong { display: block; margin-bottom: 3px; font-family: var(--display); font-size: 27px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tradeoff-option > small { color: #8b9382; font-size: 10px; line-height: 1.6; }

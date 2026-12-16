@@ -7,6 +7,7 @@ import { compareOccupancyRanges } from './engine/sensitivity.mjs';
 import { compareDates } from './engine/calendar.mjs';
 import { summarizeDistribution } from './distribution.mjs';
 import { compareResolutions } from './engine/resolution.mjs';
+import { comparePlans } from './engine/analysis.mjs';
 import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -22,12 +23,14 @@ const state = {
   objective: 'fair',
   facilityCount: 2,
   facilityKind: 'sail',
+  shadeFloorPercent: null,
   selectedId: null,
   placing: null,
   comparison: null,
   timeline: null,
   analysisBusy: false,
   optimizerBusy: false,
+  planRequestId: 0,
   analysisRevision: 0,
   worker: null,
   pendingTasks: new Map(),
@@ -38,6 +41,7 @@ const state = {
   explanation: '',
   appliedObjective: 'manual',
   alternatives: null,
+  floorResult: null,
   sensitivityPercent: 25,
   calendar: null,
   calendarBusy: false,
@@ -131,6 +135,7 @@ function replaceScene(nextScene, message = '', remember = true) {
   try { saveProject(acceptedScene); }
   catch (error) { notify(error.message || '无法保存；当前布置保持不变'); return false; }
   if (remember) rememberScene();
+  state.planRequestId += 1;
   state.scene = acceptedScene;
   state.selectedId = null;
   state.placing = null;
@@ -139,6 +144,7 @@ function replaceScene(nextScene, message = '', remember = true) {
   state.explanation = '';
   state.appliedObjective = 'manual';
   state.alternatives = null;
+  state.floorResult = null;
   $('#tradeoff-card').hidden = true;
   resetCalendarTreeAssumptions();
   clearCalendar({ recalculatePreview: false });
@@ -209,7 +215,7 @@ function createWorker() {
   } catch { return null; }
 }
 
-function runTask(type, payload) {
+function runTask(type, payload, timeoutMs = 5000) {
   if (!state.worker) return Promise.reject(new Error('当前浏览器不支持本地计算线程'));
   const requestId = ++state.taskId;
   return new Promise((resolve, reject) => {
@@ -220,8 +226,10 @@ function runTask(type, payload) {
       const worker = state.worker;
       state.worker = null;
       worker?.terminate();
-      task.reject(new Error('本地计算线程超时，已切换到页面内计算。'));
-    }, 5000);
+      const timeoutError = new Error('本地计算线程超时，已切换到页面内计算。');
+      timeoutError.code = 'WORKER_TIMEOUT';
+      task.reject(timeoutError);
+    }, timeoutMs);
     state.pendingTasks.set(requestId, {
       resolve: (value) => { clearTimeout(timeout); resolve(value); },
       reject: (error) => { clearTimeout(timeout); reject(error); }
@@ -233,6 +241,7 @@ function runTask(type, payload) {
 
 function fallbackTask(type, payload) {
   if (type === 'resolution') return Promise.resolve(compareResolutions(payload.scene));
+  if (type === 'floor') return import('./engine/floor.mjs').then(({ optimizeWithShadeFloor }) => optimizeWithShadeFloor(payload.scene, payload.options));
   if (type === 'calendar') return Promise.resolve(compareDates(payload.scene, payload.dates, payload.options));
   return import('./engine/analysis.mjs').then(({ analyzePlan, comparePlans, optimizePlan }) => {
     if (type === 'analyze') return analyzePlan(payload.scene, payload.options);
@@ -243,9 +252,14 @@ function fallbackTask(type, payload) {
 
 async function compute(type, payload) {
   if (type === 'compare' || !state.worker) return fallbackTask(type, payload);
-  try { return await runTask(type, payload); }
+  try { return await runTask(type, payload, type === 'floor' ? 30000 : 5000); }
   catch (error) {
-    if (!state.worker) return fallbackTask(type, payload);
+    if (!state.worker) {
+      if (type === 'floor' && error.code === 'WORKER_TIMEOUT') {
+        throw new Error('保底方案搜索用时过长；当前场景候选位置太多，请减少区域或改用现有两种方案。');
+      }
+      return fallbackTask(type, payload);
+    }
     throw error;
   }
 }
@@ -253,6 +267,7 @@ async function compute(type, payload) {
 async function requestAnalysis(message = '') {
   if (!state.scene) return;
   clearResolution();
+  state.floorResult = null;
   const revision = ++state.analysisRevision;
   const snapshot = structuredClone(activeScene());
   state.analysisBusy = true;
@@ -484,6 +499,22 @@ async function checkResolution() {
       : summaries[0].leastProtectedIds.length
         ? '这三次采样中，最低遮蔽组保持一致；这不保证其他采样或现场也相同。'
         : '这些采样下都没有有效的日间占用组，最低遮蔽组不适用。';
+    const checkingFloor = state.appliedObjective === 'floor' && state.floorResult?.status === 'feasible';
+    const floorTarget = checkingFloor ? state.floorResult.minimumShadeFraction : null;
+    const floorFailures = checkingFloor ? result.entries.slice(1).flatMap((entry) => (
+      entry.comparison.proposal.zones.flatMap((metric) => {
+        const source = scene.zones.find((zone) => zone.id === metric.id);
+        if (!source || source.people <= 0 || metric.scheduledHours <= 0
+          || metric.shadeFraction >= floorTarget) return [];
+        return [{ cellSize: entry.cellSize, label: source.label,
+          margin: (metric.shadeFraction - floorTarget) * 100 }];
+      })
+    )) : [];
+    if (checkingFloor) {
+      $('#resolution-status').textContent = floorFailures.length
+        ? `细采样下未全部满足 ${(floorTarget * 100).toFixed(2)}% 底线：${floorFailures.map(({ label, cellSize, margin }) => `${label}（${cellSize} 米 ${margin < 0 ? '−' : '+'}${formatNumber(Math.abs(margin), 3)} 个百分点）`).join('；')}。这是固定布局的再次估算，不是地面真值。`
+        : `固定布局在 2、1、0.5 米采样下均达到 ${(floorTarget * 100).toFixed(2)}% 底线；这些仍是模型估算，不构成现场保证。`;
+    }
     const table = document.createElement('table');
     table.className = 'resolution-table';
     const row = (values, header = false) => {
@@ -508,6 +539,14 @@ async function checkResolution() {
         const metric = summary.zones.find((candidate) => candidate.id === zone.id);
         return metric.active ? `${formatNumber(metric.proposalShadeFraction * 100, 1)}%` : '—';
       })]));
+      if (checkingFloor) {
+        body.append(row([`${zone.label} · 距底线`, ...summaries.map((summary) => {
+          const metric = summary.zones.find((candidate) => candidate.id === zone.id);
+          if (!metric.active) return '—';
+          const margin = (metric.proposalShadeFraction - floorTarget) * 100;
+          return `${margin < 0 ? '−' : '+'}${formatNumber(Math.abs(margin), 3)} 个百分点`;
+        })]));
+      }
     }
     table.append(caption, head, body);
     $('#resolution-results').replaceChildren(table);
@@ -644,6 +683,21 @@ function syncPlacementButtons() {
   if (state.placing) hint.textContent = `点击沙盘空位放置${objectNames[state.placing]}，也可以拖动已放置的设施。`;
 }
 
+function syncFloorControls() {
+  const active = state.objective === 'floor';
+  $('#shade-floor-control').hidden = !active;
+  $('#shade-floor-count-warning').hidden = !active || state.facilityCount <= 2;
+}
+
+function clearPlanAlternatives() {
+  state.planRequestId += 1;
+  state.alternatives = null;
+  state.floorResult = null;
+  $('#tradeoff-card').hidden = true;
+  $('#tradeoff-options').replaceChildren();
+  $('#floor-result-summary').hidden = true;
+}
+
 function togglePlacement(kind) {
   if (state.baseline && kind !== 'building') {
     state.baseline = false;
@@ -691,8 +745,7 @@ function moveEntity(id, x, z) {
   state.timeline = null;
   state.explanation = '';
   state.appliedObjective = 'manual';
-  state.alternatives = null;
-  $('#tradeoff-card').hidden = true;
+  clearPlanAlternatives();
   resetCalendarTreeAssumptions();
   clearCalendar({ recalculatePreview: false });
   updateStaticText(true);
@@ -784,7 +837,7 @@ async function exportReport() {
     view.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
     const svgMarkup = new XMLSerializer().serializeToString(svg);
     view.destroy();
-    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, resolution: state.resolution ?? undefined });
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -805,8 +858,9 @@ function applyAlternative(objective, remember = true) {
     notify('日期情景预览中不能直接套用旧摆法；先回到原场地或重新比较摆法。');
     return;
   }
-  const result = state.alternatives?.[objective];
+  const result = objective === 'floor' ? state.floorResult : state.alternatives?.[objective];
   if (!result) return;
+  if (objective === 'floor' && state.floorResult?.status !== 'feasible') return;
   const next = structuredClone(activeScene());
   next.objects = structuredClone(result.objects);
   saveProject(next);
@@ -820,11 +874,14 @@ function applyAlternative(objective, remember = true) {
   state.placing = null;
   state.baseline = false;
   state.analysisRevision += 1;
-  state.comparison = result.comparison;
+  state.comparison = result.comparison.proposal.grid
+    ? result.comparison : comparePlans(next, analysisOptions);
   state.timeline = null;
   state.explanation = result.explanation;
   state.appliedObjective = objective;
   state.objective = objective;
+  syncFloorControls();
+  $('#tradeoff-options').replaceChildren();
   $$('input[name="objective"]').forEach((input) => { input.checked = input.value === objective; });
   $('#baseline-button').setAttribute('aria-pressed', 'false');
   $('#baseline-button').textContent = '看现状';
@@ -836,12 +893,37 @@ function applyAlternative(objective, remember = true) {
   renderWorld();
   renderAlternatives();
   updateTimeline().catch((error) => notify(`时段分布未能更新：${error.message}`));
+  if (objective === 'floor') queueMicrotask(() => checkResolution());
 }
 
 function renderAlternatives() {
   const alternatives = state.alternatives;
-  $('#tradeoff-card').hidden = !alternatives;
-  if (!alternatives) return;
+  const floorOutcome = state.floorResult;
+  $('#tradeoff-card').hidden = !alternatives && !floorOutcome;
+  const floorSummary = $('#floor-result-summary');
+  floorSummary.hidden = !floorOutcome;
+  floorSummary.classList.toggle('is-unmet', Boolean(floorOutcome && floorOutcome.status !== 'feasible'));
+  floorSummary.textContent = floorOutcome?.message ?? '';
+  if (!alternatives && !floorOutcome) return;
+  $('#tradeoff-resource').textContent = floorOutcome && !alternatives
+    ? `至少 ${state.shadeFloorPercent}% 遮蔽` : `最多 ${alternatives.count} 座${objectNames[alternatives.kind]}`;
+  if (!alternatives) {
+    $('#tradeoff-options').replaceChildren();
+    $('#tradeoff-note').textContent = floorOutcome.message;
+    if (floorOutcome.status === 'feasible') {
+      $('#tradeoff-options').replaceChildren(makeFloorOption(floorOutcome));
+    } else if (floorOutcome.status === 'infeasible' && floorOutcome.comparison) {
+      const active = floorOutcome.comparison.proposal.zones.filter((zone) => zone.scheduledHours > 0
+        && state.scene.zones.find((source) => source.id === zone.id)?.people > 0);
+      const bestRatio = Math.min(...active.map((zone) => zone.shadeFraction));
+      $('#tradeoff-note').textContent = `${floorOutcome.message} 当前候选中，最高可达布局的总减免为 ${formatNumber(floorOutcome.comparison.avoidedPersonHours)} 人时；此布局只供诊断，不会应用。`;
+      $('#tradeoff-options').replaceChildren(makeFloorOption({
+        count: 0,
+        comparison: floorOutcome.comparison
+      }, { diagnostic: true, bestRatio }));
+    }
+    return;
+  }
   $('#tradeoff-resource').textContent = `最多 ${alternatives.count} 座${objectNames[alternatives.kind]}`;
   const titles = { fair: '先照顾最晒的人', total: '先减少总暴露' };
   const buttons = ['fair', 'total'].map((objective) => {
@@ -869,16 +951,59 @@ function renderAlternatives() {
     });
     return button;
   });
+  if (floorOutcome?.status === 'feasible') buttons.push(makeFloorOption(floorOutcome));
+  else if (floorOutcome?.status === 'infeasible' && floorOutcome.comparison) {
+    buttons.push(makeFloorOption({ count: 0, comparison: floorOutcome.comparison }, {
+      diagnostic: true,
+      bestRatio: floorOutcome.maximumAttainableShadeFraction
+    }));
+    $('#tradeoff-note').textContent = `${floorOutcome.message} 当前候选中，最高可达布局减少 ${formatNumber(floorOutcome.comparison.avoidedPersonHours)} 人时；该布局仅供诊断，不会应用。`;
+  } else if (floorOutcome && floorOutcome.status !== 'feasible') {
+    $('#tradeoff-note').textContent = floorOutcome.message;
+  }
   $('#tradeoff-options').replaceChildren(...buttons);
   const total = alternatives.total.comparison.proposal.totalPersonHours;
   const fair = alternatives.fair.comparison.proposal.totalPersonHours;
   const difference = fair - total;
-  $('#tradeoff-note').textContent = Math.abs(difference) < .1
+  const priorityNote = Math.abs(difference) < .1
     ? '在当前输入与候选位置里，两种优先级的总量结果接近。改变人数、时段或空间，取舍也可能改变。'
     : difference > 0
       ? `把最弱组放在前面，本次多留下 ${formatNumber(difference)} 人时的全体直射暴露。这个代价是否值得，交给你判断。`
       : `当前候选搜索中，公平摆法还少 ${formatNumber(-difference)} 人时暴露。贪心搜索可能漏掉更好的总量摆法；这不是最优性证明。`;
+  if (floorOutcome?.status === 'infeasible' && floorOutcome.comparison) {
+    $('#tradeoff-note').textContent = `${floorOutcome.message} 最高可达布局减少 ${formatNumber(floorOutcome.comparison.avoidedPersonHours)} 人时；仅供诊断，不会应用。${priorityNote}`;
+  } else {
+    $('#tradeoff-note').textContent = priorityNote;
+  }
   updateSensitivity().catch((error) => { $('#sensitivity-summary').textContent = `人数范围未能计算：${error.message}`; });
+}
+
+function makeFloorOption(result, { diagnostic = false, bestRatio = null } = {}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'tradeoff-option floor-result-option';
+  button.disabled = diagnostic;
+  button.setAttribute('aria-pressed', String(!diagnostic && state.appliedObjective === 'floor'));
+  const active = result.comparison.proposal.zones.filter((zone) => zone.scheduledHours > 0
+    && state.scene.zones.find((source) => source.id === zone.id)?.people > 0);
+  const minimum = active.length ? Math.min(...active.map((zone) => zone.shadeFraction)) : 0;
+  const shownMinimum = (bestRatio ?? minimum) * 100;
+  button.innerHTML = `<h3>${diagnostic ? '最高可达布局 · 仅供诊断' : '先守住每组底线'}</h3><strong>${formatNumber(result.comparison.avoidedPersonHours)}</strong><small>相较现状少的直晒人时 · ${diagnostic ? '当前候选位置中的最佳可达' : `${result.count} 座设施`}</small><div class="tradeoff-zone-list"></div><div class="tradeoff-foot"><span>最弱组 ${formatNumber(shownMinimum)}% / 目标 ${formatNumber(state.floorResult.minimumShadeFraction * 100, 2)}%</span><b>${diagnostic ? '未达标 · 不会应用' : state.appliedObjective === 'floor' ? '正在画布上' : '查看摆法 ↗'}</b></div>`;
+  const rows = result.comparison.proposal.zones.map((zoneResult) => {
+    const zone = state.scene.zones.find((candidate) => candidate.id === zoneResult.id);
+    const row = document.createElement('span');
+    row.className = 'tradeoff-zone';
+    row.innerHTML = `<span>${escapeHtml(zone?.label ?? zoneResult.id)}</span><i><b></b></i><span>${formatNumber(zoneResult.shadeFraction * 100, 0)}%</span>`;
+    row.querySelector('b').style.width = `${zoneResult.shadeFraction * 100}%`;
+    row.querySelector('b').style.background = zone?.color ?? '#8ca182';
+    return row;
+  });
+  button.querySelector('.tradeoff-zone-list').replaceChildren(...rows);
+  if (!diagnostic) button.addEventListener('click', () => {
+    if (state.analysisBusy || state.optimizerBusy) return;
+    try { applyAlternative('floor'); } catch (error) { notify(error.message); }
+  });
+  return button;
 }
 
 async function updateSensitivity() {
@@ -1007,7 +1132,9 @@ function renderCalendar() {
     state.calendarPreview = entry;
     state.comparison = null;
     state.timeline = null;
-    state.alternatives = null;
+    clearPlanAlternatives();
+    state.objective = 'fair';
+    $$('input[name="objective"]').forEach((input) => { input.checked = input.value === 'fair'; });
     state.appliedObjective = 'manual';
     state.explanation = '';
     $('#tradeoff-card').hidden = true;
@@ -1135,26 +1262,76 @@ function bind() {
   $('#place-tree').addEventListener('click', () => togglePlacement('tree'));
   $('#place-sail').addEventListener('click', () => togglePlacement('sail'));
   $('#place-building').addEventListener('click', () => togglePlacement('building'));
-  $('#facility-count').addEventListener('input', (event) => { state.facilityCount = Number(event.target.value); $('#facility-count-readout').textContent = `${state.facilityCount} 座`; });
-  $('#facility-kind').addEventListener('change', (event) => { state.facilityKind = event.target.value; });
-  $$('input[name="objective"]').forEach((input) => input.addEventListener('change', (event) => { state.objective = event.target.value; }));
+  $('#facility-count').addEventListener('input', (event) => {
+    state.facilityCount = Number(event.target.value);
+    $('#facility-count-readout').textContent = `${state.facilityCount} 座`;
+    clearPlanAlternatives();
+    syncFloorControls();
+  });
+  $('#facility-kind').addEventListener('change', (event) => { state.facilityKind = event.target.value; clearPlanAlternatives(); });
+  $('#shade-floor-input').addEventListener('input', (event) => {
+    const raw = event.target.value.trim();
+    state.shadeFloorPercent = raw === '' ? null : Number(raw);
+    clearPlanAlternatives();
+  });
+  $$('input[name="objective"]').forEach((input) => input.addEventListener('change', (event) => {
+    state.objective = event.target.value;
+    clearPlanAlternatives();
+    syncFloorControls();
+  }));
   $('#plan-button').addEventListener('click', async () => {
     if (state.optimizerBusy || state.analysisBusy) return;
+    if (state.objective === 'floor') {
+      const rawTarget = $('#shade-floor-input').value.trim();
+      const targetPercent = Number(rawTarget);
+      if (rawTarget === '' || !Number.isFinite(targetPercent) || targetPercent < 0 || targetPercent > 100) {
+        notify('请先填写 0–100% 的活动区平均遮蔽下限。');
+        $('#shade-floor-input').focus();
+        return;
+      }
+      if (state.facilityCount > 2) {
+        notify('当前底线搜索最多枚举两座设施，请先把数量调到 1 或 2 座。');
+        return;
+      }
+      state.shadeFloorPercent = targetPercent;
+    }
     const revision = state.analysisRevision;
     const snapshot = structuredClone(activeScene());
-    const configuration = { count: state.facilityCount, kind: state.facilityKind, objective: state.objective };
+    const configuration = { count: state.facilityCount, kind: state.facilityKind, objective: state.objective, shadeFloorPercent: state.shadeFloorPercent };
+    clearPlanAlternatives();
+    const requestId = state.planRequestId;
     state.optimizerBusy = true;
     $('#plan-button').disabled = true;
-    setStateLabel('寻找摆法', 'working');
+    setStateLabel(configuration.objective === 'floor' ? '枚举底线方案' : '寻找摆法', 'working');
     try {
-      const [fair, total] = await Promise.all(['fair', 'total'].map((objective) => compute('optimize', { scene: snapshot, options: { count: configuration.count, kind: configuration.kind, objective, ...analysisOptions } })));
+      const tasks = ['fair', 'total'].map((objective) => compute('optimize', { scene: snapshot, options: { count: configuration.count, kind: configuration.kind, objective, ...analysisOptions } }));
+      if (configuration.objective === 'floor') tasks.push(compute('floor', { scene: snapshot, options: {
+        minimumShadeFraction: configuration.shadeFloorPercent / 100,
+        count: configuration.count,
+        kind: configuration.kind
+      } }));
+      const [fair, total, floor] = await Promise.all([
+        ...tasks,
+      ]);
+      if (requestId !== state.planRequestId) {
+        setStateLabel('条件已变');
+        notify('方案条件已变化，请按当前条件重新比较；本次结果没有应用。');
+        return;
+      }
       if (revision !== state.analysisRevision) { notify('场景刚有变化，先刷新日照结果再比较摆法。'); return; }
       state.alternatives = { fair, total, count: configuration.count, kind: configuration.kind, sourceRevision: revision };
+      state.floorResult = floor;
+      renderAlternatives();
+      if (configuration.objective === 'floor' && floor.status !== 'feasible') {
+        setStateLabel('底线未达');
+        notify(floor.message);
+        return;
+      }
       applyAlternative(configuration.objective);
       setStateLabel('已更新');
-      notify('两种摆法都已算好；下方可切换比较取舍。');
+      notify(configuration.objective === 'floor' ? floor.message : '候选摆法已算好；下方可切换比较取舍。');
     } catch (error) { setStateLabel('计算失败', 'error'); notify(error.message || '方案计算失败'); }
-    finally { state.optimizerBusy = false; $('#plan-button').disabled = state.analysisBusy; }
+    finally { state.optimizerBusy = false; $('#plan-button').disabled = state.analysisBusy; syncReportButton(); }
   });
   $('#add-zone').addEventListener('click', addZone);
   $('#close-zone-editor').addEventListener('click', closeZoneEditor);
@@ -1220,6 +1397,7 @@ async function start() {
     updateStaticText();
     $('#facility-count').value = state.facilityCount;
     $('#facility-count-readout').textContent = `${state.facilityCount} 座`;
+    syncFloorControls();
     renderActivities();
     syncPlacementButtons();
     renderWorld();
