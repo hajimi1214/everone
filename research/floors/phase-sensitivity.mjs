@@ -20,7 +20,7 @@ const parameters = {
   facilityLimit: 2,
   kind: 'sail',
   stepMinutes: 30,
-  cellSizesMetres: [2, 1, 0.5, 0.25, 0.125, 0.0625],
+  cellSizesMetres: [0.0625, 0.03125, 0.015625],
   phaseFractions: [0, 0.25, 0.5, 0.75],
   phasesPerResolution: 16,
   geometry: 'Zone-clipped midpoint cells are shifted on a periodic lattice by independent x/z fractions of the cell width; clipped edge cells retain their true area.',
