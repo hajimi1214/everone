@@ -11,7 +11,9 @@ self.onmessage = (event) => {
     else if (type === 'compare') result = comparePlans(payload.scene, payload.options);
     else if (type === 'optimize') result = optimizePlan(payload.scene, payload.options);
     else if (type === 'calendar') result = compareDates(payload.scene, payload.dates, payload.options);
-    else if (type === 'resolution') result = compareResolutions(payload.scene);
+    else if (type === 'resolution') result = compareResolutions(payload.scene, {
+      minimumShadeFraction: payload.minimumShadeFraction
+    });
     else if (type === 'floor') result = optimizeWithShadeFloor(payload.scene, payload.options);
     else throw new Error(`未知计算任务：${type}`);
     self.postMessage({ requestId, ok: true, result });

@@ -666,6 +666,10 @@ test('resolution report records fixed-layout sampling sensitivity, changed weake
   assert.match(section, /固定布局/);
   assert.match(section, /不重新优化/);
   assert.match(section, /不是真值、误差界或置信区间/);
+  assert.match(section, /格网起算相位敏感性/);
+  assert.match(section, /0、0\.25、0\.5、0\.75 米偏移/);
+  assert.match(section, /16 组预设相位/);
+  assert.match(section, /不是概率样本/);
   assert.match(section, /虚构小院/);
   assert.doesNotMatch(section, /<script\b/i);
 
@@ -721,6 +725,37 @@ test('resolution report rejects invalid entry counts, IDs, size order and sampli
   }
 });
 
+test('phase report validates its lattice, per-zone ranges, and floor counts', () => {
+  const input = reportFixture();
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const resolution = compareResolutions(input.scene, { minimumShadeFraction: 0.05 });
+  const valid = createReportHtml({ ...input, resolution });
+  const section = resolutionSectionOf(valid);
+  assert.match(section, /达到底线的相位/);
+  assert.match(section, /所有有效组同时达到底线的相位为/);
+  assert.match(section, /\/ 16/);
+
+  const corruptions = [
+    { pattern: /相位核对必须使用 1 米/, mutate: value => { value.phaseCheck.cellSize = 2; } },
+    { pattern: /phaseValues 必须依序/, mutate: value => { value.phaseCheck.phaseValues[1] = 0.5; } },
+    { pattern: /恰有 16 组结果/, mutate: value => { value.phaseCheck.phases.pop(); } },
+    { pattern: /相位顺序无效/, mutate: value => { value.phaseCheck.phases[0].phaseXFraction = 0.25; } },
+    { pattern: /与 16 组相位结果不一致/, mutate: value => {
+      const range = value.phaseCheck.zoneRanges[0];
+      range.maxShadeFraction = range.maxShadeFraction === 0 ? 1 : 0;
+    } },
+    { pattern: /相位计数与逐组结果不一致/, mutate: value => {
+      const range = value.phaseCheck.zoneRanges[0];
+      range.phasesMeetingFloor = range.phasesMeetingFloor === 16 ? 0 : 16;
+    } }
+  ];
+  for (const { mutate, pattern } of corruptions) {
+    const candidate = structuredClone(resolution);
+    mutate(candidate);
+    assert.throws(() => createReportHtml({ ...input, resolution: candidate }), pattern);
+  }
+});
+
 test('report records a feasible user shade floor and its group results', () => {
   const scene = cloneScene(sampleScene);
   const floorCheck = optimizeWithShadeFloor(scene, {
@@ -729,7 +764,7 @@ test('report records a feasible user shade floor and its group results', () => {
   assert.equal(floorCheck.status, 'feasible');
   scene.objects = floorCheck.objects;
   const comparison = comparePlans(scene, { stepMinutes: 30, cellSize: 2, grid: false });
-  const resolution = compareResolutions(scene);
+  const resolution = compareResolutions(scene, { minimumShadeFraction: floorCheck.minimumShadeFraction });
   const html = createReportHtml({
     scene, comparison, hour: 12, objective: 'floor', explanation: floorCheck.explanation,
     floorCheck, resolution
@@ -777,7 +812,7 @@ test('report exposes a small fine-resolution floor miss for the unchanged applie
   assert.equal(floorCheck.status, 'feasible');
   scene.objects = floorCheck.objects;
   const comparison = comparePlans(scene, { stepMinutes: 30, cellSize: 2, grid: false });
-  const resolution = compareResolutions(scene);
+  const resolution = compareResolutions(scene, { minimumShadeFraction: floorCheck.minimumShadeFraction });
   const html = createReportHtml({
     scene, comparison, hour: 12, objective: 'floor', explanation: floorCheck.explanation,
     floorCheck, resolution

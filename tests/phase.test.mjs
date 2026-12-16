@@ -117,7 +117,8 @@ test('unobstructed zone is invariant across area-preserving phases, including ex
     maxShadeFraction: 0,
     meanShadeFraction: 0,
     phasesMeetingFloor: null,
-    phaseCount: 25
+    phaseCount: 25,
+    evaluatedPhaseCount: 25
   }]);
 });
 
@@ -174,13 +175,40 @@ test('floor fields use only active zones and count phase-level failures', () => 
     assert.equal(phase.meetsFloor, false);
     assert.deepEqual(phase.failedZoneIds, ['active']);
   }
-  assert.deepEqual(result.zoneRanges.map(({ id, phasesMeetingFloor, phaseCount }) => ({
-    id, phasesMeetingFloor, phaseCount
+  assert.deepEqual(result.zoneRanges.map(({ id, phasesMeetingFloor, phaseCount, evaluatedPhaseCount }) => ({
+    id, phasesMeetingFloor, phaseCount, evaluatedPhaseCount
   })), [
-    { id: 'active', phasesMeetingFloor: 0, phaseCount: 4 },
-    { id: 'empty', phasesMeetingFloor: 0, phaseCount: 4 },
-    { id: 'night', phasesMeetingFloor: 0, phaseCount: 4 }
+    { id: 'active', phasesMeetingFloor: 0, phaseCount: 4, evaluatedPhaseCount: 4 },
+    { id: 'empty', phasesMeetingFloor: 0, phaseCount: 4, evaluatedPhaseCount: 4 },
+    { id: 'night', phasesMeetingFloor: 0, phaseCount: 4, evaluatedPhaseCount: 0 }
   ]);
+  assert.ok(result.zoneRanges[1].minShadeFraction >= 0);
+  assert.ok(result.zoneRanges[1].meanShadeFraction >= 0);
+  assert.equal(result.zoneRanges[2].maxShadeFraction, null);
+});
+
+test('phase offsets change estimates when a fixed sail splits the activity zone', () => {
+  const input = scene({
+    objects: [{
+      id: 'sail', kind: 'sail', x: 10, z: 10, width: 3, depth: 3,
+      height: 5, transmission: 0, added: false
+    }],
+    zones: [{
+      id: 'rest', label: '休憩区', color: '#6688aa', x: 10, z: 10,
+      width: 4, depth: 4, people: 4, start: 9, end: 11
+    }]
+  });
+  const result = compareSpatialPhases(input, {
+    cellSize: 1,
+    stepMinutes: 30,
+    phases: [0, 0.25, 0.5, 0.75]
+  });
+
+  assert.equal(result.phaseCount, 16);
+  assert.notEqual(result.phases[0].proposal.zones[0].shadeFraction,
+    result.phases[8].proposal.zones[0].shadeFraction);
+  assert.ok(result.zoneRanges[0].minShadeFraction < result.zoneRanges[0].maxShadeFraction);
+  assert.equal(result.zoneRanges[0].evaluatedPhaseCount, 16);
 });
 
 test('preflight rejects invalid, duplicate, and nonfinite phases before calculation', () => {
@@ -198,6 +226,9 @@ test('preflight rejects invalid, duplicate, and nonfinite phases before calculat
   }
   assert.throws(() => compareSpatialPhases(scene(), { cellSize: 0 }), /options\.cellSize/);
   assert.throws(() => compareSpatialPhases(scene(), { stepMinutes: Infinity }), /options\.stepMinutes/);
+  assert.throws(() => compareSpatialPhases(scene(), { stepMinutes: Number.MIN_VALUE }), /options\.stepMinutes/);
+  assert.throws(() => compareSpatialPhases(scene(), { stepMinutes: 0.000001 }), /估算工作量超过上限/);
+  assert.throws(() => compareSpatialPhases(scene(), { phases: Array.from({ length: 17 }, (_, index) => index / 20) }), /最多允许 16 个 phase 值/);
   assert.throws(() => compareSpatialPhases(scene(), { minimumShadeFraction: 1.01 }), /options\.minimumShadeFraction/);
 });
 

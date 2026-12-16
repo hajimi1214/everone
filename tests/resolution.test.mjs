@@ -31,6 +31,22 @@ test('each resolution matches a direct fixed-step comparison', () => {
       stepMinutes: 30, cellSize: entry.cellSize, grid: false
     }));
   }
+  assert.equal(result.phaseCheck.cellSize, 1);
+  assert.equal(result.phaseCheck.stepMinutes, 30);
+  assert.deepEqual(result.phaseCheck.phaseValues, [0, 0.25, 0.5, 0.75]);
+  assert.equal(result.phaseCheck.phaseCount, 16);
+  assert.equal(result.phaseCheck.phases.length, 16);
+  assert.equal(result.phaseCheck.minimumShadeFraction, null);
+});
+
+test('phase check carries the supplied floor and validates the target before calculation', () => {
+  const scene = cloneScene();
+  const result = compareResolutions(scene, { minimumShadeFraction: 0.05 });
+  assert.equal(result.phaseCheck.minimumShadeFraction, 0.05);
+  assert.ok(result.phaseCheck.phases.every(phase => phase.minimumShadeFraction !== null
+    && typeof phase.meetsFloor === 'boolean'));
+  assert.throws(() => compareResolutions(scene, { minimumShadeFraction: 1.01 }), /0 到 1/);
+  assert.throws(() => compareResolutions(scene, { minimumShadeFraction: 0.05, cellSize: 1 }), /不支持采样核对选项/);
 });
 
 test('one unobstructed occupied zone and polar night are resolution-invariant', () => {

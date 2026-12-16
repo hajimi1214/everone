@@ -503,6 +503,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .resolution-table th, .resolution-table td { min-width: 65px; padding: 8px; border-bottom: 1px solid #e4e9dc; text-align: right; font-weight: 400; }
 .resolution-table th:first-child { min-width: 100px; text-align: left; }
 .resolution-table thead { background: #eef3e6; }
+.resolution-table + .resolution-table { margin-top: 10px; }
 .zone-score { padding: 12px 11px; }
 .zone-score-heading { margin-bottom: 4px; }
 .zone-fraction { padding: 3px 6px; border-radius: 4px; color: #58764f; background: #edf4e7; font-family: var(--body); font-size: 10px; text-align: right; }

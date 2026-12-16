@@ -215,6 +215,137 @@ function validateResolution(scene, resolution) {
   });
 }
 
+function validatePhaseCheck(scene, phaseCheck) {
+  if (!isRecord(phaseCheck)) throw new TypeError('报告数据不完整：resolution.phaseCheck 必须是对象。');
+  requireNumber(phaseCheck.cellSize, 'resolution.phaseCheck.cellSize', Number.MIN_VALUE);
+  requireNumber(phaseCheck.stepMinutes, 'resolution.phaseCheck.stepMinutes', Number.MIN_VALUE);
+  if (phaseCheck.cellSize !== 1 || phaseCheck.stepMinutes !== 30) {
+    throw new TypeError('报告数据不完整：相位核对必须使用 1 米空间采样和 30 分钟时间步长。');
+  }
+  if (!Array.isArray(phaseCheck.phaseValues)
+    || phaseCheck.phaseValues.length !== 4
+    || phaseCheck.phaseValues.some((value, index) => value !== [0, 0.25, 0.5, 0.75][index])) {
+    throw new TypeError('报告数据不完整：phaseValues 必须依序为 0、0.25、0.5、0.75。');
+  }
+  if (!Array.isArray(phaseCheck.phases) || phaseCheck.phases.length !== 16
+    || phaseCheck.phaseCount !== 16) {
+    throw new TypeError('报告数据不完整：相位核对必须恰有 16 组结果。');
+  }
+  if (phaseCheck.minimumShadeFraction !== null) {
+    requireNumber(phaseCheck.minimumShadeFraction, 'resolution.phaseCheck.minimumShadeFraction', 0, 1);
+  }
+
+  const zoneIds = new Set(scene.zones.map(zone => zone.id));
+  const summaries = new Map(scene.zones.map(zone => [zone.id, {
+    fractions: [],
+    evaluatedPhaseCount: 0,
+    phasesMeetingFloor: phaseCheck.minimumShadeFraction === null ? null : 0,
+    scheduledHours: null
+  }]));
+  let expectedPhaseIndex = 0;
+  for (const phaseXFraction of phaseCheck.phaseValues) {
+    for (const phaseZFraction of phaseCheck.phaseValues) {
+      const phase = phaseCheck.phases[expectedPhaseIndex];
+      const path = `resolution.phaseCheck.phases[${expectedPhaseIndex}]`;
+      if (!isRecord(phase)
+        || phase.phaseXFraction !== phaseXFraction
+        || phase.phaseZFraction !== phaseZFraction) {
+        throw new TypeError(`报告数据不完整：${path} 的相位顺序无效。`);
+      }
+      if (!isRecord(phase.proposal) || !Array.isArray(phase.proposal.zones)
+        || phase.proposal.zones.length !== zoneIds.size) {
+        throw new TypeError(`报告数据不完整：${path}.proposal.zones 必须覆盖全部区域。`);
+      }
+      requireNumber(phase.proposal.totalPersonHours, `${path}.proposal.totalPersonHours`);
+      const zoneResults = new Map();
+      for (const [zoneIndex, metric] of phase.proposal.zones.entries()) {
+        const metricPath = `${path}.proposal.zones[${zoneIndex}]`;
+        if (!isRecord(metric) || !zoneIds.has(metric.id) || zoneResults.has(metric.id)) {
+          throw new TypeError(`报告数据不完整：${metricPath}.id 必须与场景区域一一对应且唯一。`);
+        }
+        for (const field of ['exposureHours', 'shadeHours', 'personHours', 'scheduledHours']) {
+          requireNumber(metric[field], `${metricPath}.${field}`);
+        }
+        requireNumber(metric.shadeFraction, `${metricPath}.shadeFraction`, 0, 1);
+        zoneResults.set(metric.id, metric);
+        const summary = summaries.get(metric.id);
+        if (summary.scheduledHours === null) summary.scheduledHours = metric.scheduledHours;
+        else if (Math.abs(summary.scheduledHours - metric.scheduledHours) > 1e-9) {
+          throw new TypeError(`报告数据不完整：${metricPath}.scheduledHours 必须在所有相位中保持一致。`);
+        }
+        if (metric.scheduledHours > 0) {
+          summary.fractions.push(metric.shadeFraction);
+          summary.evaluatedPhaseCount += 1;
+          const source = scene.zones.find(zone => zone.id === metric.id);
+          if (phaseCheck.minimumShadeFraction !== null && source.people > 0
+            && metric.shadeFraction >= phaseCheck.minimumShadeFraction) {
+            summary.phasesMeetingFloor += 1;
+          }
+        }
+      }
+
+      const active = scene.zones.filter(zone => zone.people > 0
+        && zoneResults.get(zone.id).scheduledHours > 0);
+      const minimum = active.length
+        ? Math.min(...active.map(zone => zoneResults.get(zone.id).shadeFraction))
+        : null;
+      const expectedMeetsFloor = phaseCheck.minimumShadeFraction === null || active.length === 0
+        ? null
+        : active.every(zone => zoneResults.get(zone.id).shadeFraction >= phaseCheck.minimumShadeFraction);
+      const expectedFailures = phaseCheck.minimumShadeFraction === null
+        ? []
+        : active.filter(zone => zoneResults.get(zone.id).shadeFraction < phaseCheck.minimumShadeFraction)
+          .map(zone => zone.id);
+      if (phase.minimumShadeFraction !== minimum
+        || phase.meetsFloor !== expectedMeetsFloor
+        || !Array.isArray(phase.failedZoneIds)
+        || phase.failedZoneIds.length !== expectedFailures.length
+        || phase.failedZoneIds.some((id, index) => id !== expectedFailures[index])) {
+        throw new TypeError(`报告数据不完整：${path} 的底线汇总与逐组结果不一致。`);
+      }
+      expectedPhaseIndex += 1;
+    }
+  }
+
+  if (!Array.isArray(phaseCheck.zoneRanges) || phaseCheck.zoneRanges.length !== zoneIds.size) {
+    throw new TypeError('报告数据不完整：resolution.phaseCheck.zoneRanges 必须完整覆盖全部区域。');
+  }
+  const rangesById = new Map();
+  for (const [index, range] of phaseCheck.zoneRanges.entries()) {
+    const path = `resolution.phaseCheck.zoneRanges[${index}]`;
+    if (!isRecord(range) || !zoneIds.has(range.id) || rangesById.has(range.id)) {
+      throw new TypeError(`报告数据不完整：${path}.id 必须与场景区域一一对应且唯一。`);
+    }
+    const summary = summaries.get(range.id);
+    const expectedMinimum = summary.fractions.length ? Math.min(...summary.fractions) : null;
+    const expectedMaximum = summary.fractions.length ? Math.max(...summary.fractions) : null;
+    const expectedMean = summary.fractions.length
+      ? summary.fractions.reduce((total, value) => total + value, 0) / summary.fractions.length
+      : null;
+    for (const [field, expected] of [
+      ['minShadeFraction', expectedMinimum],
+      ['maxShadeFraction', expectedMaximum],
+      ['meanShadeFraction', expectedMean]
+    ]) {
+      if (expected === null) {
+        if (range[field] !== null) throw new TypeError(`报告数据不完整：${path}.${field} 应为 null。`);
+      } else {
+        requireNumber(range[field], `${path}.${field}`, 0, 1);
+        if (Math.abs(range[field] - expected) > 1e-9) {
+          throw new TypeError(`报告数据不完整：${path}.${field} 与 16 组相位结果不一致。`);
+        }
+      }
+    }
+    if (range.phaseCount !== 16 || range.evaluatedPhaseCount !== summary.evaluatedPhaseCount
+      || range.phasesMeetingFloor !== summary.phasesMeetingFloor) {
+      throw new TypeError(`报告数据不完整：${path} 的相位计数与逐组结果不一致。`);
+    }
+    rangesById.set(range.id, range);
+  }
+
+  return phaseCheck;
+}
+
 function validateFloorCheck(scene, floorCheck) {
   if (!isRecord(floorCheck)) throw new TypeError('报告数据不完整：floorCheck 必须是对象。');
   if (!['feasible', 'infeasible', 'no-active-zones', 'candidate-limit'].includes(floorCheck.status)) {
@@ -565,7 +696,47 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
   </section>`;
 }
 
-function resolutionSection(scene, resolution, entries, floorTarget = null) {
+function phaseCheckSection(scene, phaseCheck) {
+  if (!phaseCheck) return '';
+  const rangesById = new Map(phaseCheck.zoneRanges.map(range => [range.id, range]));
+  const firstPhaseById = new Map(phaseCheck.phases[0].proposal.zones.map(metric => [metric.id, metric]));
+  const activeZones = scene.zones.filter(zone => zone.people > 0
+    && firstPhaseById.get(zone.id).scheduledHours > 0);
+  const passingPhases = phaseCheck.minimumShadeFraction === null
+    ? null
+    : phaseCheck.phases.filter(phase => phase.meetsFloor === true).length;
+  const groupRows = scene.zones.map(zone => {
+    const range = rangesById.get(zone.id);
+    const active = zone.people > 0 && firstPhaseById.get(zone.id).scheduledHours > 0;
+    const rangeText = range.minShadeFraction === null
+      ? '—'
+      : `${number(range.minShadeFraction * 100)}%–${number(range.maxShadeFraction * 100)}%`;
+    const phaseText = phaseCheck.minimumShadeFraction === null
+      ? '未设底线'
+      : active ? `${number(range.phasesMeetingFloor, 0)} / ${number(phaseCheck.phaseCount, 0)}` : '—';
+    return `<tr>
+      <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
+      <td class="numeric">${rangeText}</td>
+      <td class="numeric">${phaseText}</td>
+    </tr>`;
+  }).join('');
+  const targetText = phaseCheck.minimumShadeFraction === null
+    ? '未提供遮蔽底线，因此只报告各组遮蔽比例范围。'
+    : `底线为 ${(phaseCheck.minimumShadeFraction * 100).toFixed(2)}%；所有有效组同时达到底线的相位为 ${activeZones.length ? `${passingPhases} / ${number(phaseCheck.phaseCount, 0)}` : '不适用'}。`;
+
+  return `<h3>格网起算相位敏感性</h3>
+    <p>固定 1 米空间采样和 ${number(phaseCheck.stepMinutes)} 分钟时间步长，设施位置保持不变；每个活动区域分别以其西、北边界起算 0、0.25、0.5、0.75 米偏移，组合为 ${number(phaseCheck.phaseCount, 0)} 组预设相位。${targetText}</p>
+    <div class="table-wrap">
+      <table>
+        <caption>各组范围为这组预设相位中的模型估计；相位达标数按有效组遮蔽比例计算。</caption>
+        <thead><tr><th scope="col">使用群体 / ID</th><th scope="col" class="numeric">遮蔽比例范围</th><th scope="col" class="numeric">达到底线的相位</th></tr></thead>
+        <tbody>${groupRows || '<tr><td colspan="3" class="empty">未设置使用区域。</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="note">这些区域相对相位是预先选定的敏感性检查点，不是概率样本、置信区间、误差界或实测真值；不同区域的格网分别从各自边界起算。</p>`;
+}
+
+function resolutionSection(scene, resolution, entries, floorTarget = null, phaseCheck = null) {
   const summaryRows = entries.map(entry => {
     const active = scene.zones.filter(zone => zone.people > 0 && entry.proposal.get(zone.id).scheduledHours > 0);
     const leastShade = active.length
@@ -630,6 +801,7 @@ function resolutionSection(scene, resolution, entries, floorTarget = null) {
       </table>
     </div>
     ${floorStatus}
+    ${phaseCheckSection(scene, phaseCheck)}
     <p class="note">这是固定布局的空间采样敏感性核对，不是真值、误差界或置信区间；更细的采样结果不保证更接近真实场地。当前结果只反映本报告中的场景输入；既有默认案例来自虚构小院，不据此外推实地表现。</p>
   </section>`;
 }
@@ -683,10 +855,16 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const calendarEntries = hasCalendar ? validateCalendar(scene, calendar) : null;
   const hasResolution = resolution !== undefined && resolution !== null;
   const resolutionEntries = hasResolution ? validateResolution(scene, resolution) : null;
+  const phaseCheck = hasResolution && resolution.phaseCheck !== undefined
+    ? validatePhaseCheck(scene, resolution.phaseCheck) : null;
   const hasFloorCheck = floorCheck !== undefined && floorCheck !== null;
   const validatedFloorCheck = hasFloorCheck ? validateFloorCheck(scene, floorCheck) : null;
   const appliedFloorTarget = objective === 'floor' && validatedFloorCheck?.status === 'feasible'
     ? validatedFloorCheck.minimumShadeFraction : null;
+  if (phaseCheck && appliedFloorTarget !== null
+    && phaseCheck.minimumShadeFraction !== appliedFloorTarget) {
+    throw new TypeError('报告数据不完整：相位核对遮蔽底线必须与已应用方案一致。');
+  }
   const added = scene.objects.filter(object => object.added);
   const svg = sanitizeSvg(svgMarkup);
   const offset = offsetLabel(scene.site.utcOffset);
@@ -702,7 +880,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const optionalSections = [
     hasSensitivity ? sensitivitySection(scene, alternatives, sensitivity) : '',
     hasCalendar ? calendarSection(scene, calendar, calendarEntries, offset, calendarSectionNumber) : '',
-    hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget) : '',
+    hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget, phaseCheck) : '',
     hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : ''
   ].filter(Boolean).join('\n\n  ');
 

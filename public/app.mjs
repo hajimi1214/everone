@@ -240,7 +240,9 @@ function runTask(type, payload, timeoutMs = 5000) {
 }
 
 function fallbackTask(type, payload) {
-  if (type === 'resolution') return Promise.resolve(compareResolutions(payload.scene));
+  if (type === 'resolution') return Promise.resolve(compareResolutions(payload.scene, {
+    minimumShadeFraction: payload.minimumShadeFraction
+  }));
   if (type === 'floor') return import('./engine/floor.mjs').then(({ optimizeWithShadeFloor }) => optimizeWithShadeFloor(payload.scene, payload.options));
   if (type === 'calendar') return Promise.resolve(compareDates(payload.scene, payload.dates, payload.options));
   return import('./engine/analysis.mjs').then(({ analyzePlan, comparePlans, optimizePlan }) => {
@@ -485,22 +487,32 @@ async function checkResolution() {
   state.resolutionBusy = true;
   $('#resolution-button').disabled = true;
   syncReportButton();
-  $('#resolution-status').textContent = '用 2、1、0.5 米空间采样核对中…';
+  const checkingFloor = state.appliedObjective === 'floor' && state.floorResult?.status === 'feasible';
+  const floorTarget = checkingFloor ? state.floorResult.minimumShadeFraction : null;
+  $('#resolution-status').textContent = '用 2、1、0.5 米空间采样和 16 个 1 米格网相位核对中…';
   const scene = structuredClone(activeScene());
   try {
-    const result = await compute('resolution', { scene });
+    const result = await compute('resolution', { scene, minimumShadeFraction: floorTarget });
     if (requestId !== state.resolutionRequestId || revision !== state.analysisRevision) return;
     const summaries = result.entries.map((entry) => summarizeDistribution(scene, entry.comparison));
     const names = new Map(scene.zones.map((zone) => [zone.id, zone.label]));
     const least = summaries.map((summary) => summary.leastProtectedIds.map((id) => names.get(id) ?? id).join('、') || '不适用');
     const changed = summaries.some((summary) => [...summary.leastProtectedIds].sort().join('\n') !== [...summaries[0].leastProtectedIds].sort().join('\n'));
-    $('#resolution-status').textContent = changed
+    const resolutionSummary = changed
       ? '最低遮蔽组随采样变了：请结合下表判断，别把粗网格的名次当成定论。'
       : summaries[0].leastProtectedIds.length
         ? '这三次采样中，最低遮蔽组保持一致；这不保证其他采样或现场也相同。'
         : '这些采样下都没有有效的日间占用组，最低遮蔽组不适用。';
-    const checkingFloor = state.appliedObjective === 'floor' && state.floorResult?.status === 'feasible';
-    const floorTarget = checkingFloor ? state.floorResult.minimumShadeFraction : null;
+    const phaseCheck = result.phaseCheck;
+    const activeZones = scene.zones.filter(zone => zone.people > 0
+      && phaseCheck.phases[0].proposal.zones.find(metric => metric.id === zone.id)?.scheduledHours > 0);
+    const phasesMeetingFloor = phaseCheck.minimumShadeFraction === null
+      ? null
+      : phaseCheck.phases.filter(phase => phase.meetsFloor === true).length;
+    const phaseSummary = checkingFloor
+      ? `${phaseCheck.phaseCount} 个预设格网相位中，${phasesMeetingFloor}/${phaseCheck.phaseCount} 个相位的所有有效组同时达到 ${(floorTarget * 100).toFixed(2)}% 底线。`
+      : `另以 1 米采样比较 ${phaseCheck.phaseCount} 个预设格网相位；相位结果见下表。`;
+    $('#resolution-status').textContent = `${resolutionSummary} ${phaseSummary}`;
     const floorFailures = checkingFloor ? result.entries.slice(1).flatMap((entry) => (
       entry.comparison.proposal.zones.flatMap((metric) => {
         const source = scene.zones.find((zone) => zone.id === metric.id);
@@ -511,9 +523,10 @@ async function checkResolution() {
       })
     )) : [];
     if (checkingFloor) {
-      $('#resolution-status').textContent = floorFailures.length
+      const floorSummary = floorFailures.length
         ? `细采样下未全部满足 ${(floorTarget * 100).toFixed(2)}% 底线：${floorFailures.map(({ label, cellSize, margin }) => `${label}（${cellSize} 米 ${margin < 0 ? '−' : '+'}${formatNumber(Math.abs(margin), 3)} 个百分点）`).join('；')}。这是固定布局的再次估算，不是地面真值。`
         : `固定布局在 2、1、0.5 米采样下均达到 ${(floorTarget * 100).toFixed(2)}% 底线；这些仍是模型估算，不构成现场保证。`;
+      $('#resolution-status').textContent = `${floorSummary} ${phaseSummary}`;
     }
     const table = document.createElement('table');
     table.className = 'resolution-table';
@@ -549,7 +562,36 @@ async function checkResolution() {
       }
     }
     table.append(caption, head, body);
-    $('#resolution-results').replaceChildren(table);
+    const phaseTable = document.createElement('table');
+    phaseTable.className = 'resolution-table phase-table';
+    const phaseCaption = document.createElement('caption');
+    phaseCaption.textContent = '固定布局、1 米空间采样；每个区域分别以其西、北边界起算 0、0.25、0.5、0.75 米偏移，共 16 组预设相位。';
+    const phaseHead = document.createElement('thead');
+    phaseHead.append(row(['格网相位核对', '遮蔽比例范围', '达到底线的相位'], true));
+    const phaseBody = document.createElement('tbody');
+    for (const zone of scene.zones) {
+      const metric = phaseCheck.zoneRanges.find(candidate => candidate.id === zone.id);
+      const active = zone.people > 0
+        && phaseCheck.phases[0].proposal.zones.find(candidate => candidate.id === zone.id)?.scheduledHours > 0;
+      phaseBody.append(row([
+        zone.label,
+        active ? `${formatNumber(metric.minShadeFraction * 100, 2)}%–${formatNumber(metric.maxShadeFraction * 100, 2)}%` : '—',
+        phaseCheck.minimumShadeFraction === null
+          ? '未设底线'
+          : !active
+            ? '—'
+          : `${metric.phasesMeetingFloor}/${metric.phaseCount}`
+      ]));
+    }
+    if (checkingFloor) {
+      phaseBody.append(row([
+        '所有有效组同时达标',
+        '—',
+        activeZones.length ? `${phasesMeetingFloor}/${phaseCheck.phaseCount}` : '—'
+      ]));
+    }
+    phaseTable.append(phaseCaption, phaseHead, phaseBody);
+    $('#resolution-results').replaceChildren(table, phaseTable);
     state.resolution = result;
     $('#resolution-ready').hidden = false;
   } catch (error) {

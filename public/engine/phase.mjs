@@ -4,6 +4,8 @@ import { validateProject } from '../project.mjs';
 
 const dayStart = 6;
 const dayEnd = 20;
+const maximumPhaseAxisValues = 16;
+const maximumIntegrationWork = 5_000_000;
 
 function visibleRaw(value) {
   let serialized;
@@ -62,10 +64,14 @@ function validateOptions(options) {
   }
   if (typeof stepMinutes !== 'number' || !Number.isFinite(stepMinutes) || stepMinutes <= 0) {
     issues.push(optionIssue('options.stepMinutes', '时间步长必须是有限正数。', stepMinutes));
+  } else if (stepMinutes / 60 === 0) {
+    issues.push(optionIssue('options.stepMinutes', '时间步长换算为小时后必须仍大于零。', stepMinutes));
   }
 
   if (!Array.isArray(phases) || phases.length === 0) {
     issues.push(optionIssue('options.phases', 'phase 清单必须是非空数组。', phases));
+  } else if (phases.length > maximumPhaseAxisValues) {
+    issues.push(optionIssue(`options.phases.length`, `每个空间轴最多允许 ${maximumPhaseAxisValues} 个 phase 值。`, phases.length));
   } else {
     const seen = new Set();
     for (const [index, phase] of phases.entries()) {
@@ -146,6 +152,17 @@ function zoneSamples(zone, cellSize, phaseXFraction, phaseZFraction) {
   return samples;
 }
 
+function estimatedIntegrationWork(zones, cellSize, stepMinutes, phaseValueCount) {
+  const timeSlices = Math.ceil((dayEnd - dayStart) * 60 / stepMinutes);
+  let spatialSamples = 0;
+  for (const zone of zones) {
+    const xCount = Math.ceil(zone.width / cellSize) + 1;
+    const zCount = Math.ceil(zone.depth / cellSize) + 1;
+    spatialSamples += xCount * zCount;
+  }
+  return phaseValueCount ** 2 * timeSlices * spatialSamples;
+}
+
 function normalizedShade(exposureHours, scheduledHours) {
   return scheduledHours > 0 ? Math.max(0, Math.min(1, 1 - exposureHours / scheduledHours)) : 0;
 }
@@ -214,15 +231,26 @@ export function compareSpatialPhases(scene, options = {}) {
   const sceneIssues = validateProject(scene);
   const { issues: optionIssues, cellSize, stepMinutes, phases, minimumShadeFraction } = validateOptions(options);
   const issues = [...sceneIssues, ...optionIssues];
+  if (issues.length === 0) {
+    const estimatedWork = estimatedIntegrationWork(scene.zones, cellSize, stepMinutes, phases.length);
+    if (!Number.isFinite(estimatedWork) || estimatedWork > maximumIntegrationWork) {
+      issues.push(optionIssue(
+        'options',
+        `相位核对估算工作量超过上限 ${maximumIntegrationWork.toLocaleString('en-US')} 个空间-时间样本。`,
+        { cellSize, stepMinutes, phaseValues: phases.length, estimatedWork }
+      ));
+    }
+  }
   if (issues.length > 0) throwIssues(issues);
 
   const zoneRanges = new Map(scene.zones.map((zone) => [zone.id, {
     id: zone.id,
-    minShadeFraction: Infinity,
-    maxShadeFraction: -Infinity,
+    minShadeFraction: null,
+    maxShadeFraction: null,
     shadeFractionSum: 0,
     phasesMeetingFloor: minimumShadeFraction === null ? null : 0,
-    phaseCount: 0
+    phaseCount: 0,
+    evaluatedPhaseCount: 0
   }]));
   const phaseResults = [];
   const sunCache = new Map();
@@ -238,14 +266,21 @@ export function compareSpatialPhases(scene, options = {}) {
 
       for (const zoneResult of phase.proposal.zones) {
         const range = zoneRanges.get(zoneResult.id);
-        range.minShadeFraction = Math.min(range.minShadeFraction, zoneResult.shadeFraction);
-        range.maxShadeFraction = Math.max(range.maxShadeFraction, zoneResult.shadeFraction);
-        range.shadeFractionSum += zoneResult.shadeFraction;
         range.phaseCount += 1;
         const zone = scene.zones.find(({ id }) => id === zoneResult.id);
-        if (minimumShadeFraction !== null && zone.people > 0 && zoneResult.scheduledHours > 0
-          && zoneResult.shadeFraction >= minimumShadeFraction) {
-          range.phasesMeetingFloor += 1;
+        if (zoneResult.scheduledHours > 0) {
+          range.minShadeFraction = range.minShadeFraction === null
+            ? zoneResult.shadeFraction
+            : Math.min(range.minShadeFraction, zoneResult.shadeFraction);
+          range.maxShadeFraction = range.maxShadeFraction === null
+            ? zoneResult.shadeFraction
+            : Math.max(range.maxShadeFraction, zoneResult.shadeFraction);
+          range.shadeFractionSum += zoneResult.shadeFraction;
+          range.evaluatedPhaseCount += 1;
+          if (minimumShadeFraction !== null && zone.people > 0
+            && zoneResult.shadeFraction >= minimumShadeFraction) {
+            range.phasesMeetingFloor += 1;
+          }
         }
       }
     }
@@ -255,10 +290,21 @@ export function compareSpatialPhases(scene, options = {}) {
     id: range.id,
     minShadeFraction: range.minShadeFraction,
     maxShadeFraction: range.maxShadeFraction,
-    meanShadeFraction: range.shadeFractionSum / range.phaseCount,
+    meanShadeFraction: range.evaluatedPhaseCount > 0
+      ? range.shadeFractionSum / range.evaluatedPhaseCount
+      : null,
     phasesMeetingFloor: range.phasesMeetingFloor,
-    phaseCount: range.phaseCount
+    phaseCount: range.phaseCount,
+    evaluatedPhaseCount: range.evaluatedPhaseCount
   }));
 
-  return { cellSize, stepMinutes, phases: phaseResults, zoneRanges: ranges, phaseCount: phaseResults.length };
+  return {
+    cellSize,
+    stepMinutes,
+    phaseValues: phases,
+    minimumShadeFraction,
+    phases: phaseResults,
+    zoneRanges: ranges,
+    phaseCount: phaseResults.length
+  };
 }
