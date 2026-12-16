@@ -133,10 +133,10 @@ function candidateCenters(scene) {
   )));
 }
 
-function makeFacilities(scene, centers, indices) {
+function makeFacilities(scene, centers, indices, count = parameters.facilityLimit) {
   const used = new Set([...scene.objects, ...scene.zones].map(record => record.id));
   const facilityIds = [];
-  for (let index = 0; index < parameters.facilityLimit; index += 1) {
+  for (let index = 0; index < count; index += 1) {
     let id = `commonshade-sail-${index + 1}`;
     while (used.has(id)) id = `commonshade-sail-${index + 1}-${used.size}`;
     used.add(id);
@@ -222,6 +222,38 @@ function calculate(scene) {
     centers.findIndex(center => center.x === object.x && center.z === object.z)
   )).sort((a, b) => a - b);
   assert.ok(coarseFeasibleLayouts.some(layout => JSON.stringify(layout.candidateIndices) === JSON.stringify(productionIndices)));
+  const productionBase = production.objects.filter(object => object.added);
+  const oneExtraFacilityLayouts = centers.map((center, centerIndex) => {
+    const third = makeFacilities(scene, centers, [...productionIndices, centerIndex], parameters.facilityLimit + 1);
+      const extra = third.at(-1);
+      const objects = [...fixed, ...productionBase, extra];
+      const proposal2m = analyzePlan({ ...scene, objects }, options);
+      const phaseRecords = [];
+      for (const phaseXFraction of parameters.phaseFractions) {
+        for (const phaseZFraction of parameters.phaseFractions) {
+          phaseRecords.push({
+            phaseXFraction,
+            phaseZFraction,
+            ...analyzeAtPhase(scene, objects, phaseXFraction, phaseZFraction)
+          });
+        }
+      }
+      const marginValues = phaseRecords.flatMap(phase => phase.zones
+        .filter(zone => zone.people > 0 && zone.scheduledHours > 0)
+        .map(zone => zone.shadeFraction - parameters.threshold));
+      return {
+        candidateIndex: centerIndex,
+        facility: extra,
+        totalPersonHoursAt2m: proposal2m.totalPersonHours,
+        phasesMeetingFloor: phaseRecords.filter(phase => phase.meetsFloor).length,
+        robustAtEveryPhase: phaseRecords.every(phase => phase.meetsFloor),
+        minimumGroupMarginAcrossPhases: Math.min(...marginValues),
+        phaseRecords
+      };
+    });
+    const robustThirdFacilityLayouts = oneExtraFacilityLayouts.filter(layout => layout.robustAtEveryPhase)
+      .sort((a, b) => a.totalPersonHoursAt2m - b.totalPersonHoursAt2m
+        || b.minimumGroupMarginAcrossPhases - a.minimumGroupMarginAcrossPhases);
   const robust = coarseFeasibleLayouts.filter(layout => layout.robustAtEveryPhase);
   const byPassCount = Array.from({ length: parameters.phases + 1 }, (_, index) => ({
     phasesMeetingFloor: index,
@@ -251,9 +283,13 @@ function calculate(scene) {
       worstLayoutCandidateIndices: worst.candidateIndices,
       productionLayoutCandidateIndices: productionIndices,
       baselinePersonHoursAt2m: baselineAnalysis.totalPersonHours,
-      bestRobustLayout: bestRobustCandidate
+      bestRobustLayout: bestRobustCandidate,
+      testedOneExtraFacilityPositions: oneExtraFacilityLayouts.length,
+      robustOneExtraFacilityPositions: robustThirdFacilityLayouts.length,
+      bestOneExtraFacilityRobustPosition: robustThirdFacilityLayouts[0] ?? null
     },
-    coarseFeasibleLayouts
+    coarseFeasibleLayouts,
+    oneExtraFacilityLayouts
   };
 }
 
@@ -287,6 +323,7 @@ function renderMarkdown(result, outputBasename) {
     `Layouts passing all 16 1m phases: **${search.robustLayoutsAtAll1mPhases}**. Best worst-phase minimum shade among these layouts: ${(100 * search.bestWorstPhaseMinimumShadeFraction).toFixed(3)}%. The phase counts are a designed quadrature set, not probabilities.\n\n` +
     `| Number of 1m phases meeting the floor | Layouts |\n|---:|---:|\n${histogram}\n\n` +
     `The production-selected layout indices ${JSON.stringify(search.productionLayoutCandidateIndices)} passed ${production.phasesMeetingFloor}/16 phases; its worst-group shade ranged from ${(100 * production.minimumAcrossPhases).toFixed(3)}% to ${(100 * production.maximumAcrossPhases).toFixed(3)}%. Outcomes by phase pair: ${passCounts}.\n\n` +
+    `Adding one third sail while retaining the production pair was screened at all ${search.testedOneExtraFacilityPositions} candidate centers. Positions meeting the 1m floor in every phase: **${search.robustOneExtraFacilityPositions}**${search.bestOneExtraFacilityRobustPosition ? `; the lowest 2m person-hour robust placement is at (${search.bestOneExtraFacilityRobustPosition.facility.x}, ${search.bestOneExtraFacilityRobustPosition.facility.z})` : ''}.\n\n` +
     `This result concerns one selected fictional geometry, a finite candidate set, one 5% threshold and 1m phase perturbations. It is not a site-wide failure rate, an error bound, or evidence that a phase passing estimate is physically true. Finer spatial quadrature does not validate solar geometry, the 30m time step, occupancy assumptions or site inputs.\n\n` +
     `Reproduce with a new output file and verify this archived result:\n\n\`\`\`sh\nnode research/floors/phase-robust-layouts.mjs --preflight\nnode research/floors/phase-robust-layouts.mjs --out research/floors/phase-robust-layouts-reproduction.json\nnode research/floors/phase-robust-layouts.mjs --verify research/floors/${outputBasename}\n\`\`\`\n`;
 }
@@ -334,6 +371,13 @@ function main() {
     totalLayoutsEvaluated: result.search.totalLayoutsEvaluated,
     coarseFeasibleLayouts: result.search.coarseFeasibleLayouts,
     robustLayoutsAtAll1mPhases: result.search.robustLayoutsAtAll1mPhases,
+    testedOneExtraFacilityPositions: result.search.testedOneExtraFacilityPositions,
+    robustOneExtraFacilityPositions: result.search.robustOneExtraFacilityPositions,
+    bestOneExtraFacilityRobustPosition: result.search.bestOneExtraFacilityRobustPosition
+      ? { facility: result.search.bestOneExtraFacilityRobustPosition.facility,
+          totalPersonHoursAt2m: result.search.bestOneExtraFacilityRobustPosition.totalPersonHoursAt2m,
+          minimumGroupMarginAcrossPhases: result.search.bestOneExtraFacilityRobustPosition.minimumGroupMarginAcrossPhases }
+      : null,
     layoutCountsByNumberOfPassingPhases: result.search.layoutCountsByNumberOfPassingPhases,
     bestWorstPhaseMinimumShadeFraction: result.search.bestWorstPhaseMinimumShadeFraction,
     bestWorstPhaseCandidateIndices: result.search.bestWorstPhaseCandidateIndices,
