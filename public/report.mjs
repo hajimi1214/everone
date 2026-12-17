@@ -1,5 +1,6 @@
 import { compareOccupancyRanges } from './engine/sensitivity.mjs';
 import { summarizeDistribution } from './distribution.mjs';
+import { checkLayoutCompatibility, compareLayouts } from './layouts.mjs';
 
 const facilityNames = new Map([
   ['tree', '树冠'], ['sail', '遮阳帆'], ['building', '建筑']
@@ -185,6 +186,19 @@ function validateCalendarComparison(scene, comparison, path, stepMinutes, cellSi
   requireNumber(comparison.avoidedPersonHours, `${path}.avoidedPersonHours`);
   requireNumber(comparison.improvementPercent, `${path}.improvementPercent`, 0, 100);
   return layouts;
+}
+
+function validateLayoutStudy(scene, layoutStudy) {
+  if (!isRecord(layoutStudy)) throw new TypeError('报告数据不完整：layoutStudy 必须是对象。');
+  const compatibility = checkLayoutCompatibility(scene, layoutStudy.a);
+  if (!compatibility.compatible) {
+    throw new TypeError(`报告布局对照不可用：layoutStudy.a 与主场景不兼容。${compatibility.reason}`);
+  }
+  return {
+    ...compareLayouts(layoutStudy.a, layoutStudy.b),
+    svgA: sanitizeSvg(layoutStudy.svgA, 'report-layout-a'),
+    svgB: sanitizeSvg(layoutStudy.svgB, 'report-layout-b')
+  };
 }
 
 function validateResolution(scene, resolution) {
@@ -530,12 +544,12 @@ function decodeSvgEntities(value) {
   });
 }
 
-function svgAttribute(name, rawValue) {
+function svgAttribute(name, rawValue, idPrefix) {
   const value = decodeSvgEntities(rawValue).trim();
-  if (name === 'id') return svgIdentifier.test(value) ? `report-diagram-${value}` : null;
+  if (name === 'id') return svgIdentifier.test(value) ? `${idPrefix}-${value}` : null;
   if (['fill', 'stroke', 'filter', 'clip-path'].includes(name)) {
     const local = /^url\(\s*(['"]?)#([A-Za-z_][\w.-]*)\1\s*\)$/i.exec(value);
-    if (local) return `url(#report-diagram-${local[2]})`;
+    if (local) return `url(#${idPrefix}-${local[2]})`;
     if (name === 'filter' || name === 'clip-path') return value === 'none' ? value : null;
   }
   if (['fill', 'stroke', 'stop-color', 'flood-color'].includes(name)) {
@@ -553,7 +567,7 @@ function svgAttribute(name, rawValue) {
 }
 
 // Rebuild only static renderer primitives; malformed XML fails closed in both Node and browsers.
-function sanitizeSvg(markup) {
+function sanitizeSvg(markup, idPrefix = 'report-diagram') {
   if (typeof markup !== 'string' || !markup.trim()) return '';
   const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(?:"[^"]*"|'[^']*'|[^'">])*?>|[^<]+/g;
   const attributes = /\s+([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
@@ -600,7 +614,7 @@ function sanitizeSvg(markup) {
       seen.add(attribute[1].toLowerCase());
       attributePosition = attributes.lastIndex;
       if (emit) {
-        const value = svgAttribute(attribute[1], attribute[2] ?? attribute[3]);
+        const value = svgAttribute(attribute[1], attribute[2] ?? attribute[3], idPrefix);
         if (value !== null) safeAttributes.push(` ${attribute[1]}="${escapeHtml(value)}"`);
       }
     }
@@ -664,6 +678,63 @@ function signedNumber(value, digits = 2) {
   const rounded = Number(value.toFixed(digits));
   const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
   return `${sign}${number(Math.abs(rounded), digits)}`;
+}
+
+function layoutStudySection(study, hour, offset) {
+  const zonesById = new Map(study.a.scene.zones.map(zone => [zone.id, zone]));
+  const rows = study.zones.map(result => {
+    const zone = zonesById.get(result.id);
+    const status = result.active ? '' : `<small>非活动组：${zone.people > 0 ? '无模型日间占用' : '假设人数为 0'}</small>`;
+    const shade = fraction => result.active ? `${number(fraction * 100)}%` : '—';
+    return `<tr>
+      <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small>${status}</th>
+      <td class="numeric">${shade(result.baselineShadeFraction)}</td>
+      <td class="numeric">${number(result.baselinePersonHours)}</td>
+      <td class="numeric">${shade(result.aShadeFraction)}</td>
+      <td class="numeric">${number(result.aPersonHours)}</td>
+      <td class="numeric">${shade(result.bShadeFraction)}</td>
+      <td class="numeric">${number(result.bPersonHours)}</td>
+      <td class="numeric">${result.active ? `${signedNumber(result.shadeFractionChange * 100)} 个百分点` : '—'}</td>
+      <td class="numeric">${result.active ? `${signedNumber(result.personHoursChange)} 人时` : '—<small>不计为收益</small>'}</td>
+    </tr>`;
+  }).join('');
+  const layouts = [['A', study.a, study.svgA], ['B', study.b, study.svgB]].map(([label, layout, svg]) => `<h3>布局 ${label} · 场地图与新增设施</h3>
+    <figure>
+      ${svg || '<p class="empty">未附场地图，或图形未通过静态 SVG 检查。数值和完整场景输入仍保留。</p>'}
+      <figcaption>布局 ${label} · 本页会话快照，读图时刻 ${escapeHtml(timeLabel(hour))}（${escapeHtml(offset)}）；图层由调用方快照决定，全天统计独立重算。</figcaption>
+    </figure>
+    <div class="table-wrap"><table>
+      <caption>布局 ${label} 新增设施坐标；位置为中心，单位为米；x 向东，z 向南，高度向上。完整输入保留下方原始精度。</caption>
+      <thead><tr><th scope="col">设施 / 标识</th><th scope="col">中心 x / z（m）</th><th scope="col">宽 × 深（m）</th><th scope="col">高度（m）</th><th scope="col">透射率</th></tr></thead>
+      <tbody>${facilityRows(layout.scene.objects.filter(object => object.added))}</tbody>
+    </table></div>`).join('\n');
+
+  return `<section aria-labelledby="layout-study-heading">
+    <h2 id="layout-study-heading">A/B 手工布局对照 <small>Manual layout comparison</small></h2>
+    <p>相同设施配置：A/B 新增设施的类型、数量、尺寸、高度和透射率一致，位置及新增设施 ID 可不同。这不是同等价格比较，也未计算造价。</p>
+    <p>两份布局来自本页会话快照，页面重载不会保留快照；本导出文件保留本次输入。场地、日期、固定 UTC 偏移、活动区域与既有设施均为共同输入，沿用主报告的假设。下方完整场景输入保留复算所需的全部坐标与原始精度。</p>
+    <p>基准移除全部新增设施。两份快照均按 ${number(study.stepMinutes, 0)} 分钟（30 min）时间步长与 ${number(study.cellSize, 0)} 米（2 m）空间采样重新计算，分析窗口为本地民用时间 06:00–20:00；沿用既有直射日照模型，不重新优化。</p>
+    <dl class="metrics">
+      <div class="metric"><dt>共同基准 · 直射日照人时</dt><dd>${number(study.a.comparison.baseline.totalPersonHours)}</dd><small>人·小时 / 分析日</small></div>
+      <div class="metric"><dt>布局 A · 直射日照人时</dt><dd>${number(study.a.comparison.proposal.totalPersonHours)}</dd><small>人·小时 / 分析日</small></div>
+      <div class="metric"><dt>布局 B · 直射日照人时</dt><dd>${number(study.b.comparison.proposal.totalPersonHours)}</dd><small>人·小时 / 分析日</small></div>
+    </dl>
+    <p>总直射日照人时变化（B − A）：${signedNumber(study.totalPersonHoursChange)} 人时。遮蔽百分点差为正表示 B 遮蔽更多，人时差为负表示 B 直射暴露更少；差值不构成布局推荐。</p>
+    <div class="table-wrap"><table class="groups">
+      <caption>按区域 ID 对齐；各组遮蔽比例为活动区面积加权平均，人时另按假设人数加权。全部变化均为 B − A。</caption>
+      <thead>
+        <tr><th scope="col" rowspan="2">使用群体 / ID</th><th scope="colgroup" colspan="2">共同基准</th><th scope="colgroup" colspan="2">布局 A</th><th scope="colgroup" colspan="2">布局 B</th><th scope="colgroup" colspan="2">变化 B − A</th></tr>
+        <tr><th scope="col">遮蔽比例</th><th scope="col">直射人时</th><th scope="col">遮蔽比例</th><th scope="col">直射人时</th><th scope="col">遮蔽比例</th><th scope="col">直射人时</th><th scope="col">遮蔽百分点</th><th scope="col">直射人时</th></tr>
+      </thead>
+      <tbody>${rows || '<tr><td colspan="9" class="empty">未设置使用区域；没有可分配到群体的日照指标。</td></tr>'}</tbody>
+    </table></div>
+    <p class="note">仅人数大于零且有模型日间占用的组属于活动组。非活动组的遮蔽比例和变化以“—”标注，人时仍据实列出，不计为收益。等效直射人时不是温度、紫外线剂量或健康安全结论。</p>
+    ${layouts}
+    <details>
+      <summary>用于复算的完整 A/B 场景输入（含共同输入、既有设施和活动区坐标）</summary>
+      <pre class="explanation">${escapeHtml(JSON.stringify({ a: study.a.scene, b: study.b.scene }, null, 2))}</pre>
+    </details>
+  </section>`;
 }
 
 function sensitivityInterpretation(sensitivity) {
@@ -990,7 +1061,7 @@ function floorCheckSection(scene, floorCheck) {
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, floorCheck }) {
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, floorCheck, layoutStudy }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -1009,6 +1080,8 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
     ? validatePhaseCheck(scene, resolution.phaseCheck) : null;
   const hasFloorCheck = floorCheck !== undefined && floorCheck !== null;
   const validatedFloorCheck = hasFloorCheck ? validateFloorCheck(scene, floorCheck) : null;
+  const hasLayoutStudy = layoutStudy !== undefined && layoutStudy !== null;
+  const validatedLayoutStudy = hasLayoutStudy ? validateLayoutStudy(scene, layoutStudy) : null;
   const appliedFloorTarget = objective === 'floor' && validatedFloorCheck?.status === 'feasible'
     ? validatedFloorCheck.minimumShadeFraction : null;
   if (phaseCheck && appliedFloorTarget !== null
@@ -1033,7 +1106,8 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
     hasOccupancyWindow ? occupancyWindowSection(scene, validatedOccupancyWindow,
       String(3 + Number(hasSensitivity) + Number(hasCalendar)).padStart(2, '0')) : '',
     hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget, phaseCheck) : '',
-    hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : ''
+    hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : '',
+    hasLayoutStudy ? layoutStudySection(validatedLayoutStudy, hour, offset) : ''
   ].filter(Boolean).join('\n\n  ');
 
   return `<!DOCTYPE html>

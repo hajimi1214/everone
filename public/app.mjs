@@ -10,6 +10,7 @@ import { compareResolutions } from './engine/resolution.mjs';
 import { comparePlans } from './engine/analysis.mjs';
 import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
 import { createExperience } from './experience-view.mjs';
+import { createLayoutStudy } from './layout-study-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -63,6 +64,7 @@ const state = {
   history: [],
   lastMoveId: null,
   lastMoveAt: 0,
+  layoutStudy: null,
   siteDialog: null
 };
 
@@ -472,6 +474,7 @@ function syncCalculationControls() {
   $$('[id^="calendar-date-"]').forEach(input => { input.disabled = state.calendarBusy; });
   $('#calendar-tree-mode').disabled = state.calendarBusy;
   $$('#calendar-tree-fields input').forEach(input => { input.disabled = state.calendarBusy; });
+  state.layoutStudy?.render();
 }
 
 function clearOccupancyWindows(message = '这是一个可撤销的日程假设；若活动时间不能调整，请忽略这项比较。') {
@@ -1174,7 +1177,17 @@ async function exportReport() {
     view.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
     const svgMarkup = new XMLSerializer().serializeToString(svg);
     view.destroy();
-    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined });
+    const layoutStudy = state.layoutStudy?.reportInput();
+    if (layoutStudy) {
+      for (const slot of ['a', 'b']) {
+        const diagram = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const diagramView = createWorldView(diagram, { readOnly: true });
+        diagramView.render({ scene: layoutStudy[slot], hour: state.hour, layer: 'shadows', baseline: false });
+        layoutStudy[slot === 'a' ? 'svgA' : 'svgB'] = new XMLSerializer().serializeToString(diagram);
+        diagramView.destroy();
+      }
+    }
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined, layoutStudy });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -1745,6 +1758,28 @@ async function start() {
     });
     bind();
     createExperience({ document, compute, onAdopt: adoptExperience });
+    state.layoutStudy = createLayoutStudy({
+      document,
+      getScene: () => state.scene,
+      isPreview: () => state.calendarPreview !== null,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy,
+      onLoad(scene, slot) {
+        const changed = replaceScene(scene, `已载入手工摆法 ${slot}；可撤销`, true, () => {
+          state.baseline = false;
+          state.selectedId = scene.objects.find((object) => object.added)?.id ?? null;
+          $('#baseline-button').setAttribute('aria-pressed', 'false');
+          $('#baseline-button').textContent = '看现状';
+        });
+        if (changed) {
+          requestAnimationFrame(() => {
+            $('#site-viewport').scrollIntoView({ block: 'center' });
+            const selected = [...$('#site-svg').querySelectorAll('[data-entity-id]')].find((node) => node.getAttribute('data-entity-id') === state.selectedId);
+            (selected ?? $('#site-svg')).focus({ preventScroll: true });
+          });
+        }
+        return changed;
+      }
+    });
     state.world = createWorldView($('#site-svg'), {
       onSelect: (id) => {
         const zone = state.scene.zones.find((item) => item.id === id);

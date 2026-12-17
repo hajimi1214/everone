@@ -114,6 +114,17 @@
             <p class="resolution-note">相位范围来自区域边界起算的 16 个预设格网偏移；它不是概率样本、误差界或实测真值。两类核对都固定设施布局，细采样也不保证更接近真实场地。</p>
           </div>
         </section>
+        <details class="layout-study-card" id="layout-study-card">
+          <summary><span>留住两种自己的摆法</span><small>A / B · 只在本页</small></summary>
+          <p class="layout-study-intro">不只比较算法的答案。记下 A，把棚或树冠移到另一个位置，再记下 B：看看谁多得到一片荫，谁的直晒又增加了。</p>
+          <div class="layout-study-slots">
+            <div><strong>摆法 A</strong><p id="layout-study-slot-a">还没有记录</p><button id="layout-study-save-a" type="button">记下当前为 A</button><button id="layout-study-load-a" type="button" disabled>载入 A 到沙盘</button></div>
+            <div><strong>摆法 B</strong><p id="layout-study-slot-b">还没有记录</p><button id="layout-study-save-b" type="button">记下当前为 B</button><button id="layout-study-load-b" type="button" disabled>载入 B 到沙盘</button></div>
+          </div>
+          <p id="layout-study-status" class="layout-study-status" role="status">先记下一版，再移动新增棚或树冠，记下另一版。</p>
+          <div id="layout-study-results" hidden></div>
+          <div class="layout-study-foot"><p>只比较共同日期、活动区、人数时段与既有设施相同的两版；新增设施配置也须相同，配置相同不代表价格相等。不重新优化。两份记录只留在本页内存，刷新即失；完整对照可随“方案报告”带走。</p><button id="layout-study-reset" type="button" disabled>清空 A / B 记录</button></div>
+        </details>
         <section class="timeline-card" aria-labelledby="timeline-title">
           <div class="timeline-heading"><div><span class="panel-kicker">PEOPLE × PLACE × TIME</span><h2 id="timeline-title">阴影到的时候，人还在吗？</h2></div><span class="timeline-step">每格半小时</span></div>
           <p class="timeline-intro">这里看每群人的停留时段；画布上的暴露分布是全天地面的累计。点击一格，把沙盘拨到对应占用时刻。键盘可用方向键移动，Enter 选择。</p>

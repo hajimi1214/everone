@@ -6,6 +6,7 @@ import { compareDates } from '../public/engine/calendar.mjs';
 import { compareResolutions } from '../public/engine/resolution.mjs';
 import { compareOccupancyWindows } from '../public/engine/windows.mjs';
 import { compareAvailableOccupancyWindows } from '../public/engine/availability-windows.mjs';
+import { compareLayouts } from '../public/layouts.mjs';
 import { cloneScene, sampleScene } from '../public/presets.mjs';
 import { createReportHtml } from '../public/report.mjs';
 
@@ -87,6 +88,30 @@ function resolutionSectionOf(html) {
   return html.match(/<section aria-labelledby="resolution-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
 }
 
+function layoutStudySectionOf(html) {
+  return html.match(/<section aria-labelledby="layout-study-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+}
+
+function layoutStudyFixture() {
+  const base = cloneScene(sampleScene);
+  const sceneA = { ...base, objects: optimizePlan(base, { count: 1, kind: 'sail', objective: 'fair' }).objects };
+  const sceneB = { ...base, objects: optimizePlan(base, { count: 1, kind: 'sail', objective: 'total' }).objects };
+  sceneA.objects.find(object => object.added).id = 'manual-sail-a';
+  sceneB.objects.find(object => object.added).id = 'manual-sail-b';
+  const comparison = comparePlans(sceneA, { grid: false, stepMinutes: 30, cellSize: 2 });
+  return {
+    scene: structuredClone(sceneA),
+    comparison,
+    hour: 12.5,
+    layoutStudy: {
+      a: sceneA,
+      b: sceneB,
+      svgA: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="shade-a"><stop offset="0%" stop-color="#39705b"/></linearGradient></defs><path d="M0,0L10,10" fill="url(#shade-a)"/><text x="1" y="2">A &amp; &lt;script&gt;</text><script>alert(1)</script></svg>',
+      svgB: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="shade-b"><stop offset="0%" stop-color="#39705b"/></linearGradient></defs><path d="M0,0L10,10" fill="url(#shade-b)"/><text x="1" y="2">B &amp; &lt;img src=x&gt;</text><script>alert(1)</script></svg>'
+    }
+  };
+}
+
 function resolutionFixture(scene, cellSizes = [2, 1, 0.5]) {
   return {
     stepMinutes: 30,
@@ -145,6 +170,67 @@ test('report is a standalone Chinese print document with actual engine totals an
   assert.equal((queueRow.match(/0\.00%/g) ?? []).length, 2);
   assert.match(queueRow, /<td class="numeric">2\.00<\/td>/);
   assert.match(queueRow, /<td class="numeric">2\.00<small>组内人时不变<\/small><\/td>/);
+});
+
+test('layout-study omission leaves the existing report byte-for-byte unchanged', () => {
+  const input = reportFixture();
+  assert.equal(createReportHtml({ ...input, layoutStudy: undefined }), createReportHtml(input));
+});
+
+test('manual one-sail fair/total report recomputes shared totals and preserves SVGs and inputs safely', () => {
+  const input = layoutStudyFixture();
+  const expected = compareLayouts(input.layoutStudy.a, input.layoutStudy.b);
+  const html = createReportHtml(input);
+  const section = layoutStudySectionOf(html);
+
+  assert.ok(section);
+  assert.match(section, /相同设施配置/);
+  assert.match(section, /不是同等价格比较/);
+  assert.match(section, /本页会话快照/);
+  assert.match(section, /30 min/);
+  assert.match(section, /2 m/);
+  assert.match(section, /141\.73/);
+  assert.match(section, /138\.43/);
+  assert.match(section, /112\.06/);
+  assert.match(section, /−26\.37 人时/);
+  assert.match(section, /老人休憩/);
+  assert.match(section, /公交候车/);
+  assert.match(section, /儿童游戏/);
+  assert.match(section, /遮蔽百分点/);
+  assert.match(section, /用于复算的完整 A\/B 场景输入/);
+  assert.match(section, /&quot;manual-sail-a&quot;/);
+  assert.match(section, /&quot;manual-sail-b&quot;/);
+  assert.match(section, /&lt;script&gt;/);
+  assert.match(section, /&lt;img src=x&gt;/);
+  assert.match(section, /<linearGradient id="report-layout-a-shade-a"/);
+  assert.match(section, /<linearGradient id="report-layout-b-shade-b"/);
+  assert.equal((section.match(/<svg\b/g) ?? []).length, 2);
+  assert.doesNotMatch(section, /<script\b|<img\b|alert\(1\)|id="shade-[ab]"|url\(#shade-[ab]\)/i);
+  assert.equal(expected.stepMinutes, 30);
+  assert.equal(expected.cellSize, 2);
+});
+
+test('manual layout-study rejects common-input changes in the recomputed pair', () => {
+  const input = layoutStudyFixture();
+  input.layoutStudy.b.zones.find(zone => zone.id === 'child-play').people += 1;
+
+  assert.throws(() => createReportHtml(input), /共同假设不同/);
+});
+
+test('manual layout-study marks polar-night groups inactive instead of reporting gains', () => {
+  const input = layoutStudyFixture();
+  for (const scene of [input.layoutStudy.a, input.layoutStudy.b, input.scene]) {
+    scene.site.latitude = 90;
+    scene.site.date = '2026-12-21';
+  }
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+
+  const section = layoutStudySectionOf(createReportHtml(input));
+  const row = rowContaining(section, '儿童游戏');
+
+  assert.match(row, /非活动组：无模型日间占用/);
+  assert.equal((row.match(/>—<\/td>/g) ?? []).length, 4);
+  assert.match(row, /不计为收益/);
 });
 
 test('report records all added facility dimensions, method settings, assumptions and evidence', () => {
