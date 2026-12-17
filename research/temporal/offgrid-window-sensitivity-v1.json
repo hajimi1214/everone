@@ -1,0 +1,4779 @@
+{
+  "title": "Non-aligned activity-window temporal sampling sensitivity",
+  "inputPaths": [
+    "public/presets.mjs"
+  ],
+  "outputPath": "research/temporal/offgrid-window-sensitivity-v1.json",
+  "sourceHashes": {
+    "public/presets.mjs": "b65407854896e5c8d38e85c3ec100ab321be6507055d5bdce1e90b8d5b8a61ca",
+    "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c",
+    "public/engine/analysis.mjs": "09d8d251d734649726df26fbde74de99994cefcac7303aad51e0c595fb77c21c",
+    "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
+    "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+    "research/temporal/offgrid-window-sensitivity.mjs": "40ce7801a64f05f3b986af6a3c3fbf2a771c1bcfc39164727afad07a754b9519"
+  },
+  "method": {
+    "scene": "Fictional default Commonshade courtyard, 2026-06-21, fixed UTC+08:00.",
+    "fixedLayout": "One fair-objective sail placement produced once by the existing 30-minute / 2-metre optimizer, then held fixed for every record.",
+    "scheduleOffsetsMinutes": [
+      0,
+      2.5,
+      5,
+      7.5,
+      10,
+      12.5,
+      15,
+      17.5,
+      20,
+      22.5,
+      25,
+      27.5
+    ],
+    "scheduleShift": "All zone starts and ends shift together; participant assumptions and durations stay unchanged.",
+    "stepMinutes": [
+      30,
+      15,
+      5,
+      1,
+      0.25
+    ],
+    "temporalIntegration": "Production midpoint integration on the civil-day 06:00-anchored lattice; schedule boundaries clip partial bins.",
+    "reference": "The 0.25-minute run is a finer numerical comparison point only, not truth, certification, or a time-error bound.",
+    "spatialIntegration": "2-metre area-weighted zone samples are held fixed; spatial error is not measured here.",
+    "metrics": "Modeled direct-sun person-hours; avoided values are baseline minus proposal and may be signed.",
+    "scopeLimit": "One synthetic site, date, fixed layout, and twelve shared schedule offsets; no field observations or claims about annual use, comfort, health, or general accuracy."
+  },
+  "fixture": {
+    "sourceSceneId": "courtyard-01",
+    "date": "2026-06-21",
+    "utcOffset": 8,
+    "zoneIds": [
+      "older-rest",
+      "child-play",
+      "bus-queue"
+    ],
+    "zones": [
+      {
+        "id": "older-rest",
+        "people": 9,
+        "start": 11,
+        "end": 15,
+        "durationHours": 4
+      },
+      {
+        "id": "child-play",
+        "people": 18,
+        "start": 12,
+        "end": 16,
+        "durationHours": 4
+      },
+      {
+        "id": "bus-queue",
+        "people": 6,
+        "start": 11,
+        "end": 17,
+        "durationHours": 6
+      }
+    ],
+    "addedFacilities": [
+      {
+        "id": "commonshade-sail-1",
+        "kind": "sail",
+        "x": 20,
+        "z": 17,
+        "width": 6,
+        "depth": 6,
+        "height": 3.5,
+        "transmission": 0,
+        "added": true
+      }
+    ],
+    "optimizerObjective": "fair"
+  },
+  "phaseCount": 12,
+  "recordCount": 60,
+  "records": [
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "child-play",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "id": "bus-queue",
+          "start": 11,
+          "end": 17
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.732,
+        "proposalPersonHours": 138.432,
+        "avoidedPersonHours": 3.3,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33,
+            "avoidedPersonHours": 3,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.66666666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 72,
+            "proposalPersonHours": 72,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 4,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486813,
+        "proposalPersonHours": 0.322736813,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "child-play",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "id": "bus-queue",
+          "start": 11,
+          "end": 17
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.543,
+        "proposalPersonHours": 138.168,
+        "avoidedPersonHours": 3.375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33,
+            "avoidedPersonHours": 3,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.66666666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 72,
+            "proposalPersonHours": 72,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 4,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513187,
+        "proposalPersonHours": 0.058736813,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "child-play",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "id": "bus-queue",
+          "start": 11,
+          "end": 17
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.585,
+        "proposalPersonHours": 138.11,
+        "avoidedPersonHours": 3.475,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 32.875,
+            "avoidedPersonHours": 3.125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.65277777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 72,
+            "proposalPersonHours": 72,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 4,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486813,
+        "proposalPersonHours": 0.000736813000003,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "child-play",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "id": "bus-queue",
+          "start": 11,
+          "end": 17
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.563413187,
+        "proposalPersonHours": 138.098413187,
+        "avoidedPersonHours": 3.465,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 32.875,
+            "avoidedPersonHours": 3.125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.65277777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9868131868,
+            "proposalPersonHours": 71.9868131868,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99926739927,
+            "proposalExposureHours": 3.99926739927,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00209999999998,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "child-play",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "id": "bus-queue",
+          "start": 11,
+          "end": 17
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.565513187,
+        "proposalPersonHours": 138.109263187,
+        "avoidedPersonHours": 3.45625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 32.88125,
+            "avoidedPersonHours": 3.11875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.65347222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9868131868,
+            "proposalPersonHours": 71.9868131868,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99926739927,
+            "proposalExposureHours": 3.99926739927,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 2.5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0416666667,
+          "end": 15.0416666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.0416666667,
+          "end": 16.0416666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0416666667,
+          "end": 17.0416666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.715516484,
+        "proposalPersonHours": 138.478016484,
+        "avoidedPersonHours": 3.2375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.0625,
+            "avoidedPersonHours": 2.9375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.67361111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9835164835,
+            "proposalPersonHours": 71.9835164835,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99908424908,
+            "proposalExposureHours": 3.99908424908,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486814,
+        "proposalPersonHours": 0.322736814,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 2.5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0416666667,
+          "end": 15.0416666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.0416666667,
+          "end": 16.0416666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0416666667,
+          "end": 17.0416666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.526516484,
+        "proposalPersonHours": 138.214016484,
+        "avoidedPersonHours": 3.3125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.0625,
+            "avoidedPersonHours": 2.9375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.67361111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9835164835,
+            "proposalPersonHours": 71.9835164835,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99908424908,
+            "proposalExposureHours": 3.99908424908,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513186,
+        "proposalPersonHours": 0.058736814,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 2.5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0416666667,
+          "end": 15.0416666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.0416666667,
+          "end": 16.0416666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0416666667,
+          "end": 17.0416666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.568516484,
+        "proposalPersonHours": 138.156016484,
+        "avoidedPersonHours": 3.4125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 32.9375,
+            "avoidedPersonHours": 3.0625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.65972222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9835164835,
+            "proposalPersonHours": 71.9835164835,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99908424908,
+            "proposalExposureHours": 3.99908424908,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486814,
+        "proposalPersonHours": 0.000736813999993,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 2.5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0416666667,
+          "end": 15.0416666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.0416666667,
+          "end": 16.0416666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0416666667,
+          "end": 17.0416666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.54692967,
+        "proposalPersonHours": 138.14442967,
+        "avoidedPersonHours": 3.4025,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 32.9375,
+            "avoidedPersonHours": 3.0625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.65972222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9703296703,
+            "proposalPersonHours": 71.9703296703,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99835164835,
+            "proposalExposureHours": 3.99835164835,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00210000000001,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 2.5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0416666667,
+          "end": 15.0416666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.0416666667,
+          "end": 16.0416666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0416666667,
+          "end": 17.0416666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.54902967,
+        "proposalPersonHours": 138.15527967,
+        "avoidedPersonHours": 3.39375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 32.94375,
+            "avoidedPersonHours": 3.05625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.66041666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9703296703,
+            "proposalPersonHours": 71.9703296703,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99835164835,
+            "proposalExposureHours": 3.99835164835,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0833333333,
+          "end": 15.0833333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.0833333333,
+          "end": 16.0833333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0833333333,
+          "end": 17.0833333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.699032967,
+        "proposalPersonHours": 138.524032967,
+        "avoidedPersonHours": 3.175,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.125,
+            "avoidedPersonHours": 2.875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.68055555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.967032967,
+            "proposalPersonHours": 71.967032967,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99816849817,
+            "proposalExposureHours": 3.99816849817,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486813,
+        "proposalPersonHours": 0.322736813,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0833333333,
+          "end": 15.0833333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.0833333333,
+          "end": 16.0833333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0833333333,
+          "end": 17.0833333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.510032967,
+        "proposalPersonHours": 138.260032967,
+        "avoidedPersonHours": 3.25,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.125,
+            "avoidedPersonHours": 2.875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.68055555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.967032967,
+            "proposalPersonHours": 71.967032967,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99816849817,
+            "proposalExposureHours": 3.99816849817,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513187,
+        "proposalPersonHours": 0.058736813,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0833333333,
+          "end": 15.0833333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.0833333333,
+          "end": 16.0833333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0833333333,
+          "end": 17.0833333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.552032967,
+        "proposalPersonHours": 138.202032967,
+        "avoidedPersonHours": 3.35,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33,
+            "avoidedPersonHours": 3,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.66666666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.967032967,
+            "proposalPersonHours": 71.967032967,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99816849817,
+            "proposalExposureHours": 3.99816849817,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486813,
+        "proposalPersonHours": 0.000736813000003,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0833333333,
+          "end": 15.0833333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.0833333333,
+          "end": 16.0833333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0833333333,
+          "end": 17.0833333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.530446154,
+        "proposalPersonHours": 138.190446154,
+        "avoidedPersonHours": 3.34,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33,
+            "avoidedPersonHours": 3,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.66666666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9538461538,
+            "proposalPersonHours": 71.9538461538,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99743589744,
+            "proposalExposureHours": 3.99743589744,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00209999999998,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.0833333333,
+          "end": 15.0833333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.0833333333,
+          "end": 16.0833333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.0833333333,
+          "end": 17.0833333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.532546154,
+        "proposalPersonHours": 138.201296154,
+        "avoidedPersonHours": 3.33125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.00625,
+            "avoidedPersonHours": 2.99375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.66736111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9538461538,
+            "proposalPersonHours": 71.9538461538,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99743589744,
+            "proposalExposureHours": 3.99743589744,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.125,
+          "end": 15.125
+        },
+        {
+          "id": "child-play",
+          "start": 12.125,
+          "end": 16.125
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.125,
+          "end": 17.125
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.682549451,
+        "proposalPersonHours": 138.570049451,
+        "avoidedPersonHours": 3.1125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.1875,
+            "avoidedPersonHours": 2.8125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.6875,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9505494505,
+            "proposalPersonHours": 71.9505494505,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99725274725,
+            "proposalExposureHours": 3.99725274725,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486814,
+        "proposalPersonHours": 0.322736814,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.125,
+          "end": 15.125
+        },
+        {
+          "id": "child-play",
+          "start": 12.125,
+          "end": 16.125
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.125,
+          "end": 17.125
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.493549451,
+        "proposalPersonHours": 138.306049451,
+        "avoidedPersonHours": 3.1875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.1875,
+            "avoidedPersonHours": 2.8125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.6875,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9505494505,
+            "proposalPersonHours": 71.9505494505,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99725274725,
+            "proposalExposureHours": 3.99725274725,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513186,
+        "proposalPersonHours": 0.058736814,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.125,
+          "end": 15.125
+        },
+        {
+          "id": "child-play",
+          "start": 12.125,
+          "end": 16.125
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.125,
+          "end": 17.125
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.535549451,
+        "proposalPersonHours": 138.248049451,
+        "avoidedPersonHours": 3.2875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.0625,
+            "avoidedPersonHours": 2.9375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.67361111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9505494505,
+            "proposalPersonHours": 71.9505494505,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99725274725,
+            "proposalExposureHours": 3.99725274725,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486814,
+        "proposalPersonHours": 0.000736814000021,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.125,
+          "end": 15.125
+        },
+        {
+          "id": "child-play",
+          "start": 12.125,
+          "end": 16.125
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.125,
+          "end": 17.125
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.513962637,
+        "proposalPersonHours": 138.236462637,
+        "avoidedPersonHours": 3.2775,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.0625,
+            "avoidedPersonHours": 2.9375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.67361111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9373626374,
+            "proposalPersonHours": 71.9373626374,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99652014652,
+            "proposalExposureHours": 3.99652014652,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00210000000001,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.125,
+          "end": 15.125
+        },
+        {
+          "id": "child-play",
+          "start": 12.125,
+          "end": 16.125
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.125,
+          "end": 17.125
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.516062637,
+        "proposalPersonHours": 138.247312637,
+        "avoidedPersonHours": 3.26875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.06875,
+            "avoidedPersonHours": 2.93125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.67430555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9373626374,
+            "proposalPersonHours": 71.9373626374,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99652014652,
+            "proposalExposureHours": 3.99652014652,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 10,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.1666666667,
+          "end": 15.1666666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.1666666667,
+          "end": 16.1666666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.1666666667,
+          "end": 17.1666666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.666065934,
+        "proposalPersonHours": 138.616065934,
+        "avoidedPersonHours": 3.05,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.25,
+            "avoidedPersonHours": 2.75,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.69444444444,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9340659341,
+            "proposalPersonHours": 71.9340659341,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99633699634,
+            "proposalExposureHours": 3.99633699634,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486813,
+        "proposalPersonHours": 0.322736813,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 10,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.1666666667,
+          "end": 15.1666666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.1666666667,
+          "end": 16.1666666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.1666666667,
+          "end": 17.1666666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.477065934,
+        "proposalPersonHours": 138.352065934,
+        "avoidedPersonHours": 3.125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.25,
+            "avoidedPersonHours": 2.75,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.69444444444,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9340659341,
+            "proposalPersonHours": 71.9340659341,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99633699634,
+            "proposalExposureHours": 3.99633699634,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513187,
+        "proposalPersonHours": 0.058736813,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 10,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.1666666667,
+          "end": 15.1666666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.1666666667,
+          "end": 16.1666666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.1666666667,
+          "end": 17.1666666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.519065934,
+        "proposalPersonHours": 138.294065934,
+        "avoidedPersonHours": 3.225,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.125,
+            "avoidedPersonHours": 2.875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.68055555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9340659341,
+            "proposalPersonHours": 71.9340659341,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99633699634,
+            "proposalExposureHours": 3.99633699634,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486813,
+        "proposalPersonHours": 0.000736813000003,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 10,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.1666666667,
+          "end": 15.1666666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.1666666667,
+          "end": 16.1666666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.1666666667,
+          "end": 17.1666666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.497479121,
+        "proposalPersonHours": 138.282479121,
+        "avoidedPersonHours": 3.215,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.125,
+            "avoidedPersonHours": 2.875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.68055555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9208791209,
+            "proposalPersonHours": 71.9208791209,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.9956043956,
+            "proposalExposureHours": 3.9956043956,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00210000000001,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 10,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.1666666667,
+          "end": 15.1666666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.1666666667,
+          "end": 16.1666666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.1666666667,
+          "end": 17.1666666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.499579121,
+        "proposalPersonHours": 138.293329121,
+        "avoidedPersonHours": 3.20625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.13125,
+            "avoidedPersonHours": 2.86875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.68125,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9208791209,
+            "proposalPersonHours": 71.9208791209,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.9956043956,
+            "proposalExposureHours": 3.9956043956,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 12.5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2083333333,
+          "end": 15.2083333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.2083333333,
+          "end": 16.2083333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2083333333,
+          "end": 17.2083333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.649582418,
+        "proposalPersonHours": 138.662082418,
+        "avoidedPersonHours": 2.9875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.3125,
+            "avoidedPersonHours": 2.6875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70138888889,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9175824176,
+            "proposalPersonHours": 71.9175824176,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99542124542,
+            "proposalExposureHours": 3.99542124542,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486814,
+        "proposalPersonHours": 0.322736814,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 12.5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2083333333,
+          "end": 15.2083333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.2083333333,
+          "end": 16.2083333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2083333333,
+          "end": 17.2083333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.460582418,
+        "proposalPersonHours": 138.398082418,
+        "avoidedPersonHours": 3.0625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.3125,
+            "avoidedPersonHours": 2.6875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70138888889,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9175824176,
+            "proposalPersonHours": 71.9175824176,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99542124542,
+            "proposalExposureHours": 3.99542124542,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513186,
+        "proposalPersonHours": 0.058736814,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 12.5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2083333333,
+          "end": 15.2083333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.2083333333,
+          "end": 16.2083333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2083333333,
+          "end": 17.2083333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.502582418,
+        "proposalPersonHours": 138.340082418,
+        "avoidedPersonHours": 3.1625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.1875,
+            "avoidedPersonHours": 2.8125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.6875,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9175824176,
+            "proposalPersonHours": 71.9175824176,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99542124542,
+            "proposalExposureHours": 3.99542124542,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486814,
+        "proposalPersonHours": 0.000736814000021,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 12.5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2083333333,
+          "end": 15.2083333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.2083333333,
+          "end": 16.2083333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2083333333,
+          "end": 17.2083333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.480995604,
+        "proposalPersonHours": 138.328495604,
+        "avoidedPersonHours": 3.1525,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.1875,
+            "avoidedPersonHours": 2.8125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.6875,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9043956044,
+            "proposalPersonHours": 71.9043956044,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99468864469,
+            "proposalExposureHours": 3.99468864469,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00210000000001,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 12.5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2083333333,
+          "end": 15.2083333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.2083333333,
+          "end": 16.2083333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2083333333,
+          "end": 17.2083333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.483095604,
+        "proposalPersonHours": 138.339345604,
+        "avoidedPersonHours": 3.14375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.19375,
+            "avoidedPersonHours": 2.80625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.68819444444,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9043956044,
+            "proposalPersonHours": 71.9043956044,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99468864469,
+            "proposalExposureHours": 3.99468864469,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.25,
+          "end": 15.25
+        },
+        {
+          "id": "child-play",
+          "start": 12.25,
+          "end": 16.25
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.25,
+          "end": 17.25
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.633098901,
+        "proposalPersonHours": 138.708098901,
+        "avoidedPersonHours": 2.925,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.375,
+            "avoidedPersonHours": 2.625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70833333333,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9010989011,
+            "proposalPersonHours": 71.9010989011,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99450549451,
+            "proposalExposureHours": 3.99450549451,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.732,
+            "proposalPersonHours": 33.432,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.622,
+            "proposalExposureHours": 5.572,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.166486813,
+        "proposalPersonHours": 0.322736813,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.25,
+          "end": 15.25
+        },
+        {
+          "id": "child-play",
+          "start": 12.25,
+          "end": 16.25
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.25,
+          "end": 17.25
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.444098901,
+        "proposalPersonHours": 138.444098901,
+        "avoidedPersonHours": 3,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.375,
+            "avoidedPersonHours": 2.625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70833333333,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9010989011,
+            "proposalPersonHours": 71.9010989011,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99450549451,
+            "proposalExposureHours": 3.99450549451,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.543,
+            "proposalPersonHours": 33.168,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5905,
+            "proposalExposureHours": 5.528,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.022513187,
+        "proposalPersonHours": 0.058736813,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.25,
+          "end": 15.25
+        },
+        {
+          "id": "child-play",
+          "start": 12.25,
+          "end": 16.25
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.25,
+          "end": 17.25
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.486098901,
+        "proposalPersonHours": 138.386098901,
+        "avoidedPersonHours": 3.1,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.25,
+            "avoidedPersonHours": 2.75,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.69444444444,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.9010989011,
+            "proposalPersonHours": 71.9010989011,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99450549451,
+            "proposalExposureHours": 3.99450549451,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486813,
+        "proposalPersonHours": 0.000736813000003,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.25,
+          "end": 15.25
+        },
+        {
+          "id": "child-play",
+          "start": 12.25,
+          "end": 16.25
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.25,
+          "end": 17.25
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.464512088,
+        "proposalPersonHours": 138.374512088,
+        "avoidedPersonHours": 3.09,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.25,
+            "avoidedPersonHours": 2.75,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.69444444444,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8879120879,
+            "proposalPersonHours": 71.8879120879,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99377289377,
+            "proposalExposureHours": 3.99377289377,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00210000000001,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.25,
+          "end": 15.25
+        },
+        {
+          "id": "child-play",
+          "start": 12.25,
+          "end": 16.25
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.25,
+          "end": 17.25
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.466612088,
+        "proposalPersonHours": 138.385362088,
+        "avoidedPersonHours": 3.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.25625,
+            "avoidedPersonHours": 2.74375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.69513888889,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8879120879,
+            "proposalPersonHours": 71.8879120879,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99377289377,
+            "proposalExposureHours": 3.99377289377,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 17.5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2916666667,
+          "end": 15.2916666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.2916666667,
+          "end": 16.2916666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2916666667,
+          "end": 17.2916666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.564115385,
+        "proposalPersonHours": 138.701615385,
+        "avoidedPersonHours": 2.8625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.4375,
+            "avoidedPersonHours": 2.5625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.71527777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8846153846,
+            "proposalPersonHours": 71.8846153846,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99358974359,
+            "proposalExposureHours": 3.99358974359,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.6795,
+            "proposalPersonHours": 33.3795,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.61325,
+            "proposalExposureHours": 5.56325,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.113986814,
+        "proposalPersonHours": 0.270236814,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 17.5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2916666667,
+          "end": 15.2916666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.2916666667,
+          "end": 16.2916666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2916666667,
+          "end": 17.2916666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.375115385,
+        "proposalPersonHours": 138.437615385,
+        "avoidedPersonHours": 2.9375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.4375,
+            "avoidedPersonHours": 2.5625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.71527777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8846153846,
+            "proposalPersonHours": 71.8846153846,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99358974359,
+            "proposalExposureHours": 3.99358974359,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.4905,
+            "proposalPersonHours": 33.1155,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.58175,
+            "proposalExposureHours": 5.51925,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.075013186,
+        "proposalPersonHours": 0.00623681399998,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 17.5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2916666667,
+          "end": 15.2916666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.2916666667,
+          "end": 16.2916666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2916666667,
+          "end": 17.2916666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.469615385,
+        "proposalPersonHours": 138.432115385,
+        "avoidedPersonHours": 3.0375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.3125,
+            "avoidedPersonHours": 2.6875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70138888889,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8846153846,
+            "proposalPersonHours": 71.8846153846,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99358974359,
+            "proposalExposureHours": 3.99358974359,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.019486814,
+        "proposalPersonHours": 0.000736813999993,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 17.5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2916666667,
+          "end": 15.2916666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.2916666667,
+          "end": 16.2916666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2916666667,
+          "end": 17.2916666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.448028571,
+        "proposalPersonHours": 138.420528571,
+        "avoidedPersonHours": 3.0275,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.3125,
+            "avoidedPersonHours": 2.6875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70138888889,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8714285714,
+            "proposalPersonHours": 71.8714285714,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99285714286,
+            "proposalExposureHours": 3.99285714286,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00209999999998,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 17.5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.2916666667,
+          "end": 15.2916666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.2916666667,
+          "end": 16.2916666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.2916666667,
+          "end": 17.2916666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.450128571,
+        "proposalPersonHours": 138.431378571,
+        "avoidedPersonHours": 3.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.31875,
+            "avoidedPersonHours": 2.68125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70208333333,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8714285714,
+            "proposalPersonHours": 71.8714285714,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99285714286,
+            "proposalExposureHours": 3.99285714286,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 20,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.3333333333,
+          "end": 15.3333333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.3333333333,
+          "end": 16.3333333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.3333333333,
+          "end": 17.3333333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.558131868,
+        "proposalPersonHours": 138.758131868,
+        "avoidedPersonHours": 2.8,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5,
+            "avoidedPersonHours": 2.5,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72222222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8681318681,
+            "proposalPersonHours": 71.8681318681,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99267399267,
+            "proposalExposureHours": 3.99267399267,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.69,
+            "proposalPersonHours": 33.39,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.615,
+            "proposalExposureHours": 5.565,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.13108022,
+        "proposalPersonHours": 0.28733022,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 20,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.3333333333,
+          "end": 15.3333333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.3333333333,
+          "end": 16.3333333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.3333333333,
+          "end": 17.3333333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.369131868,
+        "proposalPersonHours": 138.494131868,
+        "avoidedPersonHours": 2.875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5,
+            "avoidedPersonHours": 2.5,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72222222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8681318681,
+            "proposalPersonHours": 71.8681318681,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99267399267,
+            "proposalExposureHours": 3.99267399267,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.501,
+            "proposalPersonHours": 33.126,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.5835,
+            "proposalExposureHours": 5.521,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.05791978,
+        "proposalPersonHours": 0.02333022,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 20,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.3333333333,
+          "end": 15.3333333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.3333333333,
+          "end": 16.3333333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.3333333333,
+          "end": 17.3333333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.453131868,
+        "proposalPersonHours": 138.478131868,
+        "avoidedPersonHours": 2.975,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.375,
+            "avoidedPersonHours": 2.625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70833333333,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8681318681,
+            "proposalPersonHours": 71.8681318681,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99267399267,
+            "proposalExposureHours": 3.99267399267,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.02608022,
+        "proposalPersonHours": 0.00733022,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 20,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.3333333333,
+          "end": 15.3333333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.3333333333,
+          "end": 16.3333333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.3333333333,
+          "end": 17.3333333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.424951648,
+        "proposalPersonHours": 138.459951648,
+        "avoidedPersonHours": 2.965,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.375,
+            "avoidedPersonHours": 2.625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70833333333,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8483516484,
+            "proposalPersonHours": 71.8483516484,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99157509158,
+            "proposalExposureHours": 3.99157509158,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.00210000000001,
+        "proposalPersonHours": -0.01085,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 20,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.3333333333,
+          "end": 15.3333333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.3333333333,
+          "end": 16.3333333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.3333333333,
+          "end": 17.3333333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.427051648,
+        "proposalPersonHours": 138.470801648,
+        "avoidedPersonHours": 2.95625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.38125,
+            "avoidedPersonHours": 2.61875,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.70902777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8483516483,
+            "proposalPersonHours": 71.8483516483,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99157509157,
+            "proposalExposureHours": 3.99157509157,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.375,
+          "end": 15.375
+        },
+        {
+          "id": "child-play",
+          "start": 12.375,
+          "end": 16.375
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.375,
+          "end": 17.375
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.552148352,
+        "proposalPersonHours": 138.814648352,
+        "avoidedPersonHours": 2.7375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5625,
+            "avoidedPersonHours": 2.4375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72916666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8516483516,
+            "proposalPersonHours": 71.8516483516,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99175824176,
+            "proposalExposureHours": 3.99175824176,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.7005,
+            "proposalPersonHours": 33.4005,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.61675,
+            "proposalExposureHours": 5.56675,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.177448352,
+        "proposalPersonHours": 0.333698352,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.375,
+          "end": 15.375
+        },
+        {
+          "id": "child-play",
+          "start": 12.375,
+          "end": 16.375
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.375,
+          "end": 17.375
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.363148352,
+        "proposalPersonHours": 138.550648352,
+        "avoidedPersonHours": 2.8125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5625,
+            "avoidedPersonHours": 2.4375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72916666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8516483516,
+            "proposalPersonHours": 71.8516483516,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99175824176,
+            "proposalExposureHours": 3.99175824176,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5115,
+            "proposalPersonHours": 33.1365,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.58525,
+            "proposalExposureHours": 5.52275,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.011551648,
+        "proposalPersonHours": 0.069698352,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.375,
+          "end": 15.375
+        },
+        {
+          "id": "child-play",
+          "start": 12.375,
+          "end": 16.375
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.375,
+          "end": 17.375
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.381972527,
+        "proposalPersonHours": 138.469472527,
+        "avoidedPersonHours": 2.9125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.4375,
+            "avoidedPersonHours": 2.5625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.71527777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8074725275,
+            "proposalPersonHours": 71.8074725275,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.9893040293,
+            "proposalExposureHours": 3.9893040293,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5745,
+            "proposalPersonHours": 33.2245,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.59575,
+            "proposalExposureHours": 5.53741666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.007272527,
+        "proposalPersonHours": -0.011477473,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.375,
+          "end": 15.375
+        },
+        {
+          "id": "child-play",
+          "start": 12.375,
+          "end": 16.375
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.375,
+          "end": 17.375
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.375369231,
+        "proposalPersonHours": 138.472869231,
+        "avoidedPersonHours": 2.9025,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.4375,
+            "avoidedPersonHours": 2.5625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.71527777778,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.7987692308,
+            "proposalPersonHours": 71.7987692308,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98882051282,
+            "proposalExposureHours": 3.98882051282,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5766,
+            "proposalPersonHours": 33.2366,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5961,
+            "proposalExposureHours": 5.53943333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.000669231000018,
+        "proposalPersonHours": -0.008080769,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.375,
+          "end": 15.375
+        },
+        {
+          "id": "child-play",
+          "start": 12.375,
+          "end": 16.375
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.375,
+          "end": 17.375
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.3747,
+        "proposalPersonHours": 138.48095,
+        "avoidedPersonHours": 2.89375,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.44375,
+            "avoidedPersonHours": 2.55625,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.71597222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.796,
+            "proposalPersonHours": 71.796,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98866666667,
+            "proposalExposureHours": 3.98866666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5787,
+            "proposalPersonHours": 33.2412,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.59645,
+            "proposalExposureHours": 5.5402,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 25,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4166666667,
+          "end": 15.4166666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.4166666667,
+          "end": 16.4166666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4166666667,
+          "end": 17.4166666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.546164835,
+        "proposalPersonHours": 138.871164835,
+        "avoidedPersonHours": 2.675,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.625,
+            "avoidedPersonHours": 2.375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.73611111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8351648352,
+            "proposalPersonHours": 71.8351648352,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.99084249084,
+            "proposalExposureHours": 3.99084249084,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.711,
+            "proposalPersonHours": 33.411,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.6185,
+            "proposalExposureHours": 5.5685,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.223125824,
+        "proposalPersonHours": 0.379375824,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 25,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4166666667,
+          "end": 15.4166666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.4166666667,
+          "end": 16.4166666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4166666667,
+          "end": 17.4166666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.291230769,
+        "proposalPersonHours": 138.541230769,
+        "avoidedPersonHours": 2.75,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.625,
+            "avoidedPersonHours": 2.375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.73611111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.7692307692,
+            "proposalPersonHours": 71.7692307692,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98717948718,
+            "proposalExposureHours": 3.98717948718,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.522,
+            "proposalPersonHours": 33.147,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.587,
+            "proposalExposureHours": 5.5245,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.031808242,
+        "proposalPersonHours": 0.049441758,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 25,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4166666667,
+          "end": 15.4166666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.4166666667,
+          "end": 16.4166666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4166666667,
+          "end": 17.4166666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.331813187,
+        "proposalPersonHours": 138.481813187,
+        "avoidedPersonHours": 2.85,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5,
+            "avoidedPersonHours": 2.5,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72222222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.7468131868,
+            "proposalPersonHours": 71.7468131868,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98593406593,
+            "proposalExposureHours": 3.98593406593,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.235,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.53916666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.008774176,
+        "proposalPersonHours": -0.00997582400001,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 25,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4166666667,
+          "end": 15.4166666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.4166666667,
+          "end": 16.4166666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4166666667,
+          "end": 17.4166666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.32310989,
+        "proposalPersonHours": 138.48310989,
+        "avoidedPersonHours": 2.84,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5,
+            "avoidedPersonHours": 2.5,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72222222222,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.7381098901,
+            "proposalPersonHours": 71.7381098901,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98545054945,
+            "proposalExposureHours": 3.98545054945,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.585,
+            "proposalPersonHours": 33.245,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.5975,
+            "proposalExposureHours": 5.54083333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.0000708790000203,
+        "proposalPersonHours": -0.008679121,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 25,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4166666667,
+          "end": 15.4166666667
+        },
+        {
+          "id": "child-play",
+          "start": 12.4166666667,
+          "end": 16.4166666667
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4166666667,
+          "end": 17.4166666667
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.323039011,
+        "proposalPersonHours": 138.491789011,
+        "avoidedPersonHours": 2.83125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.50625,
+            "avoidedPersonHours": 2.49375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72291666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.736989011,
+            "proposalPersonHours": 71.736989011,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98538827839,
+            "proposalExposureHours": 3.98538827839,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.58605,
+            "proposalPersonHours": 33.24855,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.597675,
+            "proposalExposureHours": 5.541425,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 27.5,
+      "stepMinutes": 30,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4583333333,
+          "end": 15.4583333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.4583333333,
+          "end": 16.4583333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4583333333,
+          "end": 17.4583333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.540181319,
+        "proposalPersonHours": 138.927681319,
+        "avoidedPersonHours": 2.6125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.6875,
+            "avoidedPersonHours": 2.3125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.74305555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.8186813187,
+            "proposalPersonHours": 71.8186813187,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98992673993,
+            "proposalExposureHours": 3.98992673993,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.7215,
+            "proposalPersonHours": 33.4215,
+            "avoidedPersonHours": 0.3,
+            "baselineExposureHours": 5.62025,
+            "proposalExposureHours": 5.57025,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.250818132,
+        "proposalPersonHours": 0.407068132,
+        "avoidedPersonHours": -0.15625,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": -0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 27.5,
+      "stepMinutes": 15,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4583333333,
+          "end": 15.4583333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.4583333333,
+          "end": 16.4583333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4583333333,
+          "end": 17.4583333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.130302198,
+        "proposalPersonHours": 138.442802198,
+        "avoidedPersonHours": 2.6875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.6875,
+            "avoidedPersonHours": 2.3125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.74305555556,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.5978021978,
+            "proposalPersonHours": 71.5978021978,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.97765567766,
+            "proposalExposureHours": 3.97765567766,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5325,
+            "proposalPersonHours": 33.1575,
+            "avoidedPersonHours": 0.375,
+            "baselineExposureHours": 5.58875,
+            "proposalExposureHours": 5.52625,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": -0.159060989,
+        "proposalPersonHours": -0.077810989,
+        "avoidedPersonHours": -0.08125,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": -0.11875
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0375
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 27.5,
+      "stepMinutes": 5,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4583333333,
+          "end": 15.4583333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.4583333333,
+          "end": 16.4583333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4583333333,
+          "end": 17.4583333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.298137363,
+        "proposalPersonHours": 138.510637363,
+        "avoidedPersonHours": 2.7875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5625,
+            "avoidedPersonHours": 2.4375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72916666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.7026373626,
+            "proposalPersonHours": 71.7026373626,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98347985348,
+            "proposalExposureHours": 3.98347985348,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5955,
+            "proposalPersonHours": 33.2455,
+            "avoidedPersonHours": 0.35,
+            "baselineExposureHours": 5.59925,
+            "proposalExposureHours": 5.54091666667,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.008774176,
+        "proposalPersonHours": -0.00997582400001,
+        "avoidedPersonHours": 0.01875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0125
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 27.5,
+      "stepMinutes": 1,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4583333333,
+          "end": 15.4583333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.4583333333,
+          "end": 16.4583333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4583333333,
+          "end": 17.4583333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.289434066,
+        "proposalPersonHours": 138.511934066,
+        "avoidedPersonHours": 2.7775,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.5625,
+            "avoidedPersonHours": 2.4375,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72916666667,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.6939340659,
+            "proposalPersonHours": 71.6939340659,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.982996337,
+            "proposalExposureHours": 3.982996337,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.5955,
+            "proposalPersonHours": 33.2555,
+            "avoidedPersonHours": 0.34,
+            "baselineExposureHours": 5.59925,
+            "proposalExposureHours": 5.54258333333,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0.0000708790000203,
+        "proposalPersonHours": -0.008679121,
+        "avoidedPersonHours": 0.00875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0.00625
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0.0025
+          }
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 27.5,
+      "stepMinutes": 0.25,
+      "schedules": [
+        {
+          "id": "older-rest",
+          "start": 11.4583333333,
+          "end": 15.4583333333
+        },
+        {
+          "id": "child-play",
+          "start": 12.4583333333,
+          "end": 16.4583333333
+        },
+        {
+          "id": "bus-queue",
+          "start": 11.4583333333,
+          "end": 17.4583333333
+        }
+      ],
+      "metrics": {
+        "baselinePersonHours": 141.289363187,
+        "proposalPersonHours": 138.520613187,
+        "avoidedPersonHours": 2.76875,
+        "zones": [
+          {
+            "id": "older-rest",
+            "baselinePersonHours": 36,
+            "proposalPersonHours": 33.56875,
+            "avoidedPersonHours": 2.43125,
+            "baselineExposureHours": 4,
+            "proposalExposureHours": 3.72986111111,
+            "scheduledHours": 4
+          },
+          {
+            "id": "child-play",
+            "baselinePersonHours": 71.6928131868,
+            "proposalPersonHours": 71.6928131868,
+            "avoidedPersonHours": 0,
+            "baselineExposureHours": 3.98293406593,
+            "proposalExposureHours": 3.98293406593,
+            "scheduledHours": 4
+          },
+          {
+            "id": "bus-queue",
+            "baselinePersonHours": 33.59655,
+            "proposalPersonHours": 33.25905,
+            "avoidedPersonHours": 0.3375,
+            "baselineExposureHours": 5.599425,
+            "proposalExposureHours": 5.543175,
+            "scheduledHours": 6
+          }
+        ]
+      },
+      "topBenefitGroups": [
+        "older-rest"
+      ],
+      "deltaFromQuarterMinuteReference": {
+        "baselinePersonHours": 0,
+        "proposalPersonHours": 0,
+        "avoidedPersonHours": 0,
+        "zones": [
+          {
+            "id": "older-rest",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "child-play",
+            "avoidedPersonHours": 0
+          },
+          {
+            "id": "bus-queue",
+            "avoidedPersonHours": 0
+          }
+        ]
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "stepMinutes": 30,
+      "recordCount": 12,
+      "meanAbsoluteBaselinePersonHourDifference": 0.171822253,
+      "maximumAbsoluteBaselinePersonHourDifference": 0.250818132,
+      "meanAbsoluteProposalPersonHourDifference": 0.328072253,
+      "maximumAbsoluteProposalPersonHourDifference": 0.407068132,
+      "meanAbsoluteAvoidedPersonHourDifference": 0.15625,
+      "maximumAbsoluteAvoidedPersonHourDifference": 0.15625,
+      "maximumAbsoluteZoneAvoidedPersonHourDifference": 0.11875,
+      "topBenefitGroupMismatchCount": 0
+    },
+    {
+      "stepMinutes": 15,
+      "recordCount": 12,
+      "meanAbsoluteBaselinePersonHourDifference": 0.0410788459167,
+      "maximumAbsoluteBaselinePersonHourDifference": 0.159060989,
+      "meanAbsoluteProposalPersonHourDifference": 0.05313965225,
+      "maximumAbsoluteProposalPersonHourDifference": 0.077810989,
+      "meanAbsoluteAvoidedPersonHourDifference": 0.08125,
+      "maximumAbsoluteAvoidedPersonHourDifference": 0.08125,
+      "maximumAbsoluteZoneAvoidedPersonHourDifference": 0.11875,
+      "topBenefitGroupMismatchCount": 0
+    },
+    {
+      "stepMinutes": 5,
+      "recordCount": 12,
+      "meanAbsoluteBaselinePersonHourDifference": 0.01723296725,
+      "maximumAbsoluteBaselinePersonHourDifference": 0.02608022,
+      "meanAbsoluteProposalPersonHourDifference": 0.00372115408334,
+      "maximumAbsoluteProposalPersonHourDifference": 0.011477473,
+      "meanAbsoluteAvoidedPersonHourDifference": 0.01875,
+      "maximumAbsoluteAvoidedPersonHourDifference": 0.01875,
+      "maximumAbsoluteZoneAvoidedPersonHourDifference": 0.0125,
+      "topBenefitGroupMismatchCount": 0
+    },
+    {
+      "stepMinutes": 1,
+      "recordCount": 12,
+      "meanAbsoluteBaselinePersonHourDifference": 0.00164258241667,
+      "maximumAbsoluteBaselinePersonHourDifference": 0.00210000000001,
+      "meanAbsoluteProposalPersonHourDifference": 0.0102574175833,
+      "maximumAbsoluteProposalPersonHourDifference": 0.01085,
+      "meanAbsoluteAvoidedPersonHourDifference": 0.00875,
+      "maximumAbsoluteAvoidedPersonHourDifference": 0.00875,
+      "maximumAbsoluteZoneAvoidedPersonHourDifference": 0.00625,
+      "topBenefitGroupMismatchCount": 0
+    },
+    {
+      "stepMinutes": 0.25,
+      "recordCount": 12,
+      "meanAbsoluteBaselinePersonHourDifference": 0,
+      "maximumAbsoluteBaselinePersonHourDifference": 0,
+      "meanAbsoluteProposalPersonHourDifference": 0,
+      "maximumAbsoluteProposalPersonHourDifference": 0,
+      "meanAbsoluteAvoidedPersonHourDifference": 0,
+      "maximumAbsoluteAvoidedPersonHourDifference": 0,
+      "maximumAbsoluteZoneAvoidedPersonHourDifference": 0,
+      "topBenefitGroupMismatchCount": 0
+    }
+  ]
+}
