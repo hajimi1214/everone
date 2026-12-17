@@ -183,6 +183,9 @@ export function daylightIntervalsByExtrema(site, options = {}) {
       if (Math.abs(value) <= grazingCandidateUpThreshold) grazingCandidates.push({ hour, up: value });
     }
   }
+  grazingCandidates.sort((left, right) => left.hour - right.hour);
+  const uniqueGrazingCandidates = grazingCandidates.filter((candidate, index) => index === 0
+    || (candidate.hour - grazingCandidates[index - 1].hour) * 3600 > toleranceSeconds);
   const events = horizonEvents(site, start, end, stationary);
   const boundaries = [start, ...events.map(event => event.hour), end];
   const intervals = [];
@@ -195,10 +198,13 @@ export function daylightIntervalsByExtrema(site, options = {}) {
     else intervals.push({ start: intervalStart, end: intervalEnd });
   }
   return {
+    status: 'unverified-candidate-scan',
+    assurance: 'floating-point-research-only',
+    complete: false,
     intervals,
     events,
     stationaryPoints: stationary,
-    grazingCandidates,
+    grazingCandidates: uniqueGrazingCandidates,
     scanMinutes,
     toleranceSeconds,
     grazingCandidateUpThreshold,

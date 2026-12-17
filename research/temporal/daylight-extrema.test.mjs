@@ -14,6 +14,9 @@ const clocks = [
 ];
 
 function assertResult(site, result, start, end) {
+  assert.equal(result.status, 'unverified-candidate-scan');
+  assert.equal(result.assurance, 'floating-point-research-only');
+  assert.equal(result.complete, false);
   assert.equal(result.toleranceSeconds, 0.0001);
   assert.match(result.method, /no guarantee of finding every extremum or event/);
   assert.match(result.method, /not measured sunrise\/sunset/);
@@ -137,6 +140,7 @@ test('marks a near-tangent clipped endpoint as uncertain when floating up is not
   assert.ok(Number.isFinite(candidateHour));
   const clipped = daylightIntervalsByExtrema(site, { start: candidateHour, end: candidateHour + 0.5 });
   assert.ok(Math.abs(sunPosition(site, candidateHour).up) <= clipped.grazingCandidateUpThreshold);
+  assert.equal(clipped.grazingCandidates.length, 1);
   assert.ok(clipped.grazingCandidates.some(candidate => candidate.hour === candidateHour));
   assert.equal(clipped.events.some(event => event.hour === candidateHour), false);
 });
