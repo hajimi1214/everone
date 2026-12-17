@@ -1,0 +1,6686 @@
+{
+  "title": "Outward-rounded stationary-root isolation for the ideal real solar-up equation",
+  "outputPath": "research/temporal/fixed-interval-isolation-study-v1.json",
+  "sourceHashes": {
+    "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+    "research/temporal/fixed-interval-trig.mjs": "1a7db62a0fad947634968ce32e86a204c7c9aaeadf28a1d75a8a53b0d0376efc",
+    "research/temporal/fixed-interval-isolation.mjs": "438cee631624f213e4e24169d297cd72fbc0ceebf1e65ae0445db6c8c1995f3a",
+    "research/temporal/fixed-interval-isolation-study.mjs": "6654864a8b17a3874f5b1ada1a29cdc2291cf086d1fa2c9d789ebd791bf0b131"
+  },
+  "method": {
+    "reference": "The exact real-valued equation using the repository formula, exact decimal coefficients, true pi enclosure, and exact binary-rational site inputs. It is not the IEEE-754 Math.sin/cos implementation in solar.mjs.",
+    "matrix": {
+      "latitudes": [
+        -90,
+        -89.999,
+        -66.55,
+        -60,
+        -31.23,
+        0,
+        31.23,
+        60,
+        66.547928,
+        66.5479281745937,
+        89.999,
+        90
+      ],
+      "dates": [
+        "2026-03-20",
+        "2026-06-21",
+        "2026-09-22",
+        "2026-12-21"
+      ],
+      "longitudeUtcOffsetPairs": [
+        {
+          "longitude": 0,
+          "utcOffset": 0
+        },
+        {
+          "longitude": -1,
+          "utcOffset": 12
+        },
+        {
+          "longitude": 180,
+          "utcOffset": -14
+        },
+        {
+          "longitude": 121.47,
+          "utcOffset": 8
+        }
+      ]
+    },
+    "intervalArithmetic": "192-bit fixed-point BigInt intervals with directed floor/ceil; Machin arctangent pi enclosure; range-aware sine/cosine extrema and Taylor remainder bounds.",
+    "rootCriterion": "An interval F-prime sign excluding zero has no stationary root. An interval F-double-prime sign excluding zero proves monotonicity; strict opposite derivative signs are bisected into a unique root bracket. Grazing or budget-limited intervals remain unresolved.",
+    "toleranceSeconds": 0.01,
+    "maxIntervalNodes": 100000,
+    "maxRootEvaluations": 10000,
+    "assuranceLimit": "This certifies only the specified ideal real reference under the interval implementation assumptions. It does not certify solar.mjs floating execution, product exposure metrics, measured sunrise/sunset, or physical accuracy."
+  },
+  "recordCount": 192,
+  "summary": {
+    "scenarioCount": 192,
+    "statusCounts": {
+      "isolated": 192
+    },
+    "totalStationaryRoots": 264,
+    "unresolvedWindowCount": 0,
+    "maximumIntervalNodes": 11,
+    "meanIntervalNodes": 5.375,
+    "maximumRootEvaluations": 66,
+    "meanRootEvaluations": 45.34375
+  },
+  "records": [
+    {
+      "latitude": -90,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": -90,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 16.434499740600586,
+          "upper": 16.43450117111206,
+          "hour": 16.434500455856323,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.181846618652344,
+          "upper": 21.18184733390808,
+          "hour": 21.181846976280212,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 9,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 5,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -89.999,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.14827966690063477,
+          "upper": 0.14828109741210938,
+          "hour": 0.14828038215637207,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.126410007476807,
+          "upper": 12.126411437988281,
+          "hour": 12.126410722732544,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.1956038475036621,
+          "upper": 0.19560527801513672,
+          "hour": 0.19560456275939941,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.212388038635254,
+          "upper": 12.212389469146729,
+          "hour": 12.212388753890991,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.12683391571045,
+          "upper": 10.126835346221924,
+          "hour": 10.126834630966187,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.14360237121582,
+          "upper": 22.143603801727295,
+          "hour": 22.143603086471558,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.05030107498168945,
+          "upper": 0.05030250549316406,
+          "hour": 0.05030179023742676,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.028429985046387,
+          "upper": 12.028431415557861,
+          "hour": 12.028430700302124,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020520687103271484,
+          "upper": 0.020522117614746094,
+          "hour": 0.02052140235900879,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.021936893463135,
+          "upper": 12.02193832397461,
+          "hour": 12.021937608718872,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08668756484985352,
+          "upper": 0.08668899536132812,
+          "hour": 0.08668828010559082,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.08895492553711,
+          "upper": 12.088956356048584,
+          "hour": 12.088955640792847,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.021615505218506,
+          "upper": 10.02161693572998,
+          "hour": 10.021616220474243,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.023744106292725,
+          "upper": 22.0237455368042,
+          "hour": 22.023744821548462,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.92392110824585,
+          "upper": 11.923922538757324,
+          "hour": 11.923921823501587,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.92602252960205,
+          "upper": 23.926023960113525,
+          "hour": 23.926023244857788,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.888371467590332,
+          "upper": 11.888372898101807,
+          "hour": 11.88837218284607,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.86626434326172,
+          "upper": 23.866265773773193,
+          "hour": 23.866265058517456,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.936016082763672,
+          "upper": 11.936017513275146,
+          "hour": 11.93601679801941,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.951927661895752,
+          "upper": 23.951929092407227,
+          "hour": 23.95192837715149,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.88888692855835,
+          "upper": 9.888888359069824,
+          "hour": 9.888887643814087,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.86678123474121,
+          "upper": 21.866782665252686,
+          "hour": 21.86678194999695,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.790395736694336,
+          "upper": 11.79039716720581,
+          "hour": 11.790396451950073,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.768290042877197,
+          "upper": 23.768291473388672,
+          "hour": 23.768290758132935,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.964012622833252,
+          "upper": 11.964014053344727,
+          "hour": 11.96401333808899,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.967511653900146,
+          "upper": 23.96751308441162,
+          "hour": 23.967512369155884,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026903629302978516,
+          "upper": 0.026905059814453125,
+          "hour": 0.02690434455871582,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030208110809326,
+          "upper": 12.0302095413208,
+          "hour": 12.030208826065063,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.963379383087158,
+          "upper": 9.963380813598633,
+          "hour": 9.963380098342896,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.966845512390137,
+          "upper": 21.96684694290161,
+          "hour": 21.966846227645874,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -66.55,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.865981101989746,
+          "upper": 11.86598253250122,
+          "hour": 11.865981817245483,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869478702545166,
+          "upper": 23.86948013305664,
+          "hour": 23.869479417800903,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.14587640762329102,
+          "upper": 0.14587783813476562,
+          "hour": 0.14587712287902832,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.12881326675415,
+          "upper": 12.128814697265625,
+          "hour": 12.128813982009888,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.19800710678100586,
+          "upper": 0.19800853729248047,
+          "hour": 0.19800782203674316,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.20998477935791,
+          "upper": 12.209986209869385,
+          "hour": 12.209985494613647,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.129237174987793,
+          "upper": 10.129238605499268,
+          "hour": 10.12923789024353,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.14120054244995,
+          "upper": 22.141201972961426,
+          "hour": 22.14120125770569,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.0478978157043457,
+          "upper": 0.04789924621582031,
+          "hour": 0.04789853096008301,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.03083324432373,
+          "upper": 12.030834674835205,
+          "hour": 12.030833959579468,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020456314086914062,
+          "upper": 0.020457744598388672,
+          "hour": 0.020457029342651367,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.021979808807373,
+          "upper": 12.021981239318848,
+          "hour": 12.02198052406311,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08675050735473633,
+          "upper": 0.08675193786621094,
+          "hour": 0.08675122261047363,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.088912010192871,
+          "upper": 12.088913440704346,
+          "hour": 12.088912725448608,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.021661281585693,
+          "upper": 10.021662712097168,
+          "hour": 10.02166199684143,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.02371835708618,
+          "upper": 22.023719787597656,
+          "hour": 22.02371907234192,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.923964023590088,
+          "upper": 11.923965454101562,
+          "hour": 11.923964738845825,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.92600107192993,
+          "upper": 23.926002502441406,
+          "hour": 23.92600178718567,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.886008262634277,
+          "upper": 11.886009693145752,
+          "hour": 11.886008977890015,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.868628978729248,
+          "upper": 23.868630409240723,
+          "hour": 23.868629693984985,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.938379287719727,
+          "upper": 11.938380718231201,
+          "hour": 11.938380002975464,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.949563026428223,
+          "upper": 23.949564456939697,
+          "hour": 23.94956374168396,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.88652515411377,
+          "upper": 9.886526584625244,
+          "hour": 9.886525869369507,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.869144439697266,
+          "upper": 21.86914587020874,
+          "hour": 21.869145154953003,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.788032531738281,
+          "upper": 11.788033962249756,
+          "hour": 11.788033246994019,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.770653247833252,
+          "upper": 23.770654678344727,
+          "hour": 23.77065396308899,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.963951110839844,
+          "upper": 11.963952541351318,
+          "hour": 11.963951826095581,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.967548847198486,
+          "upper": 23.96755027770996,
+          "hour": 23.967549562454224,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026819229125976562,
+          "upper": 0.026820659637451172,
+          "hour": 0.026819944381713867,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030269622802734,
+          "upper": 12.030271053314209,
+          "hour": 12.030270338058472,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.963313579559326,
+          "upper": 9.9633150100708,
+          "hour": 9.963314294815063,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.9668869972229,
+          "upper": 21.966888427734375,
+          "hour": 21.966887712478638,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -60,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.865919589996338,
+          "upper": 11.865921020507812,
+          "hour": 11.865920305252075,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869515895843506,
+          "upper": 23.86951732635498,
+          "hour": 23.869516611099243,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.1411571502685547,
+          "upper": 0.1411585807800293,
+          "hour": 0.141157865524292,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.133531093597412,
+          "upper": 12.133532524108887,
+          "hour": 12.13353180885315,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.2027263641357422,
+          "upper": 0.2027277946472168,
+          "hour": 0.2027270793914795,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.205266952514648,
+          "upper": 12.205268383026123,
+          "hour": 12.205267667770386,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.133955001831055,
+          "upper": 10.13395643234253,
+          "hour": 10.133955717086792,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.13648271560669,
+          "upper": 22.136484146118164,
+          "hour": 22.136483430862427,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.043178558349609375,
+          "upper": 0.043179988861083984,
+          "hour": 0.04317927360534668,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.035551071166992,
+          "upper": 12.035552501678467,
+          "hour": 12.03555178642273,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020331859588623047,
+          "upper": 0.020333290100097656,
+          "hour": 0.02033257484436035,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.0220627784729,
+          "upper": 12.022064208984375,
+          "hour": 12.022063493728638,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08687496185302734,
+          "upper": 0.08687639236450195,
+          "hour": 0.08687567710876465,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.088829040527344,
+          "upper": 12.088830471038818,
+          "hour": 12.088829755783081,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.021751403808594,
+          "upper": 10.021752834320068,
+          "hour": 10.021752119064331,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.023669719696045,
+          "upper": 22.02367115020752,
+          "hour": 22.023670434951782,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.92404842376709,
+          "upper": 11.924049854278564,
+          "hour": 11.924049139022827,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.925958156585693,
+          "upper": 23.925959587097168,
+          "hour": 23.92595887184143,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.881367683410645,
+          "upper": 11.88136911392212,
+          "hour": 11.881368398666382,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.873270988464355,
+          "upper": 23.87327241897583,
+          "hour": 23.873271703720093,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.94301986694336,
+          "upper": 11.943021297454834,
+          "hour": 11.943020582199097,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.944921016693115,
+          "upper": 23.94492244720459,
+          "hour": 23.944921731948853,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.881884574890137,
+          "upper": 9.881886005401611,
+          "hour": 9.881885290145874,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.873786449432373,
+          "upper": 21.873787879943848,
+          "hour": 21.87378716468811,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.783393383026123,
+          "upper": 11.783394813537598,
+          "hour": 11.78339409828186,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.775296688079834,
+          "upper": 23.77529811859131,
+          "hour": 23.77529740333557,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.963830947875977,
+          "upper": 11.963832378387451,
+          "hour": 11.963831663131714,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.96762180328369,
+          "upper": 23.967623233795166,
+          "hour": 23.96762251853943,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026651859283447266,
+          "upper": 0.026653289794921875,
+          "hour": 0.02665257453918457,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030389785766602,
+          "upper": 12.030391216278076,
+          "hour": 12.030390501022339,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.963186264038086,
+          "upper": 9.96318769454956,
+          "hour": 9.963186979293823,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.966968536376953,
+          "upper": 21.966969966888428,
+          "hour": 21.96696925163269,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": -31.23,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.86579942703247,
+          "upper": 11.865800857543945,
+          "hour": 11.865800142288208,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869590282440186,
+          "upper": 23.86959171295166,
+          "hour": 23.869590997695923,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.13861513137817383,
+          "upper": 0.13861656188964844,
+          "hour": 0.13861584663391113,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.136071681976318,
+          "upper": 12.136073112487793,
+          "hour": 12.136072397232056,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.20526838302612305,
+          "upper": 0.20526981353759766,
+          "hour": 0.20526909828186035,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.202724933624268,
+          "upper": 12.202726364135742,
+          "hour": 12.202725648880005,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.136497020721436,
+          "upper": 10.13649845123291,
+          "hour": 10.136497735977173,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.133942127227783,
+          "upper": 22.133943557739258,
+          "hour": 22.13394284248352,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.040636539459228516,
+          "upper": 0.040637969970703125,
+          "hour": 0.04063725471496582,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.038093090057373,
+          "upper": 12.038094520568848,
+          "hour": 12.03809380531311,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020264625549316406,
+          "upper": 0.020266056060791016,
+          "hour": 0.02026534080505371,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.022107124328613,
+          "upper": 12.022108554840088,
+          "hour": 12.02210783958435,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08694219589233398,
+          "upper": 0.0869436264038086,
+          "hour": 0.08694291114807129,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.08878469467163,
+          "upper": 12.088786125183105,
+          "hour": 12.088785409927368,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.02180004119873,
+          "upper": 10.021801471710205,
+          "hour": 10.021800756454468,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.023643970489502,
+          "upper": 22.023645401000977,
+          "hour": 22.02364468574524,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.924092769622803,
+          "upper": 11.924094200134277,
+          "hour": 11.92409348487854,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.9259352684021,
+          "upper": 23.925936698913574,
+          "hour": 23.925935983657837,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.878868579864502,
+          "upper": 11.878870010375977,
+          "hour": 11.87886929512024,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.875771522521973,
+          "upper": 23.875772953033447,
+          "hour": 23.87577223777771,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.945518970489502,
+          "upper": 11.945520401000977,
+          "hour": 11.94551968574524,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.942420482635498,
+          "upper": 23.942421913146973,
+          "hour": 23.942421197891235,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.879385471343994,
+          "upper": 9.879386901855469,
+          "hour": 9.879386186599731,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.87628698348999,
+          "upper": 21.876288414001465,
+          "hour": 21.876287698745728,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.78089427947998,
+          "upper": 11.780895709991455,
+          "hour": 11.780894994735718,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.777795791625977,
+          "upper": 23.77779722213745,
+          "hour": 23.777796506881714,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.96376657485962,
+          "upper": 11.963768005371094,
+          "hour": 11.963767290115356,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.96766185760498,
+          "upper": 23.967663288116455,
+          "hour": 23.967662572860718,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026561737060546875,
+          "upper": 0.026563167572021484,
+          "hour": 0.02656245231628418,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030454158782959,
+          "upper": 12.030455589294434,
+          "hour": 12.030454874038696,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.96311616897583,
+          "upper": 9.963117599487305,
+          "hour": 9.963116884231567,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.967012882232666,
+          "upper": 21.96701431274414,
+          "hour": 21.967013597488403,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 0,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.865733623504639,
+          "upper": 11.865735054016113,
+          "hour": 11.865734338760376,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869630336761475,
+          "upper": 23.86963176727295,
+          "hour": 23.869631052017212,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.13607311248779297,
+          "upper": 0.13607454299926758,
+          "hour": 0.13607382774353027,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.1386137008667,
+          "upper": 12.138615131378174,
+          "hour": 12.138614416122437,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.2078104019165039,
+          "upper": 0.20781183242797852,
+          "hour": 0.2078111171722412,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.200182914733887,
+          "upper": 12.200184345245361,
+          "hour": 12.200183629989624,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.139039039611816,
+          "upper": 10.139040470123291,
+          "hour": 10.139039754867554,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.131401538848877,
+          "upper": 22.13140296936035,
+          "hour": 22.131402254104614,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.038094520568847656,
+          "upper": 0.038095951080322266,
+          "hour": 0.03809523582458496,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.040635108947754,
+          "upper": 12.040636539459229,
+          "hour": 12.040635824203491,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020197391510009766,
+          "upper": 0.020198822021484375,
+          "hour": 0.02019810676574707,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.0221529006958,
+          "upper": 12.022154331207275,
+          "hour": 12.022153615951538,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08700942993164062,
+          "upper": 0.08701086044311523,
+          "hour": 0.08701014518737793,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.088740348815918,
+          "upper": 12.088741779327393,
+          "hour": 12.088741064071655,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.021848678588867,
+          "upper": 10.021850109100342,
+          "hour": 10.021849393844604,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.023616790771484,
+          "upper": 22.02361822128296,
+          "hour": 22.02361750602722,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.92413854598999,
+          "upper": 11.924139976501465,
+          "hour": 11.924139261245728,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.925912380218506,
+          "upper": 23.92591381072998,
+          "hour": 23.925913095474243,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.87636947631836,
+          "upper": 11.876370906829834,
+          "hour": 11.876370191574097,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.87827205657959,
+          "upper": 23.878273487091064,
+          "hour": 23.878272771835327,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.948018074035645,
+          "upper": 11.94801950454712,
+          "hour": 11.948018789291382,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.93991994857788,
+          "upper": 23.939921379089355,
+          "hour": 23.939920663833618,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.876887798309326,
+          "upper": 9.8768892288208,
+          "hour": 9.876888513565063,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.878787517547607,
+          "upper": 21.878788948059082,
+          "hour": 21.878788232803345,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.778395175933838,
+          "upper": 11.778396606445312,
+          "hour": 11.778395891189575,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.780296325683594,
+          "upper": 23.78029775619507,
+          "hour": 23.78029704093933,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.963700771331787,
+          "upper": 11.963702201843262,
+          "hour": 11.963701486587524,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.96770191192627,
+          "upper": 23.967703342437744,
+          "hour": 23.967702627182007,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026471614837646484,
+          "upper": 0.026473045349121094,
+          "hour": 0.02647233009338379,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030518531799316,
+          "upper": 12.030519962310791,
+          "hour": 12.030519247055054,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.963047504425049,
+          "upper": 9.963048934936523,
+          "hour": 9.963048219680786,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.967055797576904,
+          "upper": 21.96705722808838,
+          "hour": 21.96705651283264,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 31.23,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.865669250488281,
+          "upper": 11.865670680999756,
+          "hour": 11.865669965744019,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869670391082764,
+          "upper": 23.86967182159424,
+          "hour": 23.8696711063385,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.13135385513305664,
+          "upper": 0.13135528564453125,
+          "hour": 0.13135457038879395,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.143331527709961,
+          "upper": 12.143332958221436,
+          "hour": 12.143332242965698,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.21252965927124023,
+          "upper": 0.21253108978271484,
+          "hour": 0.21253037452697754,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.195465087890625,
+          "upper": 12.1954665184021,
+          "hour": 12.195465803146362,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.143756866455078,
+          "upper": 10.143758296966553,
+          "hour": 10.143757581710815,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.126683712005615,
+          "upper": 22.12668514251709,
+          "hour": 22.126684427261353,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.03337526321411133,
+          "upper": 0.03337669372558594,
+          "hour": 0.03337597846984863,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.045352935791016,
+          "upper": 12.04535436630249,
+          "hour": 12.045353651046753,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.02007293701171875,
+          "upper": 0.02007436752319336,
+          "hour": 0.020073652267456055,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.022235870361328,
+          "upper": 12.022237300872803,
+          "hour": 12.022236585617065,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08713388442993164,
+          "upper": 0.08713531494140625,
+          "hour": 0.08713459968566895,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.08865737915039,
+          "upper": 12.088658809661865,
+          "hour": 12.088658094406128,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.021938800811768,
+          "upper": 10.021940231323242,
+          "hour": 10.021939516067505,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.023568153381348,
+          "upper": 22.023569583892822,
+          "hour": 22.023568868637085,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.924221515655518,
+          "upper": 11.924222946166992,
+          "hour": 11.924222230911255,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.925870895385742,
+          "upper": 23.925872325897217,
+          "hour": 23.92587161064148,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.871730327606201,
+          "upper": 11.871731758117676,
+          "hour": 11.871731042861938,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.882914066314697,
+          "upper": 23.882915496826172,
+          "hour": 23.882914781570435,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.952657222747803,
+          "upper": 11.952658653259277,
+          "hour": 11.95265793800354,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.935277938842773,
+          "upper": 23.935279369354248,
+          "hour": 23.93527865409851,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.872247219085693,
+          "upper": 9.872248649597168,
+          "hour": 9.87224793434143,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.88342809677124,
+          "upper": 21.883429527282715,
+          "hour": 21.883428812026978,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.77375602722168,
+          "upper": 11.773757457733154,
+          "hour": 11.773756742477417,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.7849383354187,
+          "upper": 23.784939765930176,
+          "hour": 23.78493905067444,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.96358060836792,
+          "upper": 11.963582038879395,
+          "hour": 11.963581323623657,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.967774868011475,
+          "upper": 23.96777629852295,
+          "hour": 23.967775583267212,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026305675506591797,
+          "upper": 0.026307106018066406,
+          "hour": 0.0263063907623291,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030638694763184,
+          "upper": 12.030640125274658,
+          "hour": 12.030639410018921,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.962920188903809,
+          "upper": 9.962921619415283,
+          "hour": 9.962920904159546,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.967137336730957,
+          "upper": 21.96713876724243,
+          "hour": 21.967138051986694,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 60,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.86554765701294,
+          "upper": 11.865549087524414,
+          "hour": 11.865548372268677,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.86974334716797,
+          "upper": 23.869744777679443,
+          "hour": 23.869744062423706,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.1289520263671875,
+          "upper": 0.1289534568786621,
+          "hour": 0.1289527416229248,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.14573335647583,
+          "upper": 12.145734786987305,
+          "hour": 12.145734071731567,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.21493148803710938,
+          "upper": 0.21493291854858398,
+          "hour": 0.21493220329284668,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.193063259124756,
+          "upper": 12.19306468963623,
+          "hour": 12.193063974380493,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.146158695220947,
+          "upper": 10.146160125732422,
+          "hour": 10.146159410476685,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.124281883239746,
+          "upper": 22.12428331375122,
+          "hour": 22.124282598495483,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.030973434448242188,
+          "upper": 0.030974864959716797,
+          "hour": 0.030974149703979492,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.047754764556885,
+          "upper": 12.04775619506836,
+          "hour": 12.047755479812622,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020009994506835938,
+          "upper": 0.020011425018310547,
+          "hour": 0.020010709762573242,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.022278785705566,
+          "upper": 12.022280216217041,
+          "hour": 12.022279500961304,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08719682693481445,
+          "upper": 0.08719825744628906,
+          "hour": 0.08719754219055176,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.088614463806152,
+          "upper": 12.088615894317627,
+          "hour": 12.08861517906189,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.02198600769043,
+          "upper": 10.021987438201904,
+          "hour": 10.021986722946167,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.02354383468628,
+          "upper": 22.023545265197754,
+          "hour": 22.023544549942017,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.924264430999756,
+          "upper": 11.92426586151123,
+          "hour": 11.924265146255493,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.925849437713623,
+          "upper": 23.925850868225098,
+          "hour": 23.92585015296936,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.869368553161621,
+          "upper": 11.869369983673096,
+          "hour": 11.869369268417358,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.885277271270752,
+          "upper": 23.885278701782227,
+          "hour": 23.88527798652649,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.955018997192383,
+          "upper": 11.955020427703857,
+          "hour": 11.95501971244812,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.93291473388672,
+          "upper": 23.932916164398193,
+          "hour": 23.932915449142456,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.869885444641113,
+          "upper": 9.869886875152588,
+          "hour": 9.86988615989685,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.885791301727295,
+          "upper": 21.88579273223877,
+          "hour": 21.885792016983032,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.771392822265625,
+          "upper": 11.7713942527771,
+          "hour": 11.771393537521362,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.787301540374756,
+          "upper": 23.78730297088623,
+          "hour": 23.787302255630493,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.963519096374512,
+          "upper": 11.963520526885986,
+          "hour": 11.963519811630249,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.967812061309814,
+          "upper": 23.96781349182129,
+          "hour": 23.96781277656555,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026221275329589844,
+          "upper": 0.026222705841064453,
+          "hour": 0.02622199058532715,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030700206756592,
+          "upper": 12.030701637268066,
+          "hour": 12.030700922012329,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.962854385375977,
+          "upper": 9.962855815887451,
+          "hour": 9.962855100631714,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.96717882156372,
+          "upper": 21.967180252075195,
+          "hour": 21.967179536819458,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.547928,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.865487575531006,
+          "upper": 11.86548900604248,
+          "hour": 11.865488290786743,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869781970977783,
+          "upper": 23.869783401489258,
+          "hour": 23.86978268623352,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.1289520263671875,
+          "upper": 0.1289534568786621,
+          "hour": 0.1289527416229248,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.14573335647583,
+          "upper": 12.145734786987305,
+          "hour": 12.145734071731567,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.21493148803710938,
+          "upper": 0.21493291854858398,
+          "hour": 0.21493220329284668,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.193063259124756,
+          "upper": 12.19306468963623,
+          "hour": 12.193063974380493,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.146158695220947,
+          "upper": 10.146160125732422,
+          "hour": 10.146159410476685,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.124281883239746,
+          "upper": 22.12428331375122,
+          "hour": 22.124282598495483,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.030973434448242188,
+          "upper": 0.030974864959716797,
+          "hour": 0.030974149703979492,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.047754764556885,
+          "upper": 12.04775619506836,
+          "hour": 12.047755479812622,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.020009994506835938,
+          "upper": 0.020011425018310547,
+          "hour": 0.020010709762573242,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.022278785705566,
+          "upper": 12.022280216217041,
+          "hour": 12.022279500961304,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.08719682693481445,
+          "upper": 0.08719825744628906,
+          "hour": 0.08719754219055176,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.088614463806152,
+          "upper": 12.088615894317627,
+          "hour": 12.08861517906189,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 10.02198600769043,
+          "upper": 10.021987438201904,
+          "hour": 10.021986722946167,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 22.02354383468628,
+          "upper": 22.023545265197754,
+          "hour": 22.023544549942017,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.924264430999756,
+          "upper": 11.92426586151123,
+          "hour": 11.924265146255493,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.925849437713623,
+          "upper": 23.925850868225098,
+          "hour": 23.92585015296936,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.869368553161621,
+          "upper": 11.869369983673096,
+          "hour": 11.869369268417358,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.885277271270752,
+          "upper": 23.885278701782227,
+          "hour": 23.88527798652649,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.955018997192383,
+          "upper": 11.955020427703857,
+          "hour": 11.95501971244812,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.93291473388672,
+          "upper": 23.932916164398193,
+          "hour": 23.932915449142456,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.869885444641113,
+          "upper": 9.869886875152588,
+          "hour": 9.86988615989685,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.885791301727295,
+          "upper": 21.88579273223877,
+          "hour": 21.885792016983032,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.771392822265625,
+          "upper": 11.7713942527771,
+          "hour": 11.771393537521362,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.787301540374756,
+          "upper": 23.78730297088623,
+          "hour": 23.787302255630493,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.963519096374512,
+          "upper": 11.963520526885986,
+          "hour": 11.963519811630249,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.967812061309814,
+          "upper": 23.96781349182129,
+          "hour": 23.96781277656555,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 0.026221275329589844,
+          "upper": 0.026222705841064453,
+          "hour": 0.02622199058532715,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 12.030700206756592,
+          "upper": 12.030701637268066,
+          "hour": 12.030700922012329,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 9.962854385375977,
+          "upper": 9.962855815887451,
+          "hour": 9.962855100631714,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.96717882156372,
+          "upper": 21.967180252075195,
+          "hour": 21.967179536819458,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 66.5479281745937,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 11.865487575531006,
+          "upper": 11.86548900604248,
+          "hour": 11.865488290786743,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 23.869781970977783,
+          "upper": 23.869783401489258,
+          "hour": 23.86978268623352,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 16.387528896331787,
+          "upper": 16.38753032684326,
+          "hour": 16.387529611587524,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 21.093810081481934,
+          "upper": 21.09381079673767,
+          "hour": 21.093810439109802,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 9,
+        "rootEvaluations": 66,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 30,
+          "lower": 15.079954147338867,
+          "upper": 15.079955577850342,
+          "hour": 15.079954862594604,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 18.353259086608887,
+          "upper": 18.35326051712036,
+          "hour": 18.353259801864624,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 11,
+        "rootEvaluations": 63,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [
+        {
+          "status": "isolated",
+          "evaluations": 33,
+          "lower": 16.318769931793213,
+          "upper": 16.318771362304688,
+          "hour": 16.31877064704895,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        },
+        {
+          "status": "isolated",
+          "evaluations": 30,
+          "lower": 20.964115619659424,
+          "upper": 20.9641170501709,
+          "hour": 20.96411633491516,
+          "curvatureSign": 1,
+          "lowerSign": -1,
+          "upperSign": 1
+        }
+      ],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 9,
+        "rootEvaluations": 63,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 7,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 89.999,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-03-20",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-03-20",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-03-20",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-03-20",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-06-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-06-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-06-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-06-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": 1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-09-22",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-09-22",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-09-22",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-09-22",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": -1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-12-21",
+      "longitude": 0,
+      "utcOffset": 0,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-12-21",
+      "longitude": -1,
+      "utcOffset": 12,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-12-21",
+      "longitude": 180,
+      "utcOffset": -14,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    },
+    {
+      "latitude": 90,
+      "date": "2026-12-21",
+      "longitude": 121.47,
+      "utcOffset": 8,
+      "status": "isolated",
+      "complete": true,
+      "roots": [],
+      "unresolvedWindows": [],
+      "diagnostics": {
+        "intervalNodesVisited": 1,
+        "rootEvaluations": 0,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.01,
+        "scaleBits": 192,
+        "initialDerivative": -1,
+        "initialCurvature": 1
+      }
+    }
+  ]
+}
