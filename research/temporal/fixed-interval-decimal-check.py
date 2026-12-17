@@ -127,7 +127,7 @@ def assert_contains(bounds, value, label):
 def model_cases():
     latitudes = [-90, -66.55, 0, 66.5479280745937, 90]
     clocks = [(0, 0), (-1, 12), (180, -14), (121.47, 8)]
-    dates = ['2026-05-18', '2026-06-02', '2026-10-02']
+    dates = ['2026-05-18', '2026-06-02', '2026-08-03', '2026-10-02', '2026-12-02']
     hours = [0.125, 6, 9, 12, 14, 18, 23.875]
     cases = []
     for date in dates:
@@ -173,7 +173,26 @@ def trig_intervals():
     ]
 
 
-def verify_root_brackets():
+def stationary_cases():
+    latitudes = [-90, -66.55, 0, 66.5479280745937, 90]
+    clocks = [(0, 0), (-1, 12), (180, -14), (121.47, 8)]
+    dates = ['2026-05-18', '2026-06-02', '2026-08-03', '2026-10-02', '2026-12-02']
+    return [
+        {
+            'site': {
+                'latitude': latitude,
+                'longitude': longitude,
+                'utcOffset': utc_offset,
+                'date': date
+            }
+        }
+        for date in dates
+        for latitude in latitudes
+        for longitude, utc_offset in clocks
+    ]
+
+
+def verify_root_brackets(expanded_cases, expanded_results):
     study_path = ROOT / 'research/temporal/fixed-interval-isolation-study-v1.json'
     study = json.loads(study_path.read_text(encoding='utf-8'))
     for relative_path, expected_hash in study['sourceHashes'].items():
@@ -183,6 +202,8 @@ def verify_root_brackets():
 
     endpoint_checks = 0
     refined_root_checks = 0
+    expanded_root_count = 0
+    bracket_sets = []
     for record in study['records']:
         site = {
             'latitude': record['latitude'],
@@ -190,7 +211,15 @@ def verify_root_brackets():
             'utcOffset': record['utcOffset'],
             'date': record['date']
         }
-        for root in record['roots']:
+        bracket_sets.append((site, record['roots']))
+    for case, result in zip(expanded_cases, expanded_results):
+        if result['status'] != 'isolated' or result['complete'] is not True:
+            raise AssertionError(f'Expanded critical-date isolation unresolved: {case} {result}')
+        expanded_root_count += len(result['roots'])
+        bracket_sets.append((case['site'], result['roots']))
+
+    for site, roots in bracket_sets:
+        for root in roots:
             lower = Decimal.from_float(root['lower'])
             upper = Decimal.from_float(root['upper'])
             lower_derivative = solar_up(site, lower)[1]
@@ -227,21 +256,33 @@ def verify_root_brackets():
             if curvature_sign != root['curvatureSign']:
                 raise AssertionError(f'Decimal root curvature sign mismatch: {record} {root}')
             refined_root_checks += 1
-    return len(study['records']), sum(len(record['roots']) for record in study['records']), endpoint_checks, refined_root_checks
+    return (
+        len(study['records']),
+        sum(len(record['roots']) for record in study['records']),
+        endpoint_checks,
+        refined_root_checks,
+        expanded_root_count
+    )
 
 
 def main():
     points = model_cases()
     intervals = model_intervals()
     angle_intervals = trig_intervals()
-    payload = {'model': points + intervals, 'trig': angle_intervals}
+    expanded_cases = stationary_cases()
+    payload = {'model': points + intervals, 'trig': angle_intervals, 'stationary': expanded_cases}
     javascript = """
 import { readFileSync } from 'node:fs';
 import { boundModelSunUp, boundTrigRadians } from './research/temporal/fixed-interval-trig.mjs';
+import { isolateIdealModelUpStationaryPoints } from './research/temporal/fixed-interval-isolation.mjs';
 const input = JSON.parse(readFileSync(0, 'utf8'));
 process.stdout.write(JSON.stringify({
   model: input.model.map(({ site, start, end }) => boundModelSunUp(site, start, end)),
-  trig: input.trig.map(([start, end]) => boundTrigRadians(start, end))
+  trig: input.trig.map(([start, end]) => boundTrigRadians(start, end)),
+  stationary: input.stationary.map(({ site }) => {
+    const result = isolateIdealModelUpStationaryPoints(site);
+    return { status: result.status, complete: result.complete, roots: result.roots };
+  })
 }));
 """
     output = subprocess.run(
@@ -310,7 +351,8 @@ process.stdout.write(JSON.stringify({
                     assert_contains(cosine_range, cosine, f'cos critical point {critical}')
                     critical_extrema_checks += 2
 
-    study_records, stationary_roots, root_endpoint_checks, refined_root_checks = verify_root_brackets()
+    study_records, stationary_roots, root_endpoint_checks, refined_root_checks, expanded_roots = \
+        verify_root_brackets(expanded_cases, bounds['stationary'])
     print(json.dumps({
         'referenceCheck': 'Python Decimal, Chudnovsky pi, 100-term Taylor sine/cosine',
         'precisionDigits': getcontext().prec,
@@ -325,6 +367,8 @@ process.stdout.write(JSON.stringify({
         'stationaryRoots': stationary_roots,
         'rootBracketEndpointChecks': root_endpoint_checks,
         'decimalRefinedRootChecks': refined_root_checks,
+        'expandedCriticalDateCases': len(expanded_cases),
+        'expandedCriticalDateRoots': expanded_roots,
         'assuranceLimit': 'High-precision point checks only; not a certified enclosure or continuous proof.',
         'result': 'passed; no files written'
     }, indent=2))
