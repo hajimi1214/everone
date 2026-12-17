@@ -119,6 +119,13 @@
             <p class="resolution-note">相位范围来自区域边界起算的 16 个预设格网偏移；它不是概率样本、误差界或实测真值。两类核对都固定设施布局，细采样也不保证更接近真实场地。</p>
           </div>
         </section>
+        <details class="facility-removal-card" id="facility-removal-card">
+          <summary><span>每座新增设施单独改变了什么？</span><small>ONE-AT-A-TIME / MARGINAL</small></summary>
+          <p>逐次移除一座新增设施，保持其他当前设施、人数与时段不变，重算全日逐组直射人时。它回答的是“这套摆法里拿掉这一件会怎样”，不是脱离其他物件的独立功劳；阴影重叠时各项差值不会相加成总收益。</p>
+          <button id="facility-removal-run" type="button" disabled>分析当前新增设施</button>
+          <p id="facility-removal-status" class="facility-removal-status" role="status" aria-live="polite">等当前日照结果完成后可分析。</p>
+          <div id="facility-removal-results" hidden></div>
+        </details>
         <details class="layout-study-card" id="layout-study-card">
           <summary><span>留住两种自己的摆法</span><small>A / B · 只在本页</small></summary>
           <p class="layout-study-intro">不只比较算法的答案。记下 A，把棚或树冠移到另一个位置，再记下 B：看看谁多得到一片荫，谁的直晒又增加了。</p>

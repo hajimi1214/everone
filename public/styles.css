@@ -688,7 +688,23 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .route-legend { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 10px; color: #80907b; }
 .route-legend i { width: 80px; height: 6px; border-radius: 4px; background: linear-gradient(to right,rgb(78,132,128),rgb(206,151,93)); }
 .route-note { margin: 12px 0 0; font-size: 10px; line-height: 1.8; color: #81917e; }
-@media (max-width: 460px) { .route-card { padding: 13px; } .route-card > summary { font-size: 13px; } .route-card > summary small { font-size: 8px; } .route-coordinate-form fieldset { padding: 8px; gap: 5px; } .route-metrics > div { padding: 10px; } }
+@media (max-width: 460px) { .route-card { padding: 13px; } .route-card > summary { font-size: 13px; } .route-card > summary small { font-size: 8px; } .route-coordinate-form fieldset { padding: 8px; gap: 5px; } .route-metrics > div { padding: 10px; } .facility-removal-card { padding: 12px; } .facility-removal-card > summary { align-items: flex-start; flex-direction: column; gap: 3px; } }
+.facility-removal-card { margin-top: 14px; padding: 14px 16px; border: 1px solid #dce4d8; border-radius: 9px; background: #fafbf6; }
+.facility-removal-card > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #526b56; cursor: pointer; font-size: 13px; }
+.facility-removal-card > summary::marker { color: #84987a; }
+.facility-removal-card > summary small { color: #869384; font-size: 8px; letter-spacing: .11em; white-space: nowrap; }
+.facility-removal-card > p { margin: 9px 0 6px; color: #778275; font-size: 10px; line-height: 1.7; }
+.facility-removal-card button { min-height: 33px; margin-top: 4px; padding: 6px 10px; border: 1px solid #d2ddce; border-radius: 5px; color: #546c56; background: #f3f6ee; font: inherit; font-size: 10px; cursor: pointer; }
+.facility-removal-card button:disabled { opacity: .55; cursor: default; }
+.facility-removal-status { color: #71806c !important; }
+.facility-removal-status[data-tone="caution"] { color: #945d4b !important; }
+.facility-removal-list { display: grid; gap: 8px; margin-top: 10px; }
+.facility-removal-item { padding: 10px; border: 1px solid #e2e8dd; border-radius: 6px; background: #fffefa; }
+.facility-removal-item h3 { margin: 0 0 3px; color: #405b49; font-size: 11px; font-weight: 620; }
+.facility-removal-item > p { margin: 3px 0; color: #7e8978; font-size: 9px; line-height: 1.6; }
+.facility-removal-item .facility-removal-total { color: #546b52; font-size: 10px; font-variant-numeric: tabular-nums; }
+.facility-removal-zones { margin: 6px 0 0; padding-left: 17px; color: #66745f; font-size: 9px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+.facility-removal-note { border-top: 1px solid #e5eadf; padding-top: 7px; color: #84907d !important; }
 .layout-study-card { margin-top: 14px; padding: 16px 18px; border: 1px solid #cbd8c5; border-radius: 10px; background: #f4f7ed; }
 .layout-study-card > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #45674d; cursor: pointer; font-size: 15px; }
 .layout-study-card > summary span::before { content: '+ '; color: #7b946d; }
