@@ -8,7 +8,40 @@ if (button && status && panel) {
   let busy = false;
   let lastReady = false;
   let statusRevision = 0;
+  const watchedRegistrations = new WeakSet();
   const serviceWorkerUrl = new URL('./sw.js', import.meta.url);
+
+  function describeWaiting(worker) {
+    button.disabled = busy;
+    const revision = ++statusRevision;
+    request(worker, 'COMMONSHADE_OFFLINE_STATUS').then((reply) => {
+      if (revision !== statusRevision) return;
+      if (reply.type !== 'COMMONSHADE_OFFLINE_STATUS') throw new Error('应用状态无效。');
+      lastReady = false;
+      panel.dataset.ready = 'waiting';
+      status.textContent = reply.ready
+        ? `新版离线文件已准备 · ${reply.assetCount} 个程序文件 · ${reply.version}；关闭所有旧的共荫标签后，再重新打开应用。`
+        : '新版正在准备离线文件；当前页面仍可继续使用，完成后请关闭旧标签再打开。';
+    }).catch(() => {
+      if (revision !== statusRevision) return;
+      lastReady = false;
+      panel.dataset.ready = 'waiting';
+      status.textContent = '新版正在等待当前页面结束后启用；不会自动刷新，也不会改动本机场景。';
+    });
+  }
+
+  function watchRegistration(current) {
+    if (!current || watchedRegistrations.has(current)) return;
+    watchedRegistrations.add(current);
+    current.addEventListener('updatefound', () => {
+      const installing = current.installing;
+      if (!installing) return;
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed' || installing.state === 'redundant') checkActive();
+      });
+      status.textContent = '发现新版程序，正在准备完整离线文件；当前页面不会自动刷新。';
+    });
+  }
 
   function describeController(worker) {
     if (unavailable) {
@@ -16,10 +49,17 @@ if (button && status && panel) {
       button.disabled = true;
       return;
     }
+    if (registration?.waiting) {
+      describeWaiting(registration.waiting);
+      return;
+    }
+    if (registration?.installing) {
+      status.textContent = '新版正在下载并核对完整程序文件；当前页面不会自动刷新。';
+      button.disabled = busy;
+      return;
+    }
     if (!worker) {
-      status.textContent = registration?.waiting || registration?.installing
-        ? '新版正在等待本页结束后启用；你可以继续工作，页面不会自动刷新。'
-        : '尚未准备离线文件；联网时可选择准备。';
+      status.textContent = '尚未准备离线文件；联网时可选择准备。';
       return;
     }
     button.disabled = busy;
@@ -60,6 +100,10 @@ if (button && status && panel) {
 
   async function checkActive() {
     registration = registration ?? await navigator.serviceWorker.getRegistration(new URL('./', import.meta.url));
+    watchRegistration(registration);
+    if (registration) {
+      try { await registration.update(); } catch { /* Existing cached shell remains usable. */ }
+    }
     const worker = registration?.active;
     if (!worker) {
       describeController(null);
@@ -94,6 +138,12 @@ if (button && status && panel) {
         type: 'classic',
         updateViaCache: 'none'
       });
+      watchRegistration(registration);
+      await registration.update().catch(() => {});
+      if (registration.waiting) {
+        describeWaiting(registration.waiting);
+        return;
+      }
       await navigator.serviceWorker.ready;
       const worker = registration.active;
       if (!worker) throw new Error('新版本尚待现有页面结束后启用；当前场地和页面状态不受影响。');
@@ -115,8 +165,9 @@ if (button && status && panel) {
   });
 
   navigator.serviceWorker?.addEventListener('controllerchange', () => checkActive());
-  navigator.serviceWorker?.addEventListener('message', (event) => {
-    if (event.data?.type === 'COMMONSHADE_OFFLINE_ACTIVATED') checkActive();
+  window.addEventListener('focus', () => checkActive());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkActive();
   });
   if (!unavailable) checkActive().catch(registrationFailure);
   panel.dataset.ready = String(lastReady);

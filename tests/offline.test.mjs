@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicRoot = path.join(projectRoot, 'public');
 const workerSource = await readFile(path.join(publicRoot, 'sw.js'), 'utf8');
+const offlineUiSource = await readFile(path.join(publicRoot, 'offline.mjs'), 'utf8');
 const scopeUrl = 'https://example.test/commonshade/demo/';
 
 function createHarness({ scope = scopeUrl, installedAssets, version, cacheStores = new Map() } = {}) {
@@ -194,6 +195,14 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   for (const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g)) {
     assert.ok(worker.ASSET_URLS.includes(new URL(match[1], scopeUrl).href), `HTML references uncached resource ${match[1]}`);
   }
+});
+
+test('offline UI probes updates and explains a waiting edition without taking control', () => {
+  assert.match(offlineUiSource, /registration\.update\(\)/, 'existing registrations must check for a newer worker');
+  assert.match(offlineUiSource, /registration\.waiting/, 'the UI must distinguish a prepared waiting edition');
+  assert.match(offlineUiSource, /addEventListener\('updatefound'/, 'installation progress must be observable');
+  assert.match(offlineUiSource, /visibilitychange/, 'returning to a tab must refresh waiting status');
+  assert.doesNotMatch(workerSource, /skipWaiting\s*\(|clients\.claim\s*\(/, 'an update must not take over an active editing session');
 });
 
 test('shell version equals the first 12 hex characters of its content digest', async () => {

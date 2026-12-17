@@ -1,5 +1,11 @@
 # Creation journal
 
+## 2026-12-17 — detect a prepared newer shell without taking over
+
+The first offline release protected the active page from forced takeover, but a later release could remain invisible until the operator pressed the preparation button. The offline controller now calls `registration.update()` for an existing scope, observes `updatefound`/installation state, checks again when a tab becomes visible, and asks the waiting worker for its complete-cache status. A waiting edition is shown as “new, ready, close old tabs and reopen”, never as the active `ready` state; the current tab, local scene, undo state and A/B session remain untouched. The worker still has no `skipWaiting` or `clients.claim`.
+
+The focused offline suite now has 17 passing tests and the complete suite 233; the new check protects update probing, waiting detection, installation observation and the no-takeover rule. The local shell fingerprint is `809765d70bab`. The stronger remaining evidence is a real hosted two-edition transition: prepare one GitHub Pages edition, deploy the next while its tab remains open, observe waiting, then close/reopen and verify the new cache. The hosted CDN currently advertises a 600-second cache window, so propagation must be observed rather than assumed.
+
 ## 2026-12-17 — prepare the instrument for offline use
 
 Added an explicit, opt-in `准备离线使用` control. It caches only the 30-file static application shell and never reads scene storage. Before writing, installation and repair fetch all manifest resources and compare a 12-hex SHA-256 content fingerprint; the root navigation reuses the verified index bytes. Assets are isolated by full application scope and edition. Existing pages are never forcibly claimed or reloaded, and an updated edition waits until the prior pages close. Missing cache entries are reported as not ready; an explicit same-version repair can fill them when that edition remains online. If source files have advanced, the old edition is not overwritten with a mixed bundle. Browser storage can still be evicted; export JSON remains the independent scenario backup.
