@@ -1,0 +1,689 @@
+{
+  "title": "First-sail optimizer sensitivity to midpoint time step",
+  "inputPaths": [
+    "public/presets.mjs"
+  ],
+  "outputPath": "research/temporal/optimizer-step-sensitivity-v1.json",
+  "sourceHashes": {
+    "public/engine/analysis.mjs": "09d8d251d734649726df26fbde74de99994cefcac7303aad51e0c595fb77c21c",
+    "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
+    "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+    "public/presets.mjs": "b65407854896e5c8d38e85c3ec100ab321be6507055d5bdce1e90b8d5b8a61ca",
+    "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c",
+    "research/temporal/optimizer-step-sensitivity-study.mjs": "2558d837858bae6b185313a9ca3bab4c53e584b65e763224870b9706e92bf921"
+  },
+  "method": {
+    "site": "Fictional default courtyard on 2026-06-21 at its fixed UTC+08:00 offset.",
+    "schedulePhasesMinutes": [
+      0,
+      7.5,
+      15,
+      22.5
+    ],
+    "scheduleShift": "All three activity schedules shift by the same offset; each duration, headcount, geometry, and facility assumption stays fixed.",
+    "stepMinutes": [
+      30,
+      15,
+      10,
+      5,
+      1
+    ],
+    "spatialCellSizeMetres": 2,
+    "facility": "One 6 by 6 metre opaque 3.5 metre-high sail; only the first greedy placement is selected.",
+    "candidateSearch": "The existing optimizer candidate centers and building-overlap rule; each of 125 legal centers is rescored independently at each phase and step.",
+    "objectives": "Total minimizes direct-sun person-hours; fair lexicographically improves sorted active-zone shade fractions, then shaded person-hours.",
+    "interpretation": "Each result is a fresh optimization at that selected midpoint step; candidate changes are sensitivity findings, not evidence that finer steps are truer.",
+    "scopeLimit": "One fictional site/date, four selected shared schedule offsets, one-sail first step, and 2-metre spatial samples; no held-out physical reference or field validation."
+  },
+  "scene": {
+    "id": "courtyard-01",
+    "date": "2026-06-21",
+    "utcOffset": 8,
+    "bounds": {
+      "width": 48,
+      "depth": 34
+    },
+    "zones": [
+      {
+        "id": "older-rest",
+        "people": 9,
+        "start": 11,
+        "end": 15
+      },
+      {
+        "id": "child-play",
+        "people": 18,
+        "start": 12,
+        "end": 16
+      },
+      {
+        "id": "bus-queue",
+        "people": 6,
+        "start": 11,
+        "end": 17
+      }
+    ],
+    "fixedObjects": [
+      {
+        "id": "west-building",
+        "kind": "building",
+        "x": 9,
+        "z": 29,
+        "width": 14,
+        "depth": 7,
+        "height": 8.5,
+        "transmission": 0,
+        "added": false
+      },
+      {
+        "id": "east-building",
+        "kind": "building",
+        "x": 42,
+        "z": 7,
+        "width": 10,
+        "depth": 8,
+        "height": 6.5,
+        "transmission": 0,
+        "added": false
+      },
+      {
+        "id": "old-tree",
+        "kind": "tree",
+        "x": 26,
+        "z": 18,
+        "width": 6,
+        "depth": 6,
+        "height": 5.5,
+        "transmission": 0.16,
+        "added": false
+      },
+      {
+        "id": "edge-tree",
+        "kind": "tree",
+        "x": 44,
+        "z": 24,
+        "width": 5,
+        "depth": 5,
+        "height": 5,
+        "transmission": 0.18,
+        "added": false
+      }
+    ]
+  },
+  "facility": {
+    "width": 6,
+    "depth": 6,
+    "height": 3.5,
+    "transmission": 0
+  },
+  "candidateCount": 125,
+  "recordCount": 40,
+  "records": [
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 30,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 29.6703296703,
+        "proposalPersonHours": 112.06167033,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 30,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 17,
+        "avoidedPersonHours": 3.3,
+        "proposalPersonHours": 138.432,
+        "weakestShadeFraction": 0,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 15,
+      "objective": "total",
+      "placement": {
+        "x": 32.75,
+        "z": 25,
+        "avoidedPersonHours": 29.1758241758,
+        "proposalPersonHours": 112.367175824,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 15,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.1978021978,
+        "proposalPersonHours": 139.345197802,
+        "weakestShadeFraction": 0.00274725274725,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 10,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 29.4725274725,
+        "proposalPersonHours": 112.091472527,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 10,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.13186813187,
+        "proposalPersonHours": 139.432131868,
+        "weakestShadeFraction": 0.0018315018315,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 5,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 29.3736263736,
+        "proposalPersonHours": 112.211373626,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 5,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.2152014652,
+        "proposalPersonHours": 139.369798535,
+        "weakestShadeFraction": 0.0018315018315,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 1,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 29.3340659341,
+        "proposalPersonHours": 112.229347253,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 0,
+      "stepMinutes": 1,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.20201465201,
+        "proposalPersonHours": 139.361398535,
+        "weakestShadeFraction": 0.0018315018315,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 30,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 29.521978022,
+        "proposalPersonHours": 112.160571429,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 30,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 1.9739010989,
+        "proposalPersonHours": 139.708648352,
+        "weakestShadeFraction": 0.00206043956044,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 15,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 28.9285714286,
+        "proposalPersonHours": 112.564978022,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 15,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.1717032967,
+        "proposalPersonHours": 139.321846154,
+        "weakestShadeFraction": 0.00480769230769,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 10,
+      "objective": "total",
+      "placement": {
+        "x": 28.5,
+        "z": 25,
+        "avoidedPersonHours": 29.3241758242,
+        "proposalPersonHours": 112.190373626,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 10,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.10576923077,
+        "proposalPersonHours": 139.40878022,
+        "weakestShadeFraction": 0.00389194139194,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 5,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.2664835165,
+        "proposalPersonHours": 112.269065934,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 5,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.1891025641,
+        "proposalPersonHours": 139.346446886,
+        "weakestShadeFraction": 0.00389194139194,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 1,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.2269230769,
+        "proposalPersonHours": 112.28703956,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 7.5,
+      "stepMinutes": 1,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.17591575092,
+        "proposalPersonHours": 139.338046886,
+        "weakestShadeFraction": 0.00389194139194,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 30,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.6208791209,
+        "proposalPersonHours": 112.01221978,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 30,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 1.9478021978,
+        "proposalPersonHours": 139.685296703,
+        "weakestShadeFraction": 0.00412087912088,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 15,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 24.25,
+        "avoidedPersonHours": 29.1263736264,
+        "proposalPersonHours": 112.317725275,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 15,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.1456043956,
+        "proposalPersonHours": 139.298494505,
+        "weakestShadeFraction": 0.00686813186813,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 10,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.2582417582,
+        "proposalPersonHours": 112.206857143,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 10,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.07967032967,
+        "proposalPersonHours": 139.385428571,
+        "weakestShadeFraction": 0.00595238095238,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 5,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.2417582418,
+        "proposalPersonHours": 112.244340659,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 5,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.163003663,
+        "proposalPersonHours": 139.323095238,
+        "weakestShadeFraction": 0.00595238095238,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 1,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.2021978022,
+        "proposalPersonHours": 112.262314286,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 15,
+      "stepMinutes": 1,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.14981684982,
+        "proposalPersonHours": 139.314695238,
+        "weakestShadeFraction": 0.00595238095238,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 30,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.5961538462,
+        "proposalPersonHours": 111.955994505,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 30,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 1.9217032967,
+        "proposalPersonHours": 139.630445055,
+        "weakestShadeFraction": 0.00618131868132,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 15,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 24.25,
+        "avoidedPersonHours": 29.1016483516,
+        "proposalPersonHours": 112.2615,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 15,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.11950549451,
+        "proposalPersonHours": 139.243642857,
+        "weakestShadeFraction": 0.00892857142857,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 10,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.1510989011,
+        "proposalPersonHours": 112.230873626,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 10,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.05357142857,
+        "proposalPersonHours": 139.328401099,
+        "weakestShadeFraction": 0.00862637362637,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 5,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.1346153846,
+        "proposalPersonHours": 112.247357143,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 5,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.1369047619,
+        "proposalPersonHours": 139.245067766,
+        "weakestShadeFraction": 0.00862637362637,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 1,
+      "objective": "total",
+      "placement": {
+        "x": 31,
+        "z": 25,
+        "avoidedPersonHours": 29.0291208791,
+        "proposalPersonHours": 112.346248352,
+        "weakestShadeFraction": null,
+        "weakestZoneIds": []
+      }
+    },
+    {
+      "offsetMinutes": 22.5,
+      "stepMinutes": 1,
+      "objective": "fair",
+      "placement": {
+        "x": 20,
+        "z": 20,
+        "avoidedPersonHours": 2.12371794872,
+        "proposalPersonHours": 139.251651282,
+        "weakestShadeFraction": 0.0085641025641,
+        "weakestZoneIds": [
+          "child-play"
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "totalPlacementChangesAgainstSameOffsetThirtyMinuteSearch": 5,
+    "fairPlacementChangesAgainstSameOffsetThirtyMinuteSearch": 4,
+    "nonThirtyMinuteStepOffsetCombinations": 16,
+    "sampledComparisonsOnly": true
+  }
+}
