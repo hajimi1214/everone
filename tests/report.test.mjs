@@ -5,6 +5,7 @@ import { optimizeWithShadeFloor } from '../public/engine/floor.mjs';
 import { compareDates } from '../public/engine/calendar.mjs';
 import { compareResolutions } from '../public/engine/resolution.mjs';
 import { compareOccupancyWindows } from '../public/engine/windows.mjs';
+import { compareAvailableOccupancyWindows } from '../public/engine/availability-windows.mjs';
 import { cloneScene, sampleScene } from '../public/presets.mjs';
 import { createReportHtml } from '../public/report.mjs';
 
@@ -898,6 +899,24 @@ test('report records an out-of-day current window when no eligible alternative e
   assert.match(section, /当前 03:00–21:00/);
   assert.match(section, /没有保持相同日间占用时长的候选窗口/);
   assert.doesNotMatch(section, /<table/);
+});
+
+test('report preserves the current row when availability has no movable alternatives', () => {
+  const scene = cloneScene(sampleScene);
+  scene.objects = optimizePlan(scene, { count: 2, kind: 'sail', objective: 'fair' }).objects;
+  const comparison = comparePlans(scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const occupancyWindow = compareAvailableOccupancyWindows(scene, {
+    zoneId: 'child-play', maxShiftHours: 0.5, availabilityStart: 6, availabilityEnd: 10
+  });
+  assert.equal(occupancyWindow.status, 'no-equivalent-window');
+  assert.equal(occupancyWindow.choices.length, 1);
+  assert.equal(occupancyWindow.choices[0].shiftHours, 0);
+  const html = createReportHtml({ scene, comparison, occupancyWindow });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.match(section, /可安排 06:00–10:00/);
+  assert.match(section, /可安排时段内没有等日间占用候选/);
+  assert.equal((section.match(/<th scope="row">当前 12:00–16:00<\/th>/g) ?? []).length, 1);
 });
 
 test('report marks occupancy-window date previews as read-only and escapes labels', () => {

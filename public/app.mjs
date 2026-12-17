@@ -252,8 +252,8 @@ function fallbackTask(type, payload) {
   }));
   if (type === 'floor') return import('./engine/floor.mjs').then(({ optimizeWithShadeFloor }) => optimizeWithShadeFloor(payload.scene, payload.options));
   if (type === 'calendar') return Promise.resolve(compareDates(payload.scene, payload.dates, payload.options));
-  if (type === 'occupancyWindows') return import('./engine/windows.mjs')
-    .then(({ compareOccupancyWindows }) => compareOccupancyWindows(payload.scene, payload.options));
+  if (type === 'occupancyWindows') return import('./engine/availability-windows.mjs')
+    .then(({ compareAvailableOccupancyWindows }) => compareAvailableOccupancyWindows(payload.scene, payload.options));
   return import('./engine/analysis.mjs').then(({ analyzePlan, comparePlans, optimizePlan }) => {
     if (type === 'analyze') return analyzePlan(payload.scene, payload.options);
     if (type === 'compare') return comparePlans(payload.scene, payload.options);
@@ -425,6 +425,8 @@ function syncCalculationControls() {
   if (state.scene.zones.some((zone) => zone.id === selectedId)) select.value = selectedId;
   select.disabled = state.scene.zones.length === 0 || state.occupancyWindowBusy;
   $('#occupancy-window-range').disabled = state.occupancyWindowBusy;
+  $('#occupancy-window-availability-start').disabled = state.occupancyWindowBusy;
+  $('#occupancy-window-availability-end').disabled = state.occupancyWindowBusy;
   $('#occupancy-window-compare').disabled = state.scene.zones.length === 0 || state.occupancyWindowBusy
     || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy;
   $('#calendar-compare').disabled = state.calendarBusy || state.analysisBusy
@@ -462,17 +464,24 @@ function clearOccupancyWindows(message = '这是一个可撤销的日程假设�
   }
 }
 
+function syncOccupancyAvailabilityReadout() {
+  const start = Number($('#occupancy-window-availability-start').value);
+  const end = Number($('#occupancy-window-availability-end').value);
+  $('#occupancy-window-availability-readout').textContent = Number.isFinite(start) && Number.isFinite(end)
+    ? `${formatHour(start)}–${formatHour(end)}` : '请填写范围';
+}
+
 function renderOccupancyWindowResult(result, scene) {
   const container = $('#occupancy-window-results');
   const zone = scene.zones.find(item => item.id === result.zoneId);
   if (!zone) return;
   const previewLabel = state.calendarPreview ? `日期预览 ${readableDate(scene.site.date)}（只读） · ` : '';
-  if (result.status !== 'ready') {
+  if (result.status !== 'ready' && result.choices.length === 0) {
     const message = result.status === 'inactive-zone'
       ? '这群人的假设人数为零，没有可比较的人时。'
       : result.status === 'no-daylight'
         ? '当前时段没有模型中的日间直射；更换日期或地点后可以再比较。'
-        : '在这个移动范围内，没有保持相同日间占用时长的替代窗口。';
+        : '可安排时段和移动范围内，没有保持相同日间占用时长的替代窗口。';
     $('#occupancy-window-status').textContent = `${previewLabel}${message}`;
     container.hidden = true;
     container.replaceChildren();
@@ -480,7 +489,7 @@ function renderOccupancyWindowResult(result, scene) {
   }
   const caption = document.createElement('p');
   caption.className = 'occupancy-window-caption';
-  caption.textContent = `${previewLabel}${zone.label} 当前 ${formatHour(result.current.start)}–${formatHour(result.current.end)} · 现状 ${formatNumber(result.current.baselinePersonHours, 2)} 人时 → 方案 ${formatNumber(result.current.proposalPersonHours, 2)} 人时。以下只比较同样 ${formatNumber(result.current.scheduledHours, 2)} 小时的日间占用。${state.calendarPreview ? '候选窗口仅供比较，不会应用。' : ''}`;
+  caption.textContent = `${previewLabel}${zone.label} 当前 ${formatHour(result.current.start)}–${formatHour(result.current.end)} · 可安排 ${formatHour(result.availabilityStart)}–${formatHour(result.availabilityEnd)} · 现状 ${formatNumber(result.current.baselinePersonHours, 2)} 人时 → 方案 ${formatNumber(result.current.proposalPersonHours, 2)} 人时。以下只比较同样 ${formatNumber(result.current.scheduledHours, 2)} 小时的日间占用。${state.calendarPreview ? '候选窗口仅供比较，不会应用。' : ''}`;
   const tableWrap = document.createElement('div');
   tableWrap.className = 'occupancy-window-table-wrap';
   tableWrap.tabIndex = 0;
@@ -543,10 +552,13 @@ function renderOccupancyWindowResult(result, scene) {
   tableWrap.append(table);
   container.replaceChildren(caption, tableWrap);
   container.hidden = false;
-  const better = result.choices.filter(choice => choice.proposalChangePersonHours < -1e-8);
-  $('#occupancy-window-status').textContent = `${previewLabel}${better.length
-    ? `${better.length} 个候选窗口在当前方案下估算出较少的直射人时；结果只适用于所选日期和模型假设。`
-    : '这些候选窗口没有比当前时段更低的直射人时；设施与活动时长均保持不变。'}`;
+  const alternatives = result.choices.filter(choice => Math.abs(choice.shiftHours) > 1e-9);
+  const better = alternatives.filter(choice => choice.proposalChangePersonHours < -1e-8);
+  $('#occupancy-window-status').textContent = `${previewLabel}${result.status === 'no-equivalent-window'
+    ? '可安排时段内没有等日间占用候选；表中只保留当前时段作参考。'
+    : better.length
+      ? `${better.length} 个候选窗口在当前方案下估算出较少的直射人时；结果只适用于所选日期和模型假设。`
+      : '可安排范围内没有比当前时段更低的直射人时；设施与活动时长均保持不变。'}`;
 }
 
 async function compareOccupancyWindows() {
@@ -561,6 +573,16 @@ async function compareOccupancyWindows() {
   const revision = state.analysisRevision;
   const requestId = ++state.occupancyWindowRequestId;
   const maxShiftHours = Number($('#occupancy-window-range').value);
+  const availabilityStart = Number($('#occupancy-window-availability-start').value);
+  const availabilityEnd = Number($('#occupancy-window-availability-end').value);
+  if (!Number.isFinite(availabilityStart) || !Number.isFinite(availabilityEnd)
+    || availabilityStart < 6 || availabilityEnd > 20 || availabilityStart >= availabilityEnd
+    || Math.abs(availabilityStart * 2 - Math.round(availabilityStart * 2)) > 1e-9
+    || Math.abs(availabilityEnd * 2 - Math.round(availabilityEnd * 2)) > 1e-9) {
+    $('#occupancy-window-status').classList.add('has-error');
+    $('#occupancy-window-status').textContent = '可安排时段必须是 06:00–20:00 内的半小时边界，且开始早于结束。';
+    return;
+  }
   state.occupancyWindowBusy = true;
   state.occupancyWindowResult = null;
   state.occupancyWindowRevision = revision;
@@ -573,7 +595,7 @@ async function compareOccupancyWindows() {
   $('#occupancy-window-results').hidden = true;
   syncCalculationControls();
   try {
-    const result = await compute('occupancyWindows', { scene, options: { zoneId, maxShiftHours } });
+    const result = await compute('occupancyWindows', { scene, options: { zoneId, maxShiftHours, availabilityStart, availabilityEnd } });
     if (requestId !== state.occupancyWindowRequestId || revision !== state.analysisRevision) return;
     state.occupancyWindowResult = result;
     state.occupancyWindowRevision = revision;
@@ -1503,6 +1525,12 @@ function bind() {
   $('#occupancy-window-range').addEventListener('input', (event) => {
     $('#occupancy-window-range-readout').textContent = `±${formatNumber(Number(event.target.value), 1)} 小时`;
     clearOccupancyWindows();
+  });
+  ['start', 'end'].forEach((side) => {
+    $(`#occupancy-window-availability-${side}`).addEventListener('input', () => {
+      syncOccupancyAvailabilityReadout();
+      clearOccupancyWindows();
+    });
   });
   $('#calendar-compare').addEventListener('click', compareCalendarDates);
   $('#calendar-return').addEventListener('click', returnFromCalendarPreview);
