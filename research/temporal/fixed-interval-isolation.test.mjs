@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sunPosition } from '../../public/engine/solar.mjs';
 import { isolateIdealModelUpStationaryPoints } from './fixed-interval-isolation.mjs';
-import { boundModelSunUp } from './fixed-interval-trig.mjs';
+import { boundModelSunUp, boundModelSunUpTaylor } from './fixed-interval-trig.mjs';
 
 test('isolates the exact-equation stationary points with strict derivative brackets', () => {
   const cases = [
@@ -62,6 +62,30 @@ test('a zero-width window is complete only when its derivative excludes zero', (
   assert.equal(point.complete, true);
   assert.deepEqual(point.roots, []);
   assert.deepEqual(point.unresolvedWindows, []);
+});
+
+test('Taylor bounds resolve adjacent-float signs at a near-tangent horizon', () => {
+  const latitude = 66.5479281745937;
+  const sites = [
+    { latitude, expected: 'negative' },
+    { latitude: 66.54792817459371, expected: 'positive' }
+  ];
+  for (const { latitude: siteLatitude, expected } of sites) {
+    const site = {
+      latitude: siteLatitude,
+      longitude: -1,
+      utcOffset: 12,
+      date: '2026-06-21'
+    };
+    const isolated = isolateIdealModelUpStationaryPoints(site, { toleranceSeconds: 1e-6 });
+    const minimum = isolated.roots.find(root => root.hour > 12 && root.hour < 13);
+    assert.ok(minimum);
+    const direct = boundModelSunUp(site, minimum.lower, minimum.upper);
+    const taylor = boundModelSunUpTaylor(site, minimum.lower, minimum.upper);
+    assert.equal(direct.sign, 'contains-zero');
+    assert.equal(taylor.sign, expected);
+    assert.ok(BigInt(taylor.boundsFixed.lower) < BigInt(taylor.boundsFixed.upper));
+  }
 });
 
 test('isolates the extremum but leaves its near-zero horizon value undecided', () => {

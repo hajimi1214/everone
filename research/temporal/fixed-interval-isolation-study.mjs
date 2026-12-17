@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isolateIdealModelUpStationaryPoints } from './fixed-interval-isolation.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const OUTPUT = path.join(ROOT, 'research/temporal/fixed-interval-isolation-study-v1.json');
+const OUTPUT = path.join(ROOT, 'research/temporal/fixed-interval-isolation-study-v2.json');
 const LATITUDES = [-90, -89.999, -66.55, -60, -31.23, 0, 31.23, 60, 66.547928, 66.5479281745937, 89.999, 90];
 const DATES = ['2026-03-20', '2026-06-21', '2026-09-22', '2026-12-21'];
 const SITE_CLOCKS = [

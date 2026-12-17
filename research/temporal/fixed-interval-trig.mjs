@@ -445,3 +445,34 @@ export function boundModelSunUp(site, startHour, endHour = startHour) {
     method: 'BigInt fixed-point interval arithmetic, Machin-series pi enclosure, range-aware sin/cos extrema and Taylor remainder bounds; coefficients are exact decimal reals and Number inputs are exact binary rationals. This bounds an ideal real-valued reference, not the IEEE-754 Math.sin/cos execution in solar.mjs.'
   };
 }
+
+export function boundModelSunUpTaylor(site, startHour, endHour = startHour) {
+  if (typeof site !== 'object' || site === null || Array.isArray(site)) throw new TypeError('site must be an object');
+  if (!Number.isFinite(site.latitude) || site.latitude < -90 || site.latitude > 90
+    || !Number.isFinite(site.longitude) || site.longitude < -180 || site.longitude > 180
+    || !Number.isFinite(site.utcOffset) || site.utcOffset < -14 || site.utcOffset > 14) {
+    throw new RangeError('site latitude, longitude, or utcOffset is outside the solar model domain');
+  }
+  if (!Number.isFinite(startHour) || !Number.isFinite(endHour) || startHour < 0 || endHour > 24 || endHour < startHour) {
+    throw new RangeError('hours must be finite with 0 <= startHour <= endHour <= 24');
+  }
+  const centerHour = startHour + (endHour - startHour) / 2;
+  const center = solarUpInterval(site, centerHour, centerHour);
+  const range = solarUpInterval(site, startHour, endHour);
+  const centerTime = numberInterval(centerHour);
+  const delta = interval(
+    subtract(numberInterval(startHour), centerTime).lower,
+    subtract(numberInterval(endHour), centerTime).upper
+  );
+  const taylorUp = add(center.up, add(
+    multiply(center.upDerivative, delta),
+    divideInteger(multiply(range.upSecondDerivative, square(delta)), 1, 2)
+  ));
+  return {
+    sign: signOfRange(taylorUp),
+    boundsFixed: serializeFixed(taylorUp),
+    scaleBits: SCALE_BITS,
+    assurance: 'outward-rounded-fixed-point-for-ideal-real-equation',
+    method: 'Taylor enclosure about the binary64 midpoint: F(c) + F\u2032(c)(t-c) + F\u2033(I)(t-c)^2/2, with outward-rounded interval F\u2033 over the entire time box. It encloses the model up component throughout the supplied interval; classifying a stationary value additionally requires an independently valid stationary-root bracket within that interval.'
+  };
+}

@@ -4,6 +4,7 @@ import { sunPosition } from '../../public/engine/solar.mjs';
 import { modelUpDerivative } from './daylight-extrema.mjs';
 import {
   boundModelSunUp,
+  boundModelSunUpTaylor,
   boundPiTrigonometry,
   boundTrigRadians
 } from './fixed-interval-trig.mjs';
@@ -125,9 +126,12 @@ test('derivative enclosures match the repository model away from numerical zero'
 
 test('validates the model date, site domain, and local-hour box', () => {
   const site = { latitude: 0, longitude: 0, utcOffset: 0, date: '2026-03-20' };
+  assert.deepEqual(boundModelSunUpTaylor(site, 12).boundsFixed, boundModelSunUp(site, 12).boundsFixed);
   assert.throws(() => boundModelSunUp({ ...site, latitude: 91 }, 12), RangeError);
+  assert.throws(() => boundModelSunUpTaylor({ ...site, latitude: 91 }, 12), RangeError);
   assert.throws(() => boundModelSunUp({ ...site, longitude: 181 }, 12), RangeError);
   assert.throws(() => boundModelSunUp({ ...site, date: '2026-02-29' }, 12), RangeError);
   assert.throws(() => boundModelSunUp(site, -1), RangeError);
+  assert.throws(() => boundModelSunUpTaylor(site, -1), RangeError);
   assert.throws(() => boundModelSunUp(site, 13, 12), RangeError);
 });
