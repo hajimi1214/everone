@@ -1,5 +1,9 @@
 # Creation journal
 
+## 2026-12-17 — mobile first-visit experience
+
+At 390×844, built-in browser inspection found overlapping group-name cards in the read-only story map. Compact name-only cards and more placement candidates now separate the labels; full counts/schedules remain in accessible labels and adjacent story cards. Choosing a story also scrolls the solar scene into view, so the selected 12:15 moment is visible rather than changing off-screen. Rechecked non-overlap, exact group/time, scroll-to-map, reachable close controls and focus returning to the entry button. This changes only narrow read-only rendering, not the editable scene or any solar calculation. A read-only narrow/wide check remains a visual approximation rather than device coverage. Next: pursue one evidence-grounded operational need, not more demo controls.
+
 ## 2026-12-14 — starting from an empty repository
 
 Explored service navigation, accessible-place maps, emergency alert rendering and small-site shade planning. The first three rely heavily on maintained real-world content or restricted integrations. Existing shade tools (ShadeMap, CanopyCast Pro) already cover solar geometry; repeating them is not enough.

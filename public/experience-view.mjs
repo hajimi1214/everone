@@ -90,7 +90,12 @@ export function createExperience({ document, compute }) {
         schedule.className = 'experience-card-schedule';
         schedule.textContent = `${number(group.people)} 人 · ${clock(source.start)}–${clock(source.end)} · 区域平均直射 ${number(group.baselineExposureHours)} → ${number(group.proposalExposureHours)} 小时`;
         button.append(kicker, name, metric, schedule);
-        button.addEventListener('click', () => choose(role, group));
+        button.addEventListener('click', () => {
+          choose(role, group);
+          if (document.defaultView.matchMedia('(max-width: 700px)').matches) {
+            find('.experience-map-column').scrollIntoView({ block: 'start' });
+          }
+        });
         wrap.append(button);
       }
     }

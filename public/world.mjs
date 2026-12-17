@@ -367,18 +367,19 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function renderLabels(scene, objects) {
     const scale = annotationScale;
+    const compact = readOnly && screenWidth > 0 && screenWidth <= 360;
     const layer = element('g', { 'data-layer': 'labels' });
     const occupied = [];
     const obstacles = objects.map(object => boundsOf([...corners(object), ...corners(object, object.height)]));
-    const labelArea = { x: viewport.x + 14 * scale, y: viewport.y + 60 * scale, width: viewport.width - 28 * scale, height: viewport.height - (screenWidth < 600 ? 145 : 125) * scale };
+    const labelArea = { x: viewport.x + 14 * scale, y: viewport.y + 60 * scale, width: viewport.width - 28 * scale, height: viewport.height - (compact ? 115 : screenWidth < 600 ? 145 : 125) * scale };
     const zones = [...scene.zones].sort((first, second) => (first.id === state.selectedId ? -1 : second.id === state.selectedId ? 1 : first.x + first.z - second.x - second.z));
     for (const zone of zones) {
       const anchor = project(zone.x, zone.z);
       const bottom = project(zone.x + zone.width / 2, zone.z + zone.depth / 2);
       const meta = `${zone.people} 人  ·  ${timeLabel(zone.start)}–${timeLabel(zone.end)}`;
-      const width = Math.max(150, measureText(zone.label, 13) + 38, measureText(meta, 10.5) + 28) * scale;
-      const height = 48 * scale;
-      const candidates = [
+      const width = (compact ? Math.max(72, measureText(zone.label, 13) + 32) : Math.max(150, measureText(zone.label, 13) + 38, measureText(meta, 10.5) + 28)) * scale;
+      const height = (compact ? 28 : 48) * scale;
+      const positions = [
         { x: bottom.x - width / 2, y: bottom.y + 11 * scale },
         { x: anchor.x + 28 * scale, y: anchor.y - height / 2 },
         { x: anchor.x - width - 28 * scale, y: anchor.y - height / 2 },
@@ -386,12 +387,23 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
         { x: bottom.x + 20 * scale, y: bottom.y + 12 * scale },
         { x: bottom.x - width - 20 * scale, y: bottom.y + 12 * scale },
         { x: anchor.x - width / 2, y: bottom.y + 68 * scale },
-      ].map(candidate => ({
+      ];
+      if (compact) {
+        for (const vertical of [0, 0.5, 1]) {
+          for (const horizontal of [0, 0.5, 1]) {
+            positions.push({
+              x: labelArea.x + (labelArea.width - width) * horizontal,
+              y: labelArea.y + (labelArea.height - height) * vertical,
+            });
+          }
+        }
+      }
+      const candidates = positions.map(candidate => ({
         x: clamp(candidate.x, labelArea.x, Math.max(labelArea.x, labelArea.x + labelArea.width - width)),
         y: clamp(candidate.y, labelArea.y, Math.max(labelArea.y, labelArea.y + labelArea.height - height)),
         width, height,
       }));
-      const score = candidate => occupied.reduce((total, box) => total + overlapArea(candidate, box, 9 * scale) * 12, 0)
+      const score = candidate => occupied.reduce((total, box) => total + overlapArea(candidate, box, (compact ? 5 : 9) * scale) * (compact ? 100 : 12), 0)
         + obstacles.reduce((total, box) => total + overlapArea(candidate, box, 3 * scale) * 1.3, 0)
         + Math.hypot(candidate.x + width / 2 - anchor.x, candidate.y + height / 2 - anchor.y) * 3;
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best, candidates[0]);
@@ -407,10 +419,10 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
         line(anchor, connection, { stroke: zone.color, 'stroke-width': 0.9, opacity: 0.65, 'pointer-events': 'none' }),
         element('circle', { cx: anchor.x, cy: anchor.y, r: 2.3, fill: '#fffdf5', stroke: zone.color, 'stroke-width': 1.2, 'pointer-events': 'none' }),
         element('rect', { x: box.x, y: box.y, width, height, rx: 7 * scale, fill: '#fffef9', 'fill-opacity': 0.97, stroke: state.selectedId === zone.id ? zone.color : '#d8dfd1', 'stroke-width': (state.selectedId === zone.id ? 1.5 : 0.8) * scale, filter: `url(#${identifiers.cardShadow})` }),
-        element('rect', { x: box.x + 11 * scale, y: box.y + 11 * scale, width: 3 * scale, height: 25 * scale, rx: 1.5 * scale, fill: zone.color }),
-        text(zone.label, box.x + 22 * scale, box.y + 20 * scale, { 'font-size': 13 * scale, 'font-weight': 600 }),
-        text(meta, box.x + 22 * scale, box.y + 36 * scale, { 'font-size': 10.5 * scale, fill: '#71806f', 'font-variant-numeric': 'tabular-nums' }),
+        element('rect', { x: box.x + 11 * scale, y: box.y + (compact ? 8 : 11) * scale, width: 3 * scale, height: (compact ? 12 : 25) * scale, rx: 1.5 * scale, fill: zone.color }),
+        text(zone.label, box.x + 22 * scale, box.y + (compact ? 18 : 20) * scale, { 'font-size': 13 * scale, 'font-weight': 600 }),
       );
+      if (!compact) group.append(text(meta, box.x + 22 * scale, box.y + 36 * scale, { 'font-size': 10.5 * scale, fill: '#71806f', 'font-variant-numeric': 'tabular-nums' }));
       layer.append(group);
     }
     const selected = objects.find(object => object.id === state.selectedId);
