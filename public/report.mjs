@@ -449,13 +449,13 @@ function validateOccupancyWindow(scene, result, previewOnly) {
       }
     }
   };
-  const validateWindow = (window, path) => {
+  const validateWindow = (window, path, daylightOnly = false) => {
     if (!isRecord(window)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
-    requireNumber(window.start, `${path}.start`, 6, 20);
-    requireNumber(window.end, `${path}.end`, window.start, 20);
-    if (window.end - window.start < 1e-9 || window.start < 6 || window.end > 20
+    requireNumber(window.start, `${path}.start`, 0, 24);
+    requireNumber(window.end, `${path}.end`, window.start, 24);
+    if (window.end - window.start < 1e-9 || (daylightOnly && (window.start < 6 || window.end > 20))
       || Math.abs(window.end - window.start - duration) > 1e-9) {
-      throw new TypeError(`报告数据不完整：${path} 必须保持原时长并位于 06:00–20:00。`);
+      throw new TypeError(`报告数据不完整：${path} 必须保持原时长${daylightOnly ? '并位于 06:00–20:00' : ''}。`);
     }
   };
   validateWindow(result.current, 'occupancyWindow.current');
@@ -470,7 +470,7 @@ function validateOccupancyWindow(scene, result, previewOnly) {
   const starts = new Set();
   const choices = result.choices.map((choice, index) => {
     const path = `occupancyWindow.choices[${index}]`;
-    validateWindow(choice, path);
+    validateWindow(choice, path, true);
     if (starts.has(choice.start)) throw new TypeError(`报告数据不完整：${path}.start 重复。`);
     starts.add(choice.start);
     requireNumber(choice.shiftHours, `${path}.shiftHours`, -result.maxShiftHours, result.maxShiftHours);

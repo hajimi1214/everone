@@ -884,6 +884,22 @@ test('report accepts arbitrary current clock boundaries while candidates retain 
   assert.throws(() => createReportHtml({ ...input, occupancyWindow: invalidOffset }), /shiftHours 与时段不一致/);
 });
 
+test('report records an out-of-day current window when no eligible alternative exists', () => {
+  const input = reportOccupancyWindow();
+  const zone = input.scene.zones.find(item => item.id === 'child-play');
+  zone.start = 3;
+  zone.end = 21;
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  input.occupancyWindow = compareOccupancyWindows(input.scene, { zoneId: zone.id, maxShiftHours: 1.5 });
+  assert.equal(input.occupancyWindow.status, 'no-equivalent-window');
+
+  const html = createReportHtml({ ...input, occupancyWindow: input.occupancyWindow });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+  assert.match(section, /当前 03:00–21:00/);
+  assert.match(section, /没有保持相同日间占用时长的候选窗口/);
+  assert.doesNotMatch(section, /<table/);
+});
+
 test('report marks occupancy-window date previews as read-only and escapes labels', () => {
   const input = reportOccupancyWindow();
   input.scene.zones.find(zone => zone.id === 'child-play').label = '<img src=x onerror=alert(1)>';
