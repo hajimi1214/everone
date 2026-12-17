@@ -415,6 +415,88 @@ function validateCalendar(scene, calendar) {
   });
 }
 
+function validateOccupancyWindow(scene, result, previewOnly) {
+  if (!isRecord(result)) throw new TypeError('报告数据不完整：occupancyWindow 必须是对象。');
+  const allowedStatuses = new Set(['ready', 'inactive-zone', 'no-daylight', 'no-equivalent-window']);
+  if (!allowedStatuses.has(result.status)) throw new TypeError('报告数据不完整：occupancyWindow.status 无效。');
+  requireText(result.zoneId, 'occupancyWindow.zoneId');
+  const zone = scene.zones.find(item => item.id === result.zoneId);
+  if (!zone) throw new TypeError('报告数据不完整：occupancyWindow.zoneId 必须引用场景中的活动区。');
+  requireNumber(result.maxShiftHours, 'occupancyWindow.maxShiftHours', 0.5, 3);
+  if (Math.abs(result.maxShiftHours * 2 - Math.round(result.maxShiftHours * 2)) > 1e-9) {
+    throw new TypeError('报告数据不完整：occupancyWindow.maxShiftHours 必须按半小时递增。');
+  }
+  if (result.slotMinutes !== 30) throw new TypeError('报告数据不完整：occupancyWindow.slotMinutes 必须为 30。');
+  if (result.cellSize !== undefined && result.cellSize !== 2) {
+    throw new TypeError('报告数据不完整：occupancyWindow.cellSize 必须为 2 米。');
+  }
+  if (!isRecord(result.current)) throw new TypeError('报告数据不完整：occupancyWindow.current 必须是对象。');
+  const duration = zone.end - zone.start;
+  const validateMetrics = (metrics, path) => {
+    if (!isRecord(metrics)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+    requireNumber(metrics.scheduledHours, `${path}.scheduledHours`);
+    requireNumber(metrics.baselinePersonHours, `${path}.baselinePersonHours`);
+    requireNumber(metrics.proposalPersonHours, `${path}.proposalPersonHours`);
+    requireNumber(metrics.baselineShadeFraction, `${path}.baselineShadeFraction`, 0, 1);
+    requireNumber(metrics.proposalShadeFraction, `${path}.proposalShadeFraction`, 0, 1);
+    for (const [layout, hours, fraction] of [
+      ['baseline', metrics.baselinePersonHours, metrics.baselineShadeFraction],
+      ['proposal', metrics.proposalPersonHours, metrics.proposalShadeFraction]
+    ]) {
+      const expected = metrics.scheduledHours * (1 - fraction) * zone.people;
+      if (Math.abs(hours - expected) > 1e-7) {
+        throw new TypeError(`报告数据不完整：${path}.${layout}PersonHours 与人数、日间时长和遮蔽比例不一致。`);
+      }
+    }
+  };
+  const validateWindow = (window, path) => {
+    if (!isRecord(window)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+    requireNumber(window.start, `${path}.start`, 6, 20);
+    requireNumber(window.end, `${path}.end`, window.start, 20);
+    if (window.end - window.start < 1e-9 || window.start < 6 || window.end > 20
+      || Math.abs(window.start * 2 - Math.round(window.start * 2)) > 1e-9
+      || Math.abs(window.end * 2 - Math.round(window.end * 2)) > 1e-9
+      || Math.abs(window.end - window.start - duration) > 1e-9) {
+      throw new TypeError(`报告数据不完整：${path} 必须保持原时长并使用日间半小时边界。`);
+    }
+  };
+  validateWindow(result.current, 'occupancyWindow.current');
+  if (Math.abs(result.current.start - zone.start) > 1e-9 || Math.abs(result.current.end - zone.end) > 1e-9) {
+    throw new TypeError('报告数据不完整：occupancyWindow.current 必须匹配场景中的当前时段。');
+  }
+  validateMetrics(result.current, 'occupancyWindow.current');
+  if (!Array.isArray(result.choices)) throw new TypeError('报告数据不完整：occupancyWindow.choices 必须是数组。');
+  if ((result.status === 'ready') !== (result.choices.length > 0)) {
+    throw new TypeError('报告数据不完整：occupancyWindow.status 与候选数量不一致。');
+  }
+  const starts = new Set();
+  const choices = result.choices.map((choice, index) => {
+    const path = `occupancyWindow.choices[${index}]`;
+    validateWindow(choice, path);
+    if (starts.has(choice.start)) throw new TypeError(`报告数据不完整：${path}.start 重复。`);
+    starts.add(choice.start);
+    requireNumber(choice.shiftHours, `${path}.shiftHours`, -result.maxShiftHours, result.maxShiftHours);
+    if (Math.abs(choice.start - zone.start - choice.shiftHours) > 1e-9) {
+      throw new TypeError(`报告数据不完整：${path}.shiftHours 与时段不一致。`);
+    }
+    requireNumber(choice.scheduledHours, `${path}.scheduledHours`);
+    requireNumber(choice.baselinePersonHours, `${path}.baselinePersonHours`);
+    requireNumber(choice.proposalPersonHours, `${path}.proposalPersonHours`);
+    requireNumber(choice.baselineShadeFraction, `${path}.baselineShadeFraction`, 0, 1);
+    requireNumber(choice.proposalShadeFraction, `${path}.proposalShadeFraction`, 0, 1);
+    requireNumber(choice.proposalChangePersonHours, `${path}.proposalChangePersonHours`, -Infinity);
+    requireNumber(choice.avoidedPersonHours, `${path}.avoidedPersonHours`);
+    validateMetrics({ ...choice, scheduledHours: choice.scheduledHours }, path);
+    if (Math.abs(choice.scheduledHours - result.current.scheduledHours) > 1e-9
+      || Math.abs(choice.proposalChangePersonHours - (choice.proposalPersonHours - result.current.proposalPersonHours)) > 1e-7
+      || Math.abs(choice.avoidedPersonHours - (choice.baselinePersonHours - choice.proposalPersonHours)) > 1e-7) {
+      throw new TypeError(`报告数据不完整：${path} 与当前日间时长或变化量不一致。`);
+    }
+    return choice;
+  }).sort((left, right) => left.start - right.start);
+  return { zone, result, choices, previewOnly };
+}
+
 function decodeSvgEntities(value) {
   const named = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]]);
   return value.replace(/&(?:#(x[\da-f]+|\d+)|(amp|lt|gt|quot|apos));/gi, (_entity, numeric, name) => {
@@ -696,6 +778,43 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
   </section>`;
 }
 
+function occupancyWindowSection(scene, occupancyWindow, sectionNumber) {
+  const { zone, result, choices, previewOnly } = occupancyWindow;
+  const difference = value => Math.abs(value) < 0.005 ? '与当前相同'
+    : `${value < 0 ? '少' : '多'} ${number(Math.abs(value))} 人时`;
+  const currentRow = `<tr>
+    <th scope="row">当前 ${escapeHtml(timeLabel(result.current.start))}–${escapeHtml(timeLabel(result.current.end))}</th>
+    <td class="numeric">${number(result.current.baselinePersonHours)}</td>
+    <td class="numeric">${number(result.current.proposalPersonHours)}</td>
+    <td class="numeric">基准</td>
+    <td class="numeric">${number(result.current.scheduledHours)} h</td>
+  </tr>`;
+  const choiceRows = choices.map(choice => `<tr>
+    <th scope="row">${escapeHtml(timeLabel(choice.start))}–${escapeHtml(timeLabel(choice.end))}<small>平移 ${choice.shiftHours > 0 ? '+' : ''}${number(choice.shiftHours, 1)} h</small></th>
+    <td class="numeric">${number(choice.baselinePersonHours)}</td>
+    <td class="numeric">${number(choice.proposalPersonHours)}</td>
+    <td class="numeric">${escapeHtml(difference(choice.proposalChangePersonHours))}</td>
+    <td class="numeric">${number(choice.scheduledHours)} h</td>
+  </tr>`).join('');
+  const emptyStatus = result.status === 'inactive-zone' ? '该活动组的人数假设为零，没有可比较的人时。'
+    : result.status === 'no-daylight' ? '当前活动窗口没有模型中的日间占用。'
+      : '平移范围内没有保持相同日间占用时长的候选窗口。';
+  return `<section aria-labelledby="occupancy-window-heading">
+    <div class="section-number">${sectionNumber} / 活动时段比较</div>
+    <h2 id="occupancy-window-heading">${escapeHtml(zone.label)} · 等时窗口的直射人时</h2>
+    <p>${escapeHtml(scene.site.date)} · ${number(zone.people, Number.isInteger(zone.people) ? 0 : 1)} 人 · 当前 ${escapeHtml(timeLabel(result.current.start))}–${escapeHtml(timeLabel(result.current.end))} · 允许平移范围 ±${number(result.maxShiftHours, 1)} 小时。</p>
+    ${previewOnly ? '<p class="note">只读日期预览：此表是该日期与当前树冠假设下的条件比较，不会应用候选日程。</p>' : ''}
+    ${result.status === 'ready' ? `<div class="table-wrap">
+      <table class="compact-table">
+        <caption>只分析此活动区；固定设施。每个候选只与同一采样下的当前窗口比较，不代表现实日程可调整。</caption>
+        <thead><tr><th scope="col">活动窗口</th><th scope="col">没有新增设施 / 人时</th><th scope="col">当前设施方案 / 人时</th><th scope="col">相对当前时段</th><th scope="col">日间占用</th></tr></thead>
+        <tbody>${currentRow}${choiceRows}</tbody>
+      </table>
+    </div>` : `<p class="note">${escapeHtml(emptyStatus)}</p>`}
+    <p class="note">结果是按人数、场地、设施和活动持续时间固定的直接日照情景比较；不预测温度、舒适度或健康风险，也不会自动选择时段。</p>
+  </section>`;
+}
+
 function phaseCheckSection(scene, phaseCheck) {
   if (!phaseCheck) return '';
   const rangesById = new Map(phaseCheck.zoneRanges.map(range => [range.id, range]));
@@ -843,7 +962,7 @@ function floorCheckSection(scene, floorCheck) {
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, resolution, floorCheck }) {
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, floorCheck }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -853,6 +972,9 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const hasSensitivity = sensitivity !== null;
   const hasCalendar = calendar !== undefined && calendar !== null;
   const calendarEntries = hasCalendar ? validateCalendar(scene, calendar) : null;
+  const hasOccupancyWindow = occupancyWindow !== undefined && occupancyWindow !== null;
+  const validatedOccupancyWindow = hasOccupancyWindow
+    ? validateOccupancyWindow(scene, occupancyWindow, occupancyWindowPreviewOnly) : null;
   const hasResolution = resolution !== undefined && resolution !== null;
   const resolutionEntries = hasResolution ? validateResolution(scene, resolution) : null;
   const phaseCheck = hasResolution && resolution.phaseCheck !== undefined
@@ -873,13 +995,15 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const improvement = comparison.baseline.totalPersonHours > 0
     ? `相对基准减少 ${number(comparison.improvementPercent)}%`
     : '基准直射人时为 0；相对减少比例不适用。';
-  const facilitySectionNumber = String(3 + Number(hasSensitivity) + Number(hasCalendar)).padStart(2, '0');
+  const facilitySectionNumber = String(3 + Number(hasSensitivity) + Number(hasCalendar) + Number(hasOccupancyWindow)).padStart(2, '0');
   const methodSectionNumber = String(Number(facilitySectionNumber) + 1).padStart(2, '0');
   const sourcesSectionNumber = String(Number(methodSectionNumber) + 1).padStart(2, '0');
   const calendarSectionNumber = String(3 + Number(hasSensitivity)).padStart(2, '0');
   const optionalSections = [
     hasSensitivity ? sensitivitySection(scene, alternatives, sensitivity) : '',
     hasCalendar ? calendarSection(scene, calendar, calendarEntries, offset, calendarSectionNumber) : '',
+    hasOccupancyWindow ? occupancyWindowSection(scene, validatedOccupancyWindow,
+      String(3 + Number(hasSensitivity) + Number(hasCalendar)).padStart(2, '0')) : '',
     hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget, phaseCheck) : '',
     hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : ''
   ].filter(Boolean).join('\n\n  ');

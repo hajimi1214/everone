@@ -564,6 +564,7 @@ async function compareOccupancyWindows() {
   state.occupancyWindowBusy = true;
   state.occupancyWindowResult = null;
   state.occupancyWindowRevision = revision;
+  syncReportButton();
   $('#occupancy-window-compare').disabled = true;
   $('#occupancy-window-status').classList.remove('has-error');
   $('#occupancy-window-status').textContent = state.calendarPreview
@@ -584,6 +585,7 @@ async function compareOccupancyWindows() {
   } finally {
     state.occupancyWindowBusy = false;
     syncCalculationControls();
+    syncReportButton();
   }
 }
 
@@ -677,7 +679,7 @@ function updateZoneScores() {
 
 function syncReportButton() {
   $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy
-    || state.calendarBusy || state.resolutionBusy;
+    || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy;
 }
 
 function clearResolution() {
@@ -1088,7 +1090,7 @@ async function importFile(file) {
 }
 
 async function exportReport() {
-  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy) { notify('请等当前日照结果更新后导出报告。'); return; }
+  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy) { notify('请等当前日照或时段比较更新后导出报告。'); return; }
   try {
     const { createReportHtml } = await import('./report.mjs');
     const scene = activeScene();
@@ -1097,7 +1099,7 @@ async function exportReport() {
     view.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, baseline: false });
     const svgMarkup = new XMLSerializer().serializeToString(svg);
     view.destroy();
-    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined });
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;

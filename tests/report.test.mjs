@@ -4,6 +4,7 @@ import { analyzePlan, comparePlans, optimizePlan } from '../public/engine/analys
 import { optimizeWithShadeFloor } from '../public/engine/floor.mjs';
 import { compareDates } from '../public/engine/calendar.mjs';
 import { compareResolutions } from '../public/engine/resolution.mjs';
+import { compareOccupancyWindows } from '../public/engine/windows.mjs';
 import { cloneScene, sampleScene } from '../public/presets.mjs';
 import { createReportHtml } from '../public/report.mjs';
 
@@ -53,6 +54,14 @@ function reportCalendar(input, dates = ['2026-06-21']) {
     stepMinutes: comparison.proposal.stepMinutes,
     cellSize: comparison.proposal.cellSize
   };
+}
+
+function reportOccupancyWindow() {
+  const scene = cloneScene(sampleScene);
+  scene.objects = optimizePlan(scene, { count: 2, kind: 'sail', objective: 'fair' }).objects;
+  const comparison = comparePlans(scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const occupancyWindow = compareOccupancyWindows(scene, { zoneId: 'child-play', maxShiftHours: 1.5 });
+  return { scene, comparison, occupancyWindow };
 }
 
 function rowContaining(html, text) {
@@ -822,4 +831,58 @@ test('report exposes a small fine-resolution floor miss for the unchanged applie
   assert.match(section, /细采样下未全部达到 5\.00% 底线/);
   assert.match(section, /公交候车（1\.00 m：−0\.41 个百分点）/);
   assert.match(section, /距底线/);
+});
+
+test('report preserves all occupancy-window choices including worse and unchanged windows', () => {
+  const input = reportOccupancyWindow();
+  assert.equal(input.occupancyWindow.status, 'ready');
+  const html = createReportHtml({ ...input, occupancyWindow: input.occupancyWindow });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.ok(section);
+  assert.match(section, /儿童游戏 · 等时窗口的直射人时/);
+  assert.match(section, /12:00–16:00/);
+  assert.match(section, /13:30–17:30/);
+  assert.match(section, /多 /);
+  assert.match(section, /与当前相同/);
+  assert.doesNotMatch(section, /<button|<script|href=/i);
+});
+
+test('report marks occupancy-window date previews as read-only and escapes labels', () => {
+  const input = reportOccupancyWindow();
+  input.scene.zones.find(zone => zone.id === 'child-play').label = '<img src=x onerror=alert(1)>';
+  const html = createReportHtml({ ...input, occupancyWindow: input.occupancyWindow, occupancyWindowPreviewOnly: true });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.match(section, /只读日期预览/);
+  assert.match(section, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(section, /<img|<button|<script/i);
+});
+
+test('report preserves non-ready occupancy-window statuses without candidate rows', () => {
+  const input = reportOccupancyWindow();
+  input.scene.zones.find(zone => zone.id === 'child-play').people = 0;
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  input.occupancyWindow = compareOccupancyWindows(input.scene, { zoneId: 'child-play', maxShiftHours: 1.5 });
+  assert.equal(input.occupancyWindow.status, 'inactive-zone');
+  const html = createReportHtml({ ...input, occupancyWindow: input.occupancyWindow });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.match(section, /人数假设为零/);
+  assert.doesNotMatch(section, /<table/);
+});
+
+test('report rejects unknown groups, repeated candidates, and inconsistent person-hours', () => {
+  const input = reportOccupancyWindow();
+  const unknown = structuredClone(input.occupancyWindow);
+  unknown.zoneId = 'not-in-scene';
+  assert.throws(() => createReportHtml({ ...input, occupancyWindow: unknown }), /zoneId 必须引用场景/);
+
+  const duplicate = structuredClone(input.occupancyWindow);
+  duplicate.choices.push({ ...duplicate.choices[0], start: duplicate.choices[0].start });
+  assert.throws(() => createReportHtml({ ...input, occupancyWindow: duplicate }), /start 重复/);
+
+  const inconsistent = structuredClone(input.occupancyWindow);
+  inconsistent.choices[0].proposalPersonHours += 1;
+  assert.throws(() => createReportHtml({ ...input, occupancyWindow: inconsistent }), /proposalPersonHours 与人数/);
 });
