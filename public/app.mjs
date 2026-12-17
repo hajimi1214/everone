@@ -7,6 +7,7 @@ import { compareOccupancyRanges } from './engine/sensitivity.mjs';
 import { compareDates } from './engine/calendar.mjs';
 import { summarizeDistribution } from './distribution.mjs';
 import { compareResolutions } from './engine/resolution.mjs';
+import { compareTemporalSensitivity } from './engine/temporal-sensitivity.mjs';
 import { comparePlans } from './engine/analysis.mjs';
 import { compareFacilityRemovalEffects } from './engine/marginal.mjs';
 import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
@@ -59,6 +60,10 @@ const state = {
   resolutionRequestId: 0,
   resolutionBusy: false,
   resolution: null,
+  temporalSensitivityRequestId: 0,
+  temporalSensitivityBusy: false,
+  temporalSensitivityWorkerTimedOut: false,
+  temporalSensitivity: null,
   occupancyWindowRequestId: 0,
   occupancyWindowBusy: false,
   occupancyWindowWorkerTimedOut: false,
@@ -281,6 +286,7 @@ function runTask(type, payload, timeoutMs = 5000) {
       worker?.terminate();
       if (type === 'occupancyWindows') state.occupancyWindowWorkerTimedOut = true;
       if (type === 'facilityRemoval') state.facilityRemovalWorkerTimedOut = true;
+      if (type === 'temporalSensitivity') state.temporalSensitivityWorkerTimedOut = true;
       const timeoutError = new Error('本地计算线程超时。');
       timeoutError.code = 'WORKER_TIMEOUT';
       task.reject(timeoutError);
@@ -296,6 +302,7 @@ function runTask(type, payload, timeoutMs = 5000) {
 
 function fallbackTask(type, payload) {
   if (type === 'facilityRemoval') return Promise.resolve(compareFacilityRemovalEffects(payload.scene, payload.options));
+  if (type === 'temporalSensitivity') return Promise.resolve(compareTemporalSensitivity(payload.scene));
   if (type === 'resolution') return Promise.resolve(compareResolutions(payload.scene, {
     minimumShadeFraction: payload.minimumShadeFraction
   }));
@@ -322,12 +329,24 @@ async function compute(type, payload) {
     if (!state.worker) throw new Error('逐设施分析线程无法重启；请刷新页面后再试。');
     state.facilityRemovalWorkerTimedOut = false;
   }
+  if (type === 'temporalSensitivity' && state.temporalSensitivityWorkerTimedOut) {
+    state.worker = createWorker();
+    if (!state.worker) throw new Error('时间采样核对线程无法重启；请刷新页面后再试。');
+    state.temporalSensitivityWorkerTimedOut = false;
+  }
   if (!state.worker) return fallbackTask(type, payload);
-  const timeout = type === 'floor' || type === 'occupancyWindows' || type === 'facilityRemoval' ? 30000 : 5000;
+  const timeout = type === 'floor' || type === 'occupancyWindows' || type === 'facilityRemoval'
+    || type === 'temporalSensitivity' ? 30000 : 5000;
   try { return await runTask(type, payload, timeout); }
   catch (error) {
     if (!state.worker) {
       if (type === 'occupancyWindows') state.occupancyWindowWorkerTimedOut = true;
+      if (type === 'temporalSensitivity') {
+        state.temporalSensitivityWorkerTimedOut = error.code === 'WORKER_TIMEOUT';
+        throw new Error(error.code === 'WORKER_TIMEOUT'
+          ? '时间采样核对用时过长；线程已停止，没有在页面中重新计算。'
+          : `时间采样核对线程已停止，没有在页面中重新计算：${error.message}`);
+      }
       if (type === 'floor' && error.code === 'WORKER_TIMEOUT') {
         throw new Error('保底方案搜索用时过长；当前场景候选位置太多，请减少区域或改用现有两种方案。');
       }
@@ -479,7 +498,7 @@ function renderFacilityRemoval() {
     message: state.facilityRemovalMessage
   });
   const otherCalculationBusy = state.analysisBusy || state.optimizerBusy || state.calendarBusy
-    || state.resolutionBusy || state.occupancyWindowBusy;
+    || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy;
   $('#facility-removal-run').disabled = state.facilityRemovalBusy || otherCalculationBusy
     || !activeScene().objects.some((object) => object.added);
 }
@@ -494,7 +513,7 @@ function clearFacilityRemoval(message = '') {
 
 async function analyzeFacilityRemovalEffects() {
   if (state.facilityRemovalBusy || state.analysisBusy || state.optimizerBusy || state.calendarBusy
-    || state.resolutionBusy || state.occupancyWindowBusy) return;
+    || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy) return;
   const scene = structuredClone(activeScene());
   if (!scene.objects.some((object) => object.added)) return;
   const requestId = ++state.facilityRemovalRequestId;
@@ -539,13 +558,20 @@ function syncCalculationControls() {
   $('#occupancy-window-availability-end').disabled = state.occupancyWindowBusy;
   $('#occupancy-window-allowed-starts').disabled = state.occupancyWindowBusy;
   $('#occupancy-window-compare').disabled = state.scene.zones.length === 0 || state.occupancyWindowBusy
-    || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.facilityRemovalBusy;
+    || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy
+    || state.temporalSensitivityBusy || state.facilityRemovalBusy;
   $('#calendar-compare').disabled = state.calendarBusy || state.analysisBusy
-    || state.optimizerBusy || state.resolutionBusy || state.occupancyWindowBusy || state.facilityRemovalBusy;
+    || state.optimizerBusy || state.resolutionBusy || state.temporalSensitivityBusy
+    || state.occupancyWindowBusy || state.facilityRemovalBusy;
   $('#plan-button').disabled = state.analysisBusy || state.optimizerBusy
-    || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy || state.facilityRemovalBusy;
+    || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy
+    || state.occupancyWindowBusy || state.facilityRemovalBusy;
   $('#resolution-button').disabled = state.resolutionBusy || state.analysisBusy
-    || state.optimizerBusy || state.calendarBusy || state.occupancyWindowBusy || state.facilityRemovalBusy;
+    || state.temporalSensitivityBusy || state.optimizerBusy || state.calendarBusy
+    || state.occupancyWindowBusy || state.facilityRemovalBusy;
+  $('#temporal-sensitivity-button').disabled = state.temporalSensitivityBusy || state.analysisBusy
+    || state.optimizerBusy || state.calendarBusy || state.resolutionBusy
+    || state.occupancyWindowBusy || state.facilityRemovalBusy;
   $$('[id^="calendar-date-"]').forEach(input => { input.disabled = state.calendarBusy; });
   $('#calendar-tree-mode').disabled = state.calendarBusy;
   $$('#calendar-tree-fields input').forEach(input => { input.disabled = state.calendarBusy; });
@@ -561,7 +587,8 @@ function clearOccupancyWindows(message = '这是一个可撤销的日程假设�
   state.occupancyWindowRevision = state.analysisRevision;
   const button = $('#occupancy-window-compare');
   if (button) button.disabled = !state.scene?.zones.length || state.occupancyWindowBusy
-    || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.facilityRemovalBusy;
+    || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy
+    || state.temporalSensitivityBusy || state.facilityRemovalBusy;
   const range = $('#occupancy-window-range');
   if (range) range.disabled = state.occupancyWindowBusy;
   const status = $('#occupancy-window-status');
@@ -690,7 +717,7 @@ function renderOccupancyWindowResult(result, scene) {
 
 async function compareOccupancyWindows() {
   if (!state.scene || state.occupancyWindowBusy || state.analysisBusy || state.optimizerBusy
-    || state.calendarBusy || state.resolutionBusy || state.facilityRemovalBusy) return;
+    || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy || state.facilityRemovalBusy) return;
   const zoneId = $('#occupancy-window-zone').value;
   if (!zoneId) {
     $('#occupancy-window-status').textContent = '请先添加一个活动区域。';
@@ -834,13 +861,14 @@ function updateZoneScores() {
 
 function syncReportButton() {
   $('#report-button').disabled = !state.comparison || state.analysisBusy || state.optimizerBusy
-    || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy;
+    || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy;
 }
 
 function clearResolution() {
   state.resolutionRequestId += 1;
   state.resolutionBusy = false;
   state.resolution = null;
+  clearTemporalSensitivity();
   $('#resolution-button').disabled = false;
   $('#resolution-button').setAttribute('aria-expanded', 'false');
   $('#resolution-panel').hidden = true;
@@ -849,9 +877,26 @@ function clearResolution() {
   syncReportButton();
 }
 
+function clearTemporalSensitivity() {
+  state.temporalSensitivityRequestId += 1;
+  state.temporalSensitivityBusy = false;
+  state.temporalSensitivity = null;
+  const button = $('#temporal-sensitivity-button');
+  if (button) {
+    button.disabled = false;
+    button.setAttribute('aria-expanded', 'false');
+  }
+  const panel = $('#temporal-sensitivity-panel');
+  if (panel) panel.hidden = true;
+  $('#temporal-sensitivity-results')?.replaceChildren();
+  const ready = $('#temporal-sensitivity-ready');
+  if (ready) ready.hidden = true;
+  syncReportButton();
+}
+
 async function checkResolution() {
   if (state.resolutionBusy || state.analysisBusy || state.optimizerBusy || state.calendarBusy
-    || state.occupancyWindowBusy || state.facilityRemovalBusy || !state.comparison) return;
+    || state.temporalSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy || !state.comparison) return;
   const panel = $('#resolution-panel');
   panel.hidden = !panel.hidden;
   $('#resolution-button').setAttribute('aria-expanded', String(!panel.hidden));
@@ -973,6 +1018,81 @@ async function checkResolution() {
   } finally {
     if (requestId === state.resolutionRequestId) {
       state.resolutionBusy = false;
+      syncCalculationControls();
+      syncReportButton();
+    }
+  }
+}
+
+async function checkTemporalSensitivity() {
+  if (state.temporalSensitivityBusy || state.analysisBusy || state.optimizerBusy || state.calendarBusy
+    || state.resolutionBusy || state.occupancyWindowBusy || state.facilityRemovalBusy || !state.comparison) return;
+  const panel = $('#temporal-sensitivity-panel');
+  panel.hidden = !panel.hidden;
+  $('#temporal-sensitivity-button').setAttribute('aria-expanded', String(!panel.hidden));
+  if (panel.hidden || state.temporalSensitivity) return;
+  const requestId = ++state.temporalSensitivityRequestId;
+  const revision = state.analysisRevision;
+  const scene = structuredClone(activeScene());
+  state.temporalSensitivityBusy = true;
+  syncCalculationControls();
+  syncReportButton();
+  $('#temporal-sensitivity-status').textContent = '固定布局，按五种中点时间步长重算中…';
+  try {
+    const result = await compute('temporalSensitivity', { scene });
+    if (requestId !== state.temporalSensitivityRequestId || revision !== state.analysisRevision) return;
+    const totals = result.entries.map(entry => entry.comparison.proposal.totalPersonHours);
+    const minimum = Math.min(...totals);
+    const maximum = Math.max(...totals);
+    const activeSets = result.entries.map(entry => entry.comparison.proposal.zones
+      .filter(metric => scene.zones.some(zone => zone.id === metric.id && zone.people > 0)
+        && metric.scheduledHours > 0)
+      .map(metric => metric.id).sort().join('\n'));
+    const changedActivity = activeSets.some(value => value !== activeSets[0]);
+    const totalSummary = totals.every(value => value === 0)
+      ? '五种步长下方案直射人时均为 0.00 人·小时'
+      : `五种步长下方案直射人时为 ${formatNumber(minimum, 2)}–${formatNumber(maximum, 2)} 人·小时`;
+    $('#temporal-sensitivity-status').textContent = `${totalSummary}；${changedActivity ? '有效日间占用组随步长变化' : '有效日间占用组保持一致'}。这是敏感性范围，不是误差界。`;
+    const row = (values, header = false) => {
+      const tr = document.createElement('tr');
+      values.forEach((value, index) => {
+        const cell = document.createElement(header || index === 0 ? 'th' : 'td');
+        if (header) cell.scope = 'col'; else if (index === 0) cell.scope = 'row';
+        cell.textContent = value;
+        tr.append(cell);
+      });
+      return tr;
+    };
+    const table = document.createElement('table');
+    table.className = 'resolution-table';
+    const caption = document.createElement('caption');
+    caption.textContent = '固定布局、2 米空间格网；只改变中点时间步长，不重新优化。“—”表示无人或没有日间占用。';
+    const head = document.createElement('thead');
+    head.append(row(['时间步长', ...result.entries.map(entry => `${entry.stepMinutes} 分钟`)], true));
+    const body = document.createElement('tbody');
+    body.append(row(['全体方案直射人时', ...totals.map(value => formatNumber(value, 2))]));
+    body.append(row(['相对现状减少人时', ...result.entries.map(entry => formatNumber(entry.comparison.avoidedPersonHours, 2))]));
+    for (const zone of scene.zones) {
+      body.append(row([
+        `${zone.label} · 日间占用 / 直射人时 / 遮蔽`,
+        ...result.entries.map(entry => {
+          const metric = entry.comparison.proposal.zones.find(candidate => candidate.id === zone.id);
+          if (zone.people <= 0 || metric.scheduledHours <= 0) return '—';
+          return `${formatNumber(metric.scheduledHours, 2)}h / ${formatNumber(metric.personHours, 2)} 人·h / ${formatNumber(metric.shadeFraction * 100, 1)}%`;
+        })
+      ]));
+    }
+    table.append(caption, head, body);
+    $('#temporal-sensitivity-results').replaceChildren(table);
+    state.temporalSensitivity = result;
+    $('#temporal-sensitivity-ready').hidden = false;
+  } catch (error) {
+    if (requestId === state.temporalSensitivityRequestId) {
+      $('#temporal-sensitivity-status').textContent = `时间敏感性核对未完成：${error.message}`;
+    }
+  } finally {
+    if (requestId === state.temporalSensitivityRequestId) {
+      state.temporalSensitivityBusy = false;
       syncCalculationControls();
       syncReportButton();
     }
@@ -1247,7 +1367,11 @@ async function importFile(file) {
 }
 
 async function exportReport() {
-  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy) { notify('请等当前日照或时段比较更新后导出报告。'); return; }
+  if (!state.comparison || state.analysisBusy || state.optimizerBusy || state.calendarBusy
+    || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy) {
+    notify('请等当前日照或采样核对更新后导出报告。');
+    return;
+  }
   try {
     const { createReportHtml } = await import('./report.mjs');
     const scene = activeScene();
@@ -1266,7 +1390,7 @@ async function exportReport() {
         diagramView.destroy();
       }
     }
-    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined, layoutStudy, routeStudyExcluded: state.routeStudy?.hasRoute() ?? false });
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, temporalSensitivity: state.temporalSensitivity ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined, layoutStudy, routeStudyExcluded: state.routeStudy?.hasRoute() ?? false });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -1602,7 +1726,7 @@ function returnFromCalendarPreview() {
 
 async function compareCalendarDates() {
   if (state.calendarBusy || state.analysisBusy || state.optimizerBusy || state.resolutionBusy
-    || state.occupancyWindowBusy || state.facilityRemovalBusy) {
+    || state.temporalSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy) {
     notify('请等当前场地计算完成，再比较日期。');
     return;
   }
@@ -1668,6 +1792,7 @@ function escapeHtml(value) {
 
 function bind() {
   $('#resolution-button').addEventListener('click', checkResolution);
+  $('#temporal-sensitivity-button').addEventListener('click', checkTemporalSensitivity);
   $('#occupancy-window-compare').addEventListener('click', compareOccupancyWindows);
   $('#occupancy-window-zone').addEventListener('change', () => clearOccupancyWindows());
   $('#occupancy-window-range').addEventListener('input', (event) => {
@@ -1732,7 +1857,7 @@ function bind() {
   }));
   $('#plan-button').addEventListener('click', async () => {
     if (state.optimizerBusy || state.analysisBusy || state.calendarBusy
-      || state.resolutionBusy || state.occupancyWindowBusy || state.facilityRemovalBusy) return;
+      || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy) return;
     if (state.objective === 'floor') {
       const rawTarget = $('#shade-floor-input').value.trim();
       const targetPercent = Number(rawTarget);
@@ -1846,7 +1971,7 @@ async function start() {
       document,
       getScene: () => state.scene,
       isPreview: () => state.calendarPreview !== null,
-      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
       onLoad(scene, slot) {
         const changed = replaceScene(scene, `已载入手工摆法 ${slot}；可撤销`, true, () => {
           state.baseline = false;
@@ -1869,7 +1994,7 @@ async function start() {
       getScene: activeScene,
       getHour: () => state.hour,
       getLayer: () => state.layer,
-      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
       isPreview: () => state.calendarPreview !== null,
       preparePick() {
         state.placing = null;

@@ -118,6 +118,13 @@
             <div id="resolution-results"></div>
             <p class="resolution-note">相位范围来自区域边界起算的 16 个预设格网偏移；它不是概率样本、误差界或实测真值。两类核对都固定设施布局，细采样也不保证更接近真实场地。</p>
           </div>
+          <button class="resolution-button" id="temporal-sensitivity-button" type="button" aria-expanded="false">核对时间采样 <span aria-hidden="true">↗</span></button>
+          <p class="resolution-ready" id="temporal-sensitivity-ready" role="status" hidden>已完成；时间核对会随方案报告导出。</p>
+          <div class="resolution-panel" id="temporal-sensitivity-panel" hidden>
+            <p class="resolution-status" id="temporal-sensitivity-status">固定当前布局，比较不同中点时间步长下的直射日照。</p>
+            <div id="temporal-sensitivity-results"></div>
+            <p class="resolution-note">使用 2 米空间格网，只改变 30、15、10、5、1 分钟中点时间步长。差异是选定采样下的敏感性比较，不是误差界或实测真值；较细步长不保证更接近真实场地。主分析仍用 30 分钟；核对不改变场景或布局。</p>
+          </div>
         </section>
         <details class="facility-removal-card" id="facility-removal-card">
           <summary><span>每座新增设施单独改变了什么？</span><small>ONE-AT-A-TIME / MARGINAL</small></summary>

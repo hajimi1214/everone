@@ -229,6 +229,32 @@ function validateResolution(scene, resolution) {
   });
 }
 
+function validateTemporalSensitivity(scene, temporalSensitivity) {
+  if (!isRecord(temporalSensitivity)) {
+    throw new TypeError('报告数据不完整：temporalSensitivity 必须是对象。');
+  }
+  requireNumber(temporalSensitivity.cellSize, 'temporalSensitivity.cellSize', Number.MIN_VALUE);
+  if (temporalSensitivity.cellSize !== 2) {
+    throw new TypeError('报告数据不完整：temporalSensitivity.cellSize 必须为 2 米。');
+  }
+  const expectedSteps = [30, 15, 10, 5, 1];
+  if (!Array.isArray(temporalSensitivity.entries) || temporalSensitivity.entries.length !== expectedSteps.length) {
+    throw new TypeError(`报告数据不完整：temporalSensitivity.entries 数量必须恰为 ${expectedSteps.length} 个。`);
+  }
+  return temporalSensitivity.entries.map((entry, index) => {
+    const path = `temporalSensitivity.entries[${index}]`;
+    if (!isRecord(entry)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+    requireNumber(entry.stepMinutes, `${path}.stepMinutes`, Number.MIN_VALUE);
+    if (entry.stepMinutes !== expectedSteps[index]) {
+      throw new TypeError(`报告数据不完整：${path}.stepMinutes 必须依序为 30、15、10、5、1 分钟。`);
+    }
+    const layouts = validateCalendarComparison(
+      scene, entry.comparison, `${path}.comparison`, entry.stepMinutes, temporalSensitivity.cellSize
+    );
+    return { stepMinutes: entry.stepMinutes, comparison: entry.comparison, ...layouts };
+  });
+}
+
 function validatePhaseCheck(scene, phaseCheck) {
   if (!isRecord(phaseCheck)) throw new TypeError('报告数据不完整：resolution.phaseCheck 必须是对象。');
   requireNumber(phaseCheck.cellSize, 'resolution.phaseCheck.cellSize', Number.MIN_VALUE);
@@ -1024,6 +1050,36 @@ function resolutionSection(scene, resolution, entries, floorTarget = null, phase
   </section>`;
 }
 
+function temporalSensitivitySection(scene, temporalSensitivity, entries) {
+  const stepValues = entries.map(entry => number(entry.comparison.proposal.totalPersonHours));
+  const personHourRows = scene.zones.map(zone => `<tr>
+    <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
+    ${entries.map(entry => {
+      const metric = entry.proposal.get(zone.id);
+      return metric.scheduledHours > 0 && zone.people > 0
+        ? `<td class="numeric">${number(metric.scheduledHours)} h / ${number(metric.personHours)} 人·小时 / ${number(metric.shadeFraction * 100)}%</td>`
+        : '<td class="numeric">—</td>';
+    }).join('')}
+  </tr>`).join('');
+
+  return `<section aria-labelledby="temporal-sensitivity-heading">
+    <h2 id="temporal-sensitivity-heading">时间步长敏感性核对</h2>
+    <p>固定当前场景与设施布局，以 ${number(temporalSensitivity.cellSize)} 米空间格网和中点时间采样分别重算；不重新优化。方案直射人时在这五个选定步长下为 ${number(Math.min(...stepValues))}–${number(Math.max(...stepValues))} 人·小时。</p>
+    <div class="table-wrap">
+      <table>
+        <caption>各行是一个选定步长下的模型结果；组别单元格依次为日间占用 / 直射人时 / 活动区平均遮蔽比例。“—”表示无人或没有日间占用。</caption>
+        <thead><tr><th scope="col">使用群体 / ID</th>${entries.map(entry => `<th scope="col" class="numeric">${number(entry.stepMinutes)} 分钟</th>`).join('')}</tr></thead>
+        <tbody>
+          <tr><th scope="row">全体方案直射人时</th>${stepValues.map(value => `<td class="numeric">${value} 人·小时</td>`).join('')}</tr>
+          <tr><th scope="row">相对现状减少人时</th>${entries.map(entry => `<td class="numeric">${number(entry.comparison.avoidedPersonHours)} 人·小时</td>`).join('')}</tr>
+          ${personHourRows || '<tr><td colspan="6" class="empty">未设置使用区域。</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    <p class="note">各步长差异是选定中点采样下的敏感性比较，不是误差界、置信区间或实测真值；较细步长不保证单调收敛或更接近现场。30 分钟仍是主分析默认值。</p>
+  </section>`;
+}
+
 function floorCheckSection(scene, floorCheck) {
   const labels = {
     feasible: '找到达标布局',
@@ -1061,7 +1117,7 @@ function floorCheckSection(scene, floorCheck) {
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, floorCheck, layoutStudy, routeStudyExcluded = false }) {
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, temporalSensitivity, floorCheck, layoutStudy, routeStudyExcluded = false }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -1078,6 +1134,9 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const resolutionEntries = hasResolution ? validateResolution(scene, resolution) : null;
   const phaseCheck = hasResolution && resolution.phaseCheck !== undefined
     ? validatePhaseCheck(scene, resolution.phaseCheck) : null;
+  const hasTemporalSensitivity = temporalSensitivity !== undefined && temporalSensitivity !== null;
+  const temporalSensitivityEntries = hasTemporalSensitivity
+    ? validateTemporalSensitivity(scene, temporalSensitivity) : null;
   const hasFloorCheck = floorCheck !== undefined && floorCheck !== null;
   const validatedFloorCheck = hasFloorCheck ? validateFloorCheck(scene, floorCheck) : null;
   const hasLayoutStudy = layoutStudy !== undefined && layoutStudy !== null;
@@ -1106,6 +1165,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
     hasOccupancyWindow ? occupancyWindowSection(scene, validatedOccupancyWindow,
       String(3 + Number(hasSensitivity) + Number(hasCalendar)).padStart(2, '0')) : '',
     hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget, phaseCheck) : '',
+    hasTemporalSensitivity ? temporalSensitivitySection(scene, temporalSensitivity, temporalSensitivityEntries) : '',
     hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : '',
     hasLayoutStudy ? layoutStudySection(validatedLayoutStudy, hour, offset) : ''
   ].filter(Boolean).join('\n\n  ');

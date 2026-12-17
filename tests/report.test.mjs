@@ -4,6 +4,7 @@ import { analyzePlan, comparePlans, optimizePlan } from '../public/engine/analys
 import { optimizeWithShadeFloor } from '../public/engine/floor.mjs';
 import { compareDates } from '../public/engine/calendar.mjs';
 import { compareResolutions } from '../public/engine/resolution.mjs';
+import { compareTemporalSensitivity } from '../public/engine/temporal-sensitivity.mjs';
 import { compareOccupancyWindows } from '../public/engine/windows.mjs';
 import { compareAvailableOccupancyWindows } from '../public/engine/availability-windows.mjs';
 import { compareLayouts } from '../public/layouts.mjs';
@@ -86,6 +87,10 @@ function calendarSectionOf(html) {
 
 function resolutionSectionOf(html) {
   return html.match(/<section aria-labelledby="resolution-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+}
+
+function temporalSensitivitySectionOf(html) {
+  return html.match(/<section aria-labelledby="temporal-sensitivity-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
 }
 
 function layoutStudySectionOf(html) {
@@ -783,6 +788,35 @@ test('resolution report records fixed-layout sampling sensitivity, changed weake
   const halfMetre = rowContaining(summaryRows, '0.50 m');
   assert.match(twoMetre, /公交候车（bus-queue）/);
   assert.ok(halfMetre.includes(`${attack.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}（older-rest）`));
+});
+
+test('temporal sensitivity report is optional, fixed-layout, and validates all five samples', () => {
+  const input = reportFixture();
+  const ordinary = createReportHtml(input);
+  assert.equal(temporalSensitivitySectionOf(ordinary), '');
+
+  const temporalSensitivity = compareTemporalSensitivity(input.scene);
+  const html = createReportHtml({ ...input, temporalSensitivity });
+  const section = temporalSensitivitySectionOf(html);
+  assert.match(section, /时间步长敏感性核对/);
+  assert.match(section, /30\.00 分钟[\s\S]*?15\.00 分钟[\s\S]*?10\.00 分钟[\s\S]*?5\.00 分钟[\s\S]*?1\.00 分钟/);
+  assert.match(section, /休憩长椅/);
+  assert.match(section, /不重新优化/);
+  assert.match(section, /不是误差界/);
+  assert.doesNotMatch(html, /<script\b/i);
+
+  const invalidCases = [
+    { pattern: /temporalSensitivity\.cellSize 必须为 2 米/, mutate: value => { value.cellSize = 1; } },
+    { pattern: /temporalSensitivity\.entries 数量必须恰为 5 个/, mutate: value => { value.entries.pop(); } },
+    { pattern: /stepMinutes 必须依序为 30、15、10、5、1 分钟/, mutate: value => { value.entries[1].stepMinutes = 20; } },
+    { pattern: /temporalSensitivity\.entries\[2\]\.comparison\.proposal 的采样设置/, mutate: value => { value.entries[2].comparison.proposal.cellSize = 1; } },
+    { pattern: /zones 必须完整覆盖全部区域/, mutate: value => { value.entries[3].comparison.proposal.zones.pop(); } }
+  ];
+  for (const { pattern, mutate } of invalidCases) {
+    const candidate = structuredClone(temporalSensitivity);
+    mutate(candidate);
+    assert.throws(() => createReportHtml({ ...input, temporalSensitivity: candidate }), pattern);
+  }
 });
 
 test('resolution report marks shade fractions and weakest group inapplicable during polar night', () => {

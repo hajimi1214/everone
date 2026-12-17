@@ -1,6 +1,7 @@
 import { analyzePlan, comparePlans, optimizePlan } from './engine/analysis.mjs';
 import { compareDates } from './engine/calendar.mjs';
 import { compareResolutions } from './engine/resolution.mjs';
+import { compareTemporalSensitivity } from './engine/temporal-sensitivity.mjs';
 import { optimizeWithShadeFloor } from './engine/floor.mjs';
 import { compareAvailableOccupancyWindows } from './engine/availability-windows.mjs';
 import { compareFacilityRemovalEffects } from './engine/marginal.mjs';
@@ -16,6 +17,7 @@ self.onmessage = (event) => {
     else if (type === 'resolution') result = compareResolutions(payload.scene, {
       minimumShadeFraction: payload.minimumShadeFraction
     });
+    else if (type === 'temporalSensitivity') result = compareTemporalSensitivity(payload.scene);
     else if (type === 'floor') result = optimizeWithShadeFloor(payload.scene, payload.options);
     else if (type === 'occupancyWindows') result = compareAvailableOccupancyWindows(payload.scene, payload.options);
     else if (type === 'facilityRemoval') result = compareFacilityRemovalEffects(payload.scene, payload.options);
