@@ -120,6 +120,18 @@
           <div class="timeline-legend"><span><i class="legend-unoccupied"></i> 未占用</span><span><i class="legend-night"></i> 无日间直射</span><span class="timeline-gradient-label"><i></i> 遮蔽多 → 直射多</span></div>
           <p class="timeline-note">颜色是该活动区域的面积平均，不代表每个人都站在阴影里；人数与时段来自输入假设。</p>
         </section>
+        <section class="occupancy-window-card" aria-labelledby="occupancy-window-title">
+          <div class="timeline-heading"><div><span class="panel-kicker">SAME PEOPLE / SAME DURATION</span><h2 id="occupancy-window-title">如果活动能换个时间？</h2></div></div>
+          <p class="timeline-intro">只移动一群人的活动时段，人数、停留时长和场地设施保持不变。看看当前摆法下，哪些同样日照时长的窗口会更阴凉。</p>
+          <div class="occupancy-window-controls">
+            <label for="occupancy-window-zone">选择活动组<select id="occupancy-window-zone"></select></label>
+            <label class="occupancy-window-range" for="occupancy-window-range">最多前后移动<output id="occupancy-window-range-readout" for="occupancy-window-range">±1.5 小时</output><input id="occupancy-window-range" type="range" min="0.5" max="3" step="0.5" value="1.5" /></label>
+            <button class="calendar-compare-button" id="occupancy-window-compare" type="button">比较可选时段 <span aria-hidden="true">↗</span></button>
+          </div>
+          <p class="occupancy-window-status" id="occupancy-window-status" role="status">这是一个可撤销的日程假设；若活动时间不能调整，请忽略这项比较。</p>
+          <div class="occupancy-window-results" id="occupancy-window-results" hidden></div>
+          <p class="occupancy-window-note">只移动所选活动组的整段时程，保留原时长和人数；仅比较模型中日间占用时长相同的窗口。表中是该组一天的直接日照人时，不含温度或舒适度，也不判断现实日程是否可调整。采用后可撤销。</p>
+        </section>
         <section class="calendar-card" aria-labelledby="calendar-title">
           <div class="calendar-heading"><div><span class="panel-kicker">SAME PLACE / DIFFERENT DATES</span><h2 id="calendar-title">同一摆法，换个日子呢？</h2></div></div>
           <p class="calendar-intro">六月接住人的阴影，十二月可能已经移开。选几个日期，检查眼前这套设施；不重新摆放，也不把几天的结果当成全年收益。</p>
