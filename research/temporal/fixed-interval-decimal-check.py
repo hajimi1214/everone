@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import json
 import subprocess
 from decimal import Decimal, ROUND_HALF_EVEN, getcontext
@@ -172,6 +173,63 @@ def trig_intervals():
     ]
 
 
+def verify_root_brackets():
+    study_path = ROOT / 'research/temporal/fixed-interval-isolation-study-v1.json'
+    study = json.loads(study_path.read_text(encoding='utf-8'))
+    for relative_path, expected_hash in study['sourceHashes'].items():
+        actual_hash = hashlib.sha256((ROOT / relative_path).read_bytes()).hexdigest()
+        if actual_hash != expected_hash:
+            raise AssertionError(f'Study source hash mismatch: {relative_path}')
+
+    endpoint_checks = 0
+    refined_root_checks = 0
+    for record in study['records']:
+        site = {
+            'latitude': record['latitude'],
+            'longitude': record['longitude'],
+            'utcOffset': record['utcOffset'],
+            'date': record['date']
+        }
+        for root in record['roots']:
+            lower = Decimal.from_float(root['lower'])
+            upper = Decimal.from_float(root['upper'])
+            lower_derivative = solar_up(site, lower)[1]
+            lower_sign = 1 if lower_derivative > 0 else -1 if lower_derivative < 0 else 0
+            upper_derivative = solar_up(site, upper)[1]
+            upper_sign = 1 if upper_derivative > 0 else -1 if upper_derivative < 0 else 0
+            if lower_sign != root['lowerSign'] or upper_sign != root['upperSign']:
+                raise AssertionError(f'Decimal endpoint derivative sign mismatch: {record} {root}')
+            if lower_sign == 0 or upper_sign == 0 or lower_sign == upper_sign:
+                raise AssertionError(f'Decimal root bracket does not strictly change sign: {record} {root}')
+            endpoint_checks += 2
+
+            refined_lower = lower
+            refined_upper = upper
+            refined_lower_sign = lower_sign
+            for _ in range(40):
+                midpoint = (refined_lower + refined_upper) / 2
+                midpoint_derivative = solar_up(site, midpoint)[1]
+                midpoint_sign = 1 if midpoint_derivative > 0 else -1 if midpoint_derivative < 0 else 0
+                if midpoint_sign == 0:
+                    refined_lower = midpoint
+                    refined_upper = midpoint
+                    break
+                if midpoint_sign == refined_lower_sign:
+                    refined_lower = midpoint
+                    refined_lower_sign = midpoint_sign
+                else:
+                    refined_upper = midpoint
+            if refined_lower < lower or refined_upper > upper:
+                raise AssertionError(f'Decimal-refined root escaped its stored bracket: {record} {root}')
+            refined_hour = (refined_lower + refined_upper) / 2
+            curvature = solar_up(site, refined_hour)[2]
+            curvature_sign = 1 if curvature > 0 else -1 if curvature < 0 else 0
+            if curvature_sign != root['curvatureSign']:
+                raise AssertionError(f'Decimal root curvature sign mismatch: {record} {root}')
+            refined_root_checks += 1
+    return len(study['records']), sum(len(record['roots']) for record in study['records']), endpoint_checks, refined_root_checks
+
+
 def main():
     points = model_cases()
     intervals = model_intervals()
@@ -252,6 +310,7 @@ process.stdout.write(JSON.stringify({
                     assert_contains(cosine_range, cosine, f'cos critical point {critical}')
                     critical_extrema_checks += 2
 
+    study_records, stationary_roots, root_endpoint_checks, refined_root_checks = verify_root_brackets()
     print(json.dumps({
         'referenceCheck': 'Python Decimal, Chudnovsky pi, 100-term Taylor sine/cosine',
         'precisionDigits': getcontext().prec,
@@ -262,6 +321,10 @@ process.stdout.write(JSON.stringify({
         'trigIntervals': len(angle_intervals),
         'trigPointChecks': trig_point_checks,
         'criticalExtremaChecks': critical_extrema_checks,
+        'sourceHashedStudyRecords': study_records,
+        'stationaryRoots': stationary_roots,
+        'rootBracketEndpointChecks': root_endpoint_checks,
+        'decimalRefinedRootChecks': refined_root_checks,
         'assuranceLimit': 'High-precision point checks only; not a certified enclosure or continuous proof.',
         'result': 'passed; no files written'
     }, indent=2))
