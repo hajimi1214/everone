@@ -1,0 +1,597 @@
+import assert from 'node:assert/strict';
+import { createHash, webcrypto } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const publicRoot = path.join(projectRoot, 'public');
+const workerSource = await readFile(path.join(publicRoot, 'sw.js'), 'utf8');
+const scopeUrl = 'https://example.test/commonshade/demo/';
+
+function createHarness({ scope = scopeUrl, installedAssets, version, cacheStores = new Map() } = {}) {
+  const listeners = new Map();
+  const stores = cacheStores;
+  const networkCalls = [];
+  const installRequests = [];
+  const cacheOpens = [];
+  const deletions = [];
+  const lifecycleCalls = [];
+  const cacheReads = [];
+  const network = { online: true, edition: 'network', gate: null, modifiedFiles: new Map() };
+  const assetResponses = installedAssets ?? new Set();
+
+  async function fetchResource(request) {
+    networkCalls.push(request);
+    if (request.cache === 'reload') installRequests.push(request);
+    if (!network.online) throw new TypeError('offline');
+    if (network.gate) await network.gate;
+    if (typeof network.fetchOverride === 'function') return network.fetchOverride(request);
+    if (!assetResponses.has(request.url)) throw new Error(`missing shell asset: ${request.url}`);
+    const scopePath = new URL(scope).pathname;
+    const relativePath = decodeURIComponent(new URL(request.url).pathname.slice(scopePath.length));
+    const bytes = network.modifiedFiles.has(relativePath)
+      ? network.modifiedFiles.get(relativePath)
+      : await readFile(path.join(publicRoot, relativePath));
+    const response = {
+      url: request.url,
+      source: 'network',
+      edition: network.edition,
+      ok: true,
+      async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); },
+      clone() { return response; }
+    };
+    return response;
+  }
+
+  function cacheFor(name) {
+    if (!stores.has(name)) {
+      const entries = new Map();
+      stores.set(name, {
+        entries,
+        async match(request) {
+          return entries.get(typeof request === 'string' ? request : request.url);
+        },
+        async put(url, response) {
+          entries.set(typeof url === 'string' ? url : url.url, response);
+        }
+      });
+    }
+    return stores.get(name);
+  }
+
+  const caches = {
+    async open(name) {
+      cacheOpens.push(name);
+      if (network.failStorage) throw new Error('simulated cache storage failure');
+      return cacheFor(name);
+    },
+    async keys() { return [...stores.keys()]; },
+    async delete(name) {
+      deletions.push(name);
+      return stores.delete(name);
+    },
+    async match(request, options = {}) {
+      cacheReads.push({ request, options });
+      const key = typeof request === 'string' ? request : request.url;
+      if (options.cacheName) return stores.get(options.cacheName)?.entries.get(key);
+      for (const store of stores.values()) {
+        const response = store.entries.get(key);
+        if (response) return response;
+      }
+      return undefined;
+    }
+  };
+  const self = {
+    registration: { scope },
+    skipWaiting() { lifecycleCalls.push('skipWaiting'); },
+    clients: { claim() { lifecycleCalls.push('claim'); } },
+    addEventListener(type, listener) {
+      const group = listeners.get(type) ?? [];
+      group.push(listener);
+      listeners.set(type, group);
+    }
+  };
+  const context = vm.createContext({
+    self,
+    caches,
+    URL,
+    Request,
+    Response,
+    TextEncoder,
+    Uint8Array,
+    crypto: webcrypto,
+    Promise,
+    clients: self.clients,
+    skipWaiting: self.skipWaiting,
+    fetch: fetchResource
+  });
+  const source = version
+    ? workerSource.replace(/const VERSION = '[a-f0-9]+';/, `const VERSION = '${version}';`)
+    : workerSource;
+  new vm.Script(source, { filename: 'public/sw.js' }).runInContext(context);
+  const worker = structuredClone(vm.runInContext('({ VERSION, CACHE_NAME, CACHE_PREFIX, ASSETS, ASSET_URLS })', context));
+
+  async function dispatch(type, properties = {}) {
+    const pending = [];
+    const event = {
+      ...properties,
+      waitUntil(promise) { pending.push(Promise.resolve(promise)); },
+      respondWith(promise) { this.response = Promise.resolve(promise); }
+    };
+    for (const listener of listeners.get(type) ?? []) listener(event);
+    await Promise.all(pending);
+    if (event.response) event.resolvedResponse = await event.response;
+    return event;
+  }
+
+  return {
+    worker, stores, caches, network, networkCalls, installRequests, cacheOpens,
+    deletions, lifecycleCalls, cacheReads, dispatch
+  };
+}
+
+function shellUrls(worker, scope = scopeUrl) {
+  return worker.ASSETS.map((asset) => new URL(asset, scope).href);
+}
+
+async function shellDigest(worker) {
+  const files = [...new Set(worker.ASSETS.map((asset) => (
+    asset === './' ? 'index.html' : asset.slice(2)
+  )))].filter((relativePath) => relativePath !== 'sw.js').sort();
+  const digest = createHash('sha256');
+  for (const relativePath of files) {
+    digest.update(relativePath);
+    digest.update('\0');
+    digest.update(await readFile(path.join(publicRoot, relativePath)));
+    digest.update('\0');
+  }
+  return digest.digest('hex').slice(0, 12);
+}
+
+function request(url, { method = 'GET', mode = 'cors' } = {}) {
+  return { url, method, mode };
+}
+
+test('shell manifest covers all production modules, imports, worker, HTML and CSS', async () => {
+  const { worker } = createHarness();
+  const manifestFiles = worker.ASSETS
+    .filter((asset) => asset !== './')
+    .map((asset) => asset.slice(2));
+  const publicFiles = (await readdir(publicRoot, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map((entry) => entry.name);
+  const engineFiles = (await readdir(path.join(publicRoot, 'engine'), { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map((entry) => `engine/${entry.name}`);
+  const productionModules = [...publicFiles, ...engineFiles].sort();
+  const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
+
+  assert.deepEqual(manifestedModules, productionModules, 'manifest must cover every production module, including offline.mjs');
+  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css'].sort());
+  assert.ok(!manifestFiles.includes('sw.js'), 'the worker must not hash or cache itself');
+  assert.ok(worker.ASSETS.includes('./'), 'root alias must remain available for offline navigation');
+  assert.ok(manifestFiles.includes('offline.mjs'));
+  assert.ok(manifestFiles.includes('worker.mjs'));
+  assert.equal(new Set(worker.ASSET_URLS).size, worker.ASSETS.length, 'manifest entries must be unique');
+
+  for (const relativePath of productionModules) {
+    const source = await readFile(path.join(publicRoot, relativePath), 'utf8');
+    const references = [
+      ...source.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g),
+      ...source.matchAll(/new\s+URL\(\s*['"]([^'"]+\.mjs)['"]/g)
+    ];
+    for (const match of references) {
+      const dependency = new URL(match[1], new URL(relativePath, scopeUrl)).href;
+      assert.ok(worker.ASSET_URLS.includes(dependency), `${relativePath} imports uncached resource ${match[1]}`);
+    }
+  }
+  const html = await readFile(path.join(publicRoot, 'index.html'), 'utf8');
+  for (const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g)) {
+    assert.ok(worker.ASSET_URLS.includes(new URL(match[1], scopeUrl).href), `HTML references uncached resource ${match[1]}`);
+  }
+});
+
+test('shell version equals the first 12 hex characters of its content digest', async () => {
+  const { worker } = createHarness();
+  const expectedVersion = await shellDigest(worker);
+  assert.match(worker.VERSION, /^[a-f0-9]{12}$/, 'set VERSION to the first 12 hex characters of the shell digest');
+  assert.equal(worker.VERSION, expectedVersion, `shell changed; update public/sw.js VERSION to ${expectedVersion}`);
+});
+
+test('install caches the complete shell with reload requests', async () => {
+  const base = createHarness();
+  const setup = createHarness({
+    installedAssets: new Set(shellUrls(base.worker)),
+    version: await shellDigest(base.worker)
+  });
+
+  await setup.dispatch('install');
+
+  const cache = setup.stores.get(setup.worker.CACHE_NAME);
+  assert.ok(cache);
+  assert.equal(cache.entries.size, setup.worker.ASSETS.length);
+  assert.equal(setup.installRequests.length, setup.worker.ASSETS.length - 1);
+  assert.deepEqual(
+    setup.installRequests.map((item) => item.url).sort(),
+    setup.worker.ASSET_URLS.filter((url) => url !== new URL('./', scopeUrl).href).sort()
+  );
+  assert.equal(setup.networkCalls.length, setup.worker.ASSETS.length - 1, 'the root alias reuses index.html bytes');
+  assert.ok(setup.installRequests.every((item) => item.cache === 'reload'));
+  assert.equal(setup.cacheOpens.length, 1, 'verified bytes are written only after the shell digest matches');
+  assert.deepEqual(setup.lifecycleCalls, []);
+});
+
+test('failed shell install rejects without removing the last good edition', async () => {
+  const assets = shellUrls(createHarness().worker);
+  const old = createHarness({ version: '111111111111' });
+  old.stores.set(old.worker.CACHE_NAME, { entries: new Map([['sentinel', { url: 'sentinel' }]]) });
+  const oldEntries = [...old.stores.get(old.worker.CACHE_NAME).entries];
+  const setup = createHarness({
+    installedAssets: new Set(assets.slice(0, -1)),
+    version: '222222222222',
+    cacheStores: old.stores
+  });
+
+  await assert.rejects(setup.dispatch('install'), /NETWORK_ERROR/);
+  assert.equal(setup.installRequests.length, assets.length - 1, 'repair fetches the complete canonical file list');
+  assert.equal(setup.networkCalls.length, assets.length - 1);
+  assert.ok(!setup.stores.has(setup.worker.CACHE_NAME), 'failed verification opens no cache and writes nothing');
+  assert.deepEqual([...old.stores.get(old.worker.CACHE_NAME).entries], oldEntries);
+  assert.deepEqual(setup.deletions, []);
+  assert.deepEqual(setup.lifecycleCalls, []);
+});
+
+test('activation removes only older caches for this exact scope', async () => {
+  const setup = createHarness();
+  const current = setup.worker.CACHE_NAME;
+  const olderSameScope = `${setup.worker.CACHE_PREFIX}111111111111`;
+  const retained = [
+    current,
+    'commonshade-offline:https://example.test/:111111111111',
+    'commonshade-offline:https://example.test/commonshade/:111111111111',
+    'commonshade-offline:https://example.test/commonshade/demo/child/:111111111111',
+    'commonshade-offline:https://example.test/commonshade/demo-other/:111111111111',
+    'commonshade-offline:https://elsewhere.test/commonshade/demo/:111111111111',
+    'another-app-cache'
+  ];
+  setup.stores.set(olderSameScope, { entries: new Map() });
+  retained.forEach((name) => setup.stores.set(name, { entries: new Map() }));
+
+  await setup.dispatch('activate');
+
+  assert.deepEqual(setup.deletions, [olderSameScope]);
+  assert.deepEqual(new Set(setup.stores.keys()), new Set(retained));
+  assert.deepEqual(setup.lifecycleCalls, []);
+});
+
+test('new editions read only their own cache and never claim active clients', async () => {
+  const completeWorker = createHarness().worker;
+  const completeAssets = new Set(shellUrls(completeWorker));
+  const first = createHarness({ version: '111111111111' });
+  const oldName = first.worker.CACHE_NAME;
+  const indexUrl = new URL('./index.html', scopeUrl).href;
+  first.stores.set(oldName, { entries: new Map([[indexUrl, { edition: 'old' }]]) });
+  const second = createHarness({
+    installedAssets: completeAssets,
+    version: await shellDigest(completeWorker),
+    cacheStores: first.stores
+  });
+  const beforeInstall = await second.dispatch('fetch', { request: request(indexUrl) });
+  assert.equal(beforeInstall.resolvedResponse.edition, 'network', 'must not fall back to an older shell');
+  assert.equal(second.stores.size, 1, 'a cache miss must not create another edition cache');
+
+  second.network.edition = 'new';
+  await second.dispatch('install');
+  second.network.online = false;
+  second.network.online = false;
+  const oldResponse = await first.dispatch('fetch', { request: request(indexUrl) });
+  const newResponse = await second.dispatch('fetch', { request: request(indexUrl) });
+  assert.equal(oldResponse.resolvedResponse.edition, 'old');
+  assert.equal(newResponse.resolvedResponse.edition, 'new');
+  assert.notEqual(second.worker.CACHE_NAME, oldName);
+  assert.deepEqual(first.lifecycleCalls, []);
+  assert.deepEqual(second.lifecycleCalls, []);
+});
+
+test('scope-relative shell URLs work at the origin root and GitHub Pages subdirectories', async () => {
+  const scopes = ['https://example.test/', scopeUrl, 'https://example.test/a%20b/commonshade/'];
+  const names = new Set();
+  for (const scope of scopes) {
+    const base = createHarness({ scope });
+    const setup = createHarness({
+      scope,
+      installedAssets: new Set(shellUrls(base.worker, scope)),
+      version: await shellDigest(base.worker)
+    });
+    names.add(setup.worker.CACHE_NAME);
+    await setup.dispatch('install');
+    setup.network.online = false;
+    const callsBefore = setup.networkCalls.length;
+    for (const url of setup.worker.ASSET_URLS) {
+      assert.ok(url.startsWith(scope), `asset escaped its scope: ${url}`);
+      const event = await setup.dispatch('fetch', { request: request(url) });
+      assert.ok(event.response, `shell resource was not intercepted: ${url}`);
+      assert.equal(event.resolvedResponse.url, url === new URL('./', scope).href
+        ? new URL('./index.html', scope).href
+        : url);
+    }
+    assert.equal(setup.networkCalls.length, callsBefore, 'cached shell must reopen without a network request');
+  }
+  assert.equal(names.size, scopes.length, 'same version must have a unique cache for each scope');
+});
+
+test('navigation aliases use the shell while unrelated requests pass through', async () => {
+  const base = createHarness();
+  const setup = createHarness({
+    installedAssets: new Set(shellUrls(base.worker)),
+    version: await shellDigest(base.worker)
+  });
+  await setup.dispatch('install');
+  const cache = setup.stores.get(setup.worker.CACHE_NAME);
+  setup.networkCalls.length = 0;
+  setup.network.online = false;
+  const root = new URL('./', scopeUrl).href;
+  const index = new URL('./index.html', scopeUrl).href;
+  cache.entries.set(root, { source: 'root-shell' });
+  cache.entries.set(index, { source: 'index-shell' });
+
+  for (const suffix of ['', '?from=bookmark&scene=private']) {
+    const rootNavigation = await setup.dispatch('fetch', { request: request(`${root}${suffix}`, { mode: 'navigate' }) });
+    const indexNavigation = await setup.dispatch('fetch', { request: request(`${index}${suffix}`, { mode: 'navigate' }) });
+    assert.equal(rootNavigation.resolvedResponse.source, 'root-shell');
+    assert.equal(indexNavigation.resolvedResponse.source, 'index-shell');
+  }
+
+  const moduleUrl = new URL('./app.mjs', scopeUrl).href;
+  cache.entries.set(moduleUrl, { source: 'app-shell' });
+  const moduleRequest = await setup.dispatch('fetch', { request: request(moduleUrl) });
+  assert.equal(moduleRequest.resolvedResponse.source, 'app-shell');
+
+  const passthrough = [
+    request(new URL('./examples/courtyard-report.html', scopeUrl).href, { mode: 'navigate' }),
+    request(new URL('./examples/courtyard-resilience.json', scopeUrl).href),
+    request(new URL('./__two-sail-phase-preview.svg', scopeUrl).href),
+    request(new URL('./some-page.html', scopeUrl).href, { mode: 'navigate' }),
+    request(new URL('./download.html', scopeUrl).href),
+    request(`${root}?scene=private`),
+    request(`${moduleUrl}?cache-bust=1`),
+    request(`${index}?cache-bust=1`),
+    request(new URL('./user-project.json', scopeUrl).href),
+    request(new URL('./sw.js', scopeUrl).href),
+    request(new URL('./app.mjs', 'https://example.test/elsewhere/').href, { mode: 'navigate' }),
+    request('https://elsewhere.test/commonshade/demo/', { mode: 'navigate' }),
+    request('https://example.test/commonshade/demo-other/', { mode: 'navigate' }),
+    request('https://example.test/commonshade/demo', { mode: 'navigate' }),
+    request('https://example.test/', { mode: 'navigate' }),
+    request(moduleUrl, { method: 'POST' }),
+    request(moduleUrl, { method: 'HEAD' })
+  ];
+  for (const item of passthrough) {
+    const event = await setup.dispatch('fetch', { request: item });
+    assert.equal(event.response, undefined);
+  }
+  assert.deepEqual(setup.networkCalls, []);
+});
+
+test('cached asset misses fetch without opportunistic writes', async () => {
+  const setup = createHarness();
+  const target = new URL('./app.mjs', scopeUrl).href;
+  const original = request(target);
+  setup.network.fetchOverride = async (item) => ({ url: item.url, source: 'network' });
+
+  const event = await setup.dispatch('fetch', { request: original });
+
+  assert.equal(event.resolvedResponse.source, 'network');
+  assert.deepEqual(setup.networkCalls, [original]);
+  assert.equal(setup.stores.size, 0);
+
+  setup.stores.set(setup.worker.CACHE_NAME, { entries: new Map() });
+  const query = request(`${scopeUrl}?from=bookmark`, { mode: 'navigate' });
+  await setup.dispatch('fetch', { request: query });
+  assert.equal(setup.networkCalls.at(-1), query, 'network fallback must retain the original navigation');
+  assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, 0);
+
+  setup.network.online = false;
+  await assert.rejects(setup.dispatch('fetch', { request: original }), /offline/);
+  assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, 0);
+});
+
+test('status message reports full-shell completeness and metadata only', async () => {
+  const base = createHarness();
+  const urls = shellUrls(base.worker);
+  const version = await shellDigest(base.worker);
+  const complete = createHarness({ installedAssets: new Set(urls), version });
+  await complete.dispatch('install');
+  const response = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await complete.dispatch('message', {
+    data: {
+      type: 'COMMONSHADE_OFFLINE_STATUS',
+      get scene() { throw new Error('status must not access scene data'); }
+    },
+    source: { postMessage() { throw new Error('reply must use the supplied MessagePort'); } },
+    ports: [response]
+  });
+  assert.deepEqual(response.value, {
+    type: 'COMMONSHADE_OFFLINE_STATUS',
+    ready: true,
+    version: complete.worker.VERSION,
+    assetCount: complete.worker.ASSETS.length
+  });
+
+  const partial = createHarness({ installedAssets: new Set(urls), version });
+  await partial.dispatch('install');
+  const partialCache = partial.stores.get(partial.worker.CACHE_NAME);
+  partial.networkCalls.length = 0;
+  partial.network.online = false;
+  for (const url of urls) {
+    const cached = partialCache.entries.get(url);
+    partialCache.entries.delete(url);
+    const partialResponse = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+    await partial.dispatch('message', {
+      data: { type: 'COMMONSHADE_OFFLINE_STATUS' },
+      ports: [partialResponse]
+    });
+    assert.equal(partialResponse.value.ready, false, `status ignored missing shell resource: ${url}`);
+    assert.equal(partialResponse.value.assetCount, partial.worker.ASSETS.length);
+    assert.equal(partialCache.entries.size, urls.length - 1, 'status must not repopulate a partial cache');
+    partialCache.entries.set(url, cached);
+  }
+  assert.deepEqual(partial.networkCalls, []);
+});
+
+test('status does not mistake an older cache for the current edition or create an empty cache', async () => {
+  const older = createHarness({ version: '111111111111' });
+  older.stores.set(older.worker.CACHE_NAME, { entries: new Map([[new URL('./index.html', scopeUrl).href, {}]]) });
+  const setup = createHarness({ version: '222222222222', cacheStores: older.stores });
+  const response = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_STATUS' },
+    ports: [response]
+  });
+  assert.equal(response.value.ready, false);
+  assert.equal(response.value.version, '222222222222');
+  assert.equal(setup.stores.size, 1);
+  assert.deepEqual(setup.networkCalls, []);
+});
+
+test('repair verifies all bytes before writes and can retry the same version', async () => {
+  const base = createHarness();
+  const urls = shellUrls(base.worker);
+  const setup = createHarness({
+    installedAssets: new Set(urls),
+    version: await shellDigest(base.worker)
+  });
+  setup.network.modifiedFiles.set('styles.css', Buffer.from('changed deployment bytes'));
+  const mismatch = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+
+  await setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
+    ports: [mismatch]
+  });
+
+  assert.deepEqual(mismatch.value, {
+    type: 'COMMONSHADE_OFFLINE_REPAIR',
+    status: 'VERSION_UNAVAILABLE',
+    version: setup.worker.VERSION,
+    assetCount: setup.worker.ASSETS.length
+  });
+  assert.equal(setup.cacheOpens.length, 0, 'a digest mismatch must not open or write a cache');
+  assert.equal(setup.stores.size, 0);
+  assert.equal(setup.networkCalls.length, setup.worker.ASSETS.length - 1);
+  assert.ok(setup.networkCalls.every((item) => item.cache === 'reload'));
+
+  setup.network.modifiedFiles.clear();
+  const retry = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
+    ports: [retry]
+  });
+  assert.equal(retry.value.status, 'ready');
+  assert.equal(retry.value.version, setup.worker.VERSION);
+  assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, setup.worker.ASSETS.length);
+  assert.equal(setup.cacheOpens.length, 1);
+  assert.equal(setup.networkCalls.length, 2 * (setup.worker.ASSETS.length - 1));
+
+  const cache = setup.stores.get(setup.worker.CACHE_NAME);
+  const root = cache.entries.get(new URL('./', scopeUrl).href);
+  const index = cache.entries.get(new URL('./index.html', scopeUrl).href);
+  assert.deepEqual(new Uint8Array(await root.arrayBuffer()), new Uint8Array(await index.arrayBuffer()));
+});
+
+test('concurrent repairs share one verified fetch and never report ready early', async () => {
+  const base = createHarness();
+  const setup = createHarness({
+    installedAssets: new Set(shellUrls(base.worker)),
+    version: await shellDigest(base.worker)
+  });
+  let releaseNetwork;
+  setup.network.gate = new Promise((resolve) => { releaseNetwork = resolve; });
+  const first = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  const second = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  const firstRepair = setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
+    ports: [first]
+  });
+  const secondRepair = setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
+    ports: [second]
+  });
+  assert.equal(setup.networkCalls.length, setup.worker.ASSETS.length - 1);
+
+  const earlyStatus = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_STATUS' },
+    ports: [earlyStatus]
+  });
+  assert.equal(earlyStatus.value.ready, false);
+  assert.equal(setup.cacheOpens.length, 0);
+  assert.equal(setup.stores.size, 0);
+
+  releaseNetwork();
+  await Promise.all([firstRepair, secondRepair]);
+  assert.equal(first.value.status, 'ready');
+  assert.equal(second.value.status, 'ready');
+  assert.equal(setup.networkCalls.length, setup.worker.ASSETS.length - 1);
+  assert.equal(setup.cacheOpens.length, 1);
+  assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, setup.worker.ASSETS.length);
+});
+
+test('repair maps network and cache failures to their message status codes', async () => {
+  const base = createHarness();
+  const options = {
+    installedAssets: new Set(shellUrls(base.worker)),
+    version: await shellDigest(base.worker)
+  };
+  const offline = createHarness(options);
+  offline.network.online = false;
+  const networkReply = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await offline.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
+    ports: [networkReply]
+  });
+  assert.equal(networkReply.value.status, 'NETWORK_ERROR');
+  assert.equal(offline.cacheOpens.length, 0);
+  assert.equal(offline.stores.size, 0);
+
+  const storage = createHarness(options);
+  storage.network.failStorage = true;
+  const storageReply = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await storage.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
+    ports: [storageReply]
+  });
+  assert.equal(storageReply.value.status, 'STORAGE_ERROR');
+  assert.equal(storage.cacheOpens.length, 1);
+  assert.equal(storage.stores.size, 0);
+});
+
+test('unrecognized messages and status requests without a MessagePort are ignored', async () => {
+  const setup = createHarness();
+  const port = { postMessage() { assert.fail('unexpected message response'); } };
+  for (const properties of [
+    { data: { type: 'SOMETHING_ELSE' }, ports: [port] },
+    { data: null, ports: [port] },
+    { data: { type: 'COMMONSHADE_OFFLINE_STATUS' }, ports: [] },
+    { data: { type: 'COMMONSHADE_OFFLINE_STATUS' } }
+  ]) {
+    await setup.dispatch('message', properties);
+  }
+  assert.equal(setup.stores.size, 0);
+  assert.deepEqual(setup.cacheReads, []);
+  assert.deepEqual(setup.networkCalls, []);
+});
+
+test('status reports not ready when cache reads fail', async () => {
+  const setup = createHarness();
+  setup.caches.match = async () => { throw new Error('cache storage unavailable'); };
+  const response = { value: null, postMessage(value) { this.value = structuredClone(value); } };
+  await setup.dispatch('message', {
+    data: { type: 'COMMONSHADE_OFFLINE_STATUS' },
+    ports: [response]
+  });
+  assert.equal(response.value.ready, false);
+  assert.deepEqual(setup.networkCalls, []);
+});

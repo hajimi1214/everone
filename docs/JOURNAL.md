@@ -1,5 +1,11 @@
 # Creation journal
 
+## 2026-12-17 — prepare the instrument for offline use
+
+Added an explicit, opt-in `准备离线使用` control. It caches only the 30-file static application shell and never reads scene storage. Before writing, installation and repair fetch all manifest resources and compare a 12-hex SHA-256 content fingerprint; the root navigation reuses the verified index bytes. Assets are isolated by full application scope and edition. Existing pages are never forcibly claimed or reloaded, and an updated edition waits until the prior pages close. Missing cache entries are reported as not ready; an explicit same-version repair can fill them when that edition remains online. If source files have advanced, the old edition is not overwritten with a mixed bundle. Browser storage can still be evicted; export JSON remains the independent scenario backup.
+
+On the built-in browser at local port 4177, the button fetched and checked all 30 resources, then reported version `8b500d3f2ee4` ready. A simulated network outage followed by a page reload reopened the full courtyard and offline status without any online fetch; after reconnection, the cache still reported complete. The scene heading remained unchanged and no browser console warnings or errors were observed. Sixteen offline lifecycle tests pass, including full manifest/import coverage, fingerprint match, failed-install protection, origin and GitHub Pages subdirectory scopes, unrelated request isolation, status completeness, version-mismatch no-write, repair retry, concurrency, and network/storage failures. The entire suite now passes (232 tests). Next: validate a real hosted subdirectory update lifecycle and whether the offline affordance is discoverable without implying permanent storage; no operator has yet tried the instrument.
+
 ## 2026-12-17 — precise keyboard ground picking
 
 The temporary ground-line probe now works without aiming a mouse: starting a pick focuses the map and places a ground cursor at the site centre; arrows move 0.5m, Shift moves 2m, and Enter accepts each endpoint. The cursor stays visible above crowns/labels and reclamps when bounds change. Entity Tab stops disappear during picking, keyboard completion retains root-map focus, and both exit actions discard an unfinished first point. None of this enters scene storage or undo.

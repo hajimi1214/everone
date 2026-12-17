@@ -424,6 +424,12 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .discovery-foot { position: absolute; right: 11px; bottom: 9px; color: #9da394; font-family: ui-monospace, Consolas, monospace; font-size: 6px; letter-spacing: .095em; }
 .page-footer { width: min(1420px, 90%); min-height: 48px; margin: 0 auto; padding: 9px 0 18px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e5e7df; color: #90948a; font-size: 8px; }
 .footer-brand { color: #859084; font-size: 8px; text-decoration: none; }
+.offline-panel { flex-basis: 100%; margin: 2px 0 0 auto; color: #6c796b; text-align: right; }
+.offline-panel summary { display: inline-block; cursor: pointer; }
+.offline-panel > p { max-width: 650px; margin: 7px 0 8px auto; font-size: 11px; line-height: 1.7; text-align: right; }
+.offline-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 9px; font-size: 10px; }
+.offline-actions button { min-height: 34px; padding: 6px 12px; border: 1px solid #cad7c6; border-radius: 5px; color: #526e58; background: #fafbf6; font: inherit; cursor: pointer; }
+.offline-actions button:disabled { opacity: .6; cursor: wait; }
 .toast { position: fixed; z-index: 10; bottom: 24px; left: 50%; max-width: min(440px,90vw); padding: 9px 14px; border: 1px solid #e0e6db; border-radius: 18px; color: #516756; background: #fffefa; box-shadow: 0 8px 24px #34412c19; font-size: 10px; opacity: 0; pointer-events: none; transform: translate(-50%,8px); transition: opacity .2s, transform .2s; }
 .toast.is-visible { opacity: 1; transform: translate(-50%,0); }
 .fatal-error { position: fixed; z-index: 20; inset: 15vh max(18px,calc((100vw - 640px)/2)) auto; padding: 21px 24px; border: 1px solid #dcaa9b; border-radius: 10px; background: #fff8f4; box-shadow: 0 10px 60px #52352022; color: #7f3e2d; font-size: 12px; line-height: 1.8; white-space: pre-wrap; }
@@ -489,6 +495,9 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
   .asset-button small { font-size: 7px; }
   .page-footer { width: 92%; gap: 10px; flex-wrap: wrap; font-size: 7px; }
   .page-footer > span:last-child { margin-left: auto; text-align: right; }
+  .offline-panel { margin-left: 0; text-align: left; }
+  .offline-panel > p { margin-left: 0; text-align: left; }
+  .offline-actions { justify-content: flex-start; }
 }
 @media (max-width: 390px) {
   .brand-divider, .brand-english, .project-chip { display: none; }
