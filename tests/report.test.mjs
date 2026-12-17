@@ -848,6 +848,21 @@ test('report preserves all occupancy-window choices including worse and unchange
   assert.doesNotMatch(section, /<button|<script|href=/i);
 });
 
+test('report keeps a small real occupancy-window change distinct from a tie', () => {
+  const input = reportOccupancyWindow();
+  const tiny = structuredClone(input.occupancyWindow);
+  const choice = tiny.choices.find(candidate => candidate.shiftHours === -1.5);
+  const proposalPersonHours = tiny.current.proposalPersonHours + 0.004;
+  choice.proposalPersonHours = proposalPersonHours;
+  choice.proposalShadeFraction = 1 - proposalPersonHours / (tiny.current.scheduledHours * input.scene.zones[1].people);
+  choice.proposalChangePersonHours = 0.004;
+  choice.avoidedPersonHours = choice.baselinePersonHours - proposalPersonHours;
+  const html = createReportHtml({ ...input, occupancyWindow: tiny });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.match(section, /多 &lt;0\.01 人时|多 &lt;0\.01/);
+});
+
 test('report marks occupancy-window date previews as read-only and escapes labels', () => {
   const input = reportOccupancyWindow();
   input.scene.zones.find(zone => zone.id === 'child-play').label = '<img src=x onerror=alert(1)>';

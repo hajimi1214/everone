@@ -780,13 +780,16 @@ function calendarSection(scene, calendar, entries, offset, sectionNumber) {
 
 function occupancyWindowSection(scene, occupancyWindow, sectionNumber) {
   const { zone, result, choices, previewOnly } = occupancyWindow;
-  const difference = value => Math.abs(value) < 0.005 ? '与当前相同'
-    : `${value < 0 ? '少' : '多'} ${number(Math.abs(value))} 人时`;
+  const difference = value => {
+    if (Math.abs(value) < 1e-9) return '与当前相同';
+    const magnitude = Math.abs(value) < 0.01 ? '<0.01' : number(Math.abs(value));
+    return `${value < 0 ? '少' : '多'} ${magnitude} 人时`;
+  };
   const currentRow = `<tr>
     <th scope="row">当前 ${escapeHtml(timeLabel(result.current.start))}–${escapeHtml(timeLabel(result.current.end))}</th>
     <td class="numeric">${number(result.current.baselinePersonHours)}</td>
     <td class="numeric">${number(result.current.proposalPersonHours)}</td>
-    <td class="numeric">基准</td>
+    <td class="numeric">当前</td>
     <td class="numeric">${number(result.current.scheduledHours)} h</td>
   </tr>`;
   const choiceRows = choices.map(choice => `<tr>
