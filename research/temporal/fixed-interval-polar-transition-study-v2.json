@@ -1,0 +1,313 @@
+{
+  "title": "Adjacent binary64 latitude transitions at ideal-model polar extrema",
+  "outputPath": "research/temporal/fixed-interval-polar-transition-study-v2.json",
+  "sourceHashes": {
+    "research/temporal/fixed-interval-isolation.mjs": "438cee631624f213e4e24169d297cd72fbc0ceebf1e65ae0445db6c8c1995f3a",
+    "research/temporal/fixed-interval-trig.mjs": "bb4931b2859e99dffdc062348d90d59eb60a5459288a146934830c1bb6d6d8d5",
+    "research/temporal/fixed-interval-polar-transition-study.mjs": "cbb46af5088f18e9d29b4e0ea711ed35d5da3232ae14086bd55f161197674a18"
+  },
+  "method": {
+    "reference": "Ideal real-valued solar-up equation with exact binary64 site inputs, not the IEEE-754 product execution or observed sunlight.",
+    "search": "Binary search over positive binary64 latitude-magnitude bit patterns from 60 to 80 degrees; every sampled candidate must isolate the selected daily stationary point and classify its height with the outward-rounded Taylor enclosure.",
+    "transitionCriterion": "The archived endpoint magnitudes are adjacent representable binary64 values and their target-extremum Taylor intervals have strict opposite signs.",
+    "rootToleranceSeconds": 0.000001,
+    "configurations": [
+      {
+        "label": "northern-summer-minimum",
+        "date": "2026-06-21",
+        "hemisphere": 1,
+        "curvatureSign": 1
+      },
+      {
+        "label": "southern-winter-maximum",
+        "date": "2026-06-21",
+        "hemisphere": -1,
+        "curvatureSign": -1
+      },
+      {
+        "label": "southern-summer-minimum",
+        "date": "2026-12-21",
+        "hemisphere": -1,
+        "curvatureSign": 1
+      },
+      {
+        "label": "northern-winter-maximum",
+        "date": "2026-12-21",
+        "hemisphere": 1,
+        "curvatureSign": -1
+      }
+    ],
+    "limits": "Four selected solstice/hemisphere configurations with longitude=0 and UTC offset=0. No global monotonicity or uniqueness over the full search domain is claimed; the result is an adjacent, strict-opposite-sign boundary witness from this binary search. A one-ULP bracket is a numerical input threshold for this reference model, not a geodetic accuracy claim or a physical polar-circle boundary."
+  },
+  "transitionCount": 4,
+  "transitions": [
+    {
+      "label": "northern-summer-minimum",
+      "date": "2026-06-21",
+      "hemisphere": 1,
+      "curvatureSign": 1,
+      "longitude": 0,
+      "utcOffset": 0,
+      "searchMagnitude": [
+        60,
+        80
+      ],
+      "binary64MagnitudeBitDistance": "1",
+      "lower": {
+        "magnitude": 66.5522987451053,
+        "latitude": 66.5522987451053,
+        "sign": -1,
+        "root": {
+          "lower": 0.02001055024447851,
+          "upper": 0.02001055033179,
+          "hour": 0.020010550288134255,
+          "lowerDerivativeSign": -1,
+          "upperDerivativeSign": 1,
+          "curvatureSign": 1,
+          "taylorBoundsFixed": {
+            "lower": "-1116815056229177609784681655650109276820695",
+            "upper": "-1116814786199885730974331576283137230651343"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      },
+      "upper": {
+        "magnitude": 66.55229874510532,
+        "latitude": 66.55229874510532,
+        "sign": 1,
+        "root": {
+          "lower": 0.02001055024447851,
+          "upper": 0.02001055033179,
+          "hour": 0.020010550288134255,
+          "lowerDerivativeSign": -1,
+          "upperDerivativeSign": 1,
+          "curvatureSign": 1,
+          "taylorBoundsFixed": {
+            "lower": "440070657093860271748978826816808911049244",
+            "upper": "440070927123149773502443170151418347970193"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      }
+    },
+    {
+      "label": "southern-winter-maximum",
+      "date": "2026-06-21",
+      "hemisphere": -1,
+      "curvatureSign": -1,
+      "longitude": 0,
+      "utcOffset": 0,
+      "searchMagnitude": [
+        60,
+        80
+      ],
+      "binary64MagnitudeBitDistance": "1",
+      "lower": {
+        "magnitude": 66.54794751952082,
+        "latitude": -66.54794751952082,
+        "sign": 1,
+        "root": {
+          "lower": 12.021937954908935,
+          "upper": 12.021937954996247,
+          "hour": 12.021937954952591,
+          "lowerDerivativeSign": 1,
+          "upperDerivativeSign": -1,
+          "curvatureSign": -1,
+          "taylorBoundsFixed": {
+            "lower": "679873051287787153512938886272008154486432",
+            "upper": "679873543979310232478773977174375101370888"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      },
+      "upper": {
+        "magnitude": 66.54794751952083,
+        "latitude": -66.54794751952083,
+        "sign": -1,
+        "root": {
+          "lower": 12.021937954908935,
+          "upper": 12.021937954996247,
+          "hour": 12.021937954952591,
+          "lowerDerivativeSign": 1,
+          "upperDerivativeSign": -1,
+          "curvatureSign": -1,
+          "taylorBoundsFixed": {
+            "lower": "-877012664318615016324198233037935753530550",
+            "upper": "-877012171627090348486305619970192940062632"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      }
+    },
+    {
+      "label": "southern-summer-minimum",
+      "date": "2026-12-21",
+      "hemisphere": -1,
+      "curvatureSign": 1,
+      "longitude": 0,
+      "utcOffset": 0,
+      "searchMagnitude": [
+        60,
+        80
+      ],
+      "binary64MagnitudeBitDistance": "1",
+      "lower": {
+        "magnitude": 66.57606678742218,
+        "latitude": -66.57606678742218,
+        "sign": -1,
+        "root": {
+          "lower": 23.967511729861144,
+          "upper": 23.967511729948455,
+          "hour": 23.9675117299048,
+          "lowerDerivativeSign": -1,
+          "upperDerivativeSign": 1,
+          "curvatureSign": 1,
+          "taylorBoundsFixed": {
+            "lower": "-1233487227346550262215375897902066869634206",
+            "upper": "-1233486810338138832980879389424394696207461"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      },
+      "upper": {
+        "magnitude": 66.57606678742219,
+        "latitude": -66.57606678742219,
+        "sign": 1,
+        "root": {
+          "lower": 23.967511729861144,
+          "upper": 23.967511729948455,
+          "hour": 23.9675117299048,
+          "lowerDerivativeSign": -1,
+          "upperDerivativeSign": 1,
+          "curvatureSign": 1,
+          "taylorBoundsFixed": {
+            "lower": "323398488661236643108541103021668485081131",
+            "upper": "323398905669646666904695805016705505525341"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      }
+    },
+    {
+      "label": "northern-winter-maximum",
+      "date": "2026-12-21",
+      "hemisphere": 1,
+      "curvatureSign": -1,
+      "longitude": 0,
+      "utcOffset": 0,
+      "searchMagnitude": [
+        60,
+        80
+      ],
+      "binary64MagnitudeBitDistance": "1",
+      "lower": {
+        "magnitude": 66.58012482544935,
+        "latitude": 66.58012482544935,
+        "sign": 1,
+        "root": {
+          "lower": 11.963519821583759,
+          "upper": 11.96351982167107,
+          "hour": 11.963519821627415,
+          "lowerDerivativeSign": 1,
+          "upperDerivativeSign": -1,
+          "curvatureSign": -1,
+          "taylorBoundsFixed": {
+            "lower": "1301525441962362087249565152377921821585616",
+            "upper": "1301525646432047395020926405759819293465612"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      },
+      "upper": {
+        "magnitude": 66.58012482544936,
+        "latitude": 66.58012482544936,
+        "sign": -1,
+        "root": {
+          "lower": 11.963519821583759,
+          "upper": 11.96351982167107,
+          "hour": 11.963519821627415,
+          "lowerDerivativeSign": 1,
+          "upperDerivativeSign": -1,
+          "curvatureSign": -1,
+          "taylorBoundsFixed": {
+            "lower": "-255360271632490136346122145531775807144307",
+            "upper": "-255360067162807126122712796562134990337560"
+          }
+        },
+        "diagnostics": {
+          "intervalNodesVisited": 7,
+          "rootEvaluations": 108,
+          "maxNodes": 100000,
+          "maxRootEvaluations": 10000,
+          "toleranceSeconds": 0.000001,
+          "scaleBits": 192,
+          "initialDerivative": 0,
+          "initialCurvature": 0
+        }
+      }
+    }
+  ]
+}

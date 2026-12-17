@@ -506,6 +506,71 @@ def verify_root_brackets(expanded_cases, expanded_results, grazing_cases_list, g
     )
 
 
+def verify_polar_transition_study():
+    relative_path = 'research/temporal/fixed-interval-polar-transition-study-v2.json'
+    study = json.loads((ROOT / relative_path).read_text(encoding='utf-8'))
+    for source_path, expected_hash in study['sourceHashes'].items():
+        actual_hash = hashlib.sha256((ROOT / source_path).read_bytes()).hexdigest()
+        if actual_hash != expected_hash:
+            raise AssertionError(f'Polar-transition source hash mismatch: {source_path}')
+
+    labels = set()
+    endpoint_checks = 0
+    taylor_checks = 0
+    for transition in study['transitions']:
+        if transition['label'] in labels:
+            raise AssertionError(f'Duplicate polar-transition label: {transition["label"]}')
+        labels.add(transition['label'])
+        lower_bits = struct.unpack('>Q', struct.pack('>d', transition['lower']['magnitude']))[0]
+        upper_bits = struct.unpack('>Q', struct.pack('>d', transition['upper']['magnitude']))[0]
+        if upper_bits - lower_bits != 1:
+            raise AssertionError(f'Polar transition is not one binary64 step: {transition}')
+        if transition['lower']['sign'] == transition['upper']['sign']:
+            raise AssertionError(f'Polar transition endpoints do not have opposite signs: {transition}')
+
+        for endpoint in (transition['lower'], transition['upper']):
+            site = {
+                'latitude': endpoint['latitude'],
+                'longitude': transition['longitude'],
+                'utcOffset': transition['utcOffset'],
+                'date': transition['date']
+            }
+            root = endpoint['root']
+            lower_hour = Decimal.from_float(root['lower'])
+            upper_hour = Decimal.from_float(root['upper'])
+            lower_sign = interval_sign(solar_up(site, lower_hour)[1])
+            upper_sign = interval_sign(solar_up(site, upper_hour)[1])
+            if lower_sign != root['lowerDerivativeSign'] or upper_sign != root['upperDerivativeSign']:
+                raise AssertionError(f'Polar root endpoint derivative sign mismatch: {transition} {endpoint}')
+            if lower_sign == 0 or upper_sign == 0 or lower_sign == upper_sign:
+                raise AssertionError(f'Polar root bracket is not a strict sign change: {transition} {endpoint}')
+            endpoint_checks += 2
+
+            midpoint = (lower_hour + upper_hour) / 2
+            curvature_sign = interval_sign(solar_up(site, midpoint)[2])
+            if curvature_sign != transition['curvatureSign']:
+                raise AssertionError(f'Polar extremum curvature sign mismatch: {transition} {endpoint}')
+
+            reference_height = stationary_value_enclosure(site, root['lower'], root['upper'])
+            reference_sign = interval_sign(reference_height)
+            implementation_bounds = root['taylorBoundsFixed']
+            implementation_lower = int(implementation_bounds['lower'])
+            implementation_upper = int(implementation_bounds['upper'])
+            reference_lower = FLOOR.multiply(reference_height[0], SCALE_DECIMAL)
+            reference_upper = CEILING.multiply(reference_height[1], SCALE_DECIMAL)
+            if implementation_lower > reference_upper or implementation_upper < reference_lower:
+                raise AssertionError(f'Polar Taylor intervals do not overlap: {transition} {endpoint}')
+            if reference_sign != endpoint['sign'] or interval_sign((
+                Decimal(implementation_lower), Decimal(implementation_upper)
+            )) != reference_sign:
+                raise AssertionError(f'Polar Taylor height signs disagree: {transition} {endpoint}')
+            taylor_checks += 1
+
+    if study['transitionCount'] != len(study['transitions']) or len(labels) != 4:
+        raise AssertionError('Unexpected polar-transition record count.')
+    return study['transitionCount'], endpoint_checks, taylor_checks
+
+
 def main():
     points = model_cases()
     intervals = model_intervals()
@@ -624,6 +689,7 @@ process.stdout.write(JSON.stringify({
         grazing_taylor_overlap_sign_matches = verify_root_brackets(
             expanded_cases, bounds['stationary'], grazing_case_list, bounds['grazing']
         )
+    polar_transitions, polar_endpoint_checks, polar_taylor_checks = verify_polar_transition_study()
     grazing_offsets = sorted(grazing_noon_signs_by_offset)
     grazing_sign_transitions = [
         [offset, offset + 1, grazing_noon_signs_by_offset[offset], grazing_noon_signs_by_offset[offset + 1]]
@@ -669,6 +735,9 @@ process.stdout.write(JSON.stringify({
         'nearGrazingNoonTaylorSigns': grazing_noon_taylor_sign_counts,
         'nearGrazingNoonSignTransitions': grazing_sign_transitions,
         'nearGrazingTaylorIntervalOverlapAndSignChecks': grazing_taylor_overlap_sign_matches,
+        'polarTransitionConfigurations': polar_transitions,
+        'polarRootEndpointChecks': polar_endpoint_checks,
+        'polarTaylorOverlapAndSignChecks': polar_taylor_checks,
         'assuranceLimit': 'Outward point and Taylor stationary-value enclosures are rigorous under Decimal contexts, alternating-series bounds and the isolator bracket assumptions; sampled checks do not prove every point outside checked intervals.',
         'result': 'passed; no files written'
     }, indent=2))
