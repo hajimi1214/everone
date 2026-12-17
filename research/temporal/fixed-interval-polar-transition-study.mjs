@@ -8,15 +8,19 @@ import { isolateIdealModelUpStationaryPoints } from './fixed-interval-isolation.
 import { boundModelSunUpTaylor } from './fixed-interval-trig.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const OUTPUT = path.join(ROOT, 'research/temporal/fixed-interval-polar-transition-study-v2.json');
+const OUTPUT = path.join(ROOT, 'research/temporal/fixed-interval-polar-transition-study-v3.json');
 const MINIMUM_MAGNITUDE = 60;
 const MAXIMUM_MAGNITUDE = 80;
 const TOLERANCE_SECONDS = 0.000001;
 const CONFIGURATIONS = [
-  { label: 'northern-summer-minimum', date: '2026-06-21', hemisphere: 1, curvatureSign: 1 },
-  { label: 'southern-winter-maximum', date: '2026-06-21', hemisphere: -1, curvatureSign: -1 },
-  { label: 'southern-summer-minimum', date: '2026-12-21', hemisphere: -1, curvatureSign: 1 },
-  { label: 'northern-winter-maximum', date: '2026-12-21', hemisphere: 1, curvatureSign: -1 }
+  { label: 'northern-summer-minimum-utc0', date: '2026-06-21', hemisphere: 1, curvatureSign: 1, longitude: 0, utcOffset: 0 },
+  { label: 'southern-winter-maximum-utc0', date: '2026-06-21', hemisphere: -1, curvatureSign: -1, longitude: 0, utcOffset: 0 },
+  { label: 'southern-summer-minimum-utc0', date: '2026-12-21', hemisphere: -1, curvatureSign: 1, longitude: 0, utcOffset: 0 },
+  { label: 'northern-winter-maximum-utc0', date: '2026-12-21', hemisphere: 1, curvatureSign: -1, longitude: 0, utcOffset: 0 },
+  { label: 'northern-summer-minimum-utc12', date: '2026-06-21', hemisphere: 1, curvatureSign: 1, longitude: -1, utcOffset: 12 },
+  { label: 'southern-winter-maximum-utc12', date: '2026-06-21', hemisphere: -1, curvatureSign: -1, longitude: -1, utcOffset: 12 },
+  { label: 'southern-summer-minimum-utc12', date: '2026-12-21', hemisphere: -1, curvatureSign: 1, longitude: -1, utcOffset: 12 },
+  { label: 'northern-winter-maximum-utc12', date: '2026-12-21', hemisphere: 1, curvatureSign: -1, longitude: -1, utcOffset: 12 }
 ];
 const SOURCE_PATHS = [
   'research/temporal/fixed-interval-isolation.mjs',
@@ -41,8 +45,8 @@ function valueOf(bits) {
 function classify(configuration, magnitude) {
   const site = {
     latitude: configuration.hemisphere * magnitude,
-    longitude: 0,
-    utcOffset: 0,
+    longitude: configuration.longitude,
+    utcOffset: configuration.utcOffset,
     date: configuration.date
   };
   const isolated = isolateIdealModelUpStationaryPoints(site, { toleranceSeconds: TOLERANCE_SECONDS });
@@ -95,8 +99,6 @@ function findTransition(configuration) {
   assert.notEqual(lower.sign, upper.sign);
   return {
     ...configuration,
-    longitude: 0,
-    utcOffset: 0,
     searchMagnitude: [MINIMUM_MAGNITUDE, MAXIMUM_MAGNITUDE],
     binary64MagnitudeBitDistance: (upperMagnitudeBits - lowerMagnitudeBits).toString(),
     lower,
@@ -121,7 +123,7 @@ async function buildStudy() {
       transitionCriterion: 'The archived endpoint magnitudes are adjacent representable binary64 values and their target-extremum Taylor intervals have strict opposite signs.',
       rootToleranceSeconds: TOLERANCE_SECONDS,
       configurations: CONFIGURATIONS,
-      limits: 'Four selected solstice/hemisphere configurations with longitude=0 and UTC offset=0. No global monotonicity or uniqueness over the full search domain is claimed; the result is an adjacent, strict-opposite-sign boundary witness from this binary search. A one-ULP bracket is a numerical input threshold for this reference model, not a geodetic accuracy claim or a physical polar-circle boundary.'
+      limits: 'Four solstice/hemisphere extrema classes, each checked at longitude/UTC-offset pairs (0,0) and (-1,12). No global monotonicity or uniqueness over the full search domain is claimed; each result is an adjacent, strict-opposite-sign boundary witness from this binary search. A one-ULP bracket is a numerical input threshold for this reference model, not a geodetic accuracy claim or a physical polar-circle boundary.'
     },
     transitionCount: transitions.length,
     transitions

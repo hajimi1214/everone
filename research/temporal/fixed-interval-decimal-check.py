@@ -507,7 +507,7 @@ def verify_root_brackets(expanded_cases, expanded_results, grazing_cases_list, g
 
 
 def verify_polar_transition_study():
-    relative_path = 'research/temporal/fixed-interval-polar-transition-study-v2.json'
+    relative_path = 'research/temporal/fixed-interval-polar-transition-study-v3.json'
     study = json.loads((ROOT / relative_path).read_text(encoding='utf-8'))
     for source_path, expected_hash in study['sourceHashes'].items():
         actual_hash = hashlib.sha256((ROOT / source_path).read_bytes()).hexdigest()
@@ -566,7 +566,7 @@ def verify_polar_transition_study():
                 raise AssertionError(f'Polar Taylor height signs disagree: {transition} {endpoint}')
             taylor_checks += 1
 
-    if study['transitionCount'] != len(study['transitions']) or len(labels) != 4:
+    if study['transitionCount'] != len(study['transitions']) or len(labels) != 8:
         raise AssertionError('Unexpected polar-transition record count.')
     return study['transitionCount'], endpoint_checks, taylor_checks
 
