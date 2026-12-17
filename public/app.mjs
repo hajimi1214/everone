@@ -427,6 +427,7 @@ function syncCalculationControls() {
   $('#occupancy-window-range').disabled = state.occupancyWindowBusy;
   $('#occupancy-window-availability-start').disabled = state.occupancyWindowBusy;
   $('#occupancy-window-availability-end').disabled = state.occupancyWindowBusy;
+  $('#occupancy-window-allowed-starts').disabled = state.occupancyWindowBusy;
   $('#occupancy-window-compare').disabled = state.scene.zones.length === 0 || state.occupancyWindowBusy
     || state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy;
   $('#calendar-compare').disabled = state.calendarBusy || state.analysisBusy
@@ -469,6 +470,19 @@ function syncOccupancyAvailabilityReadout() {
   const end = Number($('#occupancy-window-availability-end').value);
   $('#occupancy-window-availability-readout').textContent = Number.isFinite(start) && Number.isFinite(end)
     ? `${formatHour(start)}–${formatHour(end)}` : '请填写范围';
+}
+
+function parseOccupancyAllowedStarts(rawValue) {
+  const normalized = rawValue.trim();
+  if (!normalized) return [];
+  const values = normalized.split(',').map(value => {
+    const match = /^(\d{1,2}):(00|30)$/.exec(value.trim());
+    if (!match) return NaN;
+    return Number(match[1]) + (match[2] === '30' ? 0.5 : 0);
+  });
+  if (values.some(value => !Number.isFinite(value) || value < 6 || value >= 20)
+    || new Set(values).size !== values.length) return null;
+  return values.sort((left, right) => left - right);
 }
 
 function renderOccupancyWindowResult(result, scene) {
@@ -555,7 +569,7 @@ function renderOccupancyWindowResult(result, scene) {
   const alternatives = result.choices.filter(choice => Math.abs(choice.shiftHours) > 1e-9);
   const better = alternatives.filter(choice => choice.proposalChangePersonHours < -1e-8);
   $('#occupancy-window-status').textContent = `${previewLabel}${result.status === 'no-equivalent-window'
-    ? '可安排时段内没有等日间占用候选；表中只保留当前时段作参考。'
+    ? `${result.allowedStarts ? '指定开始时刻' : '可安排时段'}内没有等日间占用候选；表中只保留当前时段作参考。`
     : better.length
       ? `${better.length} 个候选窗口在当前方案下估算出较少的直射人时；结果只适用于所选日期和模型假设。`
       : '可安排范围内没有比当前时段更低的直射人时；设施与活动时长均保持不变。'}`;
@@ -575,12 +589,15 @@ async function compareOccupancyWindows() {
   const maxShiftHours = Number($('#occupancy-window-range').value);
   const availabilityStart = Number($('#occupancy-window-availability-start').value);
   const availabilityEnd = Number($('#occupancy-window-availability-end').value);
+  const allowedStarts = parseOccupancyAllowedStarts($('#occupancy-window-allowed-starts').value);
   if (!Number.isFinite(availabilityStart) || !Number.isFinite(availabilityEnd)
     || availabilityStart < 6 || availabilityEnd > 20 || availabilityStart >= availabilityEnd
     || Math.abs(availabilityStart * 2 - Math.round(availabilityStart * 2)) > 1e-9
-    || Math.abs(availabilityEnd * 2 - Math.round(availabilityEnd * 2)) > 1e-9) {
+    || Math.abs(availabilityEnd * 2 - Math.round(availabilityEnd * 2)) > 1e-9
+    || allowedStarts === null || allowedStarts?.length > 28
+    || allowedStarts?.some(start => start < availabilityStart || start >= availabilityEnd)) {
     $('#occupancy-window-status').classList.add('has-error');
-    $('#occupancy-window-status').textContent = '可安排时段必须是 06:00–20:00 内的半小时边界，且开始早于结束。';
+    $('#occupancy-window-status').textContent = '请填写有效区间；指定开始时刻须唯一、位于区间内、为 HH:00 或 HH:30（最多 28 个）。';
     return;
   }
   state.occupancyWindowBusy = true;
@@ -591,11 +608,14 @@ async function compareOccupancyWindows() {
   $('#occupancy-window-status').classList.remove('has-error');
   $('#occupancy-window-status').textContent = state.calendarPreview
     ? `日期预览 ${readableDate(scene.site.date)}（只读）：正在比较等时窗口；候选时段不会应用…`
-    : '正在移动整段活动时程，并复算固定设施…';
+    : '正在按当前排期约束比较时段，并复算固定设施…';
   $('#occupancy-window-results').hidden = true;
   syncCalculationControls();
   try {
-    const result = await compute('occupancyWindows', { scene, options: { zoneId, maxShiftHours, availabilityStart, availabilityEnd } });
+    const result = await compute('occupancyWindows', { scene, options: {
+      zoneId, maxShiftHours, availabilityStart, availabilityEnd,
+      ...(allowedStarts.length ? { allowedStarts } : {})
+    } });
     if (requestId !== state.occupancyWindowRequestId || revision !== state.analysisRevision) return;
     state.occupancyWindowResult = result;
     state.occupancyWindowRevision = revision;
@@ -1532,6 +1552,7 @@ function bind() {
       clearOccupancyWindows();
     });
   });
+  $('#occupancy-window-allowed-starts').addEventListener('input', () => clearOccupancyWindows());
   $('#calendar-compare').addEventListener('click', compareCalendarDates);
   $('#calendar-return').addEventListener('click', returnFromCalendarPreview);
   [0, 1, 2, 3].forEach((index) => $(`#calendar-date-${index}`).addEventListener('input', clearCalendar));

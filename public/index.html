@@ -126,12 +126,12 @@
           <div class="occupancy-window-controls">
             <label for="occupancy-window-zone">选择活动组<select id="occupancy-window-zone"></select></label>
             <label class="occupancy-window-range" for="occupancy-window-range">最多前后移动<output id="occupancy-window-range-readout" for="occupancy-window-range">±1.5 小时</output><input id="occupancy-window-range" type="range" min="0.5" max="3" step="0.5" value="1.5" /></label>
-            <label class="occupancy-window-availability" for="occupancy-window-availability-start">现实可安排时段<output id="occupancy-window-availability-readout">06:00–20:00</output><span><input id="occupancy-window-availability-start" type="number" min="6" max="19.5" step="0.5" value="6" aria-label="可安排开始时刻" />–<input id="occupancy-window-availability-end" type="number" min="6.5" max="20" step="0.5" value="20" aria-label="可安排结束时刻" /></span></label>
+            <label class="occupancy-window-availability" for="occupancy-window-availability-start">现实可安排时段<output id="occupancy-window-availability-readout">06:00–20:00</output><span><input id="occupancy-window-availability-start" type="number" min="6" max="19.5" step="0.5" value="6" aria-label="可安排开始时刻" />–<input id="occupancy-window-availability-end" type="number" min="6.5" max="20" step="0.5" value="20" aria-label="可安排结束时刻" /></span><input id="occupancy-window-allowed-starts" type="text" inputmode="numeric" placeholder="指定开始时刻，如 09:00, 15:30" aria-label="仅比较这些活动开始时刻，逗号分隔；留空比较区间内所有时刻" /></label>
             <button class="calendar-compare-button" id="occupancy-window-compare" type="button">比较可选时段 <span aria-hidden="true">↗</span></button>
           </div>
           <p class="occupancy-window-status" id="occupancy-window-status" role="status">这是一个可撤销的日程假设；若活动时间不能调整，请忽略这项比较。</p>
           <div class="occupancy-window-results" id="occupancy-window-results" hidden></div>
-          <p class="occupancy-window-note">只移动所选活动组的整段时程，保留原时长和人数；仅比较模型中日间占用时长相同的窗口。可安排时段只是你的运营约束，不会写入场景。表中是该组一天的直接日照人时，不含温度或舒适度，也不判断现实日程是否可调整。原日期采用后可撤销；下方跨日期预览也可比较，但不能试用候选时段。</p>
+          <p class="occupancy-window-note">只移动所选活动组的整段时程，保留原时长和人数；仅比较模型中日间占用时长相同的窗口。可安排区间与指定开始时刻只是你的运营约束，不会写入场景，也不证明参与者实际有空。指定时刻须为半小时边界，并且活动完整落在可安排区间内。原日期候选可试用并撤销；下方跨日期预览只读。</p>
         </section>
         <section class="calendar-card" aria-labelledby="calendar-title">
           <div class="calendar-heading"><div><span class="panel-kicker">SAME PLACE / DIFFERENT DATES</span><h2 id="calendar-title">同一摆法，换个日子呢？</h2></div></div>

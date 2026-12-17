@@ -919,6 +919,26 @@ test('report preserves the current row when availability has no movable alternat
   assert.equal((section.match(/<th scope="row">当前 12:00–16:00<\/th>/g) ?? []).length, 1);
 });
 
+test('report records selected discrete start times and escapes their rendering', () => {
+  const scene = cloneScene(sampleScene);
+  scene.objects = optimizePlan(scene, { count: 2, kind: 'sail', objective: 'fair' }).objects;
+  const comparison = comparePlans(scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const occupancyWindow = compareAvailableOccupancyWindows(scene, {
+    zoneId: 'child-play', maxShiftHours: 1.5, availabilityStart: 10, availabilityEnd: 18,
+    allowedStarts: [13, 10.5]
+  });
+  const html = createReportHtml({ scene, comparison, occupancyWindow });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+
+  assert.match(section, /指定开始 10:30、13:00/);
+  assert.match(section, /10:30–14:30/);
+  assert.match(section, /13:00–17:00/);
+  assert.doesNotMatch(section, /12:30–16:30/);
+  assert.throws(() => createReportHtml({
+    scene, comparison, occupancyWindow: { ...occupancyWindow, allowedStarts: [10.5, , 13] }
+  }), /occupancyWindow.allowedStarts/);
+});
+
 test('report marks occupancy-window date previews as read-only and escapes labels', () => {
   const input = reportOccupancyWindow();
   input.scene.zones.find(zone => zone.id === 'child-play').label = '<img src=x onerror=alert(1)>';

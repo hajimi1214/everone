@@ -366,6 +366,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .occupancy-window-availability output { color: #5f7653; font-variant-numeric: tabular-nums; }
 .occupancy-window-availability span { display: flex; align-items: center; gap: 5px; color: #829076; }
 .occupancy-window-availability input { width: 70px; min-width: 0; padding: 7px 5px; border: 1px solid #dfe5d6; border-radius: 5px; background: #fffef8; color: #63745a; font: inherit; font-size: 12px; }
+.occupancy-window-availability input[type="text"] { width: 100%; margin-top: 2px; }
 .occupancy-window-status { margin: 9px 0; color: #75836d; font-size: 11px; line-height: 1.7; }
 .occupancy-window-status.has-error { color: #ae684e; }
 .occupancy-window-results { min-width: 0; }

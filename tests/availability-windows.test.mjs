@@ -36,6 +36,29 @@ test('filters candidates to availability while keeping the current metrics', () 
   assert.equal(result.current.end, 13);
 });
 
+test('intersects discrete start times with availability and retains the current baseline', () => {
+  const result = compareAvailableOccupancyWindows(scene(), {
+    zoneId: 'rest', maxShiftHours: 1.5, availabilityStart: 10, availabilityEnd: 17,
+    allowedStarts: [15, 13, 12.5]
+  });
+
+  assert.equal(result.status, 'ready');
+  assert.deepEqual(result.allowedStarts, [12.5, 13, 15]);
+  assert.deepEqual(result.choices.map(choice => choice.start), [12, 12.5, 13]);
+  assert.deepEqual(result.choices.map(choice => choice.shiftHours), [0, 0.5, 1]);
+});
+
+test('reports no fit while retaining the current row when no requested start is reachable', () => {
+  const result = compareAvailableOccupancyWindows(scene(), {
+    zoneId: 'rest', maxShiftHours: 1.5, availabilityStart: 10, availabilityEnd: 17,
+    allowedStarts: [15]
+  });
+
+  assert.equal(result.status, 'no-equivalent-window');
+  assert.equal(result.choices.length, 1);
+  assert.equal(result.choices[0].shiftHours, 0);
+});
+
 test('keeps an out-of-availability current window as the baseline', () => {
   const result = compareAvailableOccupancyWindows(scene({
     zones: [{ ...scene().zones[0], start: 10, end: 11 }]
@@ -50,6 +73,9 @@ test('rejects invalid availability options and preserves non-ready states', () =
   assert.throws(() => compareAvailableOccupancyWindows(input, { zoneId: 'rest', availabilityStart: 6.25 }), RangeError);
   assert.throws(() => compareAvailableOccupancyWindows(input, { zoneId: 'rest', availabilityStart: 15, availabilityEnd: 14 }), RangeError);
   assert.throws(() => compareAvailableOccupancyWindows(input, { zoneId: 'rest', availabilityStart: 5, availabilityEnd: 20 }), RangeError);
+  assert.throws(() => compareAvailableOccupancyWindows(input, { zoneId: 'rest', availabilityStart: 10, availabilityEnd: 14, allowedStarts: [9] }), RangeError);
+  assert.throws(() => compareAvailableOccupancyWindows(input, { zoneId: 'rest', allowedStarts: [12, 12] }), RangeError);
+  assert.throws(() => compareAvailableOccupancyWindows(input, { zoneId: 'rest', allowedStarts: [12, , 13] }), RangeError);
   const noEquivalent = compareAvailableOccupancyWindows(scene({
     zones: [{ ...scene().zones[0], start: 3, end: 21 }]
   }), { zoneId: 'rest', availabilityStart: 6, availabilityEnd: 20 });

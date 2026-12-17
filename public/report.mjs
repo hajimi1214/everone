@@ -439,6 +439,17 @@ function validateOccupancyWindow(scene, result, previewOnly) {
     || Math.abs(availabilityEnd * 2 - Math.round(availabilityEnd * 2)) > 1e-9) {
     throw new TypeError('报告数据不完整：occupancyWindow 可安排时段必须是有效的半小时边界。');
   }
+  let allowedStarts = result.allowedStarts ?? null;
+  if (allowedStarts !== null) {
+    if (!Array.isArray(allowedStarts) || allowedStarts.length === 0 || allowedStarts.length > 28
+      || [...allowedStarts].some(start => typeof start !== 'number' || !Number.isFinite(start)
+        || start < availabilityStart || start >= availabilityEnd
+        || Math.abs(start * 2 - Math.round(start * 2)) > 1e-9)
+      || new Set(allowedStarts).size !== allowedStarts.length) {
+      throw new TypeError('报告数据不完整：occupancyWindow.allowedStarts 必须是可安排区间内唯一的半小时开始时刻。');
+    }
+    allowedStarts = [...allowedStarts].sort((left, right) => left - right);
+  }
   if (!isRecord(result.current)) throw new TypeError('报告数据不完整：occupancyWindow.current 必须是对象。');
   const duration = zone.end - zone.start;
   const validateMetrics = (metrics, path) => {
@@ -487,6 +498,7 @@ function validateOccupancyWindow(scene, result, previewOnly) {
     const isCurrent = Math.abs(choice.shiftHours) <= 1e-9;
     if (Math.abs(choice.shiftHours * 2 - Math.round(choice.shiftHours * 2)) > 1e-9
       || (!isCurrent && (choice.start < availabilityStart - 1e-9 || choice.end > availabilityEnd + 1e-9))
+      || (!isCurrent && allowedStarts && !allowedStarts.some(start => Math.abs(start - choice.start) <= 1e-9))
       || Math.abs(choice.start - zone.start - choice.shiftHours) > 1e-9) {
       throw new TypeError(`报告数据不完整：${path}.shiftHours 与时段不一致。`);
     }
@@ -505,7 +517,7 @@ function validateOccupancyWindow(scene, result, previewOnly) {
     }
     return choice;
   }).sort((left, right) => left.start - right.start);
-  return { zone, result: { ...result, availabilityStart, availabilityEnd }, choices, previewOnly };
+  return { zone, result: { ...result, availabilityStart, availabilityEnd, allowedStarts }, choices, previewOnly };
 }
 
 function decodeSvgEntities(value) {
@@ -816,7 +828,7 @@ function occupancyWindowSection(scene, occupancyWindow, sectionNumber) {
   return `<section aria-labelledby="occupancy-window-heading">
     <div class="section-number">${sectionNumber} / 活动时段比较</div>
     <h2 id="occupancy-window-heading">${escapeHtml(zone.label)} · 等时窗口的直射人时</h2>
-    <p>${escapeHtml(scene.site.date)} · ${number(zone.people, Number.isInteger(zone.people) ? 0 : 1)} 人 · 当前 ${escapeHtml(timeLabel(result.current.start))}–${escapeHtml(timeLabel(result.current.end))} · 可安排 ${escapeHtml(timeLabel(result.availabilityStart))}–${escapeHtml(timeLabel(result.availabilityEnd))} · 允许平移范围 ±${number(result.maxShiftHours, 1)} 小时。</p>
+    <p>${escapeHtml(scene.site.date)} · ${number(zone.people, Number.isInteger(zone.people) ? 0 : 1)} 人 · 当前 ${escapeHtml(timeLabel(result.current.start))}–${escapeHtml(timeLabel(result.current.end))} · 可安排 ${escapeHtml(timeLabel(result.availabilityStart))}–${escapeHtml(timeLabel(result.availabilityEnd))}${result.allowedStarts ? ` · 指定开始 ${escapeHtml(result.allowedStarts.map(timeLabel).join('、'))}` : ''} · 允许平移范围 ±${number(result.maxShiftHours, 1)} 小时。</p>
     ${previewOnly ? '<p class="note">只读日期预览：此表是该日期与当前树冠假设下的条件比较，不会应用候选日程。</p>' : ''}
     ${result.choices.length > 0 ? `<div class="table-wrap">
       <table class="compact-table">
@@ -826,7 +838,7 @@ function occupancyWindowSection(scene, occupancyWindow, sectionNumber) {
       </table>
     </div>` : `<p class="note">${escapeHtml(emptyStatus)}</p>`}
     ${result.status === 'no-equivalent-window' && result.choices.length > 0
-      ? '<p class="note">可安排时段内没有等日间占用候选；表中只保留当前时段作参考。</p>' : ''}
+      ? `<p class="note">${result.allowedStarts ? '指定开始时刻内没有等日间占用候选' : '可安排时段内没有等日间占用候选'}；表中只保留当前时段作参考。</p>` : ''}
     <p class="note">结果是按人数、场地、设施和活动持续时间固定的直接日照情景比较；不预测温度、舒适度或健康风险，也不会自动选择时段。</p>
   </section>`;
 }
