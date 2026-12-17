@@ -649,6 +649,37 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
   .baseline-button { min-height: 29px; padding: 0 7px; font-size: 10px; }
 }
 .experience-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 19px 0 6px; }
+.route-card { margin-top: 14px; padding: 16px 18px; border: 1px solid #cdd8d2; border-radius: 10px; background: #f1f6f1; }
+.route-card > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #456d60; font-size: 15px; cursor: pointer; }
+.route-card > summary > span::before { content: '+ '; color: #809d8c; }
+.route-card[open] > summary > span::before { content: '− '; }
+.route-card > summary small { color: #7c9486; font-size: 9px; }
+.route-intro, .route-status, .route-interpretation, .route-no-sun { margin: 12px 0; color: #607b6d; font-size: 12px; line-height: 1.8; }
+.route-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.route-card button { min-height: 36px; padding: 7px 11px; border: 1px solid #b9cdc0; border-radius: 5px; color: #496e5b; background: #edf3e8; font: inherit; font-size: 11px; cursor: pointer; }
+.route-card button:disabled { opacity: .5; cursor: default; }
+.route-card button[hidden], .route-legend[hidden] { display: none; }
+.route-card :focus-visible { outline: 2px solid #587e6a; outline-offset: 3px; }
+.route-coordinate-form { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; margin-top: 13px; }
+.route-coordinate-form fieldset { min-width: 0; margin: 0; padding: 10px; border: 1px solid #d1ded3; border-radius: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.route-coordinate-form legend { padding: 0 4px; font-size: 11px; color: #688575; }
+.route-coordinate-form label { min-width: 0; color: #809482; font-size: 10px; }
+.route-coordinate-form input { display: block; width: 100%; min-width: 0; min-height: 35px; margin-top: 4px; padding: 4px 6px; border: 1px solid #cbd9cd; border-radius: 4px; background: #fffef8; color: #496452; font: inherit; font-size: 12px; }
+.route-coordinate-form > button { grid-column: 1 / -1; justify-self: start; }
+.route-status[data-tone="caution"] { padding: 9px; border-left: 2px solid #c7a177; color: #916347; background: #f9f1e7; overflow-wrap: anywhere; }
+.route-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.route-metrics > div { display: grid; gap: 5px; padding: 12px; border: 1px solid #cfddcf; border-radius: 6px; background: #fffef8; }
+.route-metrics span { font-size: 10px; line-height: 1.6; color: #78907b; }
+.route-metrics strong { font-size: 23px; font-weight: 500; color: #4c745a; font-variant-numeric: tabular-nums; }
+.route-scale { display: flex; justify-content: space-between; margin: 14px 0 5px 38px; font-size: 10px; color: #81947f; }
+.route-profile-row { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 8px; align-items: center; margin-top: 6px; }
+.route-profile-row > span { font-size: 11px; color: #708873; }
+.route-profile { display: flex; height: 22px; overflow: hidden; border-radius: 4px; background: #dbe3d7; }
+.route-profile i { display: block; flex-basis: 0; min-width: 0; height: 100%; }
+.route-legend { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 10px; color: #80907b; }
+.route-legend i { width: 80px; height: 6px; border-radius: 4px; background: linear-gradient(to right,rgb(78,132,128),rgb(206,151,93)); }
+.route-note { margin: 12px 0 0; font-size: 10px; line-height: 1.8; color: #81917e; }
+@media (max-width: 460px) { .route-card { padding: 13px; } .route-card > summary { font-size: 13px; } .route-card > summary small { font-size: 8px; } .route-coordinate-form fieldset { padding: 8px; gap: 5px; } .route-metrics > div { padding: 10px; } }
 .layout-study-card { margin-top: 14px; padding: 16px 18px; border: 1px solid #cbd8c5; border-radius: 10px; background: #f4f7ed; }
 .layout-study-card > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #45674d; cursor: pointer; font-size: 15px; }
 .layout-study-card > summary span::before { content: '+ '; color: #7b946d; }

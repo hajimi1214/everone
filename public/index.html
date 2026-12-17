@@ -125,6 +125,20 @@
           <div id="layout-study-results" hidden></div>
           <div class="layout-study-foot"><p>只比较共同日期、活动区、人数时段与既有设施相同的两版；新增设施配置也须相同，配置相同不代表价格相等。不重新优化。两份记录只留在本页内存，刷新即失；完整对照可随“方案报告”带走。</p><button id="layout-study-reset" type="button" disabled>清空 A / B 记录</button></div>
         </details>
+        <details class="route-card" id="route-card">
+          <summary><span>地面连线的日照剖面</span><small>INSTANT / GROUND LINE</small></summary>
+          <p class="route-intro">活动区有荫，不代表中间这一段也有。指定两个地面点，比较此刻沿线的直射透射；只是检测线，不判断能否通行。</p>
+          <div class="route-actions"><button id="route-pick" type="button">在沙盘选两点 ↗</button><button id="route-cancel" type="button" hidden>退出取点</button><button id="route-clear" type="button" disabled>清除连线</button></div>
+          <form id="route-coordinate-form" class="route-coordinate-form" novalidate>
+            <fieldset><legend>起点 / m</legend><label>x 向东<input id="route-start-x" type="number" min="0" step="any" aria-label="连线起点 x 坐标" /></label><label>z 向南<input id="route-start-z" type="number" min="0" step="any" aria-label="连线起点 z 坐标" /></label></fieldset>
+            <fieldset><legend>终点 / m</legend><label>x 向东<input id="route-end-x" type="number" min="0" step="any" aria-label="连线终点 x 坐标" /></label><label>z 向南<input id="route-end-z" type="number" min="0" step="any" aria-label="连线终点 z 坐标" /></label></fieldset>
+            <button id="route-apply" type="submit">应用端点并比较</button>
+          </form>
+          <p id="route-status" class="route-status" role="status">连线仅留在本页，不保存、不改变场地。</p>
+          <div id="route-results" hidden></div>
+          <div id="route-legend" class="route-legend" hidden><span>瞬时直射透射</span><i></i><span>0% → 100%</span></div>
+          <p class="route-note">现状排除全部新增设施；方案包含全部设施。每段不超过 0.5 米，中点采样；不是精确阴影边界。半透树冠形成的是直射等效长度，不是连续无遮挡路长。模型不含路宽、树干、立柱、围栏或高差；不推断步行暴露、温度、UV、健康、舒适或无障碍。刷新即失；项目导出、A/B 快照与方案报告均不包含这条临时连线。</p>
+        </details>
         <section class="timeline-card" aria-labelledby="timeline-title">
           <div class="timeline-heading"><div><span class="panel-kicker">PEOPLE × PLACE × TIME</span><h2 id="timeline-title">阴影到的时候，人还在吗？</h2></div><span class="timeline-step">每格半小时</span></div>
           <p class="timeline-intro">这里看每群人的停留时段；画布上的暴露分布是全天地面的累计。点击一格，把沙盘拨到对应占用时刻。键盘可用方向键移动，Enter 选择。</p>

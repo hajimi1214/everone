@@ -11,6 +11,7 @@ import { comparePlans } from './engine/analysis.mjs';
 import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
 import { createExperience } from './experience-view.mjs';
 import { createLayoutStudy } from './layout-study-view.mjs';
+import { createRouteStudy } from './route-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -65,6 +66,7 @@ const state = {
   lastMoveId: null,
   lastMoveAt: 0,
   layoutStudy: null,
+  routeStudy: null,
   siteDialog: null
 };
 
@@ -180,6 +182,7 @@ function adoptExperience({ scene, objective, hour }) {
     return { ok: false, message: '演示方案不是单棚布局，没有替换当前场地。' };
   }
   const changed = replaceScene(scene, '已接手单棚演示；拖动棚体观察各组变化', true, () => {
+    state.routeStudy?.clear();
     state.hour = hour;
     state.baseline = false;
     state.facilityCount = 1;
@@ -362,7 +365,7 @@ async function requestAnalysis(message = '') {
 function renderWorld() {
   if (!state.world) return;
   const scene = activeScene();
-  state.world.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline });
+  state.world.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline, route: state.routeStudy?.render() ?? null });
   updateSunReadout();
   renderTimeline();
   const selected = [...scene.objects, ...scene.zones].find((item) => item.id === state.selectedId);
@@ -475,6 +478,7 @@ function syncCalculationControls() {
   $('#calendar-tree-mode').disabled = state.calendarBusy;
   $$('#calendar-tree-fields input').forEach(input => { input.disabled = state.calendarBusy; });
   state.layoutStudy?.render();
+  if (state.routeStudy && state.world) renderWorld();
 }
 
 function clearOccupancyWindows(message = '这是一个可撤销的日程假设；若活动时间不能调整，请忽略这项比较。') {
@@ -1014,6 +1018,7 @@ function syncPlacementButtons() {
   for (const kind of ['tree', 'sail', 'building']) {
     const button = $(`#place-${kind}`);
     const armed = state.placing === kind;
+    button.disabled = Boolean(state.routeStudy?.isPicking());
     button.classList.toggle('is-armed', armed);
     button.setAttribute('aria-pressed', String(armed));
   }
@@ -1160,7 +1165,7 @@ async function importFile(file) {
   try {
     const text = await file.text();
     const imported = parseProject(text);
-    replaceScene(imported, '场景已导入');
+    replaceScene(imported, '场景已导入', true, () => state.routeStudy?.clear());
   } catch (error) {
     const detail = error.issues?.[0];
     notify(detail ? `文件 ${file.name} · ${detail.path} ${detail.message} 原值 ${detail.raw}` : `导入未完成：${error.message}`);
@@ -1187,7 +1192,7 @@ async function exportReport() {
         diagramView.destroy();
       }
     }
-    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined, layoutStudy });
+    const html = createReportHtml({ scene, comparison: state.comparison, hour: state.hour, objective: state.calendarPreview ? 'manual' : state.appliedObjective, explanation: state.calendarPreview ? '当前日期情景的临时预览；沿用设施位置，并采用跨日期表中记录的树冠透射假设。' : state.explanation, svgMarkup, alternatives: state.calendarPreview ? undefined : state.alternatives ?? undefined, sensitivityPercentage: state.sensitivityPercent, calendar: state.calendar ?? undefined, occupancyWindow: state.occupancyWindowResult ?? undefined, occupancyWindowPreviewOnly: state.calendarPreview !== null, resolution: state.resolution ?? undefined, floorCheck: state.calendarPreview ? undefined : state.floorResult ?? undefined, layoutStudy, routeStudyExcluded: state.routeStudy?.hasRoute() ?? false });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     link.download = `${state.scene.id}-方案报告.html`;
@@ -1627,7 +1632,7 @@ function bind() {
   });
   $('#hour-slider').addEventListener('input', (event) => { state.hour = Number(event.target.value); renderWorld(); });
   $('#layer-shadows').addEventListener('click', () => setLayer('shadows'));
-  $('#layer-exposure').addEventListener('click', () => setLayer('exposure'));
+  $('#layer-exposure').addEventListener('click', () => { state.routeStudy?.cancelPick(); setLayer('exposure'); });
   $('#place-tree').addEventListener('click', () => togglePlacement('tree'));
   $('#place-sail').addEventListener('click', () => togglePlacement('sail'));
   $('#place-building').addEventListener('click', () => togglePlacement('building'));
@@ -1726,7 +1731,7 @@ function bind() {
   $('#import-button').addEventListener('click', () => $('#import-file').click());
   $('#import-file').addEventListener('change', (event) => { importFile(event.target.files?.[0]); event.target.value = ''; });
   $('#reset-button').addEventListener('click', () => {
-    if (window.confirm('恢复到演示小院？本机保存的布置会被替换；先导出场景可以保留。')) replaceScene(cloneScene(sampleScene), '已恢复演示场景');
+    if (window.confirm('恢复到演示小院？本机保存的布置会被替换；先导出场景可以保留。')) replaceScene(cloneScene(sampleScene), '已恢复演示场景', true, () => state.routeStudy?.clear());
   });
   $('#location-button').addEventListener('click', openSiteDialog);
   $('#site-dialog').addEventListener('click', (event) => { if (event.target === $('#site-dialog')) $('#site-dialog').close(); });
@@ -1734,7 +1739,7 @@ function bind() {
   $('#cancel-site').addEventListener('click', () => $('#site-dialog').close());
   $('#cancel-site-secondary').addEventListener('click', () => $('#site-dialog').close());
   window.addEventListener('keydown', (event) => {
-    if (event.key !== 'Delete' || !event.target.closest?.('#site-svg')) return;
+    if (event.key !== 'Delete' || state.routeStudy?.isPicking() || !event.target.closest?.('#site-svg')) return;
     removeSelectedObject();
   });
 }
@@ -1780,6 +1785,23 @@ async function start() {
         return changed;
       }
     });
+    state.routeStudy = createRouteStudy({
+      document,
+      getScene: activeScene,
+      getHour: () => state.hour,
+      getLayer: () => state.layer,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.occupancyWindowBusy,
+      isPreview: () => state.calendarPreview !== null,
+      preparePick() {
+        state.placing = null;
+        state.selectedId = null;
+        closeZoneEditor();
+        closeObjectEditor();
+        setLayer('shadows');
+        syncPlacementButtons();
+      },
+      onChange: () => { syncPlacementButtons(); renderWorld(); }
+    });
     state.world = createWorldView($('#site-svg'), {
       onSelect: (id) => {
         const zone = state.scene.zones.find((item) => item.id === id);
@@ -1791,7 +1813,9 @@ async function start() {
         renderWorld();
       },
       onMove: moveEntity,
-      onPlace: placeObject
+      onPlace: placeObject,
+      onRoutePoint: (point) => state.routeStudy?.point(point),
+      onRouteCancel: () => state.routeStudy?.cancelPick()
     });
     updateStaticText();
     $('#facility-count').value = state.facilityCount;

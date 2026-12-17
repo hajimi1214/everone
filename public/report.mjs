@@ -1061,7 +1061,7 @@ function floorCheckSection(scene, floorCheck) {
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, floorCheck, layoutStudy }) {
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, floorCheck, layoutStudy, routeStudyExcluded = false }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -1223,6 +1223,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
       <div class="metric"><dt>减少的直射日照人时</dt><dd>${number(comparison.avoidedPersonHours)}</dd><small>${improvement}</small></div>
     </dl>
     <p class="note">1 人时 = 1 人在区域平均条件下累计 1 小时等效直射日照。数值按两位小数显示，舍入不代表模型精度。</p>
+    ${routeStudyExcluded ? '<p class="note">本报告未包含页面中的临时路线诊断。</p>' : ''}
     <figure>
       ${svg || '<p class="empty">未附场地图，或图形未通过静态 SVG 检查。数值记录见下列表格。</p>'}
       <figcaption>图 1 · 当前视图快照，${escapeHtml(timeLabel(hour))}（${escapeHtml(offset)}）。图层及基准 / 方案状态由调用方快照决定；读图时刻不改变 06:00–20:00 的全天统计。</figcaption>

@@ -177,6 +177,15 @@ test('layout-study omission leaves the existing report byte-for-byte unchanged',
   assert.equal(createReportHtml({ ...input, layoutStudy: undefined }), createReportHtml(input));
 });
 
+test('standalone report explicitly excludes a temporary route study when supplied', () => {
+  const input = reportFixture();
+  const ordinary = createReportHtml(input);
+  const marked = createReportHtml({ ...input, routeStudyExcluded: true });
+  assert.doesNotMatch(ordinary, /本报告未包含页面中的临时路线诊断/);
+  assert.match(marked, /本报告未包含页面中的临时路线诊断/);
+  assert.doesNotMatch(marked, /route-profile|直射等效长度|最长采样正透射段/);
+});
+
 test('manual one-sail fair/total report recomputes shared totals and preserves SVGs and inputs safely', () => {
   const input = layoutStudyFixture();
   const expected = compareLayouts(input.layoutStudy.a, input.layoutStudy.b);

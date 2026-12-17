@@ -68,6 +68,13 @@ function exposureColor(hours) {
   return `rgb(${channels.join(',')})`;
 }
 
+function routeColor(transmission) {
+  const shaded = [38, 127, 112];
+  const sunlit = [226, 137, 65];
+  const channels = shaded.map((channel, index) => Math.round(channel * (1 - transmission) + sunlit[index] * transmission));
+  return `rgb(${channels.join(',')})`;
+}
+
 function boundsOf(points) {
   const horizontal = points.map(point => point.x);
   const vertical = points.map(point => point.y);
@@ -84,7 +91,7 @@ function overlapArea(first, second, padding = 0) {
   return width * height;
 }
 
-export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, onPlace = () => {}, readOnly = false } = {}) {
+export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, onPlace = () => {}, onRoutePoint = () => {}, onRouteCancel = () => {}, readOnly = false } = {}) {
   if (!svg || svg.namespaceURI !== SVG_NS || svg.localName !== 'svg') {
     throw new TypeError('createWorldView 需要一个 SVG 元素');
   }
@@ -108,6 +115,27 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   let annotationScale = 1;
   let screenWidth = 0;
   let screenHeight = 0;
+
+  function routePicking() {
+    return !readOnly && state?.layer === 'shadows' && (state?.route?.pick === 'start' || state?.route?.pick === 'end');
+  }
+
+  function routePickEnabled() {
+    return routePicking() && !state.route.disabled;
+  }
+
+  function viewCursor() {
+    if (routePicking()) return state.route.disabled ? 'wait' : 'crosshair';
+    return press?.moved && press.draggable ? 'grabbing' : state?.placing ? 'crosshair' : 'default';
+  }
+
+  function validRoutePoint(point) {
+    return point && Number.isFinite(point.x) && Number.isFinite(point.z) && insideGround(point);
+  }
+
+  function routeVisible() {
+    return state?.layer === 'shadows' && Boolean(validRoutePoint(state.route?.start) || validRoutePoint(state.route?.end));
+  }
 
   function element(name, attributes = {}, children = []) {
     const node = document.createElementNS(SVG_NS, name);
@@ -169,11 +197,12 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   function entityGroup(entity, title, draggable = false) {
     const group = element('g', {
       'data-entity-id': entity.id,
-      'data-draggable': draggable,
-      cursor: press?.moved && press?.draggable ? 'grabbing' : draggable ? 'grab' : 'pointer',
+      'data-draggable': draggable && !routePicking(),
+      cursor: routePicking() ? 'not-allowed' : press?.moved && press?.draggable ? 'grabbing' : draggable ? 'grab' : 'pointer',
       role: 'button', tabindex: 0,
       'aria-label': title,
       'aria-pressed': state.selectedId === entity.id,
+      'aria-disabled': routePicking() ? true : undefined,
     }, [element('title', {}, [title])]);
     group.style.setProperty('outline', 'none');
     return group;
@@ -268,6 +297,67 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     return group;
   }
 
+  function routeProfile(route) {
+    const result = route.result;
+    if (route.disabled || result?.status !== 'ready' || !validRoutePoint(route.start) || !validRoutePoint(route.end)) return null;
+    const length = Math.hypot(route.end.x - route.start.x, route.end.z - route.start.z);
+    const tolerance = Math.max(1, length) * 1e-9;
+    if (length <= 1e-6 || !Number.isFinite(result.lengthMetres) || Math.abs(result.lengthMetres - length) > tolerance) return null;
+    for (const endpoint of ['start', 'end']) {
+      if (result.route?.[endpoint]?.x !== route[endpoint].x || result.route?.[endpoint]?.z !== route[endpoint].z) return null;
+    }
+    if (result.context?.hour !== state.hour
+      || ['latitude', 'longitude', 'utcOffset', 'date'].some(key => result.context?.site?.[key] !== state.scene.site[key])) return null;
+    if (!Array.isArray(result.samples) || !result.samples.length || result.samples.length > 2048) return null;
+    let previous = 0;
+    for (const sample of result.samples) {
+      if (!sample || !Number.isFinite(sample.fromMetres) || !Number.isFinite(sample.toMetres)
+        || Math.abs(sample.fromMetres - previous) > tolerance || sample.toMetres <= sample.fromMetres
+        || sample.toMetres > length + tolerance
+        || ['baselineTransmission', 'proposalTransmission'].some(key => !Number.isFinite(sample[key]) || sample[key] < 0 || sample[key] > 1)) return null;
+      previous = sample.toMetres;
+    }
+    return Math.abs(previous - length) <= tolerance ? result : null;
+  }
+
+  function renderRoute() {
+    if (!routeVisible()) return;
+    const { route, baseline } = state;
+    const scale = annotationScale;
+    const profile = routeProfile(route);
+    const layer = element('g', { 'data-layer': 'route', 'aria-hidden': 'true', 'pointer-events': 'none' });
+    if (validRoutePoint(route.start) && validRoutePoint(route.end)) {
+      const start = project(route.start.x, route.start.z);
+      const end = project(route.end.x, route.end.z);
+      layer.append(line(start, end, { stroke: '#fffef9', 'stroke-width': 7 * scale, 'stroke-opacity': 0.9 }));
+      if (profile) {
+        const pointAt = metres => project(
+          route.start.x + (route.end.x - route.start.x) * metres / profile.lengthMetres,
+          route.start.z + (route.end.z - route.start.z) * metres / profile.lengthMetres,
+        );
+        profile.samples.forEach((sample, index) => layer.append(line(pointAt(sample.fromMetres), pointAt(sample.toMetres), {
+          'data-route-segment': index,
+          stroke: routeColor(baseline ? sample.baselineTransmission : sample.proposalTransmission),
+          'stroke-width': 4 * scale, 'stroke-linecap': 'butt',
+        })));
+      } else {
+        layer.append(line(start, end, { stroke: '#71817d', 'stroke-width': 3 * scale, 'stroke-dasharray': `${6 * scale} ${5 * scale}` }));
+      }
+    }
+    for (const [endpoint, label] of [['start', '起'], ['end', '终']]) {
+      if (!validRoutePoint(route[endpoint])) continue;
+      const point = project(route[endpoint].x, route[endpoint].z);
+      layer.append(element('g', { 'data-route-point': endpoint }, [
+        element('circle', {
+          cx: point.x, cy: point.y, r: 9 * scale, fill: '#fffef9', stroke: '#61766f', 'stroke-width': 1.5 * scale,
+          'stroke-dasharray': profile ? undefined : `${2.5 * scale} ${2 * scale}`,
+        }),
+        text(label, point.x, point.y + 3.5 * scale, { 'font-size': 10 * scale, 'font-weight': 600, 'text-anchor': 'middle' }),
+      ]));
+    }
+    root.append(layer);
+  }
+
   function addHighlight(group, object, outline) {
     const selected = state.selectedId === object.id;
     if (selected || object.added) {
@@ -313,6 +403,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       element('path', { d: ellipsePath({ ...object, width: 0.7, depth: 0.7 }, 0), fill: '#5b6e50', opacity: 0.16 }),
       line(foot, trunkTop, { stroke: '#8b8162', 'stroke-width': clamp(object.width * 0.55, 2.2, 5) }),
       line({ x: foot.x - 0.7, y: foot.y - 1 }, { x: trunkTop.x - 0.7, y: trunkTop.y }, { stroke: '#c4b99b', 'stroke-width': 1 }),
+    );
+    const crown = element('g', { opacity: routeVisible() ? 0.5 : undefined });
+    crown.append(
       element('path', { d: ellipsePath(object, object.height - thickness), fill: object.added ? '#6d9379' : '#7c966c', stroke: object.added ? '#73997f' : '#8a9f75', 'stroke-width': 0.7 }),
       element('path', { d: ellipsePath(object), fill: `url(#${object.added ? identifiers.treeAdded : identifiers.tree})`, stroke: object.added ? '#7a9f82' : '#92aa7e', 'stroke-width': 0.75 }),
     );
@@ -329,7 +422,8 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       texture.append(element('path', { d: ellipsePath(object, object.height, scale, object.width * offsetX, object.depth * offsetZ), fill, opacity }));
     }
     texture.append(element('path', { d: ellipsePath(object, object.height, 0.73, -object.width * 0.035, -object.depth * 0.035), fill: 'none', stroke: '#f1f4db', 'stroke-width': 0.8, opacity: 0.32 }));
-    group.append(texture);
+    crown.append(texture);
+    group.append(crown);
     addHighlight(group, object, ellipsePath(object));
     return group;
   }
@@ -411,9 +505,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       const connection = { x: clamp(anchor.x, box.x + 10 * scale, box.x + width - 10 * scale), y: clamp(anchor.y, box.y + 8 * scale, box.y + height - 8 * scale) };
       const group = element('g', {
         'data-entity-id': zone.id,
-        'data-draggable': !readOnly,
+        'data-draggable': !readOnly && !routePicking(),
         'aria-hidden': 'true',
-        cursor: press?.moved && press?.draggable ? 'grabbing' : readOnly ? 'pointer' : 'grab',
+        cursor: routePicking() ? 'not-allowed' : press?.moved && press?.draggable ? 'grabbing' : readOnly ? 'pointer' : 'grab',
       });
       group.append(
         line(anchor, connection, { stroke: zone.color, 'stroke-width': 0.9, opacity: 0.65, 'pointer-events': 'none' }),
@@ -500,7 +594,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
         text('14 小时', x + width, bottom - 7 * scale, { 'font-size': 9.5, 'text-anchor': 'end', fill: '#87917e' }),
       );
     } else {
-      const hint = state.placing
+      const hint = routePicking()
+        ? state.route.disabled ? '日照尺更新中…' : `点击空白地面选择${state.route.pick === 'start' ? '起点' : '终点'} · Esc 取消`
+        : state.placing
         ? `点击地面，放置${KINDS[state.placing] ?? '设施'}`
         : readOnly ? '点击查看场地要素' : '点击查看 · 拖动新增设施';
       layer.append(text(hint, viewport.x + viewport.width / 2, bottom - 13 * scale, { 'font-size': 11, 'text-anchor': 'middle', fill: '#889580' }));
@@ -513,7 +609,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     placementPoint = point;
     if (!placementLayer) return;
     placementLayer.replaceChildren();
-    if (!state?.placing || !point || !insideGround(point) || press) return;
+    if (routePicking() || !state?.placing || !point || !insideGround(point) || press) return;
     const center = project(point.x, point.z);
     const marker = { x: point.x, z: point.z, width: 1.4, depth: 1.4, height: 0 };
     placementLayer.append(
@@ -532,6 +628,8 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     state = { hour: 14, layer: 'shadows', baseline: false, placing: null, ...nextState };
     const { scene, hour, comparison, baseline } = state;
     if (readOnly) state.placing = null;
+    if (press && (press.routePick || routePicking())
+      && (press.routePick !== state.route?.pick || !routePickEnabled())) finishPress();
     const objects = scene.objects.filter(object => !baseline || !object.added);
     // Hidden interventions still reserve height so comparisons keep the same camera.
     const roofReserve = Math.max(6, ...scene.objects.map(object => object.height));
@@ -547,7 +645,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     screenHeight = rectangle.height;
     const screenScale = Math.min(screenWidth / viewport.width, screenHeight / viewport.height);
     annotationScale = screenScale > 0 ? clamp(1 / screenScale, 1, 4.5) : 1;
-    svg.style.setProperty('cursor', press?.moved && press?.draggable ? 'grabbing' : state.placing ? 'crosshair' : 'default');
+    svg.style.setProperty('cursor', viewCursor());
     root.setAttribute('data-dragging', Boolean(press?.moved && press?.draggable));
     const ground = [project(0, 0), project(scene.bounds.width, 0), project(scene.bounds.width, scene.bounds.depth), project(0, scene.bounds.depth)];
     definitions.querySelector(`#${identifiers.ground}`).replaceChildren(path(ground));
@@ -559,6 +657,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     const zones = element('g', { 'data-layer': 'zones', 'clip-path': `url(#${identifiers.ground})` });
     for (const zone of scene.zones) zones.append(renderZone(zone));
     root.append(zones);
+    renderRoute();
     const facilities = element('g', { 'data-layer': 'objects' });
     const sorted = [...objects].sort((first, second) => first.x + first.z - second.x - second.z || String(first.id).localeCompare(String(second.id)));
     sorted.forEach((object, index) => {
@@ -613,6 +712,12 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     return target && root.contains(target) ? target.getAttribute('data-entity-id') : null;
   }
 
+  function nonEntityGround(event, point) {
+    if (!insideGround(point)) return false;
+    const target = document.elementFromPoint?.(event.clientX, event.clientY) ?? event.target;
+    return Boolean(target && (target === svg || root.contains(target)) && !target.closest?.('[data-entity-id]'));
+  }
+
   function showHover(event, visible) {
     const entityId = targetId(event);
     if (entityId === null) return;
@@ -635,7 +740,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function deliverMove() {
     pendingFrame = null;
-    if (readOnly || !press?.draggable || !press.moved || !press.pending) return;
+    if (readOnly || routePicking() || !press?.draggable || !press.moved || !press.pending) return;
     const { x, z } = press.pending;
     if (press.delivered?.x === x && press.delivered?.z === z) return;
     press.delivered = { x, z };
@@ -645,7 +750,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   function updateDrag(event, immediate = false) {
     if (!press || press.pointerId !== event.pointerId) return;
     if (!press.moved && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) >= 4) press.moved = true;
-    if (!press.draggable || !press.moved) return;
+    if (routePicking() || !press.draggable || !press.moved) return;
     const point = screenToWorld(event.clientX, event.clientY);
     if (!point) return;
     press.pending = boundedCenter(press.object, press.object.x + point.x - press.start.x, press.object.z + point.z - press.start.z);
@@ -666,25 +771,35 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     if (pendingFrame !== null) cancelFrame(pendingFrame);
     pendingFrame = null;
     if (previous && svg.hasPointerCapture?.(previous.pointerId)) svg.releasePointerCapture(previous.pointerId);
-    if (!destroyed) svg.style.setProperty('cursor', state?.placing ? 'crosshair' : 'default');
+    if (!destroyed) svg.style.setProperty('cursor', viewCursor());
   }
 
   function pointerDown(event) {
     if (!state || event.button !== 0 || event.isPrimary === false || press) return;
+    const picking = routePicking();
+    if (picking) {
+      event.preventDefault();
+      if (!routePickEnabled()) return;
+    }
     const point = screenToWorld(event.clientX, event.clientY);
     if (!point) return;
     const entityId = targetId(event);
+    if (picking && (entityId !== null || !nonEntityGround(event, point))) return;
     const zone = state.scene.zones.find(candidate => candidate.id === entityId);
     const object = zone ?? state.scene.objects.find(candidate => candidate.id === entityId && (!state.baseline || !candidate.added));
     press = {
       pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
       start: point, entityId, object: object ? { ...object } : null,
-      draggable: !readOnly && Boolean(zone || object?.added === true), moved: false, ground: insideGround(point),
-      placing: state.placing,
+      draggable: !picking && !readOnly && Boolean(zone || object?.added === true), moved: false, ground: insideGround(point),
+      placing: picking ? null : state.placing, routePick: picking ? state.route.pick : null,
     };
     try { svg.setPointerCapture(event.pointerId); } catch {}
     event.preventDefault();
     updatePlacement(null);
+    if (picking) {
+      svg.focus?.({ preventScroll: true });
+      return;
+    }
     if (entityId !== null) {
       onSelect(entityId);
       const focused = [...root.querySelectorAll('[tabindex="0"]')].find(node => node.getAttribute('data-entity-id') === entityId);
@@ -696,7 +811,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     if (press) {
       updateDrag(event);
       if (press?.draggable) event.preventDefault();
-    } else if (state?.placing) updatePlacement(screenToWorld(event.clientX, event.clientY));
+    } else if (!routePicking() && state?.placing) updatePlacement(screenToWorld(event.clientX, event.clientY));
   }
 
   function pointerUp(event) {
@@ -704,8 +819,15 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     updateDrag(event, true);
     const previous = press;
     const point = screenToWorld(event.clientX, event.clientY);
+    const groundRelease = previous?.routePick && nonEntityGround(event, point);
     finishPress();
     if (!previous || previous.entityId !== null || previous.moved) return;
+    if (previous.routePick) {
+      if (routePickEnabled() && previous.routePick === state.route.pick && previous.ground && groundRelease
+        && event.button === 0 && event.isPrimary !== false) onRoutePoint({ x: point.x, z: point.z });
+      return;
+    }
+    if (routePicking()) return;
     if (!readOnly && previous.placing && previous.placing === state.placing && previous.ground && insideGround(point)) {
       onPlace(previous.placing, clamp(point.x, 0, state.scene.bounds.width), clamp(point.z, 0, state.scene.bounds.depth));
     } else if (!previous.placing) onSelect(null);
@@ -722,6 +844,15 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function keyDown(event) {
     if (!state || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (routePicking()) {
+      if (event.key === 'Escape') {
+        finishPress();
+        event.preventDefault();
+        onRouteCancel();
+        svg.focus?.({ preventScroll: true });
+      } else if (['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) event.preventDefault();
+      return;
+    }
     const entityId = targetId(event);
     if (event.key === 'Escape') {
       finishPress();
