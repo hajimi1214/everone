@@ -205,6 +205,130 @@ test('offline UI probes updates and explains a waiting edition without taking co
   assert.doesNotMatch(workerSource, /skipWaiting\s*\(|clients\.claim\s*\(/, 'an update must not take over an active editing session');
 });
 
+function mountOfflineUi({ active, waiting = null, installing = null } = {}) {
+  const elements = new Map(['#offline-prepare', '#offline-status', '#offline-panel'].map((selector) => [selector, {
+    disabled: false,
+    dataset: {},
+    textContent: '',
+    listeners: new Map(),
+    addEventListener(type, listener) {
+      const group = this.listeners.get(type) ?? [];
+      group.push(listener);
+      this.listeners.set(type, group);
+    },
+    async emit(type, event = {}) {
+      return Promise.all((this.listeners.get(type) ?? []).map((listener) => listener(event)));
+    }
+  }]));
+  const document = {
+    visibilityState: 'visible',
+    querySelector(selector) { return elements.get(selector); },
+    listeners: new Map(),
+    addEventListener(type, listener) { this.listeners.set(type, listener); }
+  };
+  const registration = {
+    scope: scopeUrl,
+    active,
+    waiting,
+    installing,
+    updateCalls: 0,
+    listeners: new Map(),
+    addEventListener(type, listener) { this.listeners.set(type, listener); },
+    async update() { this.updateCalls += 1; }
+  };
+  let registerCalls = 0;
+  let activeStatusRequests = 0;
+  let waitingStatusRequests = 0;
+  let repairRequests = 0;
+  const makeWorker = (version, state) => ({
+    state,
+    postMessage(message, ports) {
+      if (message.type === 'COMMONSHADE_OFFLINE_REPAIR') repairRequests += 1;
+      if (message.type === 'COMMONSHADE_OFFLINE_STATUS') {
+        if (state === 'active') activeStatusRequests += 1;
+        if (state === 'waiting') waitingStatusRequests += 1;
+        ports[0].peer.onmessage({ data: {
+          type: message.type,
+          ready: true,
+          version,
+          assetCount: 30
+        } });
+      }
+    }
+  });
+  const channel = class MessageChannel {
+    constructor() {
+      this.port1 = { close() {} };
+      this.port2 = { peer: this.port1 };
+    }
+  };
+  const navigator = {
+    onLine: true,
+    serviceWorker: {
+      async getRegistration() { return registration; },
+      async register() { registerCalls += 1; return registration; },
+      ready: Promise.resolve(registration),
+      addEventListener() {}
+    }
+  };
+  const window = {
+    isSecureContext: true,
+    caches: {},
+    setTimeout(callback) { return setTimeout(callback, 1000); },
+    clearTimeout,
+    addEventListener() {}
+  };
+  const source = offlineUiSource.replaceAll('import.meta.url', "'https://example.test/commonshade/demo/offline.mjs'");
+  vm.runInNewContext(source, {
+    document,
+    navigator,
+    window,
+    caches: {},
+    MessageChannel: channel,
+    URL,
+    Promise
+  });
+  return {
+    document,
+    elements,
+    registration,
+    counters: () => ({ registerCalls, activeStatusRequests, waitingStatusRequests, repairRequests })
+  };
+}
+
+test('offline UI distinguishes a complete waiting edition from the active cached edition', async () => {
+  const view = mountOfflineUi({
+    active: { postMessage: () => assert.fail('waiting edition status must not claim the active cache') },
+    waiting: {
+      postMessage(message, ports) {
+        ports[0].peer.onmessage({ data: {
+          type: message.type, ready: true, version: 'newer-version', assetCount: 30
+        } });
+      }
+    }
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.match(view.elements.get('#offline-status').textContent, /新版离线文件已准备.*newer-version.*关闭所有旧的共荫标签/);
+  assert.equal(view.elements.get('#offline-panel').dataset.ready, 'waiting');
+  assert.equal(view.elements.get('#offline-prepare').disabled, false);
+  assert.equal(view.counters().registerCalls, 0, 'checking a visit must not opt in by registering');
+});
+
+test('offline UI does not report the active version as incompatible while an update is installing', async () => {
+  const active = { postMessage() { assert.fail('active worker must not be repaired during new edition install'); } };
+  const view = mountOfflineUi({ active, installing: { state: 'installing' } });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(view.elements.get('#offline-status').textContent, /新版正在下载/);
+
+  await view.elements.get('#offline-prepare').emit('click');
+
+  assert.match(view.elements.get('#offline-status').textContent, /新版正在下载并核对完整程序文件/);
+  assert.equal(view.counters().repairRequests, 0);
+});
+
 test('shell version equals the first 12 hex characters of its content digest', async () => {
   const { worker } = createHarness();
   const expectedVersion = await shellDigest(worker);

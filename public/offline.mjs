@@ -144,6 +144,10 @@ if (button && status && panel) {
         describeWaiting(registration.waiting);
         return;
       }
+      if (registration.installing) {
+        status.textContent = '新版正在下载并核对完整程序文件；当前页面不会自动刷新。';
+        return;
+      }
       await navigator.serviceWorker.ready;
       const worker = registration.active;
       if (!worker) throw new Error('新版本尚待现有页面结束后启用；当前场地和页面状态不受影响。');
