@@ -1,0 +1,179 @@
+import { createWorldView } from './world.mjs';
+import { cloneScene } from './presets.mjs';
+import { analyzeTimeline } from './engine/timeline.mjs';
+import { deriveTwoShadeMoments } from './experience.mjs';
+
+const sampling = { stepMinutes: 30, cellSize: 2 };
+const epsilon = 1e-9;
+
+function clock(hour) {
+  const minutes = Math.round(hour * 60);
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function number(value, digits = 1) {
+  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: digits }).format(value);
+}
+
+function changeLabel(value) {
+  const amount = Math.abs(value * 100);
+  if (amount <= epsilon) return '没有增加遮蔽';
+  return `遮蔽${value > 0 ? '增加' : '减少'} ${amount < 0.1 ? '<0.1' : number(amount)} 个百分点`;
+}
+
+export function createExperience({ document, compute }) {
+  const find = (selector) => document.querySelector(selector);
+  const dialog = find('#experience-dialog');
+  let generation = 0;
+  let session = null;
+  let world = null;
+
+  function renderMoment() {
+    if (!session) return;
+    const { scene, comparison, selectedGroup, selectedRole, baseline } = session;
+    const moment = selectedGroup?.cameraMoment;
+    const ready = moment?.status === 'ready';
+    const hour = ready ? moment.hour : 12;
+    world.render({ scene, comparison, hour, baseline, layer: 'shadows', selectedId: selectedGroup?.id ?? null });
+    find('#experience-hour').textContent = ready ? clock(hour) : '无可用镜头';
+    find('#experience-baseline').setAttribute('aria-pressed', String(baseline));
+    find('#experience-baseline').textContent = baseline ? '回到这座棚的方案' : '看没有这座棚时';
+    find('#experience-moment').textContent = ready
+      ? `${selectedGroup.label} · ${clock(moment.start)}–${clock(moment.end)}：活动区平均遮蔽 ${number(moment.baselineShadeFraction * 100)}% → ${number(moment.proposalShadeFraction * 100)}%。画面为${baseline ? '无新增棚的现状' : '单棚方案'}，${clock(hour)} 的日影。`
+      : '当前没有可用的日间镜头；不把无人时段或无日照时段冒充遮蔽收益。';
+    for (const button of find('#experience-cards').querySelectorAll('button[data-role]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.role === selectedRole && button.dataset.zoneId === selectedGroup?.id));
+    }
+  }
+
+  function choose(role, group) {
+    session.selectedRole = role;
+    session.selectedGroup = group;
+    renderMoment();
+  }
+
+  function renderCards() {
+    const wrap = find('#experience-cards');
+    wrap.replaceChildren();
+    const roles = [
+      ['greatestGain', '01 / 活动区遮蔽改善最多'],
+      ['leastProtected', session.moments.stories.leastProtected.allFullyShaded
+        ? '02 / 所有活动组已完全遮蔽' : '02 / 方案后遮蔽仍然最低']
+    ];
+    for (const [role, heading] of roles) {
+      const story = session.moments.stories[role];
+      if (!story.groups.length) {
+        const empty = document.createElement('p');
+        empty.className = 'experience-method';
+        empty.textContent = role === 'greatestGain'
+          ? '没有活动组获得正的遮蔽改善，不生成受益者镜头。' : '本日没有可比较的日间活动组。';
+        wrap.append(empty);
+        continue;
+      }
+      for (const group of story.groups) {
+        const source = session.scene.zones.find(zone => zone.id === group.id);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'experience-card';
+        button.dataset.role = role;
+        button.dataset.zoneId = group.id;
+        button.setAttribute('aria-pressed', 'false');
+        button.disabled = group.cameraMoment.status !== 'ready';
+        const kicker = document.createElement('span');
+        kicker.textContent = `${heading}${story.groups.length > 1 ? ' · 并列' : ''}`;
+        const name = document.createElement('strong');
+        name.textContent = group.label;
+        const metric = document.createElement('span');
+        metric.className = 'experience-card-metric';
+        metric.textContent = `整个活动时段 · 面积平均遮蔽 ${number(group.baselineShadeFraction * 100)}% → ${number(group.proposalShadeFraction * 100)}% · ${changeLabel(group.shadeFractionChange)}。`;
+        const schedule = document.createElement('span');
+        schedule.className = 'experience-card-schedule';
+        schedule.textContent = `${number(group.people)} 人 · ${clock(source.start)}–${clock(source.end)} · 区域平均直射 ${number(group.baselineExposureHours)} → ${number(group.proposalExposureHours)} 小时`;
+        button.append(kicker, name, metric, schedule);
+        button.addEventListener('click', () => choose(role, group));
+        wrap.append(button);
+      }
+    }
+    const shared = session.moments.sharedZoneIds.map(id => session.scene.zones.find(zone => zone.id === id).label);
+    const after = session.moments.stories.leastProtected;
+    find('#experience-takeaway').textContent = session.moments.status === 'no-story'
+      ? '没有有效的日间活动组；当前条件下不能判断遮蔽分配。'
+      : after.allFullyShaded
+        ? '所有有效活动组的模型直射都已降为零；不制造一个仍被留下的群体。'
+        : shared.length
+          ? `${shared.join('、')}既是改善最多的一组，也是方案后遮蔽最低的一组。改善最多，不等于已经足够。`
+          : '一座棚改变了部分人的日常，却不等于所有活动区都得到同样的荫。最低遮蔽不一定没有受益；请看两组各自的变化。';
+  }
+
+  function close() {
+    if (dialog.open) dialog.close();
+  }
+
+  function createWorld() {
+    return createWorldView(find('#experience-svg'), {
+      readOnly: true,
+      onSelect(id) {
+        const choices = [
+          ['greatestGain', session.moments.stories.greatestGain.groups],
+          ['leastProtected', session.moments.stories.leastProtected.groups]
+        ];
+        for (const [role, groups] of choices) {
+          const group = groups.find(candidate => candidate.id === id);
+          if (group) { choose(role, group); return; }
+        }
+      }
+    });
+  }
+
+  async function open() {
+    if (dialog.open) return;
+    const token = ++generation;
+    dialog.showModal();
+    if (session) {
+      find('#experience-content').hidden = false;
+      find('#experience-status').textContent = '';
+      world = createWorld();
+      renderCards();
+      renderMoment();
+      return;
+    }
+    find('#experience-content').hidden = true;
+    find('#experience-status').textContent = '正在为虚构小院计算一座公平棚…';
+    find('#experience-resource').textContent = '临时只读示例 · 不保存、不替换场地';
+    try {
+      const source = cloneScene();
+      const result = await compute('optimize', { scene: source, options: { count: 1, kind: 'sail', objective: 'fair', ...sampling } });
+      if (token !== generation || !dialog.open) return;
+      const scene = { ...source, objects: result.objects };
+      const timeline = analyzeTimeline(scene, sampling);
+      const moments = deriveTwoShadeMoments(scene, result.comparison, timeline);
+      session = { scene, comparison: result.comparison, moments, selectedRole: null, selectedGroup: null, baseline: false };
+      find('#experience-resource').textContent = `实际新增 ${scene.objects.filter(object => object.added).length} 座棚 · 有限候选公平搜索，并非绝对最优`;
+      find('#experience-status').textContent = '';
+      find('#experience-content').hidden = false;
+      world = createWorld();
+      renderCards();
+      const firstRole = moments.stories.greatestGain.groups.some(group => group.cameraMoment.status === 'ready') ? 'greatestGain' : 'leastProtected';
+      const first = moments.stories[firstRole].groups.find(group => group.cameraMoment.status === 'ready');
+      if (first) choose(firstRole, first);
+      else renderMoment();
+    } catch (error) {
+      if (token !== generation || !dialog.open) return;
+      find('#experience-status').textContent = `演示没有生成：${error.message}。你的场地没有改动；可以关闭后重试。`;
+    }
+  }
+
+  find('#experience-open').addEventListener('click', open);
+  find('#experience-close').addEventListener('click', close);
+  find('#experience-done').addEventListener('click', close);
+  find('#experience-baseline').addEventListener('click', () => {
+    if (!session) return;
+    session.baseline = !session.baseline;
+    renderMoment();
+  });
+  dialog.addEventListener('close', () => {
+    generation += 1;
+    world?.destroy();
+    world = null;
+  });
+}

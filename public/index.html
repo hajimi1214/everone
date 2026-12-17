@@ -47,6 +47,7 @@
               <span class="location-edit-label">修改日期、位置与时区 ↗</span>
             </button>
           </div>
+          <div class="experience-entry"><button id="experience-open" type="button">先看一座棚的故事 <span aria-hidden="true">↗</span></button><span>独立演示，不改动你的场地</span></div>
         </div>
 
         <section class="model-strip" aria-label="日照模型范围">
@@ -273,6 +274,27 @@
         <section class="discovery-note" aria-label="项目探索原则"><span class="discovery-sun" aria-hidden="true">☼</span><p>阴影可以画在地图上。<br />谁被它改变，得由人来决定。</p><span class="discovery-foot">FIELD NOTE · 01</span></section>
       </aside>
     </main>
+
+    <dialog id="experience-dialog" class="experience-dialog" aria-labelledby="experience-title" aria-describedby="experience-intro">
+      <div class="experience-header"><div><span class="panel-kicker">ONE SHELTER / TWO PERSPECTIVES</span><h2 id="experience-title">一座棚，接住了谁？</h2></div><button id="experience-close" class="text-button" type="button" autofocus>回到我的场地 ×</button></div>
+      <p id="experience-intro" class="experience-intro">给虚构小院最多一座棚，先照顾遮蔽最少的活动组。不是每个群体都能一起改善。</p>
+      <p id="experience-status" class="experience-status" role="status">正在计算这座棚的摆法…</p>
+      <div id="experience-content" class="experience-content" hidden>
+        <div class="experience-map-column">
+          <div class="experience-viewport"><svg id="experience-svg" class="site-svg" aria-label="一座棚的只读日照演示"></svg></div>
+          <div class="experience-clock"><div><span>所选时刻 · 本地 UTC+08:00</span><strong id="experience-hour"></strong></div><button id="experience-baseline" class="baseline-button" type="button" aria-pressed="false">看没有这座棚时</button></div>
+          <p id="experience-moment" class="experience-moment" aria-live="polite"></p>
+          <p class="experience-method">2026-06-21 · 31.23° N，121.47° E · 每 30 分钟、2 米采样。瞬时日影只解释所选时刻，不代表整个活动时段。</p>
+        </div>
+        <div class="experience-perspectives">
+          <p class="experience-prompt">点击两个镜头，看看同一座棚的不同结果。</p>
+          <div id="experience-cards" class="experience-cards"></div>
+          <p id="experience-takeaway" class="experience-takeaway"></p>
+          <p class="experience-method">数字是整个活动时段的活动区面积平均；人数与时段是虚构假设，不代表个人轨迹。仅比较直接日照，不预测气温、UV、舒适度或健康风险。</p>
+        </div>
+      </div>
+      <div class="experience-footer"><span id="experience-resource">临时只读示例 · 不保存、不替换场地</span><button id="experience-done" class="dialog-save" type="button">明白了，回到小院 ↗</button></div>
+    </dialog>
 
     <dialog id="site-dialog" class="site-dialog" aria-labelledby="site-dialog-title">
       <form id="site-form" novalidate>

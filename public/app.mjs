@@ -9,6 +9,7 @@ import { summarizeDistribution } from './distribution.mjs';
 import { compareResolutions } from './engine/resolution.mjs';
 import { comparePlans } from './engine/analysis.mjs';
 import { renderDateComparison, renderTreeAssumptions } from './calendar-view.mjs';
+import { createExperience } from './experience-view.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -675,8 +676,8 @@ function updateZoneScores() {
         : `${change > 0 ? '+' : '−'}${formatChange(change)} 个百分点`;
     const directChange = result.baselineExposureHours - result.proposalExposureHours;
     const directChangeLabel = !result.active ? (result.people > 0 ? '该时段没有日间直射' : '人数为 0，未计入人时')
-      : Math.abs(directChange) < 1e-9 ? '人均直射时长没有变化'
-        : `每人${directChange > 0 ? '少晒' : '多晒'} ${formatChange(directChange)} 小时`;
+      : Math.abs(directChange) < 1e-9 ? '活动区平均直射时长没有变化'
+        : `活动区平均直射时长${directChange > 0 ? '减少' : '增加'} ${formatChange(directChange)} 小时/人`;
     const groupChangeLabel = !result.active ? ''
       : Math.abs(result.avoidedPersonHours) < 1e-9 ? '人时不变'
         : result.avoidedPersonHours > 0 ? `少 ${formatChange(result.avoidedPersonHours)} 人时`
@@ -709,7 +710,7 @@ function updateZoneScores() {
     const parts = [];
     if (gainers.length) {
       const lead = gainers[0];
-      parts.push(`改善最多：${zonesById.get(lead.id)?.label ?? lead.id}（每人多 ${formatChange(lead.shadeFractionChange * 100)} 个百分点遮蔽）`);
+      parts.push(`改善最多：${zonesById.get(lead.id)?.label ?? lead.id}（活动区平均遮蔽增加 ${formatChange(lead.shadeFractionChange * 100)} 个百分点）`);
     }
     if (leastLabel) parts.push(leastLabel);
     if (noGain.length) parts.push(`没有新增遮蔽：${noGain.map((zone) => zonesById.get(zone.id)?.label ?? zone.id).join('、')}`);
@@ -1711,6 +1712,7 @@ async function start() {
       }
     });
     bind();
+    createExperience({ document, compute });
     state.world = createWorldView($('#site-svg'), {
       onSelect: (id) => {
         const zone = state.scene.zones.find((item) => item.id === id);

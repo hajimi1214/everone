@@ -84,7 +84,7 @@ function overlapArea(first, second, padding = 0) {
   return width * height;
 }
 
-export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, onPlace = () => {} } = {}) {
+export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, onPlace = () => {}, readOnly = false } = {}) {
   if (!svg || svg.namespaceURI !== SVG_NS || svg.localName !== 'svg') {
     throw new TypeError('createWorldView 需要一个 SVG 元素');
   }
@@ -137,7 +137,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   }
 
   const description = element('desc', { id: `${prefix}-description` }, [
-    '等轴测场地模型，单位为米。东向右下，南向左下，北向右上。点击设施或使用区域查看详情；使用区域与新增设施可拖动，也可聚焦后按方向键移动，Shift 加大步长。既有设施固定，可通过表单编辑。',
+    readOnly
+      ? '等轴测场地模型，单位为米。东向右下，南向左下，北向右上。点击或聚焦设施和使用区域查看详情；此场地为只读演示。'
+      : '等轴测场地模型，单位为米。东向右下，南向左下，北向右上。点击设施或使用区域查看详情；使用区域与新增设施可拖动，也可聚焦后按方向键移动，Shift 加大步长。既有设施固定，可通过表单编辑。',
   ]);
   const definitions = element('defs', {}, [
     gradient('paper', [['0%', '#fffef9'], ['100%', '#f4f4eb']]),
@@ -175,6 +177,11 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     }, [element('title', {}, [title])]);
     group.style.setProperty('outline', 'none');
     return group;
+  }
+
+  function movementDescription(added) {
+    if (readOnly) return '，位置只读';
+    return added ? '，可拖动' : '，固定设施';
   }
 
   function renderGround(scene, ground, sun) {
@@ -243,8 +250,8 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function renderZone(zone) {
     const selected = state.selectedId === zone.id;
-    const title = `${zone.label}，${zone.people} 人，${timeLabel(zone.start)} 至 ${timeLabel(zone.end)}，${zone.width} × ${zone.depth} 米，可拖动`;
-    const group = entityGroup(zone, title, true);
+    const title = `${zone.label}，${zone.people} 人，${timeLabel(zone.start)} 至 ${timeLabel(zone.end)}，${zone.width} × ${zone.depth} 米${movementDescription(true)}`;
+    const group = entityGroup(zone, title, !readOnly);
     const points = corners(zone);
     group.append(path(points, { fill: zone.color, 'fill-opacity': selected ? 0.18 : 0.09, stroke: zone.color, 'stroke-width': selected ? 2.3 : 1.2 }));
     group.append(path(points, { fill: 'none', stroke: zone.color, 'stroke-width': 3.5, class: 'cs-hover', opacity: 0, 'pointer-events': 'none' }));
@@ -276,7 +283,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   function renderBuilding(object) {
     const base = corners(object);
     const roof = corners(object, object.height);
-    const group = entityGroup(object, `${object.added ? '新增' : '既有'}建筑，${object.width} × ${object.depth} 米，高 ${object.height} 米${object.added ? '，可拖动' : '，固定设施'}`, object.added === true);
+    const group = entityGroup(object, `${object.added ? '新增' : '既有'}建筑，${object.width} × ${object.depth} 米，高 ${object.height} 米${movementDescription(object.added === true)}`, object.added === true && !readOnly);
     group.append(
       path([base[1], base[2], roof[2], roof[1]], { fill: '#d8dcd2', stroke: '#b9c3b5', 'stroke-width': 0.8 }),
       path([base[2], base[3], roof[3], roof[2]], { fill: '#e9e9df', stroke: '#c1c8bb', 'stroke-width': 0.8 }),
@@ -298,7 +305,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function renderTree(object, index) {
     const transmission = Number.isFinite(object.transmission) ? object.transmission : 0.15;
-    const group = entityGroup(object, `${object.added ? '新增' : '既有'}树冠，冠幅 ${object.width} × ${object.depth} 米，冠面高 ${object.height} 米，透射率 ${Math.round(transmission * 100)}%${object.added ? '，可拖动' : '，固定设施'}`, object.added === true);
+    const group = entityGroup(object, `${object.added ? '新增' : '既有'}树冠，冠幅 ${object.width} × ${object.depth} 米，冠面高 ${object.height} 米，透射率 ${Math.round(transmission * 100)}%${movementDescription(object.added === true)}`, object.added === true && !readOnly);
     const foot = project(object.x, object.z);
     const trunkTop = project(object.x, object.z, Math.max(0, object.height - 0.28));
     const thickness = Math.min(0.45, object.height * 0.16);
@@ -328,7 +335,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   }
 
   function renderSail(object) {
-    const group = entityGroup(object, `${object.added ? '新增' : '既有'}遮阳帆，${object.width} × ${object.depth} 米，高 ${object.height} 米，透射率 ${Math.round(object.transmission * 100)}%${object.added ? '，可拖动' : '，固定设施'}`, object.added === true);
+    const group = entityGroup(object, `${object.added ? '新增' : '既有'}遮阳帆，${object.width} × ${object.depth} 米，高 ${object.height} 米，透射率 ${Math.round(object.transmission * 100)}%${movementDescription(object.added === true)}`, object.added === true && !readOnly);
     const ground = corners(object);
     const roof = corners(object, object.height);
     for (let index = 0; index < ground.length; index += 1) {
@@ -392,9 +399,9 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       const connection = { x: clamp(anchor.x, box.x + 10 * scale, box.x + width - 10 * scale), y: clamp(anchor.y, box.y + 8 * scale, box.y + height - 8 * scale) };
       const group = element('g', {
         'data-entity-id': zone.id,
-        'data-draggable': true,
+        'data-draggable': !readOnly,
         'aria-hidden': 'true',
-        cursor: press?.moved && press?.draggable ? 'grabbing' : 'grab',
+        cursor: press?.moved && press?.draggable ? 'grabbing' : readOnly ? 'pointer' : 'grab',
       });
       group.append(
         line(anchor, connection, { stroke: zone.color, 'stroke-width': 0.9, opacity: 0.65, 'pointer-events': 'none' }),
@@ -410,7 +417,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     if (selected) {
       const anchor = project(selected.x, selected.z, selected.height);
       const label = `${selected.added ? '新增' : '既有'}${KINDS[selected.kind]}`;
-      const meta = selected.added ? '拖动调整位置' : '固定设施';
+      const meta = readOnly ? '位置只读' : selected.added ? '拖动调整位置' : '固定设施';
       const width = Math.max(120, measureText(label, 12) + 34) * scale;
       const top = boundsOf(corners(selected, selected.height)).y - 51 * scale;
       const left = clamp(anchor.x - width / 2, viewport.x + 14, viewport.x + viewport.width - width - 14);
@@ -481,7 +488,10 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
         text('14 小时', x + width, bottom - 7 * scale, { 'font-size': 9.5, 'text-anchor': 'end', fill: '#87917e' }),
       );
     } else {
-      layer.append(text(state.placing ? `点击地面，放置${KINDS[state.placing] ?? '设施'}` : '点击查看 · 拖动新增设施', viewport.x + viewport.width / 2, bottom - 13 * scale, { 'font-size': 11, 'text-anchor': 'middle', fill: '#889580' }));
+      const hint = state.placing
+        ? `点击地面，放置${KINDS[state.placing] ?? '设施'}`
+        : readOnly ? '点击查看场地要素' : '点击查看 · 拖动新增设施';
+      layer.append(text(hint, viewport.x + viewport.width / 2, bottom - 13 * scale, { 'font-size': 11, 'text-anchor': 'middle', fill: '#889580' }));
     }
     for (const label of layer.querySelectorAll('text')) label.setAttribute('font-size', Number(label.getAttribute('font-size')) * scale);
     root.append(layer);
@@ -509,6 +519,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       : null;
     state = { hour: 14, layer: 'shadows', baseline: false, placing: null, ...nextState };
     const { scene, hour, comparison, baseline } = state;
+    if (readOnly) state.placing = null;
     const objects = scene.objects.filter(object => !baseline || !object.added);
     // Hidden interventions still reserve height so comparisons keep the same camera.
     const roofReserve = Math.max(6, ...scene.objects.map(object => object.height));
@@ -612,7 +623,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
 
   function deliverMove() {
     pendingFrame = null;
-    if (!press?.draggable || !press.moved || !press.pending) return;
+    if (readOnly || !press?.draggable || !press.moved || !press.pending) return;
     const { x, z } = press.pending;
     if (press.delivered?.x === x && press.delivered?.z === z) return;
     press.delivered = { x, z };
@@ -656,7 +667,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     press = {
       pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
       start: point, entityId, object: object ? { ...object } : null,
-      draggable: Boolean(zone || object?.added === true), moved: false, ground: insideGround(point),
+      draggable: !readOnly && Boolean(zone || object?.added === true), moved: false, ground: insideGround(point),
       placing: state.placing,
     };
     try { svg.setPointerCapture(event.pointerId); } catch {}
@@ -683,7 +694,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     const point = screenToWorld(event.clientX, event.clientY);
     finishPress();
     if (!previous || previous.entityId !== null || previous.moved) return;
-    if (previous.placing && previous.placing === state.placing && previous.ground && insideGround(point)) {
+    if (!readOnly && previous.placing && previous.placing === state.placing && previous.ground && insideGround(point)) {
       onPlace(previous.placing, clamp(point.x, 0, state.scene.bounds.width), clamp(point.z, 0, state.scene.bounds.depth));
     } else if (!previous.placing) onSelect(null);
   }
@@ -715,6 +726,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     const directions = { ArrowLeft: [-1, 1], ArrowRight: [1, -1], ArrowUp: [-1, -1], ArrowDown: [1, 1] };
     const direction = directions[event.key];
     if (!direction || entityId === null) return;
+    if (readOnly) return;
     const zone = state.scene.zones.find(candidate => candidate.id === entityId);
     const object = zone ?? (state.baseline ? null : state.scene.objects.find(candidate => candidate.id === entityId && candidate.added));
     if (!object) return;
