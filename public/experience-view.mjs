@@ -30,7 +30,7 @@ export function createExperience({ document, compute }) {
 
   function renderMoment() {
     if (!session) return;
-    const { scene, comparison, selectedGroup, selectedRole, baseline } = session;
+    const { scene, comparison, selectedGroup, selectedRole, baseline, objective } = session;
     const moment = selectedGroup?.cameraMoment;
     const ready = moment?.status === 'ready';
     const hour = ready ? moment.hour : 12;
@@ -44,6 +44,10 @@ export function createExperience({ document, compute }) {
     for (const button of find('#experience-cards').querySelectorAll('button[data-role]')) {
       button.setAttribute('aria-pressed', String(button.dataset.role === selectedRole && button.dataset.zoneId === selectedGroup?.id));
     }
+    const avoided = comparison.avoidedPersonHours;
+    find('#experience-policy-summary').textContent = `全体活动组一天合计 ${number(comparison.baseline.totalPersonHours)} → ${number(comparison.proposal.totalPersonHours)} 直射人时${avoided > epsilon ? `，少 ${number(avoided)} 人时` : ''}；新增 ${scene.objects.filter(object => object.added).length} 座棚。人时按场景人数假设加权。`;
+    find('#experience-fair').setAttribute('aria-pressed', String(objective === 'fair'));
+    find('#experience-total').setAttribute('aria-pressed', String(objective === 'total'));
   }
 
   function choose(role, group) {
@@ -92,9 +96,7 @@ export function createExperience({ document, compute }) {
         button.append(kicker, name, metric, schedule);
         button.addEventListener('click', () => {
           choose(role, group);
-          if (document.defaultView.matchMedia('(max-width: 700px)').matches) {
-            find('.experience-map-column').scrollIntoView({ block: 'start' });
-          }
+          scrollMapIntoView();
         });
         wrap.append(button);
       }
@@ -112,6 +114,12 @@ export function createExperience({ document, compute }) {
 
   function close() {
     if (dialog.open) dialog.close();
+  }
+
+  function scrollMapIntoView() {
+    if (document.defaultView.matchMedia('(max-width: 700px)').matches) {
+      find('.experience-map-column').scrollIntoView({ block: 'start' });
+    }
   }
 
   function createWorld() {
@@ -147,19 +155,25 @@ export function createExperience({ document, compute }) {
     find('#experience-resource').textContent = '临时只读示例 · 不保存、不替换场地';
     try {
       const source = cloneScene();
-      const result = await compute('optimize', { scene: source, options: { count: 1, kind: 'sail', objective: 'fair', ...sampling } });
+      const results = await Promise.all(['fair', 'total'].map(objective => compute('optimize', {
+        scene: source,
+        options: { count: 1, kind: 'sail', objective, ...sampling }
+      })));
       if (token !== generation || !dialog.open) return;
-      const scene = { ...source, objects: result.objects };
-      const timeline = analyzeTimeline(scene, sampling);
-      const moments = deriveTwoShadeMoments(scene, result.comparison, timeline);
-      session = { scene, comparison: result.comparison, moments, selectedRole: null, selectedGroup: null, baseline: false };
-      find('#experience-resource').textContent = `实际新增 ${scene.objects.filter(object => object.added).length} 座棚 · 有限候选公平搜索，并非绝对最优`;
+      const choices = Object.fromEntries(results.map(result => {
+        const scene = { ...source, objects: result.objects };
+        const timeline = analyzeTimeline(scene, sampling);
+        const moments = deriveTwoShadeMoments(scene, result.comparison, timeline);
+        return [result.objective, { scene, comparison: result.comparison, moments }];
+      }));
+      session = { ...choices.fair, choices, selectedRole: null, selectedGroup: null, baseline: false, objective: 'fair' };
+      find('#experience-resource').textContent = '同一座棚 · 两种公开的优化目标 · 都是有限候选搜索，并非绝对最优';
       find('#experience-status').textContent = '';
       find('#experience-content').hidden = false;
       world = createWorld();
       renderCards();
-      const firstRole = moments.stories.greatestGain.groups.some(group => group.cameraMoment.status === 'ready') ? 'greatestGain' : 'leastProtected';
-      const first = moments.stories[firstRole].groups.find(group => group.cameraMoment.status === 'ready');
+      const firstRole = session.moments.stories.greatestGain.groups.some(group => group.cameraMoment.status === 'ready') ? 'greatestGain' : 'leastProtected';
+      const first = session.moments.stories[firstRole].groups.find(group => group.cameraMoment.status === 'ready');
       if (first) choose(firstRole, first);
       else renderMoment();
     } catch (error) {
@@ -171,6 +185,22 @@ export function createExperience({ document, compute }) {
   find('#experience-open').addEventListener('click', open);
   find('#experience-close').addEventListener('click', close);
   find('#experience-done').addEventListener('click', close);
+  ['fair', 'total'].forEach(objective => find(`#experience-${objective}`).addEventListener('click', () => {
+    if (!session || session.objective === objective) return;
+    Object.assign(session, session.choices[objective], { objective });
+    const roles = [
+      ['greatestGain', session.moments.stories.greatestGain.groups],
+      ['leastProtected', session.moments.stories.leastProtected.groups]
+    ];
+    const firstRole = session.moments.stories.greatestGain.groups.some(group => group.cameraMoment.status === 'ready')
+      ? 'greatestGain' : 'leastProtected';
+    const fallbackGroup = roles.find(([role]) => role === firstRole)[1].find(group => group.cameraMoment.status === 'ready');
+    renderCards();
+    const next = fallbackGroup ? { role: firstRole, group: fallbackGroup } : null;
+    if (next) choose(next.role, next.group);
+    else renderMoment();
+    scrollMapIntoView();
+  }));
   find('#experience-baseline').addEventListener('click', () => {
     if (!session) return;
     session.baseline = !session.baseline;

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deriveTwoShadeMoments } from '../public/experience.mjs';
-import { comparePlans } from '../public/engine/analysis.mjs';
+import { comparePlans, optimizePlan } from '../public/engine/analysis.mjs';
 import { analyzeTimeline } from '../public/engine/timeline.mjs';
+import { cloneScene } from '../public/presets.mjs';
 
 const site = { latitude: 31.23, longitude: 121.47, utcOffset: 8, date: '2026-06-21' };
 
@@ -391,4 +392,25 @@ test('does not mutate scene, comparison, or timeline inputs', () => {
 
   deriveTwoShadeMoments(input, values, timeline);
   assert.deepEqual({ input, values, timeline }, original);
+});
+
+test('one-sail fair and total priorities benefit different groups on the courtyard', () => {
+  const source = cloneScene();
+  const layouts = Object.fromEntries(['fair', 'total'].map(objective => {
+    const result = optimizePlan(source, { count: 1, kind: 'sail', objective });
+    const sceneForLayout = { ...source, objects: result.objects };
+    const timeline = analyzeTimeline(sceneForLayout);
+    return [objective, {
+      result,
+      stories: deriveTwoShadeMoments(sceneForLayout, result.comparison, timeline)
+    }];
+  }));
+
+  assert.equal(layouts.fair.result.objects.filter(object => object.added).length, 1);
+  assert.equal(layouts.total.result.objects.filter(object => object.added).length, 1);
+  assert.deepEqual(layouts.fair.stories.stories.greatestGain.groups.map(group => group.id), ['older-rest']);
+  assert.deepEqual(layouts.fair.stories.stories.leastProtected.groups.map(group => group.id), ['child-play']);
+  assert.deepEqual(layouts.total.stories.stories.greatestGain.groups.map(group => group.id), ['child-play']);
+  assert.deepEqual(layouts.total.stories.stories.leastProtected.groups.map(group => group.id), ['older-rest']);
+  assert.ok(layouts.total.result.comparison.avoidedPersonHours > layouts.fair.result.comparison.avoidedPersonHours);
 });

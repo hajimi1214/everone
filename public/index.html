@@ -277,9 +277,14 @@
 
     <dialog id="experience-dialog" class="experience-dialog" aria-labelledby="experience-title" aria-describedby="experience-intro">
       <div class="experience-header"><div><span class="panel-kicker">ONE SHELTER / TWO PERSPECTIVES</span><h2 id="experience-title">一座棚，接住了谁？</h2></div><button id="experience-close" class="text-button" type="button" autofocus>回到我的场地 ×</button></div>
-      <p id="experience-intro" class="experience-intro">给虚构小院最多一座棚，先照顾遮蔽最少的活动组。不是每个群体都能一起改善。</p>
+      <p id="experience-intro" class="experience-intro">同一座棚，换一种优先顺序，可能换一群先得到阴凉的人。</p>
       <p id="experience-status" class="experience-status" role="status">正在计算这座棚的摆法…</p>
       <div id="experience-content" class="experience-content" hidden>
+        <div class="experience-priority" role="group" aria-label="这座棚优先照顾什么">
+          <button id="experience-fair" type="button" aria-pressed="true">先改善遮蔽最少的一组</button>
+          <button id="experience-total" type="button" aria-pressed="false">减少全体直射人时</button>
+        </div>
+        <p id="experience-policy-summary" class="experience-policy-summary" role="status"></p>
         <div class="experience-map-column">
           <div class="experience-viewport"><svg id="experience-svg" class="site-svg" aria-label="一座棚的只读日照演示"></svg></div>
           <div class="experience-clock"><div><span>所选时刻 · 本地 UTC+08:00</span><strong id="experience-hour"></strong></div><button id="experience-baseline" class="baseline-button" type="button" aria-pressed="false">看没有这座棚时</button></div>
