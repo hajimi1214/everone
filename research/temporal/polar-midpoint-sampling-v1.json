@@ -1,0 +1,366 @@
+{
+  "title": "Midpoint daylight classification near a polar winter solstice",
+  "inputPaths": [
+    "public/presets.mjs",
+    "research/temporal/polar-midpoint-sampling-study.mjs"
+  ],
+  "outputPath": "research/temporal/polar-midpoint-sampling-v1.json",
+  "sourceHashes": {
+    "public/presets.mjs": "b65407854896e5c8d38e85c3ec100ab321be6507055d5bdce1e90b8d5b8a61ca",
+    "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c",
+    "public/engine/analysis.mjs": "09d8d251d734649726df26fbde74de99994cefcac7303aad51e0c595fb77c21c",
+    "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+    "research/temporal/fixed-interval-isolation.mjs": "438cee631624f213e4e24169d297cd72fbc0ceebf1e65ae0445db6c8c1995f3a",
+    "research/temporal/fixed-interval-trig.mjs": "bb4931b2859e99dffdc062348d90d59eb60a5459288a146934830c1bb6d6d8d5",
+    "research/temporal/polar-midpoint-sampling-study.mjs": "25db880f5030a5c4ee94d6afcb689a7cb5fcfa3860956a16e9446cf98fa4577a"
+  },
+  "method": {
+    "site": {
+      "latitude": 66.503,
+      "longitude": 25.73,
+      "utcOffset": 2,
+      "date": "2026-12-21"
+    },
+    "scheduleMatrix": [
+      {
+        "start": 11,
+        "end": 14
+      },
+      {
+        "start": 11.5,
+        "end": 12.5
+      },
+      {
+        "start": 11.5,
+        "end": 13.5
+      },
+      {
+        "start": 12,
+        "end": 13
+      },
+      {
+        "start": 11.5,
+        "end": 12
+      }
+    ],
+    "populationAssumption": 20,
+    "production": "public/engine/analysis.mjs with 30-minute midpoint bins and a 2-metre zone lattice.",
+    "reference": "Fixed-point ideal-equation stationary-root isolation on local 06:00–20:00, followed by strict-sign horizon-root bisection to <=0.01 seconds. The same 30-minute bins are intersected with the daylight interval; in an empty zone, direct-sun exposure equals the clipped daylight duration.",
+    "exposureLimit": "No facilities or individual paths. This isolates daylight time weighting only; it does not estimate measured sunrise, thermal comfort, UV, health or whether winter sun should be shaded.",
+    "scopeLimit": "One representative high-latitude site/date and five editable occupancy windows. The interval method is a research reference for the ideal real equation, not product-engine execution or a universal event proof."
+  },
+  "daylight": {
+    "intervals": [
+      {
+        "start": 11.9206635502604,
+        "end": 12.575899609047049
+      }
+    ],
+    "events": [
+      {
+        "lower": 11.920662805407137,
+        "upper": 11.920664295113664,
+        "hour": 11.9206635502604,
+        "lowerSign": -1,
+        "upperSign": 1,
+        "evaluations": 22,
+        "direction": "rise"
+      },
+      {
+        "lower": 12.575898684970259,
+        "upper": 12.57590053312384,
+        "hour": 12.575899609047049,
+        "lowerSign": 1,
+        "upperSign": -1,
+        "evaluations": 22,
+        "direction": "set"
+      }
+    ],
+    "stationaryRoots": [
+      {
+        "status": "isolated",
+        "evaluations": 42,
+        "lower": 12.24828203767538,
+        "upper": 12.248282050713897,
+        "hour": 12.248282044194639,
+        "curvatureSign": -1,
+        "lowerSign": 1,
+        "upperSign": -1
+      }
+    ],
+    "diagnostics": {
+      "intervalNodesVisited": 5,
+      "rootEvaluations": 42,
+      "maxNodes": 100000,
+      "maxRootEvaluations": 10000,
+      "toleranceSeconds": 0.0001,
+      "scaleBits": 192,
+      "initialDerivative": 0,
+      "initialCurvature": 0
+    }
+  },
+  "recordCount": 5,
+  "records": [
+    {
+      "schedule": {
+        "start": 11,
+        "end": 14
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.25,
+            "sunUp": false
+          },
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 12.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 13.25,
+            "sunUp": false
+          },
+          {
+            "midpoint": 13.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.655236058787,
+        "exposureHours": 0.655236058787,
+        "personHours": 13.1047211757,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          },
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          },
+          {
+            "from": 12.5,
+            "to": 12.575899609047049,
+            "midpoint": 12.537949804523524,
+            "duration": 0.07589960904704895
+          }
+        ]
+      },
+      "delta": {
+        "scheduledDaylightHours": -0.155236058787,
+        "exposureHours": -0.155236058787,
+        "personHours": -3.10472117573
+      }
+    },
+    {
+      "schedule": {
+        "start": 11.5,
+        "end": 12.5
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.57933644974,
+        "exposureHours": 0.57933644974,
+        "personHours": 11.5867289948,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          },
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          }
+        ]
+      },
+      "delta": {
+        "scheduledDaylightHours": -0.0793364497396,
+        "exposureHours": -0.0793364497396,
+        "personHours": -1.58672899479
+      }
+    },
+    {
+      "schedule": {
+        "start": 11.5,
+        "end": 13.5
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 12.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 13.25,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.655236058787,
+        "exposureHours": 0.655236058787,
+        "personHours": 13.1047211757,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          },
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          },
+          {
+            "from": 12.5,
+            "to": 12.575899609047049,
+            "midpoint": 12.537949804523524,
+            "duration": 0.07589960904704895
+          }
+        ]
+      },
+      "delta": {
+        "scheduledDaylightHours": -0.155236058787,
+        "exposureHours": -0.155236058787,
+        "personHours": -3.10472117573
+      }
+    },
+    {
+      "schedule": {
+        "start": 12,
+        "end": 13
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 12.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.575899609047,
+        "exposureHours": 0.575899609047,
+        "personHours": 11.5179921809,
+        "slotIntervals": [
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          },
+          {
+            "from": 12.5,
+            "to": 12.575899609047049,
+            "midpoint": 12.537949804523524,
+            "duration": 0.07589960904704895
+          }
+        ]
+      },
+      "delta": {
+        "scheduledDaylightHours": -0.075899609047,
+        "exposureHours": -0.075899609047,
+        "personHours": -1.51799218094
+      }
+    },
+    {
+      "schedule": {
+        "start": 11.5,
+        "end": 12
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0,
+        "exposureHours": 0,
+        "personHours": 0,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.0793364497396,
+        "exposureHours": 0.0793364497396,
+        "personHours": 1.58672899479,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          }
+        ]
+      },
+      "delta": {
+        "scheduledDaylightHours": -0.0793364497396,
+        "exposureHours": -0.0793364497396,
+        "personHours": -1.58672899479
+      }
+    }
+  ]
+}
