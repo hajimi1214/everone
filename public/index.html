@@ -48,6 +48,11 @@
             </button>
           </div>
           <div class="experience-entry"><button id="experience-open" type="button">先看一座棚的故事 <span aria-hidden="true">↗</span></button><span>只读观看；接手时再确认替换场地</span></div>
+          <details class="offline-panel" id="offline-panel">
+            <summary><span>准备这台设备离线打开</span><small>OPTIONAL / PROGRAM ONLY</small></summary>
+            <p>首次准备需要联网下载程序文件；仅缓存共荫应用，不读取或保存场地数据。准备好后可断网重开此应用。浏览器可能清理缓存；它不是场景备份，请另行导出 JSON。</p>
+            <div class="offline-actions"><button id="offline-prepare" type="button">准备离线使用</button><span id="offline-status" role="status" aria-live="polite">尚未检查。</span></div>
+          </details>
         </div>
 
         <section class="model-strip" aria-label="日照模型范围">
@@ -360,12 +365,7 @@
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="fatal-error" class="fatal-error" role="alert" hidden></div>
-    <footer class="page-footer"><a class="footer-brand" href="#main">COMMONSHADE / EVERONE</a><span>本机运行 · 不上传你的场地</span><span>直接日照 ≠ 气温与健康风险</span>
-      <details class="offline-panel" id="offline-panel"><summary>准备这台设备离线打开</summary>
-        <p>首次准备需要联网下载程序文件；仅缓存共荫应用，不读取或保存场地数据。准备好后可断网重开此应用。浏览器可能清理缓存；它不是场景备份，请另行导出 JSON。</p>
-        <div class="offline-actions"><button id="offline-prepare" type="button">准备离线使用</button><span id="offline-status" role="status" aria-live="polite">尚未检查。</span></div>
-      </details>
-    </footer>
+    <footer class="page-footer"><a class="footer-brand" href="#main">COMMONSHADE / EVERONE</a><span>本机运行 · 不上传你的场地</span><span>直接日照 ≠ 气温与健康风险</span></footer>
     <script type="module" src="./offline.mjs"></script>
   </body>
 </html>

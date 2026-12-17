@@ -189,6 +189,8 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     }
   }
   const html = await readFile(path.join(publicRoot, 'index.html'), 'utf8');
+  assert.equal((html.match(/id="offline-panel"/g) ?? []).length, 1, 'offline preparation must have one discoverable control');
+  assert.ok(html.indexOf('id="offline-panel"') < html.indexOf('class="model-strip"'), 'offline preparation must appear before the model canvas on first visit');
   for (const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g)) {
     assert.ok(worker.ASSET_URLS.includes(new URL(match[1], scopeUrl).href), `HTML references uncached resource ${match[1]}`);
   }
