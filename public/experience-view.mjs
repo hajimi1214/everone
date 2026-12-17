@@ -21,7 +21,7 @@ function changeLabel(value) {
   return `遮蔽${value > 0 ? '增加' : '减少'} ${amount < 0.1 ? '<0.1' : number(amount)} 个百分点`;
 }
 
-export function createExperience({ document, compute }) {
+export function createExperience({ document, compute, onAdopt }) {
   const find = (selector) => document.querySelector(selector);
   const dialog = find('#experience-dialog');
   let generation = 0;
@@ -116,6 +116,29 @@ export function createExperience({ document, compute }) {
     if (dialog.open) dialog.close();
   }
 
+  function requestAdoption() {
+    if (!session) return;
+    find('#experience-handoff').hidden = false;
+    find('#experience-handoff-cancel').focus();
+  }
+
+  function cancelAdoption() {
+    find('#experience-handoff').hidden = true;
+    find('#experience-adopt').focus();
+  }
+
+  function adopt() {
+    if (!session) return;
+    const groupMoment = session.selectedGroup?.cameraMoment;
+    const hour = groupMoment?.status === 'ready' ? groupMoment.hour : 12;
+    const result = onAdopt({ scene: structuredClone(session.scene), objective: session.objective, hour });
+    if (!result?.ok) {
+      find('#experience-status').textContent = result?.message ?? '没有替换场地。原场景仍保留；可以重试，或回到场地。';
+      return;
+    }
+    close();
+  }
+
   function scrollMapIntoView() {
     if (document.defaultView.matchMedia('(max-width: 700px)').matches) {
       find('.experience-map-column').scrollIntoView({ block: 'start' });
@@ -141,6 +164,7 @@ export function createExperience({ document, compute }) {
   async function open() {
     if (dialog.open) return;
     const token = ++generation;
+    find('#experience-handoff').hidden = true;
     dialog.showModal();
     if (session) {
       find('#experience-content').hidden = false;
@@ -169,6 +193,7 @@ export function createExperience({ document, compute }) {
       session = { ...choices.fair, choices, selectedRole: null, selectedGroup: null, baseline: false, objective: 'fair' };
       find('#experience-resource').textContent = '同一座棚 · 两种公开的优化目标 · 都是有限候选搜索，并非绝对最优';
       find('#experience-status').textContent = '';
+      find('#experience-adopt').disabled = false;
       find('#experience-content').hidden = false;
       world = createWorld();
       renderCards();
@@ -185,6 +210,9 @@ export function createExperience({ document, compute }) {
   find('#experience-open').addEventListener('click', open);
   find('#experience-close').addEventListener('click', close);
   find('#experience-done').addEventListener('click', close);
+  find('#experience-adopt').addEventListener('click', requestAdoption);
+  find('#experience-handoff-cancel').addEventListener('click', cancelAdoption);
+  find('#experience-handoff-confirm').addEventListener('click', adopt);
   ['fair', 'total'].forEach(objective => find(`#experience-${objective}`).addEventListener('click', () => {
     if (!session || session.objective === objective) return;
     Object.assign(session, session.choices[objective], { objective });

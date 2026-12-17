@@ -131,7 +131,7 @@ function activeScene() {
   };
 }
 
-function replaceScene(nextScene, message = '', remember = true) {
+function replaceScene(nextScene, message = '', remember = true, configure = null) {
   const issues = validateProject(nextScene);
   if (issues.length) {
     notify(`场景没有保存：${issues[0].path} ${issues[0].message}`);
@@ -160,12 +160,44 @@ function replaceScene(nextScene, message = '', remember = true) {
   state.zoneEditorId = null;
   closeZoneEditor();
   closeObjectEditor();
+  configure?.();
   updateStaticText(true);
   renderActivities();
   syncPlacementButtons();
   renderWorld();
   requestAnalysis(message);
   return true;
+}
+
+function adoptExperience({ scene, objective, hour }) {
+  if (!['fair', 'total'].includes(objective) || !Number.isFinite(hour) || hour < 6 || hour > 20) {
+    return { ok: false, message: '演示结果无效，没有替换当前场地。' };
+  }
+  const shelter = scene.objects.find((object) => object.kind === 'sail' && object.added);
+  if (!shelter || scene.objects.filter((object) => object.added).length !== 1) {
+    return { ok: false, message: '演示方案不是单棚布局，没有替换当前场地。' };
+  }
+  const changed = replaceScene(scene, '已接手单棚演示；拖动棚体观察各组变化', true, () => {
+    state.hour = hour;
+    state.baseline = false;
+    state.facilityCount = 1;
+    state.facilityKind = 'sail';
+    state.objective = objective;
+    state.appliedObjective = objective;
+    state.explanation = '从独立只读演示接手的单棚布局；只适用于虚构场景与其输入假设。';
+    state.selectedId = shelter.id;
+    $('#hour-slider').value = hour;
+    $('#baseline-button').setAttribute('aria-pressed', 'false');
+    $('#baseline-button').textContent = '看现状';
+    $('#facility-count').value = '1';
+    $('#facility-count-readout').textContent = '1 座';
+    $('#facility-kind').value = 'sail';
+    $$('input[name="objective"]').forEach((input) => { input.checked = input.value === objective; });
+    syncFloorControls();
+    setLayer('shadows');
+  });
+  if (!changed) return { ok: false, message: '没有替换当前场地。请看页面提示；原场景仍保留。' };
+  return { ok: true };
 }
 
 function updateStaticText(resetDates = false) {
@@ -1712,7 +1744,7 @@ async function start() {
       }
     });
     bind();
-    createExperience({ document, compute });
+    createExperience({ document, compute, onAdopt: adoptExperience });
     state.world = createWorldView($('#site-svg'), {
       onSelect: (id) => {
         const zone = state.scene.zones.find((item) => item.id === id);

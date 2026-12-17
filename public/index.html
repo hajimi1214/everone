@@ -47,7 +47,7 @@
               <span class="location-edit-label">修改日期、位置与时区 ↗</span>
             </button>
           </div>
-          <div class="experience-entry"><button id="experience-open" type="button">先看一座棚的故事 <span aria-hidden="true">↗</span></button><span>独立演示，不改动你的场地</span></div>
+          <div class="experience-entry"><button id="experience-open" type="button">先看一座棚的故事 <span aria-hidden="true">↗</span></button><span>只读观看；接手时再确认替换场地</span></div>
         </div>
 
         <section class="model-strip" aria-label="日照模型范围">
@@ -298,7 +298,11 @@
           <p class="experience-method">数字是整个活动时段的活动区面积平均；人数与时段是虚构假设，不代表个人轨迹。仅比较直接日照，不预测气温、UV、舒适度或健康风险。</p>
         </div>
       </div>
-      <div class="experience-footer"><span id="experience-resource">临时只读示例 · 不保存、不替换场地</span><button id="experience-done" class="dialog-save" type="button">明白了，回到小院 ↗</button></div>
+      <div id="experience-handoff" class="experience-handoff" hidden>
+        <p>接手会用这座虚构小院和当前单棚方案替换本机场景，结果立即保存到本机。可在本页连续撤销；刷新后无法撤销回原场景。若要保留当前场地，请先导出，再继续。</p>
+        <div><button id="experience-handoff-cancel" class="text-button" type="button">再看看演示</button><button id="experience-handoff-confirm" class="dialog-save" type="button">替换场地，开始试摆</button></div>
+      </div>
+      <div class="experience-footer"><span id="experience-resource">临时只读示例 · 不保存、不替换场地</span><div><button id="experience-adopt" class="experience-adopt" type="button" disabled>接着改这座棚 ↗</button><button id="experience-done" class="dialog-save" type="button">回到我的场地</button></div></div>
     </dialog>
 
     <dialog id="site-dialog" class="site-dialog" aria-labelledby="site-dialog-title">

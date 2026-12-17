@@ -684,6 +684,13 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .experience-card:disabled { cursor: default; opacity: .65; }
 .experience-takeaway { padding-left: 13px; border-left: 2px solid #c4cda9; font-size: 13px; line-height: 1.8; }
 .experience-footer { margin-top: 20px; padding-top: 16px; border-top: 1px solid #dce2d1; }
+.experience-footer > div, .experience-handoff > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.experience-adopt { min-height: 38px; padding: 7px 12px; border: 1px solid #778f70; border-radius: 6px; color: #f8f7eb; background: #547259; font: inherit; font-size: 11px; cursor: pointer; }
+.experience-adopt:disabled { opacity: .55; cursor: progress; }
+.experience-handoff { margin-top: 18px; padding: 14px; border: 1px solid #dcc5a7; border-radius: 8px; background: #f7f1e5; }
+.experience-handoff[hidden] { display: none; }
+.experience-handoff p { margin: 0 0 12px; color: #725e49; font-size: 12px; line-height: 1.8; }
+.experience-handoff > div { justify-content: flex-end; }
 .experience-footer > span { color: #7c8973; font-size: 11px; }
 .experience-dialog button:focus-visible, .experience-entry button:focus-visible { outline: 2px solid #587a64; outline-offset: 4px; }
 @media (max-width: 700px) {
@@ -694,4 +701,5 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
   .experience-policy-summary { margin: -9px 0 0; }
   .experience-viewport { height: 280px; }
   .experience-footer { align-items: flex-start; flex-direction: column; }
+  .experience-footer > div { width: 100%; justify-content: space-between; }
 }
