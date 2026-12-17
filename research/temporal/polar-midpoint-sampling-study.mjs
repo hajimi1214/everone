@@ -11,17 +11,26 @@ import { isolateIdealModelUpStationaryPoints } from './fixed-interval-isolation.
 import { boundModelSunUp, boundModelSunUpTaylor } from './fixed-interval-trig.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const OUTPUT = path.join(ROOT, 'research/temporal/polar-midpoint-sampling-v1.json');
-const SITE = { latitude: 66.503, longitude: 25.73, utcOffset: 2, date: '2026-12-21' };
+const OUTPUT = path.join(ROOT, 'research/temporal/polar-midpoint-sampling-v5.json');
+const SITES = {
+  rovaniemiLike: { latitude: 66.503, longitude: 25.73, utcOffset: 2, date: '2026-12-21' },
+  shanghai: { latitude: 31.23, longitude: 121.47, utcOffset: 8, date: '2026-12-21' }
+};
 const STEP_MINUTES = 30;
+const TEMPORAL_STEPS = [30, 15, 10, 5, 2, 1, 0.5, 0.25];
 const CELL_SIZE_METRES = 2;
 const EVENT_TOLERANCE_SECONDS = 0.01;
 const SCHEDULES = [
-  { start: 11, end: 14 },
-  { start: 11.5, end: 12.5 },
-  { start: 11.5, end: 13.5 },
-  { start: 12, end: 13 },
-  { start: 11.5, end: 12 }
+  { siteId: 'rovaniemiLike', start: 11, end: 14 },
+  { siteId: 'rovaniemiLike', start: 11.5, end: 12.5 },
+  { siteId: 'rovaniemiLike', start: 11.5, end: 13.5 },
+  { siteId: 'rovaniemiLike', start: 12, end: 13 },
+  { siteId: 'rovaniemiLike', start: 11.5, end: 12 },
+  { siteId: 'shanghai', start: 6, end: 8 },
+  { siteId: 'shanghai', start: 6.5, end: 8 },
+  { siteId: 'shanghai', start: 7, end: 9 },
+  { siteId: 'shanghai', start: 8, end: 10 },
+  { siteId: 'shanghai', start: 16, end: 18 }
 ];
 const SOURCE_PATHS = [
   'public/presets.mjs',
@@ -33,9 +42,9 @@ const SOURCE_PATHS = [
   'research/temporal/polar-midpoint-sampling-study.mjs'
 ];
 
-function sceneForSchedule(schedule) {
+function sceneForSchedule(siteId, schedule) {
   const scene = cloneScene(sampleScene);
-  scene.site = { ...SITE };
+  scene.site = { ...SITES[siteId] };
   scene.objects = [];
   scene.zones = [{
     ...scene.zones[0],
@@ -165,7 +174,7 @@ function productionIntervals(start, end) {
   return intervals;
 }
 
-function clippedOpenZoneHours(schedule, daylight) {
+function clippedOpenZoneHours(site, schedule, daylight) {
   let total = 0;
   const intervals = [];
   const stepHours = STEP_MINUTES / 60;
@@ -176,7 +185,7 @@ function clippedOpenZoneHours(schedule, daylight) {
       const to = Math.min(20, schedule.end, part.end, 6 + (index + 1) * stepHours);
       if (to - from <= 1e-10) continue;
       const midpoint = (from + to) / 2;
-      if (sign(boundModelSunUp(SITE, midpoint)) !== 1) {
+      if (sign(boundModelSunUp(site, midpoint)) !== 1) {
         throw new Error(`Horizon-clipped slot midpoint was not sunlit: ${midpoint}`);
       }
       intervals.push({ from, to, midpoint, duration: to - from });
@@ -191,20 +200,32 @@ function round(value) {
 }
 
 export async function buildStudy() {
-  const daylight = modelDaylightIntervals(SITE);
+  const daylightBySite = Object.fromEntries(Object.entries(SITES)
+    .map(([siteId, site]) => [siteId, modelDaylightIntervals(site)]));
   const records = SCHEDULES.map(schedule => {
-    const scene = sceneForSchedule(schedule);
-    const production = analyzePlan(scene, {
-      stepMinutes: STEP_MINUTES,
-      cellSize: CELL_SIZE_METRES,
-      grid: false
-    }).zones[0];
-    const reference = clippedOpenZoneHours(schedule, daylight);
+    const scene = sceneForSchedule(schedule.siteId, schedule);
+    const temporalStepSensitivity = TEMPORAL_STEPS.map(stepMinutes => {
+      const analysis = analyzePlan(scene, {
+        stepMinutes,
+        cellSize: CELL_SIZE_METRES,
+        grid: false
+      }).zones[0];
+      return {
+        stepMinutes,
+        scheduledHours: round(analysis.scheduledHours),
+        exposureHours: round(analysis.exposureHours),
+        personHours: round(analysis.personHours),
+        shadeFraction: round(analysis.shadeFraction)
+      };
+    });
+    const production = temporalStepSensitivity.find(result => result.stepMinutes === STEP_MINUTES);
+    const reference = clippedOpenZoneHours(scene.site, schedule, daylightBySite[schedule.siteId]);
     const productionSamples = productionIntervals(schedule.start, schedule.end).map(interval => ({
       midpoint: interval.midpoint,
-      sunUp: boundModelSunUp(SITE, interval.midpoint).sign === 'positive'
+      sunUp: boundModelSunUp(SITES[schedule.siteId], interval.midpoint).sign === 'positive'
     }));
     return {
+      siteId: schedule.siteId,
       schedule,
       people: scene.zones[0].people,
       production: {
@@ -220,6 +241,7 @@ export async function buildStudy() {
         personHours: round(reference.hours * scene.zones[0].people),
         slotIntervals: reference.intervals
       },
+      temporalStepSensitivity,
       delta: {
         scheduledDaylightHours: round(production.scheduledHours - reference.hours),
         exposureHours: round(production.exposureHours - reference.hours),
@@ -238,15 +260,16 @@ export async function buildStudy() {
     outputPath: path.relative(ROOT, OUTPUT).replaceAll(path.sep, '/'),
     sourceHashes,
     method: {
-      site: SITE,
+      sites: SITES,
       scheduleMatrix: SCHEDULES,
       populationAssumption: 20,
       production: 'public/engine/analysis.mjs with 30-minute midpoint bins and a 2-metre zone lattice.',
+      temporalResolution: `The same production midpoint method was sampled at ${TEMPORAL_STEPS.join(', ')} minute steps; these are sensitivity points, not error bounds or ground truth.`,
       reference: 'Fixed-point ideal-equation stationary-root isolation on local 06:00–20:00, followed by strict-sign horizon-root bisection to <=0.01 seconds. The same 30-minute bins are intersected with the daylight interval; in an empty zone, direct-sun exposure equals the clipped daylight duration.',
       exposureLimit: 'No facilities or individual paths. This isolates daylight time weighting only; it does not estimate measured sunrise, thermal comfort, UV, health or whether winter sun should be shaded.',
-      scopeLimit: 'One representative high-latitude site/date and five editable occupancy windows. The interval method is a research reference for the ideal real equation, not product-engine execution or a universal event proof.'
+      scopeLimit: 'Two selected site/date fixtures on the same winter-solstice date, one high-latitude and one ordinary-latitude, with ten editable occupancy windows. The interval method is a research reference for the ideal real equation, not product-engine execution or a universal event proof.'
     },
-    daylight,
+    daylightBySite,
     recordCount: records.length,
     records
   };
@@ -256,14 +279,15 @@ export async function buildStudy() {
 
 function validateStudy(study) {
   if (study.recordCount !== SCHEDULES.length || study.records?.length !== SCHEDULES.length
-    || study.daylight.events.length !== 2 || study.daylight.intervals.length !== 1) {
-    throw new Error(`Study preflight failed: expected ${SCHEDULES.length} schedules and one clipped daylight interval.`);
+    || Object.keys(study.daylightBySite).length !== Object.keys(SITES).length
+    || Object.values(study.daylightBySite).some(daylight => daylight.events.length !== 2 || daylight.intervals.length !== 1)) {
+    throw new Error(`Study preflight failed: expected ${SCHEDULES.length} schedules and one clipped daylight interval per site.`);
   }
   const keys = new Set();
   for (const record of study.records) {
-    const key = `${record.schedule.start}|${record.schedule.end}`;
-    if (keys.has(key) || !SCHEDULES.some(schedule => schedule.start === record.schedule.start
-      && schedule.end === record.schedule.end)) {
+    const key = `${record.siteId}|${record.schedule.start}|${record.schedule.end}`;
+    if (keys.has(key) || !SCHEDULES.some(schedule => schedule.siteId === record.siteId
+      && schedule.start === record.schedule.start && schedule.end === record.schedule.end)) {
       throw new Error(`Unexpected or duplicate schedule row: ${key}`);
     }
     keys.add(key);
@@ -272,9 +296,27 @@ function validateStudy(study) {
         throw new Error(`Non-finite study value in schedule ${key}.`);
       }
     }
+    const temporalStepsValid = Array.isArray(record.temporalStepSensitivity)
+      && record.temporalStepSensitivity.length === TEMPORAL_STEPS.length
+      && record.temporalStepSensitivity.every((sample, index) => [
+        sample.stepMinutes,
+        sample.scheduledHours,
+        sample.exposureHours,
+        sample.personHours,
+        sample.shadeFraction
+      ].every(Number.isFinite)
+        && sample.stepMinutes === TEMPORAL_STEPS[index]
+        && sample.scheduledHours >= 0
+        && sample.exposureHours >= 0
+        && sample.exposureHours <= sample.scheduledHours + 1e-10
+        && Math.abs(sample.personHours - sample.exposureHours * record.people)
+          <= 1e-10 * Math.max(1, Math.abs(sample.personHours))
+        && sample.shadeFraction >= 0
+        && sample.shadeFraction <= 1);
     if (record.production.personHours !== round(record.production.exposureHours * record.people)
       || record.horizonClippedModel.personHours !== round(record.horizonClippedModel.exposureHours * record.people)
-      || record.production.exposureHours > record.production.scheduledHours + 1e-10) {
+      || record.production.exposureHours > record.production.scheduledHours + 1e-10
+      || !temporalStepsValid) {
       throw new Error(`Person-hour reconciliation failed for schedule ${key}.`);
     }
   }
@@ -298,12 +340,16 @@ async function main(args) {
       inputPaths: study.inputPaths,
       outputPath: study.outputPath,
       recordCount: study.recordCount,
-      daylight: study.daylight,
+      daylightBySite: study.daylightBySite,
       records: study.records.map(record => ({
         schedule: record.schedule,
         productionPersonHours: record.production.personHours,
         referencePersonHours: record.horizonClippedModel.personHours,
-        deltaPersonHours: record.delta.personHours
+        deltaPersonHours: record.delta.personHours,
+        temporalStepSensitivity: record.temporalStepSensitivity.map(({ stepMinutes, personHours }) => ({
+          stepMinutes,
+          personHours
+        }))
       })),
       sourceHashes: study.sourceHashes,
       preflight: 'passed; no files written'

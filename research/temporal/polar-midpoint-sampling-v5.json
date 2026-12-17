@@ -1,0 +1,1364 @@
+{
+  "title": "Midpoint daylight classification near a polar winter solstice",
+  "inputPaths": [
+    "public/presets.mjs",
+    "research/temporal/polar-midpoint-sampling-study.mjs"
+  ],
+  "outputPath": "research/temporal/polar-midpoint-sampling-v5.json",
+  "sourceHashes": {
+    "public/presets.mjs": "b65407854896e5c8d38e85c3ec100ab321be6507055d5bdce1e90b8d5b8a61ca",
+    "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c",
+    "public/engine/analysis.mjs": "09d8d251d734649726df26fbde74de99994cefcac7303aad51e0c595fb77c21c",
+    "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+    "research/temporal/fixed-interval-isolation.mjs": "438cee631624f213e4e24169d297cd72fbc0ceebf1e65ae0445db6c8c1995f3a",
+    "research/temporal/fixed-interval-trig.mjs": "bb4931b2859e99dffdc062348d90d59eb60a5459288a146934830c1bb6d6d8d5",
+    "research/temporal/polar-midpoint-sampling-study.mjs": "28f9d6feb14cfbc22bdd0ffb933b522d10a43a50e1e9cf4df76e458263088ce2"
+  },
+  "method": {
+    "sites": {
+      "rovaniemiLike": {
+        "latitude": 66.503,
+        "longitude": 25.73,
+        "utcOffset": 2,
+        "date": "2026-12-21"
+      },
+      "shanghai": {
+        "latitude": 31.23,
+        "longitude": 121.47,
+        "utcOffset": 8,
+        "date": "2026-12-21"
+      }
+    },
+    "scheduleMatrix": [
+      {
+        "siteId": "rovaniemiLike",
+        "start": 11,
+        "end": 14
+      },
+      {
+        "siteId": "rovaniemiLike",
+        "start": 11.5,
+        "end": 12.5
+      },
+      {
+        "siteId": "rovaniemiLike",
+        "start": 11.5,
+        "end": 13.5
+      },
+      {
+        "siteId": "rovaniemiLike",
+        "start": 12,
+        "end": 13
+      },
+      {
+        "siteId": "rovaniemiLike",
+        "start": 11.5,
+        "end": 12
+      },
+      {
+        "siteId": "shanghai",
+        "start": 6,
+        "end": 8
+      },
+      {
+        "siteId": "shanghai",
+        "start": 6.5,
+        "end": 8
+      },
+      {
+        "siteId": "shanghai",
+        "start": 7,
+        "end": 9
+      },
+      {
+        "siteId": "shanghai",
+        "start": 8,
+        "end": 10
+      },
+      {
+        "siteId": "shanghai",
+        "start": 16,
+        "end": 18
+      }
+    ],
+    "populationAssumption": 20,
+    "production": "public/engine/analysis.mjs with 30-minute midpoint bins and a 2-metre zone lattice.",
+    "temporalResolution": "The same production midpoint method was sampled at 30, 15, 10, 5, 2, 1, 0.5, 0.25 minute steps; these are sensitivity points, not error bounds or ground truth.",
+    "reference": "Fixed-point ideal-equation stationary-root isolation on local 06:00–20:00, followed by strict-sign horizon-root bisection to <=0.01 seconds. The same 30-minute bins are intersected with the daylight interval; in an empty zone, direct-sun exposure equals the clipped daylight duration.",
+    "exposureLimit": "No facilities or individual paths. This isolates daylight time weighting only; it does not estimate measured sunrise, thermal comfort, UV, health or whether winter sun should be shaded.",
+    "scopeLimit": "Two selected site/date fixtures on the same winter-solstice date, one high-latitude and one ordinary-latitude, with ten editable occupancy windows. The interval method is a research reference for the ideal real equation, not product-engine execution or a universal event proof."
+  },
+  "daylightBySite": {
+    "rovaniemiLike": {
+      "intervals": [
+        {
+          "start": 11.9206635502604,
+          "end": 12.575899609047049
+        }
+      ],
+      "events": [
+        {
+          "lower": 11.920662805407137,
+          "upper": 11.920664295113664,
+          "hour": 11.9206635502604,
+          "lowerSign": -1,
+          "upperSign": 1,
+          "evaluations": 22,
+          "direction": "rise"
+        },
+        {
+          "lower": 12.575898684970259,
+          "upper": 12.57590053312384,
+          "hour": 12.575899609047049,
+          "lowerSign": 1,
+          "upperSign": -1,
+          "evaluations": 22,
+          "direction": "set"
+        }
+      ],
+      "stationaryRoots": [
+        {
+          "status": "isolated",
+          "evaluations": 42,
+          "lower": 12.24828203767538,
+          "upper": 12.248282050713897,
+          "hour": 12.248282044194639,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "diagnostics": {
+        "intervalNodesVisited": 5,
+        "rootEvaluations": 42,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.0001,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    },
+    "shanghai": {
+      "intervals": [
+        {
+          "start": 6.8791566772890445,
+          "end": 16.852198728750174
+        }
+      ],
+      "events": [
+        {
+          "lower": 6.879155978046718,
+          "upper": 6.87915737653137,
+          "hour": 6.8791566772890445,
+          "lowerSign": -1,
+          "upperSign": 1,
+          "evaluations": 22,
+          "direction": "rise"
+        },
+        {
+          "lower": 16.852197759062445,
+          "upper": 16.8521996984379,
+          "hour": 16.852198728750174,
+          "lowerSign": 1,
+          "upperSign": -1,
+          "evaluations": 22,
+          "direction": "set"
+        }
+      ],
+      "stationaryRoots": [
+        {
+          "status": "isolated",
+          "evaluations": 42,
+          "lower": 11.865669757127762,
+          "upper": 11.865669783204794,
+          "hour": 11.865669770166278,
+          "curvatureSign": -1,
+          "lowerSign": 1,
+          "upperSign": -1
+        }
+      ],
+      "diagnostics": {
+        "intervalNodesVisited": 3,
+        "rootEvaluations": 42,
+        "maxNodes": 100000,
+        "maxRootEvaluations": 10000,
+        "toleranceSeconds": 0.0001,
+        "scaleBits": 192,
+        "initialDerivative": 0,
+        "initialCurvature": 0
+      }
+    }
+  },
+  "recordCount": 10,
+  "records": [
+    {
+      "siteId": "rovaniemiLike",
+      "schedule": {
+        "siteId": "rovaniemiLike",
+        "start": 11,
+        "end": 14
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.25,
+            "sunUp": false
+          },
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 12.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 13.25,
+            "sunUp": false
+          },
+          {
+            "midpoint": 13.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.655236058787,
+        "exposureHours": 0.655236058787,
+        "personHours": 13.1047211757,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          },
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          },
+          {
+            "from": 12.5,
+            "to": 12.575899609047049,
+            "midpoint": 12.537949804523524,
+            "duration": 0.07589960904704895
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 0.666666666667,
+          "exposureHours": 0.666666666667,
+          "personHours": 13.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 0.633333333333,
+          "exposureHours": 0.633333333333,
+          "personHours": 12.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 0.666666666667,
+          "exposureHours": 0.666666666667,
+          "personHours": 13.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 0.658333333333,
+          "exposureHours": 0.658333333333,
+          "personHours": 13.1666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 0.654166666667,
+          "exposureHours": 0.654166666667,
+          "personHours": 13.0833333333,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.155236058787,
+        "exposureHours": -0.155236058787,
+        "personHours": -3.10472117573
+      }
+    },
+    {
+      "siteId": "rovaniemiLike",
+      "schedule": {
+        "siteId": "rovaniemiLike",
+        "start": 11.5,
+        "end": 12.5
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.57933644974,
+        "exposureHours": 0.57933644974,
+        "personHours": 11.5867289948,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          },
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 0.583333333333,
+          "exposureHours": 0.583333333333,
+          "personHours": 11.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 0.566666666667,
+          "exposureHours": 0.566666666667,
+          "personHours": 11.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 0.583333333333,
+          "exposureHours": 0.583333333333,
+          "personHours": 11.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 0.583333333333,
+          "exposureHours": 0.583333333333,
+          "personHours": 11.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 0.579166666667,
+          "exposureHours": 0.579166666667,
+          "personHours": 11.5833333333,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.0793364497396,
+        "exposureHours": -0.0793364497396,
+        "personHours": -1.58672899479
+      }
+    },
+    {
+      "siteId": "rovaniemiLike",
+      "schedule": {
+        "siteId": "rovaniemiLike",
+        "start": 11.5,
+        "end": 13.5
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 12.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 13.25,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.655236058787,
+        "exposureHours": 0.655236058787,
+        "personHours": 13.1047211757,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          },
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          },
+          {
+            "from": 12.5,
+            "to": 12.575899609047049,
+            "midpoint": 12.537949804523524,
+            "duration": 0.07589960904704895
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 0.666666666667,
+          "exposureHours": 0.666666666667,
+          "personHours": 13.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 0.633333333333,
+          "exposureHours": 0.633333333333,
+          "personHours": 12.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 0.666666666667,
+          "exposureHours": 0.666666666667,
+          "personHours": 13.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 0.658333333333,
+          "exposureHours": 0.658333333333,
+          "personHours": 13.1666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 0.654166666667,
+          "exposureHours": 0.654166666667,
+          "personHours": 13.0833333333,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.155236058787,
+        "exposureHours": -0.155236058787,
+        "personHours": -3.10472117573
+      }
+    },
+    {
+      "siteId": "rovaniemiLike",
+      "schedule": {
+        "siteId": "rovaniemiLike",
+        "start": 12,
+        "end": 13
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0.5,
+        "exposureHours": 0.5,
+        "personHours": 10,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 12.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 12.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.575899609047,
+        "exposureHours": 0.575899609047,
+        "personHours": 11.5179921809,
+        "slotIntervals": [
+          {
+            "from": 12,
+            "to": 12.5,
+            "midpoint": 12.25,
+            "duration": 0.5
+          },
+          {
+            "from": 12.5,
+            "to": 12.575899609047049,
+            "midpoint": 12.537949804523524,
+            "duration": 0.07589960904704895
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 0.5,
+          "exposureHours": 0.5,
+          "personHours": 10,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 0.583333333333,
+          "exposureHours": 0.583333333333,
+          "personHours": 11.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 0.566666666667,
+          "exposureHours": 0.566666666667,
+          "personHours": 11.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 0.583333333333,
+          "exposureHours": 0.583333333333,
+          "personHours": 11.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 0.575,
+          "exposureHours": 0.575,
+          "personHours": 11.5,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 0.575,
+          "exposureHours": 0.575,
+          "personHours": 11.5,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.075899609047,
+        "exposureHours": -0.075899609047,
+        "personHours": -1.51799218094
+      }
+    },
+    {
+      "siteId": "rovaniemiLike",
+      "schedule": {
+        "siteId": "rovaniemiLike",
+        "start": 11.5,
+        "end": 12
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 0,
+        "exposureHours": 0,
+        "personHours": 0,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 11.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.0793364497396,
+        "exposureHours": 0.0793364497396,
+        "personHours": 1.58672899479,
+        "slotIntervals": [
+          {
+            "from": 11.9206635502604,
+            "to": 12,
+            "midpoint": 11.9603317751302,
+            "duration": 0.07933644973959986
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 0,
+          "exposureHours": 0,
+          "personHours": 0,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 0,
+          "exposureHours": 0,
+          "personHours": 0,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 0,
+          "exposureHours": 0,
+          "personHours": 0,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 0.0833333333333,
+          "exposureHours": 0.0833333333333,
+          "personHours": 1.66666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 0.0666666666667,
+          "exposureHours": 0.0666666666667,
+          "personHours": 1.33333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 0.0833333333333,
+          "exposureHours": 0.0833333333333,
+          "personHours": 1.66666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 0.0833333333333,
+          "exposureHours": 0.0833333333333,
+          "personHours": 1.66666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 0.0791666666667,
+          "exposureHours": 0.0791666666667,
+          "personHours": 1.58333333333,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.0793364497396,
+        "exposureHours": -0.0793364497396,
+        "personHours": -1.58672899479
+      }
+    },
+    {
+      "siteId": "shanghai",
+      "schedule": {
+        "siteId": "shanghai",
+        "start": 6,
+        "end": 8
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 1,
+        "exposureHours": 1,
+        "personHours": 20,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 6.25,
+            "sunUp": false
+          },
+          {
+            "midpoint": 6.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 7.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 7.75,
+            "sunUp": true
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 1.12084332271,
+        "exposureHours": 1.12084332271,
+        "personHours": 22.4168664542,
+        "slotIntervals": [
+          {
+            "from": 6.8791566772890445,
+            "to": 7,
+            "midpoint": 6.939578338644522,
+            "duration": 0.12084332271095555
+          },
+          {
+            "from": 7,
+            "to": 7.5,
+            "midpoint": 7.25,
+            "duration": 0.5
+          },
+          {
+            "from": 7.5,
+            "to": 8,
+            "midpoint": 7.75,
+            "duration": 0.5
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 1,
+          "exposureHours": 1,
+          "personHours": 20,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 1,
+          "exposureHours": 1,
+          "personHours": 20,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 1.16666666667,
+          "exposureHours": 1.16666666667,
+          "personHours": 23.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 1.08333333333,
+          "exposureHours": 1.08333333333,
+          "personHours": 21.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 1.13333333333,
+          "exposureHours": 1.13333333333,
+          "personHours": 22.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 1.11666666667,
+          "exposureHours": 1.11666666667,
+          "personHours": 22.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 1.125,
+          "exposureHours": 1.125,
+          "personHours": 22.5,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 1.12083333333,
+          "exposureHours": 1.12083333333,
+          "personHours": 22.4166666667,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.120843322711,
+        "exposureHours": -0.120843322711,
+        "personHours": -2.41686645422
+      }
+    },
+    {
+      "siteId": "shanghai",
+      "schedule": {
+        "siteId": "shanghai",
+        "start": 6.5,
+        "end": 8
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 1,
+        "exposureHours": 1,
+        "personHours": 20,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 6.75,
+            "sunUp": false
+          },
+          {
+            "midpoint": 7.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 7.75,
+            "sunUp": true
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 1.12084332271,
+        "exposureHours": 1.12084332271,
+        "personHours": 22.4168664542,
+        "slotIntervals": [
+          {
+            "from": 6.8791566772890445,
+            "to": 7,
+            "midpoint": 6.939578338644522,
+            "duration": 0.12084332271095555
+          },
+          {
+            "from": 7,
+            "to": 7.5,
+            "midpoint": 7.25,
+            "duration": 0.5
+          },
+          {
+            "from": 7.5,
+            "to": 8,
+            "midpoint": 7.75,
+            "duration": 0.5
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 1,
+          "exposureHours": 1,
+          "personHours": 20,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 1,
+          "exposureHours": 1,
+          "personHours": 20,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 1.16666666667,
+          "exposureHours": 1.16666666667,
+          "personHours": 23.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 1.08333333333,
+          "exposureHours": 1.08333333333,
+          "personHours": 21.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 1.13333333333,
+          "exposureHours": 1.13333333333,
+          "personHours": 22.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 1.11666666667,
+          "exposureHours": 1.11666666667,
+          "personHours": 22.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 1.125,
+          "exposureHours": 1.125,
+          "personHours": 22.5,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 1.12083333333,
+          "exposureHours": 1.12083333333,
+          "personHours": 22.4166666667,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": -0.120843322711,
+        "exposureHours": -0.120843322711,
+        "personHours": -2.41686645422
+      }
+    },
+    {
+      "siteId": "shanghai",
+      "schedule": {
+        "siteId": "shanghai",
+        "start": 7,
+        "end": 9
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 2,
+        "exposureHours": 2,
+        "personHours": 40,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 7.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 7.75,
+            "sunUp": true
+          },
+          {
+            "midpoint": 8.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 8.75,
+            "sunUp": true
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 2,
+        "exposureHours": 2,
+        "personHours": 40,
+        "slotIntervals": [
+          {
+            "from": 7,
+            "to": 7.5,
+            "midpoint": 7.25,
+            "duration": 0.5
+          },
+          {
+            "from": 7.5,
+            "to": 8,
+            "midpoint": 7.75,
+            "duration": 0.5
+          },
+          {
+            "from": 8,
+            "to": 8.5,
+            "midpoint": 8.25,
+            "duration": 0.5
+          },
+          {
+            "from": 8.5,
+            "to": 9,
+            "midpoint": 8.75,
+            "duration": 0.5
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": 0,
+        "exposureHours": 0,
+        "personHours": 0
+      }
+    },
+    {
+      "siteId": "shanghai",
+      "schedule": {
+        "siteId": "shanghai",
+        "start": 8,
+        "end": 10
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 2,
+        "exposureHours": 2,
+        "personHours": 40,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 8.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 8.75,
+            "sunUp": true
+          },
+          {
+            "midpoint": 9.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 9.75,
+            "sunUp": true
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 2,
+        "exposureHours": 2,
+        "personHours": 40,
+        "slotIntervals": [
+          {
+            "from": 8,
+            "to": 8.5,
+            "midpoint": 8.25,
+            "duration": 0.5
+          },
+          {
+            "from": 8.5,
+            "to": 9,
+            "midpoint": 8.75,
+            "duration": 0.5
+          },
+          {
+            "from": 9,
+            "to": 9.5,
+            "midpoint": 9.25,
+            "duration": 0.5
+          },
+          {
+            "from": 9.5,
+            "to": 10,
+            "midpoint": 9.75,
+            "duration": 0.5
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 2,
+          "exposureHours": 2,
+          "personHours": 40,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": 0,
+        "exposureHours": 0,
+        "personHours": 0
+      }
+    },
+    {
+      "siteId": "shanghai",
+      "schedule": {
+        "siteId": "shanghai",
+        "start": 16,
+        "end": 18
+      },
+      "people": 20,
+      "production": {
+        "scheduledHours": 1,
+        "exposureHours": 1,
+        "personHours": 20,
+        "shadeFraction": 0,
+        "sampleMidpoints": [
+          {
+            "midpoint": 16.25,
+            "sunUp": true
+          },
+          {
+            "midpoint": 16.75,
+            "sunUp": true
+          },
+          {
+            "midpoint": 17.25,
+            "sunUp": false
+          },
+          {
+            "midpoint": 17.75,
+            "sunUp": false
+          }
+        ]
+      },
+      "horizonClippedModel": {
+        "scheduledDaylightHours": 0.85219872875,
+        "exposureHours": 0.85219872875,
+        "personHours": 17.043974575,
+        "slotIntervals": [
+          {
+            "from": 16,
+            "to": 16.5,
+            "midpoint": 16.25,
+            "duration": 0.5
+          },
+          {
+            "from": 16.5,
+            "to": 16.852198728750174,
+            "midpoint": 16.676099364375087,
+            "duration": 0.35219872875017444
+          }
+        ]
+      },
+      "temporalStepSensitivity": [
+        {
+          "stepMinutes": 30,
+          "scheduledHours": 1,
+          "exposureHours": 1,
+          "personHours": 20,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 15,
+          "scheduledHours": 0.75,
+          "exposureHours": 0.75,
+          "personHours": 15,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 10,
+          "scheduledHours": 0.833333333333,
+          "exposureHours": 0.833333333333,
+          "personHours": 16.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 5,
+          "scheduledHours": 0.833333333333,
+          "exposureHours": 0.833333333333,
+          "personHours": 16.6666666667,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 2,
+          "scheduledHours": 0.866666666667,
+          "exposureHours": 0.866666666667,
+          "personHours": 17.3333333333,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 1,
+          "scheduledHours": 0.85,
+          "exposureHours": 0.85,
+          "personHours": 17,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.5,
+          "scheduledHours": 0.85,
+          "exposureHours": 0.85,
+          "personHours": 17,
+          "shadeFraction": 0
+        },
+        {
+          "stepMinutes": 0.25,
+          "scheduledHours": 0.854166666667,
+          "exposureHours": 0.854166666667,
+          "personHours": 17.0833333333,
+          "shadeFraction": 0
+        }
+      ],
+      "delta": {
+        "scheduledDaylightHours": 0.14780127125,
+        "exposureHours": 0.14780127125,
+        "personHours": 2.956025425
+      }
+    }
+  ]
+}
