@@ -21,6 +21,7 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
   let start = null;
   let end = null;
   let pick = null;
+  let cursor = null;
   let result = null;
   let resultKey = null;
   let error = '';
@@ -84,6 +85,7 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
     const busy = isBusy();
     const visible = getLayer() === 'shadows';
     if (!visible) pick = null;
+    if (pick && cursor) cursor = { x: Math.max(0, Math.min(scene.bounds.width, cursor.x)), z: Math.max(0, Math.min(scene.bounds.depth, cursor.z)) };
     const key = JSON.stringify([scene, hour, start, end]);
     if (busy) {
       result = null;
@@ -111,19 +113,20 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
     status.dataset.tone = inputError || error ? 'caution' : 'neutral';
     status.textContent = !visible ? '全天暴露分布与瞬时剖面不是同一指标；请切回“日影”查看连线。端点仍保留。'
       : busy ? '场景正在计算；暂不显示旧剖面。计算完成后会使用最新条件更新。'
-        : inputError || error || (pick === 'start' ? '在沙盘空白地面点击起点；或用下面的坐标指定。Esc 取消取点。'
-          : pick === 'end' ? '起点已记下，请点击终点。连线不可接触建筑；棚和树冠下可用坐标指定。'
+        : inputError || error || (pick === 'start' ? `起点光标 x=${number(cursor?.x ?? scene.bounds.width / 2)}、z=${number(cursor?.z ?? scene.bounds.depth / 2)} 米；方向键移动 0.5 米（Shift 2 米），Enter 确认，也可点地面或填写坐标。Esc 取消。`
+          : pick === 'end' ? `终点光标 x=${number(cursor?.x ?? start.x)}、z=${number(cursor?.z ?? start.z)} 米；方向键移动 0.5 米（Shift 2 米），Enter 确认，也可点地面或填写坐标。连线不可接触建筑。`
             : result ? `${isPreview() ? '日期预览 · ' : ''}${scene.site.date} ${clock(hour)} · ${offsetLabel(scene.site.utcOffset)} · 连线 ${number(result.lengthMetres)} 米。`
               : '这是一条地面检测线，不是道路。点击取点或填写两端坐标；不会修改你的场地。');
     find('#route-results').hidden = !visible || busy || !result || Boolean(inputError) || Boolean(pick);
     find('#route-legend').hidden = !visible || !result || result.status !== 'ready' || Boolean(inputError) || Boolean(pick) || busy;
     if (!visible || (!start && !pick)) return null;
-    return { start, end, pick, disabled: busy, result: inputError || pick ? null : result };
+    return { start, end, cursor, pick, disabled: busy, result: inputError || pick ? null : result };
   }
 
   function clear() {
     start = null;
     end = null;
+    cursor = null;
     pick = null;
     result = null;
     resultKey = null;
@@ -141,10 +144,12 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
       start = { ...value };
       end = null;
       pick = 'end';
+      cursor = { ...start };
     } else {
       try {
         const checked = compareRouteAtTime(getScene(), { start, end: value }, getHour());
         end = { ...value };
+        cursor = { ...end };
         result = checked;
         resultKey = null;
         pick = null;
@@ -158,13 +163,15 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
     if (isBusy()) return;
     clear();
     pick = 'start';
+    const scene = getScene();
+    cursor = { x: scene.bounds.width / 2, z: scene.bounds.depth / 2 };
     preparePick();
     onChange();
     document.querySelector('#site-viewport').scrollIntoView({ block: 'center' });
     document.querySelector('#site-svg').focus({ preventScroll: true });
   });
   find('#route-clear').addEventListener('click', () => { clear(); onChange(); });
-  find('#route-cancel').addEventListener('click', () => { pick = null; inputError = ''; onChange(); });
+  find('#route-cancel').addEventListener('click', cancelPick);
   find('#route-coordinate-form').addEventListener('submit', (event) => {
     event.preventDefault();
     if (isBusy()) return;
@@ -181,6 +188,7 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
       compareRouteAtTime(getScene(), candidate, getHour());
       start = candidate.start;
       end = candidate.end;
+      cursor = { ...end };
       pick = null;
       resultKey = null;
       inputError = '';
@@ -193,5 +201,22 @@ export function createRouteStudy({ document, getScene, getHour, getLayer, isBusy
     onChange();
   });
 
-  return { render, clear, point, hasRoute: () => Boolean(start || end), cancelPick() { if (pick === 'end' && !end) start = null; pick = null; inputError = ''; writeCoordinates(); onChange(); }, isPicking: () => Boolean(pick) };
+  function moveCursor(point) {
+    if (!pick || isBusy() || !Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return;
+    const scene = getScene();
+    cursor = { x: Math.max(0, Math.min(scene.bounds.width, point.x)), z: Math.max(0, Math.min(scene.bounds.depth, point.z)) };
+    inputError = '';
+    onChange();
+  }
+
+  function cancelPick() {
+    if (pick === 'end' && !end) start = null;
+    pick = null;
+    cursor = null;
+    inputError = '';
+    writeCoordinates();
+    onChange();
+  }
+
+  return { render, clear, point, moveCursor, hasRoute: () => Boolean(start || end), cancelPick, isPicking: () => Boolean(pick) };
 }

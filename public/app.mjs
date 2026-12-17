@@ -1815,6 +1815,7 @@ async function start() {
       onMove: moveEntity,
       onPlace: placeObject,
       onRoutePoint: (point) => state.routeStudy?.point(point),
+      onRouteCursor: (point) => state.routeStudy?.moveCursor(point),
       onRouteCancel: () => state.routeStudy?.cancelPick()
     });
     updateStaticText();

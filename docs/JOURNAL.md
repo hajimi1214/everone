@@ -1,5 +1,11 @@
 # Creation journal
 
+## 2026-12-17 — precise keyboard ground picking
+
+The temporary ground-line probe now works without aiming a mouse: starting a pick focuses the map and places a ground cursor at the site centre; arrows move 0.5m, Shift moves 2m, and Enter accepts each endpoint. The cursor stays visible above crowns/labels and reclamps when bounds change. Entity Tab stops disappear during picking, keyboard completion retains root-map focus, and both exit actions discard an unfinished first point. None of this enters scene storage or undo.
+
+The built-in browser confirmed the 24,17 centre of the 48×34m example, 0.5/2m steps, endpoint completion, same-point rejection and recovery, 48,34 boundary clamping, ignored tree clicks, visible cursor layering, no entity Tab stops, and no accidental scene edit after completion. Focused controller tests exercise the real route engine with a small frozen scene; the complete suite passes (216 tests). No console errors were captured. Next: make the online instrument deliberately retainable for offline reopening, so a field conversation does not depend on keeping a tab or running Node; caching must not silently reload a working scene or be described as a backup.
+
 ## 2026-12-17 — one canopy, two priorities
 
 Extended the read-only entry story from a single fair layout to a paired one-sail comparison using the existing fair leximin and total person-hour optimizers over the same default courtyard. In this synthetic June case, fair adds 8.3 area-average shade points to Older Rest for 3.3 fewer group person-hours; total saves 29.7 and adds 41.2 shade points to Child Play, while Older Rest remains unshaded. The toggle replaces the layout, aggregate total, stories and selected camera together; current priority is announced, and the scene/time returns to the map on mobile. A focused test runs both actual optimizers and matched timelines to retain this clear counterexample. All 124 tests pass; the built-in browser verified the initial fair numbers, total-person-hour count, beneficiary flip, camera time, baseline toggle, mobile strategy labels, scroll-to-map and no console errors. These are candidate-grid model outputs, not a field-informed budget or moral recommendation. Next: ask an actual operator whether the priority wording is useful before adding demographic/accessibility overlays.

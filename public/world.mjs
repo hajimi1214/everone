@@ -91,7 +91,7 @@ function overlapArea(first, second, padding = 0) {
   return width * height;
 }
 
-export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, onPlace = () => {}, onRoutePoint = () => {}, onRouteCancel = () => {}, readOnly = false } = {}) {
+export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, onPlace = () => {}, onRoutePoint = () => {}, onRouteCursor = () => {}, onRouteCancel = () => {}, readOnly = false } = {}) {
   if (!svg || svg.namespaceURI !== SVG_NS || svg.localName !== 'svg') {
     throw new TypeError('createWorldView 需要一个 SVG 元素');
   }
@@ -134,7 +134,8 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
   }
 
   function routeVisible() {
-    return state?.layer === 'shadows' && Boolean(validRoutePoint(state.route?.start) || validRoutePoint(state.route?.end));
+    return state?.layer === 'shadows' && Boolean(validRoutePoint(state.route?.start) || validRoutePoint(state.route?.end)
+      || routePicking() && validRoutePoint(state.route?.cursor));
   }
 
   function element(name, attributes = {}, children = []) {
@@ -199,7 +200,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       'data-entity-id': entity.id,
       'data-draggable': draggable && !routePicking(),
       cursor: routePicking() ? 'not-allowed' : press?.moved && press?.draggable ? 'grabbing' : draggable ? 'grab' : 'pointer',
-      role: 'button', tabindex: 0,
+      role: 'button', tabindex: routePicking() ? -1 : 0,
       'aria-label': title,
       'aria-pressed': state.selectedId === entity.id,
       'aria-disabled': routePicking() ? true : undefined,
@@ -356,6 +357,19 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       ]));
     }
     root.append(layer);
+  }
+
+  function renderRouteCursor() {
+    if (!routePicking() || !validRoutePoint(state.route.cursor)) return;
+    const { route } = state;
+    const point = project(route.cursor.x, route.cursor.z);
+    const scale = annotationScale;
+    root.append(element('g', { 'data-layer': 'route-cursor', 'aria-hidden': 'true', 'pointer-events': 'none' }, [
+      element('circle', { 'data-route-cursor': route.pick, cx: point.x, cy: point.y, r: 11 * scale, fill: '#fffef9', 'fill-opacity': 0.92, stroke: '#365f52', 'stroke-width': 2 * scale, 'stroke-dasharray': `${3 * scale} ${2 * scale}` }),
+      line({ x: point.x - 6 * scale, y: point.y }, { x: point.x + 6 * scale, y: point.y }, { stroke: '#365f52', 'stroke-width': 1.4 * scale }),
+      line({ x: point.x, y: point.y - 6 * scale }, { x: point.x, y: point.y + 6 * scale }, { stroke: '#365f52', 'stroke-width': 1.4 * scale }),
+      text(route.pick === 'start' ? '地面起点光标' : '地面终点光标', point.x + 13 * scale, point.y - 9 * scale, { 'font-size': 10 * scale, 'font-weight': 600, stroke: '#fffef9', 'stroke-width': 3 * scale, 'paint-order': 'stroke fill' })
+    ]));
   }
 
   function addHighlight(group, object, outline) {
@@ -595,7 +609,8 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
       );
     } else {
       const hint = routePicking()
-        ? state.route.disabled ? '日照尺更新中…' : `点击空白地面选择${state.route.pick === 'start' ? '起点' : '终点'} · Esc 取消`
+        ? state.route.disabled ? '日照尺更新中…' : screenWidth < 600 ? '方向键移动 · Enter 确认 · Esc 取消'
+          : '点地面或用方向键移动光标 · Shift 2 米 · Enter 确认 · Esc 取消'
         : state.placing
         ? `点击地面，放置${KINDS[state.placing] ?? '设施'}`
         : readOnly ? '点击查看场地要素' : '点击查看 · 拖动新增设施';
@@ -671,6 +686,7 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
     placementLayer = element('g', { 'data-layer': 'placement', 'aria-hidden': 'true', 'pointer-events': 'none' });
     root.append(placementLayer);
     updatePlacement();
+    renderRouteCursor();
     if (press?.entityId && !objects.some(object => object.id === press.entityId) && !scene.zones.some(zone => zone.id === press.entityId)) finishPress();
     if (press?.draggable
       && !scene.zones.some(zone => zone.id === press.entityId)
@@ -850,7 +866,24 @@ export function createWorldView(svg, { onSelect = () => {}, onMove = () => {}, o
         event.preventDefault();
         onRouteCancel();
         svg.focus?.({ preventScroll: true });
-      } else if (['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) event.preventDefault();
+      } else if (['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        if (!routePickEnabled() || event.target !== svg) return;
+        if (event.key === 'Enter') {
+          if (validRoutePoint(state.route.cursor)) onRoutePoint({ x: state.route.cursor.x, z: state.route.cursor.z });
+          svg.focus?.({ preventScroll: true });
+          return;
+        }
+        if (event.key === ' ') return;
+        const origin = state.route.cursor ?? (state.route.pick === 'end' ? state.route.start : null)
+          ?? { x: state.scene.bounds.width / 2, z: state.scene.bounds.depth / 2 };
+        const step = event.shiftKey ? 2 : 0.5;
+        const movement = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+        if (movement) onRouteCursor({
+          x: clamp(origin.x + movement[0] * step, 0, state.scene.bounds.width),
+          z: clamp(origin.z + movement[1] * step, 0, state.scene.bounds.depth)
+        });
+      }
       return;
     }
     const entityId = targetId(event);
