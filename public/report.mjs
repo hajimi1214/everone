@@ -454,10 +454,8 @@ function validateOccupancyWindow(scene, result, previewOnly) {
     requireNumber(window.start, `${path}.start`, 6, 20);
     requireNumber(window.end, `${path}.end`, window.start, 20);
     if (window.end - window.start < 1e-9 || window.start < 6 || window.end > 20
-      || Math.abs(window.start * 2 - Math.round(window.start * 2)) > 1e-9
-      || Math.abs(window.end * 2 - Math.round(window.end * 2)) > 1e-9
       || Math.abs(window.end - window.start - duration) > 1e-9) {
-      throw new TypeError(`报告数据不完整：${path} 必须保持原时长并使用日间半小时边界。`);
+      throw new TypeError(`报告数据不完整：${path} 必须保持原时长并位于 06:00–20:00。`);
     }
   };
   validateWindow(result.current, 'occupancyWindow.current');
@@ -476,7 +474,8 @@ function validateOccupancyWindow(scene, result, previewOnly) {
     if (starts.has(choice.start)) throw new TypeError(`报告数据不完整：${path}.start 重复。`);
     starts.add(choice.start);
     requireNumber(choice.shiftHours, `${path}.shiftHours`, -result.maxShiftHours, result.maxShiftHours);
-    if (Math.abs(choice.start - zone.start - choice.shiftHours) > 1e-9) {
+    if (Math.abs(choice.shiftHours * 2 - Math.round(choice.shiftHours * 2)) > 1e-9
+      || Math.abs(choice.start - zone.start - choice.shiftHours) > 1e-9) {
       throw new TypeError(`报告数据不完整：${path}.shiftHours 与时段不一致。`);
     }
     requireNumber(choice.scheduledHours, `${path}.scheduledHours`);

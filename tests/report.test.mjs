@@ -863,6 +863,27 @@ test('report keeps a small real occupancy-window change distinct from a tie', ()
   assert.match(section, /多 &lt;0\.01 人时|多 &lt;0\.01/);
 });
 
+test('report accepts arbitrary current clock boundaries while candidates retain half-hour offsets', () => {
+  const input = reportOccupancyWindow();
+  const zone = input.scene.zones.find(item => item.id === 'child-play');
+  zone.start = 12.17;
+  zone.end = 12.92;
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  input.occupancyWindow = compareOccupancyWindows(input.scene, { zoneId: zone.id, maxShiftHours: 1.5 });
+
+  const html = createReportHtml({ ...input, occupancyWindow: input.occupancyWindow });
+  const section = html.match(/<section aria-labelledby="occupancy-window-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+  assert.match(section, /当前 12:10–12:55/);
+  assert.match(section, /13:40–14:25/);
+
+  const invalidOffset = structuredClone(input.occupancyWindow);
+  const choice = invalidOffset.choices[0];
+  choice.shiftHours = -1.4;
+  choice.start = zone.start + choice.shiftHours;
+  choice.end = zone.end + choice.shiftHours;
+  assert.throws(() => createReportHtml({ ...input, occupancyWindow: invalidOffset }), /shiftHours 与时段不一致/);
+});
+
 test('report marks occupancy-window date previews as read-only and escapes labels', () => {
   const input = reportOccupancyWindow();
   input.scene.zones.find(zone => zone.id === 'child-play').label = '<img src=x onerror=alert(1)>';
