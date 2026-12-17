@@ -20,8 +20,8 @@ if (button && status && panel) {
       lastReady = false;
       panel.dataset.ready = 'waiting';
       status.textContent = reply.ready
-        ? `新版离线文件已准备 · ${reply.assetCount} 个程序文件 · ${reply.version}；关闭所有旧的共荫标签后，再重新打开应用。`
-        : '新版正在准备离线文件；当前页面仍可继续使用，完成后请关闭旧标签再打开。';
+        ? `新版离线文件已准备 · ${reply.assetCount} 个程序文件 · ${reply.version}。本页撤销和 A/B 是临时记录；若需留存请先导出 JSON，再关闭旧标签重开。`
+        : '新版正在准备离线文件；本页撤销和 A/B 是临时记录。若需留存请先导出 JSON；完成后关闭旧标签再打开。';
     }).catch(() => {
       if (revision !== statusRevision) return;
       lastReady = false;

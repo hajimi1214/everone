@@ -310,7 +310,7 @@ test('offline UI distinguishes a complete waiting edition from the active cached
 
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.match(view.elements.get('#offline-status').textContent, /新版离线文件已准备.*newer-version.*关闭所有旧的共荫标签/);
+  assert.match(view.elements.get('#offline-status').textContent, /新版离线文件已准备.*newer-version.*本页撤销和 A\/B.*导出 JSON.*关闭旧标签重开/);
   assert.equal(view.elements.get('#offline-panel').dataset.ready, 'waiting');
   assert.equal(view.elements.get('#offline-prepare').disabled, false);
   assert.equal(view.counters().registerCalls, 0, 'checking a visit must not opt in by registering');
