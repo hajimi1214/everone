@@ -193,12 +193,14 @@
         </section>
         <details class="field-observation-card" id="field-observation-card">
           <summary><span>把现场看到的，和模型分开记</span><small>FIELD CHECK / MODEL + PLACE</small></summary>
-          <p class="field-observation-intro">现场观察是另一种证据，不会改写日照计算。选一群人和时刻，记下你实际看到的状态；页面会保留记录时的模型快照，不随日期预览或场景编辑改变。</p>
-          <form id="field-observation-form" novalidate>
+          <p class="field-observation-intro">现场观察是另一种证据，不会改写日照计算。选一群人，按实际时、分记录，不必凑整半小时；模型仍是对应时段的区域均值，不是这一分钟的现场实测。页面保留记录时的快照，不随日期预览或场景编辑改变。</p>
+          <p id="field-observation-basis" class="field-observation-basis"></p>
+          <form id="field-observation-form" class="field-observation-form" novalidate>
             <label for="field-observation-zone">活动组<select id="field-observation-zone"></select></label>
-            <label for="field-observation-time">现场时刻<input id="field-observation-time" type="time" min="06:00" max="20:00" step="1800" value="12:00" required /></label>
+            <label for="field-observation-time">现场时刻<input id="field-observation-time" type="time" min="00:00" max="23:59" step="60" value="12:00" required aria-describedby="field-observation-basis field-observation-match" /></label>
             <label for="field-observation-state">现场状态<select id="field-observation-state"><option value="sun">直晒较多</option><option value="mixed">明暗混合</option><option value="shade">遮蔽较多</option><option value="unknown">无法判断</option></select></label>
             <label class="field-observation-note-label" for="field-observation-note">补充说明（可选）<textarea id="field-observation-note" maxlength="500" rows="2" placeholder="例如：树冠只遮住靠北一侧"></textarea></label>
+            <p id="field-observation-match" class="field-observation-match" role="status" aria-live="polite"></p>
             <div class="field-observation-actions"><button id="field-observation-submit" type="submit">记下这一条</button><button id="field-observation-export" type="button" disabled>导出现场记录</button><button id="field-observation-clear" type="button" disabled>清空本页</button></div>
           </form>
           <p id="field-observation-status" class="field-observation-status" role="status" aria-live="polite">记录你的观察，不修改模型。</p>

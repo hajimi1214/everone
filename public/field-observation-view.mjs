@@ -17,23 +17,26 @@ function parseClock(value) {
   const minutes = Number(match[2]);
   if (!Number.isInteger(hour) || !Number.isInteger(minutes) || hour > 23 || minutes > 59) return null;
   const result = hour + minutes / 60;
-  return result >= 6 && result < 20 && minutes % 30 === 0 ? result : null;
+  return result;
 }
 
-function modelDescription(timeline, zoneId, hour) {
+function modelDescription(timeline, zoneId, hour, activity) {
   if (!timeline) return '模型正在整理这一时刻。';
   const index = timeline.slots.findIndex((slot) => hour >= slot.start && hour < slot.end);
-  if (index < 0) return '模型没有对应的日间时段。';
+  if (index < 0) return '模型未覆盖这一时刻（仅 06:00–20:00）；现场记录仍保留原时刻，不作模型比较。';
+  if (activity && (hour < activity.start || hour >= activity.end)) {
+    return `模型：此刻不在该活动组的假设时段（${clock(activity.start)}–${clock(activity.end)}）；不作同刻比较。`;
+  }
   const zone = timeline.zones.find((candidate) => candidate.id === zoneId);
   const slot = zone?.slots[index];
   const interval = timeline.slots[index];
   if (!slot || !interval || !slot.occupied) return '模型：不在该活动组的假设时段。';
-  if (!slot.daylight || slot.scheduledHours <= 0) return '模型：该活动时段没有日间直射。';
+  if (!slot.daylight || slot.scheduledHours <= 0) return '模型：对应时段未采到日间直射；不代表此刻的现场状况。';
   const describeExposure = (exposure) => {
     const direct = Math.max(0, Math.min(1, exposure / slot.scheduledHours));
     return `${Math.round(direct * 100)}% 等效直射 / ${Math.round((1 - direct) * 100)}% 等效遮蔽`;
   };
-  return `模型（${clock(interval.start)}–${clock(interval.end)}，现状 → 方案）：${describeExposure(slot.baselineExposureHours)} → ${describeExposure(slot.proposalExposureHours)}`;
+  return `模型（${clock(interval.start)}–${clock(interval.end)}，现状 → 方案）：${describeExposure(slot.baselineExposureHours)} → ${describeExposure(slot.proposalExposureHours)}。这是该时段占用部分的区域均值，不是 ${clock(hour)} 的瞬时值。`;
 }
 
 function createFieldObservationExport(records) {
@@ -69,6 +72,8 @@ export function createFieldObservationView({
   const noteInput = document.querySelector('#field-observation-note');
   const status = document.querySelector('#field-observation-status');
   const context = document.querySelector('#field-observation-context');
+  const basis = document.querySelector('#field-observation-basis');
+  const match = document.querySelector('#field-observation-match');
   const results = document.querySelector('#field-observation-results');
   const exportButton = document.querySelector('#field-observation-export');
   const clearButton = document.querySelector('#field-observation-clear');
@@ -96,6 +101,20 @@ export function createFieldObservationView({
     }));
     if (scene.zones.some((zone) => zone.id === selected)) zoneSelect.value = selected;
     else if (scene.zones[0]) zoneSelect.value = scene.zones[0].id;
+  }
+
+  function renderMatch() {
+    const scene = getScene();
+    if (!scene) return;
+    const hour = parseClock(timeInput.value);
+    const activity = scene.zones.find((zone) => zone.id === zoneSelect.value);
+    if (isBusy() || isPreview() || !getTimeline()) {
+      match.textContent = '回到可编辑场景并等日照更新完成后，显示对应模型时段。';
+    } else if (hour === null || !activity) {
+      match.textContent = '选择活动组，并填写实际观察的时、分；无需凑整半小时。';
+    } else {
+      match.textContent = modelDescription(getTimeline(), activity.id, hour, activity);
+    }
   }
 
   function renderRecords(scene) {
@@ -160,6 +179,8 @@ export function createFieldObservationView({
     if (!scene) return;
     const timeline = getTimeline();
     renderZones(scene);
+    basis.textContent = `记录日期：${scene.site.date} · UTC${scene.site.utcOffset >= 0 ? '+' : ''}${scene.site.utcOffset}（场地固定偏移）· ${scene.title}。请确认与观察当天一致；日期不符时先用页首“修改日期、位置与时区”。这不是设备的当前日期或时间。`;
+    renderMatch();
     const locked = Boolean(isBusy()) || Boolean(isPreview()) || scene.zones.length === 0 || !timeline;
     [zoneSelect, timeInput, stateSelect, noteInput, submitButton].forEach((element) => { element.disabled = locked; });
     exportButton.disabled = observations.length === 0 || Boolean(isBusy());
@@ -199,7 +220,7 @@ export function createFieldObservationView({
     const stateEntry = observationStates.find(([value]) => value === stateSelect.value);
     const note = noteInput.value.trim();
     if (!zone || hour === null || !stateEntry) {
-      setStatus('请选择活动组、半小时边界时刻和现场状态。', 'caution');
+      setStatus('请选择活动组、有效的现场时刻（00:00–23:59）和现场状态。', 'caution');
       return;
     }
     if (note.length > 500) {
@@ -221,7 +242,7 @@ export function createFieldObservationView({
       stateLabel: stateEntry[1],
       note,
       modelSnapshot: {
-        description: modelDescription(timeline, zone.id, hour),
+        description: modelDescription(timeline, zone.id, hour, zone),
         stepMinutes: timeline.stepMinutes ?? 30,
         cellSize: 2
       }
@@ -259,6 +280,10 @@ export function createFieldObservationView({
   }
 
   card.addEventListener('toggle', render);
+  [zoneSelect, timeInput].forEach((element) => {
+    element.addEventListener('input', renderMatch);
+    element.addEventListener('change', renderMatch);
+  });
   render();
   return { render, getRecords, destroy };
 }

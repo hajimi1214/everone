@@ -78,6 +78,7 @@ function setup() {
     ['#field-observation-zone', 'select'], ['#field-observation-time', 'input'],
     ['#field-observation-state', 'select'], ['#field-observation-note', 'textarea'],
     ['#field-observation-context', 'p'], ['#field-observation-status', 'p'], ['#field-observation-results', 'div'],
+    ['#field-observation-basis', 'p'], ['#field-observation-match', 'p'],
     ['#field-observation-export', 'button'], ['#field-observation-clear', 'button'],
     ['#field-observation-submit', 'button']
   ];
@@ -105,18 +106,19 @@ function setup() {
   return { elements, state, exportCalls, view };
 }
 
-test('FOV1: clock validation accepts only half-hour local observations', () => {
+test('FOV1: clock validation preserves any actual minute of the civil day', () => {
   assert.equal(parseClock('12:00'), 12);
   assert.equal(parseClock('12:30'), 12.5);
-  assert.equal(parseClock('12:15'), null);
+  assert.equal(parseClock('12:17'), 12 + 17 / 60);
   assert.equal(parseClock('06:00'), 6);
   assert.equal(parseClock('19:30'), 19.5);
-  assert.equal(parseClock('00:00'), null);
-  assert.equal(parseClock('23:30'), null);
-  assert.equal(parseClock('20:00'), null);
+  assert.equal(parseClock('00:00'), 0);
+  assert.equal(parseClock('23:59'), 23 + 59 / 60);
+  assert.equal(parseClock('20:00'), 20);
   assert.equal(parseClock('24:00'), null);
   assert.equal(parseClock('24:30'), null);
-  assert.equal(modelDescription(timeline(), 'rest', 12), '模型（12:00–12:30，现状 → 方案）：80% 等效直射 / 20% 等效遮蔽 → 20% 等效直射 / 80% 等效遮蔽');
+  for (const invalid of ['', '2:17', '12:60', '12:17:30', ' 12:17']) assert.equal(parseClock(invalid), null);
+  assert.equal(modelDescription(timeline(), 'rest', 12), '模型（12:00–12:30，现状 → 方案）：80% 等效直射 / 20% 等效遮蔽 → 20% 等效直射 / 80% 等效遮蔽。这是该时段占用部分的区域均值，不是 12:00 的瞬时值。');
 });
 
 test('FOV4: observations outside modeled slots never borrow the final slot', () => {
@@ -124,7 +126,7 @@ test('FOV4: observations outside modeled slots never borrow the final slot', () 
   lateTimeline.slots = [{ start: 19.5, end: 20 }];
   assert.match(modelDescription(lateTimeline, 'rest', 19.5), /19:30–20:00/);
   for (const hour of [0, 6, 20, 23.5]) {
-    assert.equal(modelDescription(lateTimeline, 'rest', hour), '模型没有对应的日间时段。');
+    assert.match(modelDescription(lateTimeline, 'rest', hour), /模型未覆盖这一时刻/);
   }
 });
 
@@ -152,7 +154,7 @@ test('FOV2: an observation keeps scene context and a timeline-derived model snap
   assert.equal(record.stateLabel, '遮蔽较多');
   assert.equal(record.note, '<b>只遮住北侧</b>');
   assert.deepEqual(record.modelSnapshot, {
-    description: '模型（12:00–12:30，现状 → 方案）：10% 等效直射 / 90% 等效遮蔽 → 90% 等效直射 / 10% 等效遮蔽',
+    description: '模型（12:00–12:30，现状 → 方案）：10% 等效直射 / 90% 等效遮蔽 → 90% 等效直射 / 10% 等效遮蔽。这是该时段占用部分的区域均值，不是 12:00 的瞬时值。',
     stepMinutes: 15,
     cellSize: 2
   });
@@ -291,4 +293,74 @@ test('FOV9: an ordinary validated scene replacement no longer clears observation
   const replacement = app.match(/function replaceScene\([\s\S]*?\n}\n\nfunction adoptExperience/);
   assert.ok(replacement, 'replaceScene integration should remain discoverable');
   assert.doesNotMatch(replacement[0], /fieldObservationView\?\.clear\(/);
+});
+
+test('FOV10: a minute-precise observation previews and exports the containing interval without rounding', () => {
+  const { elements, view, exportCalls } = setup();
+  elements.get('#field-observation-time').value = '12:17';
+  elements.get('#field-observation-time').dispatch('input');
+  const preview = elements.get('#field-observation-match').textContent;
+  assert.match(preview, /12:00–12:30/);
+  assert.match(preview, /不是 12:17 的瞬时值/);
+  elements.get('#field-observation-form').dispatch('submit');
+  assert.match(elements.get('#field-observation-results').textContent, /休憩区 · 12:17/);
+  elements.get('#field-observation-export').dispatch('click');
+  const [record] = exportCalls[0][0].observations;
+  assert.equal(record.hour, 12 + 17 / 60);
+  assert.equal(record.modelSnapshot.description, preview);
+});
+
+test('FOV11: an observation outside the analysis window remains evidence without a borrowed model slot', () => {
+  const { elements, view } = setup();
+  for (const value of ['00:00', '20:00', '23:59']) {
+    elements.get('#field-observation-time').value = value;
+    elements.get('#field-observation-form').dispatch('submit');
+  }
+  const records = view.getRecords();
+  assert.deepEqual(records.map((record) => record.hour), [0, 20, 23 + 59 / 60]);
+  records.forEach((record) => {
+    assert.match(record.modelSnapshot.description, /不作模型比较/);
+    assert.doesNotMatch(record.modelSnapshot.description, /等效直射/);
+  });
+  assert.match(elements.get('#field-observation-results').textContent, /23:59/);
+});
+
+test('FOV12: a partly occupied model interval is not misrepresented as occupancy at the observed minute', () => {
+  const { elements, state, view } = setup();
+  state.scene.zones[0].start = 12.25;
+  state.scene.zones[0].end = 12.4;
+  view.render();
+  for (const value of ['12:05', '12:24']) {
+    elements.get('#field-observation-time').value = value;
+    elements.get('#field-observation-time').dispatch('change');
+    const preview = elements.get('#field-observation-match').textContent;
+    assert.match(preview, /不在该活动组的假设时段（12:15–12:24）/);
+    assert.doesNotMatch(preview, /等效直射/);
+    elements.get('#field-observation-form').dispatch('submit');
+    assert.equal(view.getRecords().at(-1).modelSnapshot.description, preview);
+  }
+  elements.get('#field-observation-time').value = '12:15';
+  elements.get('#field-observation-time').dispatch('input');
+  assert.match(elements.get('#field-observation-match').textContent, /该时段占用部分的区域均值/);
+});
+
+test('FOV13: recording date and fixed offset are shown before saving and follow the current scene', () => {
+  const { elements, state, view } = setup();
+  const basis = elements.get('#field-observation-basis');
+  assert.match(basis.textContent, /记录日期：2026-06-21 · UTC\+8/);
+  assert.match(basis.textContent, /不是设备的当前日期或时间/);
+  state.scene.site.date = '2026-12-21';
+  state.scene.site.utcOffset = -3.5;
+  view.render();
+  assert.match(basis.textContent, /2026-12-21 · UTC-3.5/);
+  state.busy = true;
+  view.render();
+  assert.doesNotMatch(elements.get('#field-observation-match').textContent, /等效直射/);
+});
+
+test('FOV14: field controls expose minute precision and use their responsive layout', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="field-observation-form" class="field-observation-form"/);
+  assert.match(html, /id="field-observation-time"[^>]+min="00:00"[^>]+max="23:59"[^>]+step="60"/);
+  assert.match(html, /aria-describedby="field-observation-basis field-observation-match"/);
 });
