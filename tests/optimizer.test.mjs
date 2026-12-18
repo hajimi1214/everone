@@ -221,3 +221,22 @@ test('optimizer sampling comparison bounds candidate enumeration and detaches re
   assert.deepEqual(result.stepMinutes, [5, 5]);
   assert.deepEqual(compareOptimizerSensitivity(ordinary, { count: 1 }).stepMinutes, [30, 5]);
 });
+
+test('optimizer sampling comparison keeps inactive polar scenarios explicit', () => {
+  const scene = structuredClone(sampleScene);
+  scene.site = { latitude: 90, longitude: 0, utcOffset: 0, date: '2026-12-21' };
+  scene.zones = scene.zones.map(zone => ({ ...zone, people: 0 }));
+  const before = structuredClone(scene);
+  const result = compareOptimizerSensitivity(scene, { count: 1, kind: 'sail' });
+
+  assert.equal(result.status, 'ready');
+  assert.equal(result.entries.length, 2);
+  assert.equal(result.crossEvaluations.length, 8);
+  for (const entry of result.entries) {
+    for (const objective of ['fair', 'total']) {
+      assert.deepEqual(entry.objectives[objective].objects, []);
+      assert.equal(entry.objectives[objective].comparison.proposal.totalPersonHours, 0);
+    }
+  }
+  assert.deepEqual(scene, before);
+});
