@@ -965,7 +965,9 @@ function renderOptimizerSensitivity(result) {
   const body = document.createElement('tbody');
   const objectiveLabels = { fair: '先改善最少遮荫组', total: '减少总直射人时' };
   const relationLabels = { better: '遮蔽比例逐级比较较好', tie: '遮蔽比例逐级比较持平', worse: '遮蔽比例逐级比较较差' };
-  const activeZoneIds = new Set(activeScene().zones.filter(zone => zone.people > 0).map(zone => zone.id));
+  const activeZones = activeScene().zones;
+  const activeZoneIds = new Set(activeZones.filter(zone => zone.people > 0).map(zone => zone.id));
+  const zoneLabels = new Map(activeZones.map(zone => [zone.id, zone.label]));
   const orderedFractions = comparison => comparison.zones
     .filter(metric => activeZoneIds.has(metric.id) && metric.scheduledHours > 0)
     .map(metric => ({ id: metric.id, fraction: metric.shadeFraction }))
@@ -987,7 +989,7 @@ function renderOptimizerSensitivity(result) {
       ? `有效日间组 ${selectedFractions.length} 对 ${referenceFractions.length}`
       : firstDifferentRank < 0
         ? '各排序比例相同'
-        : `第 ${firstDifferentRank + 1} 低组遮蔽比例${selectedFractions[firstDifferentRank].fraction
+        : `第 ${firstDifferentRank + 1} 位：${zoneLabels.get(selectedFractions[firstDifferentRank].id) ?? selectedFractions[firstDifferentRank].id}（同位参考：${zoneLabels.get(referenceFractions[firstDifferentRank].id) ?? referenceFractions[firstDifferentRank].id}），遮蔽比例${selectedFractions[firstDifferentRank].fraction
           >= referenceFractions[firstDifferentRank].fraction ? '高' : '低'} ${formatNumber(Math.abs(
             selectedFractions[firstDifferentRank].fraction - referenceFractions[firstDifferentRank].fraction
           ) * 100, 2)} 个百分点`;

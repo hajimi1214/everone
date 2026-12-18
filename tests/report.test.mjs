@@ -879,6 +879,23 @@ test('optimizer placement sensitivity is optional and reports both objectives wi
   assert.doesNotMatch(section, /<script\b/i);
 });
 
+test('optimizer placement report names the groups at the first fairness-rank difference', () => {
+  const input = reportFixture();
+  input.scene = structuredClone(sampleScene);
+  const attack = '</td><script>alert("rank")</script>&';
+  input.scene.zones.forEach(zone => { zone.label = attack; });
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const optimizerSensitivity = compareOptimizerSensitivity(input.scene, { count: 1, kind: 'sail' });
+  const section = optimizerSensitivitySectionOf(createReportHtml({ ...input, optimizerSensitivity }));
+  const crossRows = section.match(/<tr class="optimizer-cross-evaluation">[\s\S]*?<\/tr>/g) ?? [];
+  const rankDifference = crossRows.find(row => row.includes('公平目标（fair）') && row.includes(' ↔ 同位 '));
+
+  assert.ok(rankDifference, 'a changed fair rank should identify both groups in that position');
+  assert.match(rankDifference, /第 \d+ 位(?:更高|更低)（[^<>]+ ↔ 同位 [^<>]+）/);
+  assert.doesNotMatch(rankDifference, /<script\b/i);
+  assert.ok(rankDifference.includes('&lt;\/td&gt;&lt;script&gt;alert(&quot;rank&quot;)&lt;\/script&gt;&amp;'));
+});
+
 test('optimizer placement sensitivity rejects incomplete, duplicated, mismatched, and non-finite data', () => {
   const input = reportFixture();
   const optimizerSensitivity = compareOptimizerSensitivity(input.scene, { count: 1, kind: 'sail' });

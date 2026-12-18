@@ -353,6 +353,8 @@ function compareOptimizerFairMetrics(left, right) {
         relation: difference > 0 ? 'better' : 'worse',
         firstDifferentRank: index + 1,
         shadeDifferencePercentagePoints: difference * 100,
+        selectedZoneId: left[index].id,
+        referenceZoneId: right[index].id,
         lengthMismatch: false,
         noActiveZones: false
       };
@@ -1443,11 +1445,17 @@ function optimizerSensitivitySection(scene, optimizerSensitivity, validated) {
     const referencePersonHours = validated.resultsByStep.get(evaluation.evaluationStepMinutes)
       .get(objective).comparison.proposal.totalPersonHours;
     const fairness = evaluation.fairnessComparison;
+    const selectedZone = fairness.selectedZoneId
+      ? scene.zones.find(zone => zone.id === fairness.selectedZoneId) : null;
+    const referenceZone = fairness.referenceZoneId
+      ? scene.zones.find(zone => zone.id === fairness.referenceZoneId) : null;
+    const rankGroups = selectedZone && referenceZone
+      ? `（${escapeHtml(selectedZone.label)} ↔ 同位 ${escapeHtml(referenceZone.label)}）` : '';
     const fairnessRelation = fairness.noActiveZones ? '无有效活动组（不适用）'
       : fairness.lengthMismatch
         ? `有效组数量不同（向量长度关系：${relationLabels[fairness.relation]}）`
         : fairness.firstDifferentRank === null ? '完整比例向量相同'
-          : `第 ${fairness.firstDifferentRank} 位${relationLabels[fairness.relation]}`;
+          : `第 ${fairness.firstDifferentRank} 位${relationLabels[fairness.relation]}${rankGroups}`;
     const targetDifference = objective === 'total'
       ? `${number(evaluation.totalRegretPersonHours)} 人·小时总量遗憾`
       : fairness.noActiveZones ? '无有效活动组（不适用）'
