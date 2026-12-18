@@ -880,6 +880,8 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .field-observation-status { margin: 11px 0 0; color: #77745f; font-size: 10px; line-height: 1.7; }
 .field-observation-status[data-tone="working"] { color: #89774d; }
 .field-observation-status[data-tone="caution"] { padding: 8px; border-left: 2px solid #c19d6c; color: #8d6547; background: #f8efe3; }
+.field-observation-context { margin: 7px 0; color: #77745f; font-size: 10px; line-height: 1.7; }
+.field-observation-context-changed { color: #8d6547; }
 #field-observation-results { display: grid; gap: 8px; margin-top: 10px; }
 .field-observation-empty { margin: 0; color: #908d76; font-size: 10px; }
 .field-observation-item { padding: 10px 11px; border: 1px solid #e1dfca; border-radius: 6px; background: #fffef8; }

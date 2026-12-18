@@ -15,16 +15,14 @@ function parseClock(value) {
   if (!match) return null;
   const hour = Number(match[1]);
   const minutes = Number(match[2]);
-  if (!Number.isInteger(hour) || !Number.isInteger(minutes) || hour > 24 || minutes > 59) return null;
+  if (!Number.isInteger(hour) || !Number.isInteger(minutes) || hour > 23 || minutes > 59) return null;
   const result = hour + minutes / 60;
-  return result <= 24 && minutes % 30 === 0 ? result : null;
+  return result >= 6 && result < 20 && minutes % 30 === 0 ? result : null;
 }
 
 function modelDescription(timeline, zoneId, hour) {
   if (!timeline) return '模型正在整理这一时刻。';
-  const index = hour >= timeline.end
-    ? timeline.slots.length - 1
-    : timeline.slots.findIndex((slot) => hour >= slot.start && hour < slot.end);
+  const index = timeline.slots.findIndex((slot) => hour >= slot.start && hour < slot.end);
   if (index < 0) return '模型没有对应的日间时段。';
   const zone = timeline.zones.find((candidate) => candidate.id === zoneId);
   const slot = zone?.slots[index];
@@ -36,6 +34,18 @@ function modelDescription(timeline, zoneId, hour) {
     return `${Math.round(direct * 100)}% 等效直射 / ${Math.round((1 - direct) * 100)}% 等效遮蔽`;
   };
   return `模型（${clock(interval.start)}–${clock(interval.end)}，现状 → 方案）：${describeExposure(slot.baselineExposureHours)} → ${describeExposure(slot.proposalExposureHours)}`;
+}
+
+function createFieldObservationExport(records) {
+  if (!Array.isArray(records)) throw new TypeError('现场记录必须是数组。');
+  return {
+    format: 'commonshade-field-observations',
+    formatVersion: 2,
+    observations: records.map(({ id, sceneId, sceneTitle, date, utcOffset, zoneId, zoneLabel, hour, state, stateLabel, note, modelSnapshot }) => ({
+      id, sceneId, sceneTitle, date, utcOffset, zoneId, zoneLabel, hour, state, stateLabel, note,
+      modelSnapshot: modelSnapshot ? { ...modelSnapshot } : null
+    }))
+  };
 }
 
 export function createFieldObservationView({
@@ -58,6 +68,7 @@ export function createFieldObservationView({
   const stateSelect = document.querySelector('#field-observation-state');
   const noteInput = document.querySelector('#field-observation-note');
   const status = document.querySelector('#field-observation-status');
+  const context = document.querySelector('#field-observation-context');
   const results = document.querySelector('#field-observation-results');
   const exportButton = document.querySelector('#field-observation-export');
   const clearButton = document.querySelector('#field-observation-clear');
@@ -66,6 +77,7 @@ export function createFieldObservationView({
   let nextId = 1;
   let statusMessage = '';
   let statusTone = 'ready';
+  const sceneReferences = new Map();
 
   function setStatus(message, tone = 'ready') {
     statusMessage = message;
@@ -104,8 +116,23 @@ export function createFieldObservationView({
       const observed = document.createElement('p');
       observed.textContent = `现场看到：${observation.stateLabel}`;
       const modeled = document.createElement('p');
-      modeled.textContent = modelDescription(timeline, observation.zoneId, observation.hour);
+      modeled.textContent = `记录时模型：${observation.modelSnapshot?.description ?? modelDescription(timeline, observation.zoneId, observation.hour)}`;
       item.append(heading, observed, modeled);
+      const recordedContext = document.createElement('p');
+      recordedContext.className = 'field-observation-context';
+      recordedContext.textContent = `记录条件：${observation.date} · UTC${observation.utcOffset >= 0 ? '+' : ''}${observation.utcOffset}`;
+      item.append(recordedContext);
+      const sameContext = sceneReferences.get(observation.id) === scene
+        && observation.sceneId === scene.id
+        && observation.sceneTitle === scene.title
+        && observation.date === scene.site.date
+        && observation.utcOffset === scene.site.utcOffset;
+      if (!sameContext) {
+        const changed = document.createElement('p');
+        changed.className = 'field-observation-context field-observation-context-changed';
+        changed.textContent = '与当前场景不同；上面的模型快照仍是记录当时的结果。';
+        item.append(changed);
+      }
       if (observation.note) {
         const note = document.createElement('p');
         note.className = 'field-observation-note-text';
@@ -118,6 +145,7 @@ export function createFieldObservationView({
       remove.textContent = '删除这一条';
       remove.addEventListener('click', () => {
         observations = observations.filter((candidate) => candidate.id !== observation.id);
+        sceneReferences.delete(observation.id);
         setStatus('已删除这一条现场记录。');
         render();
         onChange();
@@ -130,8 +158,9 @@ export function createFieldObservationView({
   function render() {
     const scene = getScene();
     if (!scene) return;
+    const timeline = getTimeline();
     renderZones(scene);
-    const locked = Boolean(isBusy()) || Boolean(isPreview()) || scene.zones.length === 0;
+    const locked = Boolean(isBusy()) || Boolean(isPreview()) || scene.zones.length === 0 || !timeline;
     [zoneSelect, timeInput, stateSelect, noteInput, submitButton].forEach((element) => { element.disabled = locked; });
     exportButton.disabled = observations.length === 0 || Boolean(isBusy());
     clearButton.disabled = observations.length === 0 || Boolean(isBusy());
@@ -139,6 +168,8 @@ export function createFieldObservationView({
       setStatus('日期预览是只读的；回到原场地后再记录现场观察。', 'caution');
     } else if (isBusy()) {
       setStatus('日照正在更新；更新完成后再记现场观察。', 'working');
+    } else if (!timeline) {
+      setStatus('日照还在更新；结果出现后再记现场观察。', 'working');
     } else if (scene.zones.length === 0) {
       setStatus('先添加活动组，现场记录才有对应对象。');
     } else if (statusTone === 'working' || statusMessage === '日期预览是只读的；回到原场地后再记录现场观察。') {
@@ -148,12 +179,20 @@ export function createFieldObservationView({
     } else {
       setStatus('记录你的观察，不修改模型。');
     }
+    const changedCount = observations.filter((observation) => sceneReferences.get(observation.id) !== scene
+      || observation.sceneId !== scene.id
+      || observation.sceneTitle !== scene.title
+      || observation.date !== scene.site.date
+      || observation.utcOffset !== scene.site.utcOffset).length;
+    context.textContent = changedCount
+      ? `${changedCount} 条记录来自其他场景条件；不会被当前日期预览或编辑重新解释。`
+      : '';
     renderRecords(scene);
   }
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (isBusy() || isPreview()) return;
+    if (isBusy() || isPreview() || !getTimeline()) return;
     const scene = getScene();
     const hour = parseClock(timeInput.value);
     const zone = scene.zones.find((candidate) => candidate.id === zoneSelect.value);
@@ -167,17 +206,27 @@ export function createFieldObservationView({
       setStatus('补充说明最多 500 个字符。', 'caution');
       return;
     }
+    const timeline = getTimeline();
+    const id = `observation-${nextId++}`;
     observations.push({
-      id: `observation-${nextId++}`,
+      id,
       sceneId: scene.id,
+      sceneTitle: scene.title,
       date: scene.site.date,
+      utcOffset: scene.site.utcOffset,
       zoneId: zone.id,
       zoneLabel: zone.label,
       hour,
       state: stateEntry[0],
       stateLabel: stateEntry[1],
-      note
+      note,
+      modelSnapshot: {
+        description: modelDescription(timeline, zone.id, hour),
+        stepMinutes: timeline.stepMinutes ?? 30,
+        cellSize: 2
+      }
     });
+    sceneReferences.set(id, scene);
     noteInput.value = '';
     setStatus(`已记下 ${zone.label} ${clock(hour)} 的现场观察。`);
     render();
@@ -186,7 +235,7 @@ export function createFieldObservationView({
 
   exportButton.addEventListener('click', () => {
     if (!observations.length || isBusy()) return;
-    onExport(structuredClone(observations), structuredClone(getScene()));
+    onExport(createFieldObservationExport(observations));
   });
 
   clearButton.addEventListener('click', () => {
@@ -199,24 +248,19 @@ export function createFieldObservationView({
     onChange();
   });
 
-  function clear(message = '场景条件已变化；旧的现场记录已清除。') {
-    observations = [];
-    setStatus(message, 'caution');
-    render();
-  }
-
   function getRecords() {
     return structuredClone(observations);
   }
 
   function destroy() {
     observations = [];
+    sceneReferences.clear();
     results.replaceChildren();
   }
 
   card.addEventListener('toggle', render);
   render();
-  return { render, clear, getRecords, destroy };
+  return { render, getRecords, destroy };
 }
 
-export { modelDescription, parseClock };
+export { createFieldObservationExport, modelDescription, parseClock };

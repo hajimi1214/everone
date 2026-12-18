@@ -180,7 +180,7 @@ function replaceScene(nextScene, message = '', remember = true, configure = null
   if (remember) rememberScene();
   state.planRequestId += 1;
   state.scene = acceptedScene;
-  state.fieldObservationView?.clear('场景条件已变化；旧的现场记录已清除。');
+  state.fieldObservationView?.render();
   clearFacilityRemoval('场地条件已变化；旧的逐设施反事实已清除。');
   state.selectedId = null;
   state.placing = null;
@@ -487,6 +487,7 @@ async function requestAnalysis(message = '') {
       $('#plan-button').disabled = state.optimizerBusy;
       syncCalculationControls();
       syncReportButton();
+      state.fieldObservationView?.render();
     }
   }
 }
@@ -527,6 +528,7 @@ async function updateTimeline(scene = structuredClone(activeScene()), revision =
   if (revision !== state.analysisRevision) return;
   state.timeline = timeline;
   renderTimeline();
+  state.fieldObservationView?.render();
 }
 
 function updateSunReadout() {
@@ -676,6 +678,7 @@ function syncCalculationControls() {
   renderFacilityRemoval();
   state.layoutStudy?.render();
   state.zonePatternStudy?.render();
+  state.fieldObservationView?.render();
   if (state.routeStudy && state.world) renderWorld();
 }
 
@@ -1518,6 +1521,7 @@ function moveEntity(id, x, z) {
   state.lastMoveId = id;
   state.lastMoveAt = now;
   state.scene = next;
+  state.fieldObservationView?.render();
   clearFacilityRemoval('场地布局已变化；旧的逐设施反事实已清除。');
   clearOccupancyWindows('活动区或设施已移动；请重新比较当前时段。');
   clearResolution();
@@ -1594,24 +1598,11 @@ function exportCurrent() {
   } catch (error) { notify(error.message || '场景导出失败'); }
 }
 
-function exportFieldObservations(observations, scene) {
-  const payload = {
-    format: 'commonshade-field-observations',
-    formatVersion: 1,
-    context: {
-      sceneId: scene.id,
-      sceneTitle: scene.title,
-      date: scene.site.date,
-      utcOffset: scene.site.utcOffset
-    },
-    observations: observations.map(({ id, sceneId, date, zoneId, zoneLabel, hour, state, stateLabel, note }) => ({
-      id, sceneId, date, zoneId, zoneLabel, hour, state, stateLabel, note
-    }))
-  };
+function exportFieldObservations(payload) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = `${scene.id || 'commonshade'}-现场记录.json`;
+  link.download = `${state.scene.id || 'commonshade'}-现场记录.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 0);
   notify('现场记录已导出；它没有写入场景 JSON。');
@@ -1682,6 +1673,7 @@ function applyAlternative(objective, remember = true) {
   persistScene(next);
   if (remember) rememberScene();
   state.scene = next;
+  state.fieldObservationView?.render();
   clearFacilityRemoval('设施方案已变；旧的逐设施反事实已清除。');
   clearOccupancyWindows('设施方案已变；请重新比较当前时段。');
   clearResolution();

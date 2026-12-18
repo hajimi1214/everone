@@ -193,7 +193,7 @@
         </section>
         <details class="field-observation-card" id="field-observation-card">
           <summary><span>把现场看到的，和模型分开记</span><small>FIELD CHECK / MODEL + PLACE</small></summary>
-          <p class="field-observation-intro">现场观察是另一种证据，不会改写日照计算。选一群人和时刻，记下你实际看到的状态；页面同时保留同一时段的模型快照。</p>
+          <p class="field-observation-intro">现场观察是另一种证据，不会改写日照计算。选一群人和时刻，记下你实际看到的状态；页面会保留记录时的模型快照，不随日期预览或场景编辑改变。</p>
           <form id="field-observation-form" novalidate>
             <label for="field-observation-zone">活动组<select id="field-observation-zone"></select></label>
             <label for="field-observation-time">现场时刻<input id="field-observation-time" type="time" min="06:00" max="20:00" step="1800" value="12:00" required /></label>
@@ -202,6 +202,7 @@
             <div class="field-observation-actions"><button id="field-observation-submit" type="submit">记下这一条</button><button id="field-observation-export" type="button" disabled>导出现场记录</button><button id="field-observation-clear" type="button" disabled>清空本页</button></div>
           </form>
           <p id="field-observation-status" class="field-observation-status" role="status" aria-live="polite">记录你的观察，不修改模型。</p>
+          <p id="field-observation-context" class="field-observation-context" role="status" aria-live="polite"></p>
           <div id="field-observation-results"></div>
           <p class="field-observation-note">记录只留在当前标签页，不写入场景 JSON、本机项目或方案报告；导出是另一个明确的 JSON 文件。请不要在备注中写姓名、精确地址或访客资料。刷新前如需保留，请先导出。</p>
         </details>
