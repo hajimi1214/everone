@@ -4,7 +4,7 @@
   "sourceHashes": {
     "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
     "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
-    "research/temporal/optimizer-step-transfer-independent-audit.mjs": "66b134cdc9df7d109679259be30d43ea291630c1285f1aa74e0103b48b861b59"
+    "research/temporal/optimizer-step-transfer-independent-audit.mjs": "22081cce217578a9c15bf492b7d5fc151a2aecc54f07b997f6bd7713deb3592c"
   },
   "method": "Recomputes each archived cross-score with sunPosition and transmissionAt, using an independently written midpoint loop, 2 m area-weighted zone cells, and the archived fixed sail center. It does not call analyzePlan, comparePlans, or optimizePlan.",
   "archiveCrossEvaluationCount": 600,

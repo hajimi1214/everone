@@ -148,6 +148,7 @@ function metricSignature(analysis) {
 
 function compareMetric(actual, expected, label) {
   assert.equal(actual.totalPersonHours, expected.proposalPersonHours, `${label}: proposal total`);
+  assert.deepEqual(actual.shadeFractions.map(zone => zone.id), expected.shadeFractions.map(zone => zone.id), `${label}: ranked zone IDs`);
   for (const expectedZone of expected.shadeFractions) {
     const actualZone = actual.shadeFractions.find(zone => zone.id === expectedZone.id);
     assert.ok(actualZone, `${label}: missing ranked zone ${expectedZone.id}`);
