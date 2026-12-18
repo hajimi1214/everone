@@ -1,0 +1,4060 @@
+{
+  "study": "Two-sail spatial phase scoring: pooled descriptive summaries",
+  "status": "Exploratory; two distinct fixed-seed synthetic scene sets, no field inference.",
+  "inputPaths": [
+    "research/sampling/two-sail-phase-0xdecafbad-final.json",
+    "research/sampling/two-sail-phase-0x6c8e9cf5-final.json"
+  ],
+  "inputSeeds": [
+    "0xdecafbad",
+    "0x6c8e9cf5"
+  ],
+  "provenance": {
+    "summaryBuilderPath": "research/sampling/two-sail-phase-summary.mjs",
+    "summaryBuilderSha256": "68a1a62541e3155bb8e88002bfed89fa24a589c4f94f83148e5fe6d85c3945c7",
+    "figurePath": "research/sampling/two-sail-phase-pooled-v3.svg",
+    "figureSha256": "9a9afdc4570b83da5def73bfd4aac90a79489704897d777bf50d9b10693d3663",
+    "inputs": [
+      {
+        "path": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+        "seed": "0xdecafbad",
+        "sha256": "3dda728563a3faf9728208c5596809455bc5736ddab1233b1a3b66aa78b1b5ce"
+      },
+      {
+        "path": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+        "seed": "0x6c8e9cf5",
+        "sha256": "0884909f199b2ba0aa65aa245c54bf2da0afb41bcf19c131ea7ca1316dbfbee7"
+      }
+    ]
+  },
+  "totalScenes": 64,
+  "recordCount": 128,
+  "sceneCountByZoneCount": {
+    "2": 23,
+    "3": 23,
+    "4": 18
+  },
+  "estimands": {
+    "totalOracleRegret": "Exact rectangular-area final-layout total person-hours minus the lowest exact score among all zero-, one- and two-center layouts in the finite candidate set; paired difference is phase-mean minus single-phase regret.",
+    "fairLeximinLoss": "A strategy loses if its exact sorted active-zone shade-fraction vector, compared lexicographically with the exact finite-candidate oracle, is lower at the first differing level; exact shaded person-hours break full-vector ties.",
+    "weakestZoneDeficit": "Mean positive difference oracle weakest-zone shade fraction minus selected weakest-zone shade fraction; zero when the selected layout ties or exceeds the oracle at the weakest component. This does not summarize later leximin levels."
+  },
+  "methods": {
+    "singlePhase": "Production zone-relative 2 m spatial midpoint grid.",
+    "phaseMean": "Sequential greedy layout scoring from per-zone arithmetic mean over 16 preselected training offsets; each zone vector is averaged first, then sorted for leximin.",
+    "exactReference": "Analytic spatial area partition for projected opaque rectangular sails, with the same 30-minute temporal midpoints.",
+    "oracle": "Exhaustive 0, 1 and unordered 2 distinct centers in the shared deterministic finite candidate set; not a continuous-space optimum.",
+    "holdout": "16 preselected offsets disjoint from training; within-scene sensitivity diagnostics, not independent observations."
+  },
+  "byObjective": {
+    "total": {
+      "0xdecafbad": {
+        "sceneCount": 32,
+        "exactRegretSingle": {
+          "n": 32,
+          "mean": 1.17323726573,
+          "median": 0.333602760195,
+          "minimum": 0,
+          "maximum": 6.56255445041,
+          "improvedCount": 0,
+          "worsenedCount": 23,
+          "tiedCount": 9
+        },
+        "exactRegretPhaseMean": {
+          "n": 32,
+          "mean": 0.599206872529,
+          "median": 0.0211045027952,
+          "minimum": 0,
+          "maximum": 3.57443032748,
+          "improvedCount": 0,
+          "worsenedCount": 17,
+          "tiedCount": 15
+        },
+        "pairedExactPersonHours": {
+          "n": 32,
+          "mean": -0.574030393199,
+          "median": 0,
+          "minimum": -6.49258946763,
+          "maximum": 3.14883556448,
+          "improvedCount": 15,
+          "worsenedCount": 5,
+          "tiedCount": 12
+        },
+        "pairedHoldoutPersonHours": {
+          "n": 32,
+          "mean": -0.466641089359,
+          "median": 0,
+          "minimum": -8.64568537,
+          "maximum": 2.7443181818,
+          "improvedCount": 12,
+          "worsenedCount": 6,
+          "tiedCount": 14
+        }
+      },
+      "0x6c8e9cf5": {
+        "sceneCount": 32,
+        "exactRegretSingle": {
+          "n": 32,
+          "mean": 2.40141966582,
+          "median": 1.11358431832,
+          "minimum": 0,
+          "maximum": 13.1230121639,
+          "improvedCount": 0,
+          "worsenedCount": 26,
+          "tiedCount": 6
+        },
+        "exactRegretPhaseMean": {
+          "n": 32,
+          "mean": 0.617088149933,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 10.6319605118,
+          "improvedCount": 0,
+          "worsenedCount": 8,
+          "tiedCount": 24
+        },
+        "pairedExactPersonHours": {
+          "n": 32,
+          "mean": -1.78433151589,
+          "median": -0.826820993815,
+          "minimum": -13.1230121639,
+          "maximum": 4.78226808152,
+          "improvedCount": 25,
+          "worsenedCount": 1,
+          "tiedCount": 6
+        },
+        "pairedHoldoutPersonHours": {
+          "n": 32,
+          "mean": -1.7402003461,
+          "median": -0.89555431545,
+          "minimum": -10.4379882812,
+          "maximum": 4.77109375,
+          "improvedCount": 23,
+          "worsenedCount": 3,
+          "tiedCount": 6
+        }
+      },
+      "pooled": {
+        "sceneCount": 64,
+        "exactRegretSingle": {
+          "n": 64,
+          "mean": 1.78732846577,
+          "median": 0.525793911896,
+          "minimum": 0,
+          "maximum": 13.1230121639,
+          "improvedCount": 0,
+          "worsenedCount": 49,
+          "tiedCount": 15
+        },
+        "exactRegretPhaseMean": {
+          "n": 64,
+          "mean": 0.608147511231,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 10.6319605118,
+          "improvedCount": 0,
+          "worsenedCount": 25,
+          "tiedCount": 39
+        },
+        "pairedExactPersonHours": {
+          "n": 64,
+          "mean": -1.17918095454,
+          "median": -0.305415547174,
+          "minimum": -13.1230121639,
+          "maximum": 4.78226808152,
+          "improvedCount": 40,
+          "worsenedCount": 6,
+          "tiedCount": 18
+        },
+        "pairedHoldoutPersonHours": {
+          "n": 64,
+          "mean": -1.10342071773,
+          "median": -0.1363234747,
+          "minimum": -10.4379882812,
+          "maximum": 4.77109375,
+          "improvedCount": 35,
+          "worsenedCount": 9,
+          "tiedCount": 20
+        },
+        "exactRegretImprovedScenes": 40
+      }
+    },
+    "fair": {
+      "0xdecafbad": {
+        "sceneCount": 32,
+        "singleLeximinLosses": 28,
+        "phaseMeanLeximinLosses": 13,
+        "singleWeakestDeficit": {
+          "n": 32,
+          "mean": 0.0259300208192,
+          "median": 0.000174346206709,
+          "minimum": 0,
+          "maximum": 0.396756948279,
+          "improvedCount": 0,
+          "worsenedCount": 16,
+          "tiedCount": 16
+        },
+        "phaseMeanWeakestDeficit": {
+          "n": 32,
+          "mean": 0.0465501058679,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.434648394872,
+          "improvedCount": 0,
+          "worsenedCount": 8,
+          "tiedCount": 24
+        },
+        "pairedWeakestShadeChange": {
+          "n": 32,
+          "mean": -0.0206200850487,
+          "median": 0,
+          "minimum": -0.431371403338,
+          "maximum": 0.0394368871061,
+          "improvedCount": 2,
+          "worsenedCount": 12,
+          "tiedCount": 18
+        },
+        "phaseMeanExactPersonHoursMinusSingle": {
+          "n": 32,
+          "mean": 7.50769463693,
+          "median": 0,
+          "minimum": -18.542234641,
+          "maximum": 90.1498532507,
+          "improvedCount": 13,
+          "worsenedCount": 10,
+          "tiedCount": 9
+        }
+      },
+      "0x6c8e9cf5": {
+        "sceneCount": 32,
+        "singleLeximinLosses": 28,
+        "phaseMeanLeximinLosses": 13,
+        "singleWeakestDeficit": {
+          "n": 32,
+          "mean": 0.0117709101954,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.202169247482,
+          "improvedCount": 0,
+          "worsenedCount": 15,
+          "tiedCount": 17
+        },
+        "phaseMeanWeakestDeficit": {
+          "n": 32,
+          "mean": 0.00781363083515,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.218627694389,
+          "improvedCount": 0,
+          "worsenedCount": 8,
+          "tiedCount": 24
+        },
+        "pairedWeakestShadeChange": {
+          "n": 32,
+          "mean": 0.00395727936026,
+          "median": 0,
+          "minimum": -0.0164584469072,
+          "maximum": 0.0730297526162,
+          "improvedCount": 1,
+          "worsenedCount": 8,
+          "tiedCount": 23
+        },
+        "phaseMeanExactPersonHoursMinusSingle": {
+          "n": 32,
+          "mean": -0.0259696710612,
+          "median": -0.0082267177172,
+          "minimum": -41.1167630252,
+          "maximum": 31.8523192447,
+          "improvedCount": 16,
+          "worsenedCount": 8,
+          "tiedCount": 8
+        }
+      },
+      "pooled": {
+        "sceneCount": 64,
+        "singleLeximinLosses": 56,
+        "phaseMeanLeximinLosses": 26,
+        "singleWeakestDeficit": {
+          "n": 64,
+          "mean": 0.0188504655073,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.396756948279,
+          "improvedCount": 0,
+          "worsenedCount": 31,
+          "tiedCount": 33
+        },
+        "phaseMeanWeakestDeficit": {
+          "n": 64,
+          "mean": 0.0271818683515,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.434648394872,
+          "improvedCount": 0,
+          "worsenedCount": 16,
+          "tiedCount": 48
+        },
+        "pairedWeakestShadeChange": {
+          "n": 64,
+          "mean": -0.00833140284423,
+          "median": 0,
+          "minimum": -0.431371403338,
+          "maximum": 0.0730297526162,
+          "improvedCount": 3,
+          "worsenedCount": 20,
+          "tiedCount": 41
+        },
+        "phaseMeanExactPersonHoursMinusSingle": {
+          "n": 64,
+          "mean": 3.74086248294,
+          "median": 0,
+          "minimum": -41.1167630252,
+          "maximum": 90.1498532507,
+          "improvedCount": 29,
+          "worsenedCount": 18,
+          "tiedCount": 17
+        }
+      }
+    }
+  },
+  "byZoneCount": {
+    "2": {
+      "total": {
+        "sceneCount": 23,
+        "singleOracleRegret": {
+          "n": 23,
+          "mean": 2.25069865504,
+          "median": 0.441208890448,
+          "minimum": 0,
+          "maximum": 13.1230121639,
+          "improvedCount": 0,
+          "worsenedCount": 18,
+          "tiedCount": 5
+        },
+        "phaseMeanOracleRegret": {
+          "n": 23,
+          "mean": 1.45756531924,
+          "median": 0.0826328366001,
+          "minimum": 0,
+          "maximum": 10.6319605118,
+          "improvedCount": 0,
+          "worsenedCount": 13,
+          "tiedCount": 10
+        },
+        "pairedOracleRegret": {
+          "n": 23,
+          "mean": -0.793133335801,
+          "median": -0.09989144605,
+          "minimum": -13.1230121639,
+          "maximum": 4.78226808152,
+          "improvedCount": 12,
+          "worsenedCount": 5,
+          "tiedCount": 6
+        }
+      },
+      "fair": {
+        "sceneCount": 23,
+        "singleLeximinLosses": 20,
+        "phaseMeanLeximinLosses": 8,
+        "singleWeakestDeficit": {
+          "n": 23,
+          "mean": 0.0377222444563,
+          "median": 0.00284916705331,
+          "minimum": 0,
+          "maximum": 0.396756948279,
+          "improvedCount": 0,
+          "worsenedCount": 14,
+          "tiedCount": 9
+        },
+        "phaseMeanWeakestDeficit": {
+          "n": 23,
+          "mean": 0.0648291530257,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.434648394872,
+          "improvedCount": 0,
+          "worsenedCount": 6,
+          "tiedCount": 17
+        },
+        "pairedWeakestShadeChange": {
+          "n": 23,
+          "mean": -0.0271069085694,
+          "median": 0,
+          "minimum": -0.431371403338,
+          "maximum": 0.0730297526162,
+          "improvedCount": 2,
+          "worsenedCount": 11,
+          "tiedCount": 10
+        }
+      }
+    },
+    "3": {
+      "total": {
+        "sceneCount": 23,
+        "singleOracleRegret": {
+          "n": 23,
+          "mean": 1.1085707425,
+          "median": 0.226247188593,
+          "minimum": 0,
+          "maximum": 7.76157129121,
+          "improvedCount": 0,
+          "worsenedCount": 15,
+          "tiedCount": 8
+        },
+        "phaseMeanOracleRegret": {
+          "n": 23,
+          "mean": 0.015750102938,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.202951675911,
+          "improvedCount": 0,
+          "worsenedCount": 4,
+          "tiedCount": 19
+        },
+        "pairedOracleRegret": {
+          "n": 23,
+          "mean": -1.09282063956,
+          "median": -0.226247188593,
+          "minimum": -7.76157129121,
+          "maximum": 0,
+          "improvedCount": 14,
+          "worsenedCount": 0,
+          "tiedCount": 9
+        }
+      },
+      "fair": {
+        "sceneCount": 23,
+        "singleLeximinLosses": 20,
+        "phaseMeanLeximinLosses": 11,
+        "singleWeakestDeficit": {
+          "n": 23,
+          "mean": 0.0122780979379,
+          "median": 0.000348692413417,
+          "minimum": 0,
+          "maximum": 0.202169247482,
+          "improvedCount": 0,
+          "worsenedCount": 13,
+          "tiedCount": 10
+        },
+        "phaseMeanWeakestDeficit": {
+          "n": 23,
+          "mean": 0.0102589935633,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.218627694389,
+          "improvedCount": 0,
+          "worsenedCount": 7,
+          "tiedCount": 16
+        },
+        "pairedWeakestShadeChange": {
+          "n": 23,
+          "mean": 0.00201910437456,
+          "median": 0,
+          "minimum": -0.0164584469072,
+          "maximum": 0.0184113162907,
+          "improvedCount": 1,
+          "worsenedCount": 7,
+          "tiedCount": 15
+        }
+      }
+    },
+    "4": {
+      "total": {
+        "sceneCount": 18,
+        "singleOracleRegret": {
+          "n": 18,
+          "mean": 2.06254587034,
+          "median": 1.22379971624,
+          "minimum": 0,
+          "maximum": 6.56255445041,
+          "improvedCount": 0,
+          "worsenedCount": 16,
+          "tiedCount": 2
+        },
+        "phaseMeanOracleRegret": {
+          "n": 18,
+          "mean": 0.279732556042,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 2.08225951959,
+          "improvedCount": 0,
+          "worsenedCount": 8,
+          "tiedCount": 10
+        },
+        "pairedOracleRegret": {
+          "n": 18,
+          "mean": -1.7828133143,
+          "median": -1.15527805169,
+          "minimum": -6.49258946763,
+          "maximum": 0.28659396988,
+          "improvedCount": 14,
+          "worsenedCount": 1,
+          "tiedCount": 3
+        }
+      },
+      "fair": {
+        "sceneCount": 18,
+        "singleLeximinLosses": 16,
+        "phaseMeanLeximinLosses": 7,
+        "singleWeakestDeficit": {
+          "n": 18,
+          "mean": 0.00313455096662,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.0392694719697,
+          "improvedCount": 0,
+          "worsenedCount": 4,
+          "tiedCount": 14
+        },
+        "phaseMeanWeakestDeficit": {
+          "n": 18,
+          "mean": 0.000700677941605,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.00960482452828,
+          "improvedCount": 0,
+          "worsenedCount": 3,
+          "tiedCount": 15
+        },
+        "pairedWeakestShadeChange": {
+          "n": 18,
+          "mean": 0.00243387302502,
+          "median": 0,
+          "minimum": 0,
+          "maximum": 0.0392694719697,
+          "improvedCount": 0,
+          "worsenedCount": 2,
+          "tiedCount": 16
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-001",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 3.57443032748,
+      "phaseMeanOracleTotalRegret": 3.57443032748,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-001",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 1.98110435728,
+      "phaseMeanOracleTotalRegret": 1.98110435728,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.013207362381890797,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.013207362381890797,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-002",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.42493252554,
+      "pairedHoldoutPersonHours": -0.1785714285,
+      "singleOracleTotalRegret": 0.42493252554,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-002",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.42493252554,
+      "pairedHoldoutPersonHours": -0.1785714285,
+      "singleOracleTotalRegret": 0.42493252554,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.01327914142312292,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.01327914142312292,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-003",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.015380761169,
+      "pairedHoldoutPersonHours": 0.146412037,
+      "singleOracleTotalRegret": 0.0467117590357,
+      "phaseMeanOracleTotalRegret": 0.0313309978667,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-003",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 3.9022533063,
+      "pairedHoldoutPersonHours": 4.6461607143,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0.295334028263,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.021190351200552238,
+        "weakestDifference": -0.021190351200552238
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0027790349098083533,
+        "weakestDifference": -0.0027790349098083533
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.018411316290743884,
+        "weakestDifference": 0.018411316290743884
+      },
+      "singleWeakestDeficit": 0.0211903512006,
+      "phaseMeanWeakestDeficit": 0.00277903490981
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-004",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-004",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-005",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -1.39466992242,
+      "pairedHoldoutPersonHours": -2.384424604,
+      "singleOracleTotalRegret": 1.72858503332,
+      "phaseMeanOracleTotalRegret": 0.3339151109,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-005",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 51.4528084252,
+      "pairedHoldoutPersonHours": 52.742863906,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.036191337144216185,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.036191337144216185,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-006",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0.0826328366001,
+      "pairedHoldoutPersonHours": -0.0474330357,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0.0826328366001,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-006",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 3.06945389733,
+      "pairedHoldoutPersonHours": 3.5409071181,
+      "singleOracleTotalRegret": 12.0192210038,
+      "phaseMeanOracleTotalRegret": 15.0886749011,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.25642290064583395,
+        "weakestDifference": -0.25642290064583395
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.2521376247521273,
+        "weakestDifference": -0.2521376247521273
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.0042852758937066415,
+        "weakestDifference": 0.0042852758937066415
+      },
+      "singleWeakestDeficit": 0.256422900646,
+      "phaseMeanWeakestDeficit": 0.252137624752
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-007",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 3.14883556448,
+      "pairedHoldoutPersonHours": 2.7443181818,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 3.14883556448,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-007",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -1.70650144954,
+      "pairedHoldoutPersonHours": -2.4176136364,
+      "singleOracleTotalRegret": 1.70650144954,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.024731905065735083,
+        "weakestDifference": -0.024731905065735083
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.024731905065735083,
+        "weakestDifference": 0.024731905065735083
+      },
+      "singleWeakestDeficit": 0.0247319050657,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-008",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-008",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-009",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.513272820051,
+      "phaseMeanOracleTotalRegret": 0.513272820051,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-009",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.0495177729289,
+      "phaseMeanOracleTotalRegret": 0.0495177729289,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.0024758886464461005,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.0024758886464461005,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-010",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 0.286593969882,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 1.18577493862,
+      "phaseMeanOracleTotalRegret": 1.4723689085,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-010",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.463163412348,
+      "phaseMeanOracleTotalRegret": 0.463163412348,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 4,
+        "firstDifference": -0.005718066819113465,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 4,
+        "firstDifference": -0.005718066819113465,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-011",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -0.355891324651,
+      "pairedHoldoutPersonHours": 0.321196057,
+      "singleOracleTotalRegret": 0.355891324651,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-011",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -6.74732801554,
+      "pairedHoldoutPersonHours": -3.800651465,
+      "singleOracleTotalRegret": 6.74732801554,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.039269471969692105,
+        "weakestDifference": -0.039269471969692105
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.039269471969692105,
+        "weakestDifference": 0.039269471969692105
+      },
+      "singleWeakestDeficit": 0.0392694719697,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-012",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.0108780077237,
+      "phaseMeanOracleTotalRegret": 0.0108780077237,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-012",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 40.4567732029,
+      "pairedHoldoutPersonHours": 41.35625,
+      "singleOracleTotalRegret": 1.27241060374,
+      "phaseMeanOracleTotalRegret": 41.7291838066,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.012734410757785586,
+        "weakestDifference": -0.012734410757785586
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.4239696214316391,
+        "weakestDifference": -0.4239696214316391
+      },
+      "pairedLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.4112352106738535,
+        "weakestDifference": -0.4112352106738535
+      },
+      "singleWeakestDeficit": 0.0127344107578,
+      "phaseMeanWeakestDeficit": 0.423969621432
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-013",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 1.21552714653,
+      "pairedHoldoutPersonHours": 1.6504836309,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 1.21552714653,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-013",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": -1.0390625,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-014",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-014",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -2.50295753423,
+      "pairedHoldoutPersonHours": -3.834777833,
+      "singleOracleTotalRegret": 2.50295753423,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.03476329908648146,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.03476329908648146,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-015",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.0800905164968,
+      "phaseMeanOracleTotalRegret": 0.0800905164968,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-015",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0003486924134169511,
+        "weakestDifference": -0.0003486924134169511
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0003486924134169511,
+        "weakestDifference": -0.0003486924134169511
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.000348692413417,
+      "phaseMeanWeakestDeficit": 0.000348692413417
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-016",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -1.26182449385,
+      "pairedHoldoutPersonHours": -0.719223485,
+      "singleOracleTotalRegret": 1.26182449385,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-016",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 40.5415693254,
+      "pairedHoldoutPersonHours": 47.146597915,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0.358521767099,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.11300938409328298,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 4,
+        "firstDifference": -0.008963044177477064,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.11300938409328298,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-017",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -6.49258946763,
+      "pairedHoldoutPersonHours": -8.64568537,
+      "singleOracleTotalRegret": 6.56255445041,
+      "phaseMeanOracleTotalRegret": 0.069964982781,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-017",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 5.62238260723,
+      "pairedHoldoutPersonHours": 7.075639204,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0.250427771127,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.005066302817703039,
+        "weakestDifference": -0.005066302817703039
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0005260603370866868,
+        "weakestDifference": -0.0005260603370866868
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.004540242480616352,
+        "weakestDifference": 0.004540242480616352
+      },
+      "singleWeakestDeficit": 0.0050663028177,
+      "phaseMeanWeakestDeficit": 0.000526060337087
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-018",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-018",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 3.52223822577,
+      "phaseMeanOracleTotalRegret": 3.52223822577,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.002363580245608232,
+        "weakestDifference": -0.002363580245608232
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.002363580245608232,
+        "weakestDifference": -0.002363580245608232
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.00236358024561,
+      "phaseMeanWeakestDeficit": 0.00236358024561
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-019",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.0998914460432,
+      "pairedHoldoutPersonHours": -0.362874349,
+      "singleOracleTotalRegret": 1.42912362218,
+      "phaseMeanOracleTotalRegret": 1.32923217613,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-019",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.111322373278,
+      "pairedHoldoutPersonHours": -0.484375,
+      "singleOracleTotalRegret": 0.111322373278,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.004638432219914113,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.004638432219914113,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-020",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.311314195739,
+      "pairedHoldoutPersonHours": -0.8079723012,
+      "singleOracleTotalRegret": 0.311314195739,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-020",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 90.1498532507,
+      "pairedHoldoutPersonHours": 97.6797889611,
+      "singleOracleTotalRegret": 0.311314195739,
+      "phaseMeanOracleTotalRegret": 90.4611674464,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0032769915340997713,
+        "weakestDifference": -0.0032769915340997713
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.43464839487233176,
+        "weakestDifference": -0.43464839487233176
+      },
+      "pairedLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.431371403338232,
+        "weakestDifference": -0.431371403338232
+      },
+      "singleWeakestDeficit": 0.0032769915341,
+      "phaseMeanWeakestDeficit": 0.434648394872
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-021",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -6.00385313699,
+      "pairedHoldoutPersonHours": -2.961495536,
+      "singleOracleTotalRegret": 6.00385313699,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-021",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -15.4514425904,
+      "pairedHoldoutPersonHours": -10.873516132,
+      "singleOracleTotalRegret": 15.4514425904,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.050210034685698623,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.050210034685698623,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-022",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0.0901379576575,
+      "pairedHoldoutPersonHours": -1.6767857142,
+      "singleOracleTotalRegret": 1.99664343309,
+      "phaseMeanOracleTotalRegret": 2.08678139074,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-022",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -18.542234641,
+      "pairedHoldoutPersonHours": -19.1495535715,
+      "singleOracleTotalRegret": 25.7293764597,
+      "phaseMeanOracleTotalRegret": 7.18714181874,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.39675694827853636,
+        "weakestDifference": -0.39675694827853636
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.3728303788103754,
+        "weakestDifference": -0.3728303788103754
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.023926569468160963,
+        "weakestDifference": 0.023926569468160963
+      },
+      "singleWeakestDeficit": 0.396756948279,
+      "phaseMeanWeakestDeficit": 0.37283037881
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-023",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-023",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -0.965729545518,
+      "pairedHoldoutPersonHours": -1.427777778,
+      "singleOracleTotalRegret": 0.965729545518,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.022196361179330437,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.022196361179330437,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-024",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.17344105995,
+      "pairedHoldoutPersonHours": -0.0200892857,
+      "singleOracleTotalRegret": 0.17344105995,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-024",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.17344105995,
+      "pairedHoldoutPersonHours": -0.0200892857,
+      "singleOracleTotalRegret": 0.17344105995,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.002408903610413571,
+        "weakestDifference": -0.002408903610413571
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.002408903610413571,
+        "weakestDifference": 0.002408903610413571
+      },
+      "singleWeakestDeficit": 0.00240890361041,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-025",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.142458352666,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.142458352666,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-025",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.142458352666,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.142458352666,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.002849167053313173,
+        "weakestDifference": -0.002849167053313173
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.002849167053313173,
+        "weakestDifference": 0.002849167053313173
+      },
+      "singleWeakestDeficit": 0.00284916705331,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-026",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.431639578273,
+      "pairedHoldoutPersonHours": 0.070684523,
+      "singleOracleTotalRegret": 0.431639578273,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-026",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 52.5264251729,
+      "pairedHoldoutPersonHours": 55.65234375,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.006267604587724684,
+        "weakestDifference": -0.006267604587724684
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.006267604587724684,
+        "weakestDifference": 0.006267604587724684
+      },
+      "singleWeakestDeficit": 0.00626760458772,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-027",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.383167139321,
+      "pairedHoldoutPersonHours": -1.58203125,
+      "singleOracleTotalRegret": 0.383167139321,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-027",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.662124193888,
+      "pairedHoldoutPersonHours": -1.39453125,
+      "singleOracleTotalRegret": 0.662124193888,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.015764861759235194,
+        "weakestDifference": -0.015764861759235194
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.015764861759235194,
+        "weakestDifference": 0.015764861759235194
+      },
+      "singleWeakestDeficit": 0.0157648617592,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-028",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-028",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0.0392203551073,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0008716871675802373,
+        "weakestDifference": -0.0008716871675802373
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.0008716871675802373,
+        "weakestDifference": 0.0008716871675802373
+      },
+      "singleWeakestDeficit": 0.00087168716758,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-029",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -2.25915117427,
+      "pairedHoldoutPersonHours": 1.227120536,
+      "singleOracleTotalRegret": 3.13500301788,
+      "phaseMeanOracleTotalRegret": 0.875851843606,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-029",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -5.43991710612,
+      "pairedHoldoutPersonHours": -2.710379464,
+      "singleOracleTotalRegret": 5.43991710612,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.055000052945274214,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.055000052945274214,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-030",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 2.22878568825,
+      "phaseMeanOracleTotalRegret": 2.22878568825,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-030",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.354931983955,
+      "pairedHoldoutPersonHours": -0.3900923296,
+      "singleOracleTotalRegret": 0.354931983955,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.03943688710609872,
+        "weakestDifference": -0.03943688710609872
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.03943688710609872,
+        "weakestDifference": 0.03943688710609872
+      },
+      "singleWeakestDeficit": 0.0394368871061,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-031",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -3.44249547898,
+      "pairedHoldoutPersonHours": -1.7061434659,
+      "singleOracleTotalRegret": 5.52475499857,
+      "phaseMeanOracleTotalRegret": 2.08225951959,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-031",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 5.7108102104,
+      "pairedHoldoutPersonHours": 7.1773575952,
+      "singleOracleTotalRegret": 0.945341547866,
+      "phaseMeanOracleTotalRegret": 6.65615175827,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.026419420866176768,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 4,
+        "firstDifference": -0.0036893912918525285,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.026419420866176768,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-032",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.0384620832,
+      "phaseMeanOracleTotalRegret": 0.0384620832,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0xdecafbad",
+      "sourcePath": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "sceneId": "two-sail-decafbad-032",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-001",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 165,
+      "pairedExactPersonHours": -1.04873160953,
+      "pairedHoldoutPersonHours": -1.254340277,
+      "singleOracleTotalRegret": 1.04873160953,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5296,
+      "productionEvaluations": 331
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-001",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 165,
+      "pairedExactPersonHours": 10.7368090122,
+      "pairedHoldoutPersonHours": 11.7046875,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5296,
+      "productionEvaluations": 331,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.013198659427708703,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.013198659427708703,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-002",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -2.70595714788,
+      "pairedHoldoutPersonHours": -1.0647321429,
+      "singleOracleTotalRegret": 2.70595714788,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-002",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -2.05323846303,
+      "pairedHoldoutPersonHours": -1.3136160714,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0021632690093678075,
+        "weakestDifference": -0.0021632690093678075
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0021632690093678075,
+        "weakestDifference": -0.0021632690093678075
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.03569933670555392,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.00216326900937,
+      "phaseMeanWeakestDeficit": 0.00216326900937
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-003",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -0.363160201686,
+      "pairedHoldoutPersonHours": -0.607142858,
+      "singleOracleTotalRegret": 0.363160201686,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-003",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.009604824528281597,
+        "weakestDifference": -0.009604824528281597
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.009604824528281597,
+        "weakestDifference": -0.009604824528281597
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.00960482452828,
+      "phaseMeanWeakestDeficit": 0.00960482452828
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-004",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.29951689861,
+      "pairedHoldoutPersonHours": 0.7697383996,
+      "singleOracleTotalRegret": 0.441208890448,
+      "phaseMeanOracleTotalRegret": 0.141691991839,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-004",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.29951689861,
+      "pairedHoldoutPersonHours": 0.7697383996,
+      "singleOracleTotalRegret": 0.441208890448,
+      "phaseMeanOracleTotalRegret": 0.141691991839,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.009822813065636371,
+        "weakestDifference": -0.009822813065636371
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.004723066394618836,
+        "weakestDifference": -0.004723066394618836
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.005099746671017535,
+        "weakestDifference": 0.005099746671017535
+      },
+      "singleWeakestDeficit": 0.00982281306564,
+      "phaseMeanWeakestDeficit": 0.00472306639462
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-005",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-005",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-006",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -4.72270876837,
+      "pairedHoldoutPersonHours": -5.21875,
+      "singleOracleTotalRegret": 4.72270876837,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-006",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -1.67067633534,
+      "pairedHoldoutPersonHours": -1.301339286,
+      "singleOracleTotalRegret": 1.67067633534,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0169306882109439,
+        "weakestDifference": -0.0169306882109439
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.0169306882109439,
+        "weakestDifference": 0.0169306882109439
+      },
+      "singleWeakestDeficit": 0.0169306882109,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-007",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -2.84091436476,
+      "pairedHoldoutPersonHours": -4.036931818,
+      "singleOracleTotalRegret": 2.84091436476,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-007",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 2.01775252332,
+      "pairedHoldoutPersonHours": 0.165838068,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.003745893050439153,
+        "weakestDifference": -0.003745893050439153
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.003745893050439153,
+        "weakestDifference": 0.003745893050439153
+      },
+      "singleWeakestDeficit": 0.00374589305044,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-008",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-008",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.16957768181,
+      "pairedHoldoutPersonHours": -0.3375,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.009461480269675748,
+        "weakestDifference": -0.009461480269675748
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.009461480269675748,
+        "weakestDifference": -0.009461480269675748
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.009420982322795757,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.00946148026968,
+      "phaseMeanWeakestDeficit": 0.00946148026968
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-009",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -1.48213296782,
+      "pairedHoldoutPersonHours": -0.8588169643,
+      "singleOracleTotalRegret": 1.48213296782,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-009",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -1.48213296782,
+      "pairedHoldoutPersonHours": -0.8588169643,
+      "singleOracleTotalRegret": 1.48213296782,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.013723453405771302,
+        "weakestDifference": -0.013723453405771302
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.013723453405771302,
+        "weakestDifference": 0.013723453405771302
+      },
+      "singleWeakestDeficit": 0.0137234534058,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-010",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -1.1904428237,
+      "pairedHoldoutPersonHours": -1.2702752977,
+      "singleOracleTotalRegret": 1.39339449961,
+      "phaseMeanOracleTotalRegret": 0.202951675911,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-010",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.202951675911,
+      "phaseMeanOracleTotalRegret": 0.202951675911,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.005969166938558423,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.005969166938558423,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-011",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -0.531842983919,
+      "pairedHoldoutPersonHours": -0.720703125,
+      "singleOracleTotalRegret": 0.538315003741,
+      "phaseMeanOracleTotalRegret": 0.00647201982166,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-011",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -0.159050301619,
+      "pairedHoldoutPersonHours": -0.1875,
+      "singleOracleTotalRegret": 0.159050301619,
+      "phaseMeanOracleTotalRegret": 2.84217094304e-14,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.004418063933854466,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": -2.842170943040401e-14,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.004418063933854466,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-012",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -0.562597089516,
+      "pairedHoldoutPersonHours": -0.724967448,
+      "singleOracleTotalRegret": 0.562597089516,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-012",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 2.2070700223,
+      "pairedHoldoutPersonHours": 1.868391927,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.008561923247584868,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.008561923247584868,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.002203495338655048,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-013",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 140,
+      "pairedExactPersonHours": -1.17843702711,
+      "pairedHoldoutPersonHours": -1.562056108,
+      "singleOracleTotalRegret": 1.17843702711,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4496,
+      "productionEvaluations": 281
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-013",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 140,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4496,
+      "productionEvaluations": 281,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.00021310071988089874,
+        "weakestDifference": -0.00021310071988089874
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.00021310071988089874,
+        "weakestDifference": -0.00021310071988089874
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.000213100719881,
+      "phaseMeanWeakestDeficit": 0.000213100719881
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-014",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -2.20189553732,
+      "pairedHoldoutPersonHours": -1.455357143,
+      "singleOracleTotalRegret": 2.20189553732,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-014",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 9.00198780396,
+      "pairedHoldoutPersonHours": 9.908163265,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.007447546768566515,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.007447546768566515,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-015",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.902660721705,
+      "pairedHoldoutPersonHours": -1.851422991,
+      "singleOracleTotalRegret": 11.5346212335,
+      "phaseMeanOracleTotalRegret": 10.6319605118,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-015",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.391148684838,
+      "pairedHoldoutPersonHours": -0.9626116072,
+      "singleOracleTotalRegret": 0.391148684838,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.0034012929116310486,
+        "weakestDifference": 2.220446049250313e-16
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 2.220446049250313e-16
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.0034012929116310486,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-016",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -3.49953083654,
+      "pairedHoldoutPersonHours": -7.387090774,
+      "singleOracleTotalRegret": 3.6554223769,
+      "phaseMeanOracleTotalRegret": 0.155891540361,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-016",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -3.6554223769,
+      "pairedHoldoutPersonHours": -6.512834822,
+      "singleOracleTotalRegret": 3.6554223769,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 4,
+        "firstDifference": -0.03323111251729349,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 4,
+        "firstDifference": 0.03323111251729349,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-017",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-017",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 31.8523192447,
+      "pairedHoldoutPersonHours": 35.370535714,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 1.0203342367,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.00427911676753312,
+        "weakestDifference": -0.00427911676753312
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.011337047074489348,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.00427911676753312,
+        "weakestDifference": 0.00427911676753312
+      },
+      "singleWeakestDeficit": 0.00427911676753,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-018",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -2.26198395369,
+      "pairedHoldoutPersonHours": -4.562717013,
+      "singleOracleTotalRegret": 2.26198395369,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-018",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -41.1167630252,
+      "pairedHoldoutPersonHours": -43.902777777,
+      "singleOracleTotalRegret": 0.252884112172,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.006484208004410408,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.01708896869542298,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.010604760691012571,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-019",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -6.40573705597,
+      "pairedHoldoutPersonHours": -8.552827381,
+      "singleOracleTotalRegret": 6.40573705597,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-019",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -6.40573705597,
+      "pairedHoldoutPersonHours": -8.552827381,
+      "singleOracleTotalRegret": 6.40573705597,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.05823397323611623,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.05823397323611623,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-020",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 180,
+      "pairedExactPersonHours": -2.95900037001,
+      "pairedHoldoutPersonHours": -1.7580009277,
+      "singleOracleTotalRegret": 2.95900037001,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-020",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 180,
+      "pairedExactPersonHours": 5.26773394848,
+      "pairedHoldoutPersonHours": 8.1553748981,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5776,
+      "productionEvaluations": 361,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0024813180835150384,
+        "weakestDifference": -0.0024813180835150384
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.0024813180835150384,
+        "weakestDifference": -0.0024813180835150384
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.07247447009200447,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.00248131808352,
+      "phaseMeanWeakestDeficit": 0.00248131808352
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-021",
+      "zoneCount": 4,
+      "objective": "total",
+      "candidateCount": 165,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5296,
+      "productionEvaluations": 331
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-021",
+      "zoneCount": 4,
+      "objective": "fair",
+      "candidateCount": 165,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 5296,
+      "productionEvaluations": 331,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-022",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-022",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-023",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -13.1230121639,
+      "pairedHoldoutPersonHours": -10.4379882812,
+      "singleOracleTotalRegret": 13.1230121639,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-023",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -13.1230121639,
+      "pairedHoldoutPersonHours": -10.4379882812,
+      "singleOracleTotalRegret": 13.1230121639,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.07302975261624711,
+        "weakestDifference": -0.07302975261624711
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.07302975261624711,
+        "weakestDifference": 0.07302975261624711
+      },
+      "singleWeakestDeficit": 0.0730297526162,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-024",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.226247188593,
+      "pairedHoldoutPersonHours": -0.0940755209,
+      "singleOracleTotalRegret": 0.226247188593,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-024",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.0164534354344,
+      "pairedHoldoutPersonHours": -0.3228635204,
+      "singleOracleTotalRegret": 0.0164534354344,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.0009140797463543793,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.0009140797463543793,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-025",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 140,
+      "pairedExactPersonHours": -0.7179859134,
+      "pairedHoldoutPersonHours": -0.96484375,
+      "singleOracleTotalRegret": 0.7179859134,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4496,
+      "productionEvaluations": 281
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-025",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 140,
+      "pairedExactPersonHours": 16.529449029,
+      "pairedHoldoutPersonHours": 17.451822917,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4496,
+      "productionEvaluations": 281,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.01239154144723309,
+        "weakestDifference": -0.01239154144723309
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.01239154144723309,
+        "weakestDifference": 0.01239154144723309
+      },
+      "singleWeakestDeficit": 0.0123915414472,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-026",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.2867973455,
+      "pairedHoldoutPersonHours": -0.234375,
+      "singleOracleTotalRegret": 0.2867973455,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-026",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.2867973455,
+      "pairedHoldoutPersonHours": -0.234375,
+      "singleOracleTotalRegret": 0.2867973455,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.0057359469100000116,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.0057359469100000116,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-027",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -3.81320378293,
+      "pairedHoldoutPersonHours": -0.9322916666,
+      "singleOracleTotalRegret": 3.81320378293,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-027",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -2.21238697415,
+      "pairedHoldoutPersonHours": -0.53125,
+      "singleOracleTotalRegret": 2.27866137407,
+      "phaseMeanOracleTotalRegret": 0.0662743999271,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.002761433330297547,
+        "weakestDifference": -0.002761433330297547
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.002761433330297547,
+        "weakestDifference": -0.002761433330297547
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": 0.014749246494304535,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0.0027614333303,
+      "phaseMeanWeakestDeficit": 0.0027614333303
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-028",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -7.76157129121,
+      "pairedHoldoutPersonHours": -5.4263392858,
+      "singleOracleTotalRegret": 7.76157129121,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-028",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -7.76157129121,
+      "pairedHoldoutPersonHours": -5.426339286,
+      "singleOracleTotalRegret": 7.76157129121,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": -0.11759956501833257,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 3,
+        "firstDifference": 0.11759956501833257,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-029",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.0438272803773,
+      "pairedHoldoutPersonHours": 0.2212727864,
+      "singleOracleTotalRegret": 0.0917064576761,
+      "phaseMeanOracleTotalRegret": 0.0478791772989,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-029",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 3.08167604526,
+      "pairedHoldoutPersonHours": 3.232421875,
+      "singleOracleTotalRegret": 24.0401509476,
+      "phaseMeanOracleTotalRegret": 27.1218269929,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.20216924748193943,
+        "weakestDifference": -0.20216924748193943
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.21862769438914664,
+        "weakestDifference": -0.21862769438914664
+      },
+      "pairedLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.016458446907207214,
+        "weakestDifference": -0.016458446907207214
+      },
+      "singleWeakestDeficit": 0.202169247482,
+      "phaseMeanWeakestDeficit": 0.218627694389
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-030",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 3.7777057993,
+      "phaseMeanOracleTotalRegret": 3.7777057993,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-030",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-031",
+      "zoneCount": 3,
+      "objective": "total",
+      "candidateCount": 154,
+      "pairedExactPersonHours": -0.75098126593,
+      "pairedHoldoutPersonHours": -0.4724702381,
+      "singleOracleTotalRegret": 0.75098126593,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-031",
+      "zoneCount": 3,
+      "objective": "fair",
+      "candidateCount": 154,
+      "pairedExactPersonHours": 0,
+      "pairedHoldoutPersonHours": 0,
+      "singleOracleTotalRegret": 0.0106794683571,
+      "phaseMeanOracleTotalRegret": 0.0106794683571,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4944,
+      "productionEvaluations": 309,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.0010679468357142063,
+        "weakestDifference": 0
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 2,
+        "firstDifference": -0.0010679468357142063,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "singleWeakestDeficit": 0,
+      "phaseMeanWeakestDeficit": 0
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-032",
+      "zoneCount": 2,
+      "objective": "total",
+      "candidateCount": 130,
+      "pairedExactPersonHours": 4.78226808152,
+      "pairedHoldoutPersonHours": 4.77109375,
+      "singleOracleTotalRegret": 0,
+      "phaseMeanOracleTotalRegret": 4.78226808152,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261
+    },
+    {
+      "seed": "0x6c8e9cf5",
+      "sourcePath": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "sceneId": "two-sail-6c8e9cf5-032",
+      "zoneCount": 2,
+      "objective": "fair",
+      "candidateCount": 130,
+      "pairedExactPersonHours": -0.722342101847,
+      "pairedHoldoutPersonHours": -0.8971354166,
+      "singleOracleTotalRegret": 0.722342101847,
+      "phaseMeanOracleTotalRegret": 0,
+      "singlePlaced": 2,
+      "phaseMeanPlaced": 2,
+      "oraclePlaced": 2,
+      "trainingEvaluations": 4176,
+      "productionEvaluations": 261,
+      "singleLeximinComparison": {
+        "comparison": -1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": -0.013891194266290374,
+        "weakestDifference": -0.013891194266290374
+      },
+      "phaseMeanLeximinComparison": {
+        "comparison": 0,
+        "firstDifferenceLevel": null,
+        "firstDifference": 0,
+        "weakestDifference": 0
+      },
+      "pairedLeximinComparison": {
+        "comparison": 1,
+        "firstDifferenceLevel": 1,
+        "firstDifference": 0.013891194266290374,
+        "weakestDifference": 0.013891194266290374
+      },
+      "singleWeakestDeficit": 0.0138911942663,
+      "phaseMeanWeakestDeficit": 0
+    }
+  ],
+  "sources": [
+    {
+      "path": "research/sampling/two-sail-phase-0xdecafbad-final.json",
+      "seed": "0xdecafbad",
+      "inputSha256": "3dda728563a3faf9728208c5596809455bc5736ddab1233b1a3b66aa78b1b5ce",
+      "sourceHashes": {
+        "research/sampling/two-sail-phase-study.mjs": "43358e1911813858505777bf191c02e8f007ef70bd199df5a55d93e8530d1d39",
+        "public/engine/analysis.mjs": "09d8d251d734649726df26fbde74de99994cefcac7303aad51e0c595fb77c21c",
+        "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
+        "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+        "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c",
+        "research/sampling/rectangle-reference.mjs": "f3beefb60f42662eb86404afea7a9ce056601fecd4fa2561cfe40be74988c154"
+      },
+      "sourceValidation": {
+        "research/sampling/two-sail-phase-study.mjs": {
+          "status": "current"
+        },
+        "public/engine/analysis.mjs": {
+          "status": "historical",
+          "commit": "b98ea152ee155a56f40276ea9f393f6c6bb1a931"
+        },
+        "public/engine/geometry.mjs": {
+          "status": "current"
+        },
+        "public/engine/solar.mjs": {
+          "status": "current"
+        },
+        "public/project.mjs": {
+          "status": "current"
+        },
+        "research/sampling/rectangle-reference.mjs": {
+          "status": "current"
+        }
+      }
+    },
+    {
+      "path": "research/sampling/two-sail-phase-0x6c8e9cf5-final.json",
+      "seed": "0x6c8e9cf5",
+      "inputSha256": "0884909f199b2ba0aa65aa245c54bf2da0afb41bcf19c131ea7ca1316dbfbee7",
+      "sourceHashes": {
+        "research/sampling/two-sail-phase-study.mjs": "43358e1911813858505777bf191c02e8f007ef70bd199df5a55d93e8530d1d39",
+        "public/engine/analysis.mjs": "09d8d251d734649726df26fbde74de99994cefcac7303aad51e0c595fb77c21c",
+        "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
+        "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+        "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c",
+        "research/sampling/rectangle-reference.mjs": "f3beefb60f42662eb86404afea7a9ce056601fecd4fa2561cfe40be74988c154"
+      },
+      "sourceValidation": {
+        "research/sampling/two-sail-phase-study.mjs": {
+          "status": "current"
+        },
+        "public/engine/analysis.mjs": {
+          "status": "historical",
+          "commit": "b98ea152ee155a56f40276ea9f393f6c6bb1a931"
+        },
+        "public/engine/geometry.mjs": {
+          "status": "current"
+        },
+        "public/engine/solar.mjs": {
+          "status": "current"
+        },
+        "public/project.mjs": {
+          "status": "current"
+        },
+        "research/sampling/rectangle-reference.mjs": {
+          "status": "current"
+        }
+      }
+    }
+  ]
+}
