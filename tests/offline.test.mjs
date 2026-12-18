@@ -171,7 +171,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
   assert.deepEqual(manifestedModules, productionModules, 'manifest must cover every production module, including offline.mjs');
-  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css'].sort());
+  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html'].sort());
   assert.ok(!manifestFiles.includes('sw.js'), 'the worker must not hash or cache itself');
   assert.ok(worker.ASSETS.includes('./'), 'root alias must remain available for offline navigation');
   assert.ok(manifestFiles.includes('offline.mjs'));
@@ -192,8 +192,11 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const html = await readFile(path.join(publicRoot, 'index.html'), 'utf8');
   assert.equal((html.match(/id="offline-panel"/g) ?? []).length, 1, 'offline preparation must have one discoverable control');
   assert.ok(html.indexOf('id="offline-panel"') < html.indexOf('class="model-strip"'), 'offline preparation must appear before the model canvas on first visit');
-  for (const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g)) {
-    assert.ok(worker.ASSET_URLS.includes(new URL(match[1], scopeUrl).href), `HTML references uncached resource ${match[1]}`);
+  for (const page of ['index.html', 'try.html']) {
+    const source = await readFile(path.join(publicRoot, page), 'utf8');
+    for (const match of source.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g)) {
+      assert.ok(worker.ASSET_URLS.includes(new URL(match[1], scopeUrl).href), `${page} references uncached resource ${match[1]}`);
+    }
   }
 });
 
@@ -251,7 +254,7 @@ function mountOfflineUi({ active, waiting = null, installing = null } = {}) {
           type: message.type,
           ready: true,
           version,
-          assetCount: 30
+          assetCount: 35
         } });
       }
     }
@@ -302,7 +305,7 @@ test('offline UI distinguishes a complete waiting edition from the active cached
     waiting: {
       postMessage(message, ports) {
         ports[0].peer.onmessage({ data: {
-          type: message.type, ready: true, version: 'newer-version', assetCount: 30
+          type: message.type, ready: true, version: 'newer-version', assetCount: 35
         } });
       }
     }

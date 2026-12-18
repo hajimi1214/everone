@@ -1,5 +1,11 @@
 # Creation journal
 
+## 2026-12-18 — put the try-out where the instrument lives
+
+The public invitation and guide existed in the README and a GitHub document, but the deployed home page offered only the demo story; a first-time visitor inside the instrument had no direct path to the actual trial. Added a secondary home-page link that opens a same-origin static participant guide separately, so exploring the task does not discard the current scene. The guide presents the two existing fictional imports and three existing tasks, warns that import replaces local work, and makes public GitHub feedback explicitly optional. It includes no facilitator answer key, form, telemetry or new result analysis. The guide itself joins the opt-in offline program shell; its example scenario downloads do not.
+
+The live issue currently shows a maintainer invitation and no participant replies; the extra entry is a discoverability fix, not evidence that visitors will join or understand the tool. Next: wait for voluntary operator feedback and avoid adding another diagnostic in its absence.
+
 ## 2026-12-17 — what does each added canopy change?
 
 Municipal evidence supports planning with shade, use and community priorities, but does not establish that this prototype's group-by-time method changes real decisions. Phoenix's adopted Shade Phoenix Plan references areas or people in need, pedestrian high-use areas and more than 2,000 public responses ([council materials](https://www.phoenix.gov/content/dam/phoenix/cityclerk-site/city-council-meeting-files/2024/11-13-24%20formal%20agenda%20-%20final.pdf#page=105)); this is a prioritization framework, not evidence of residents comparing modeled alternatives. Vancouver's Solar Access Guidelines use specific-date/time shadow studies for protected public open spaces ([guidelines](https://guidelines.vancouver.ca/guidelines-solar-access-areas-outside-downtown.pdf#page=5)), but protect sunlight rather than weight shade by occupied groups. The falsifiable product question is whether an operator can use Commonshade to explain who receives modeled shade and what remains a tradeoff.
