@@ -1076,7 +1076,7 @@ function temporalSensitivitySection(scene, temporalSensitivity, entries) {
         </tbody>
       </table>
     </div>
-    <p class="note">各步长差异是选定中点采样下的敏感性比较，不是误差界、置信区间或实测真值；较细步长不保证单调收敛或更接近现场。30 分钟仍是主分析默认值。</p>
+    <p class="note">各步长差异是选定中点采样下的敏感性比较，不是误差界、置信区间或实测真值；较细步长不保证单调收敛或更接近现场。30 分钟仍是主分析默认值。本节固定当前布局，不重新选址，因此不能证明优化器在其他步长下会选择同一位置。</p>
   </section>`;
 }
 
