@@ -26,6 +26,18 @@ test('participant guide contains the fictional tasks without exposing facilitato
   assert.match(tryout, /账号名称和评论会公开/);
   assert.doesNotMatch(tryout, /主持人|答案核对|29\.67|3\.30/);
 });
+
+test('visible model boundary discloses solar approximation and sample limits', () => {
+  const note = home.match(/<p class="method-note" id="method-note" hidden>([^<]+)<\/p>/)?.[1];
+
+  assert.ok(note);
+  assert.match(note, /NOAA 简化方程/);
+  assert.match(note, /不是 NREL SPA 高精度星历/);
+  assert.match(note, /太阳较低时/);
+  assert.match(note, /30 分钟和 2 米网格采样/);
+  assert.match(note, /不是实测值/);
+});
+
 test('optimizer action explains the selected priority and application consequences', () => {
   const consequence = home.match(/id="plan-consequence" role="note">([^<]+)/)?.[1];
 
