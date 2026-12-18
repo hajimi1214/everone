@@ -262,7 +262,9 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .site-dialog h2 { margin: 13px 0 5px; font-family: var(--display); font-size: 21px; font-weight: 610; letter-spacing: -.05em; }
 .dialog-copy { margin: 0 0 15px; color: #83887f; font-size: 9px; }
 .site-dialog .editor-field { margin-top: 11px; }
-.site-dialog .editor-field input { min-height: 34px; font-size: 11px; }
+.site-dialog .editor-field input, .site-dialog .editor-field select { min-height: 34px; font-size: 11px; }
+.site-dialog .editor-field select { width: 100%; padding: 4px 6px; border: 1px solid #e4e7dd; border-radius: 4px; color: #56695a; background: #fffefa; }
+.site-dialog .editor-note a { color: #65785b; }
 .dialog-grid { margin-top: 1px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
 .dialog-actions { margin-top: 17px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .dialog-cancel, .dialog-save { min-height: 32px; padding: 0 12px; border: 1px solid #e5e8df; border-radius: 5px; color: #748074; background: #fff; font-size: 9px; cursor: pointer; }
@@ -615,7 +617,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .editor-field input { min-height: 34px; font-size: 12px; }
 .editor-note, .delete-zone-button { font-size: 10px; }
 .toast { font-size: 12px; }
-.site-dialog .editor-field input { min-height: 38px; font-size: 13px; }
+.site-dialog .editor-field input, .site-dialog .editor-field select { min-height: 38px; font-size: 13px; }
 .dialog-copy, .dialog-cancel, .dialog-save { font-size: 12px; }
 .dialog-cancel, .dialog-save { min-height: 38px; }
 .placement-hint { font-size: 11px; }

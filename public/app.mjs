@@ -17,6 +17,7 @@ import { createRouteStudy } from './route-view.mjs';
 import { createMarginalView } from './marginal-view.mjs';
 import { createZonePatternStudy } from './zone-pattern-view.mjs';
 import { createFieldObservationView } from './field-observation-view.mjs';
+import { applyPlacePreset, placePresets } from './place-presets.mjs';
 import { createBlankTryDraft, loadTrySample, resolveTrySession } from './try-session.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -1558,6 +1559,8 @@ function removeSelectedObject() {
 
 function openSiteDialog() {
   const site = activeScene().site;
+  $('#site-place').value = '';
+  $('#site-place-status').textContent = '选择城市只会填入近似坐标与 UTC+8，可继续手动修改。';
   $('#site-date').value = site.date;
   $('#site-latitude').value = site.latitude;
   $('#site-longitude').value = site.longitude;
@@ -1566,6 +1569,35 @@ function openSiteDialog() {
   $('#site-width').value = state.scene.bounds.width;
   $('#site-depth').value = state.scene.bounds.depth;
   $('#site-dialog').showModal();
+}
+
+function appendPlaceOptions() {
+  const select = $('#site-place');
+  if (select.options.length > 1) return;
+  for (const place of placePresets) {
+    const option = document.createElement('option');
+    option.value = place.id;
+    option.textContent = place.name;
+    select.append(option);
+  }
+}
+
+function applySelectedPlace() {
+  const place = applyPlacePreset($('#site-place').value, {
+    latitude: $('#site-latitude'),
+    longitude: $('#site-longitude'),
+    utcOffset: $('#site-offset')
+  });
+  $('#site-place-status').textContent = place
+    ? `已填入${place.name}的城市参照点与 UTC+8；不是具体场址，可继续手动微调。`
+    : '不选择城市时，继续手动填写坐标与 UTC 偏移。';
+}
+
+function returnToManualPlace() {
+  const select = $('#site-place');
+  if (!select.value) return;
+  select.value = '';
+  $('#site-place-status').textContent = '经纬度已手动修改；UTC 偏移仍按上方所填值，请核对。';
 }
 
 function saveSite(event) {
@@ -2213,6 +2245,11 @@ function bind() {
     }
   });
   $('#location-button').addEventListener('click', openSiteDialog);
+  appendPlaceOptions();
+  $('#site-place').addEventListener('change', applySelectedPlace);
+  ['#site-latitude', '#site-longitude'].forEach((selector) => {
+    $(selector).addEventListener('input', returnToManualPlace);
+  });
   $('#site-dialog').addEventListener('click', (event) => { if (event.target === $('#site-dialog')) $('#site-dialog').close(); });
   $('#site-form').addEventListener('submit', saveSite);
   $('#cancel-site').addEventListener('click', () => $('#site-dialog').close());

@@ -405,6 +405,11 @@
         <label class="editor-field" for="site-date">计算的本地日期
           <input id="site-date" type="date" required />
         </label>
+        <label class="editor-field" for="site-place">附近的大城市 · 近似参照点
+          <select id="site-place" aria-describedby="site-place-note site-place-status"><option value="">不选，手动输入坐标</option></select>
+        </label>
+        <p class="editor-note" id="site-place-note">城市点不是具体场址；可用它起步，再手动微调。名单仅含中国大城市（UTC+8）。坐标来源：<a href="https://www.geonames.org/CN/largest-cities-in-china.html" target="_blank" rel="noopener">GeoNames</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>）。</p>
+        <p class="editor-note" id="site-place-status" role="status" aria-live="polite">不选城市时，继续手动填写坐标与 UTC 偏移。</p>
         <div class="dialog-grid">
           <label class="editor-field" for="site-latitude">纬度
             <input id="site-latitude" type="number" min="-90" max="90" step="0.01" required />
