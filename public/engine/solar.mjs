@@ -15,7 +15,10 @@ function dayOfYear(date) {
     throw new RangeError('site.date is not a calendar date');
   }
 
-  return monthLengths.slice(0, month - 1).reduce((sum, length) => sum + length, day);
+  return {
+    ordinal: monthLengths.slice(0, month - 1).reduce((sum, length) => sum + length, day),
+    daysInYear: leapYear ? 366 : 365
+  };
 }
 
 function finiteSiteValue(site, key, minimum, maximum) {
@@ -30,12 +33,12 @@ export function sunPosition(site, hour) {
   const latitude = finiteSiteValue(site, 'latitude', -90, 90) * radians;
   const longitude = finiteSiteValue(site, 'longitude', -180, 180);
   const utcOffset = finiteSiteValue(site, 'utcOffset', -14, 14);
-  const ordinal = dayOfYear(site.date);
+  const { ordinal, daysInYear } = dayOfYear(site.date);
   if (!Number.isFinite(hour) || hour < 0 || hour > 24) {
     throw new RangeError('hour must be between 0 and 24 local civil hours');
   }
 
-  const gamma = 2 * Math.PI / 365 * (ordinal - 1 + (hour - 12) / 24);
+  const gamma = 2 * Math.PI / daysInYear * (ordinal - 1 + (hour - 12) / 24);
   const equationOfTime = 229.18 * (
     0.000075
     + 0.001868 * Math.cos(gamma)

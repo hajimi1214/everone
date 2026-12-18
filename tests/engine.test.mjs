@@ -52,6 +52,18 @@ test('NOAA-style solar vector matches a summer-solstice reference', () => {
   assert.ok(sun.azimuth > 170 && sun.azimuth < 190);
 });
 
+test('solar fractional year uses 366 days for leap-year dates', () => {
+  const sun = sunPosition({
+    latitude: 31.23,
+    longitude: 121.47,
+    utcOffset: 8,
+    date: '2024-12-31'
+  }, 12);
+
+  assert.ok(Math.abs(sun.altitude - 35.63373773875416) < 1e-9);
+  assert.ok(Math.abs(sun.azimuth - 180.96892240442466) < 1e-9);
+});
+
 test('solar vectors face east in the morning and west in the evening', () => {
   const morning = sunPosition(equinoxSite, 6.1);
   const evening = sunPosition(equinoxSite, 18.1);
