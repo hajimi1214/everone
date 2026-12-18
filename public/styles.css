@@ -862,3 +862,30 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .tryout-feedback p { max-width: 660px; color: #65746b; font-size: 12px; line-height: 1.85; }
 .tryout-return { margin: 21px 0 0; }
 @media (max-width: 540px) { .tryout-header { min-height: 52px; padding: 0 5%; } .tryout-page { width: 90%; padding-top: 32px; } .tryout-step { padding: 15px 16px; } .tryout-feedback { padding: 16px; } }
+
+.field-observation-card { margin-top: 14px; padding: 16px 18px; border: 1px solid #d8d6c3; border-radius: 10px; background: #f8f7ee; }
+.field-observation-card > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #6b654d; cursor: pointer; font-size: 15px; }
+.field-observation-card > summary::marker { color: #9b8e64; }
+.field-observation-card > summary small { color: #91866b; font-size: 9px; letter-spacing: .11em; white-space: nowrap; }
+.field-observation-intro, .field-observation-note { margin: 12px 0; color: #77745f; font-size: 11px; line-height: 1.8; }
+.field-observation-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 9px; }
+.field-observation-form label { min-width: 0; color: #7c7964; font-size: 10px; }
+.field-observation-form select, .field-observation-form input, .field-observation-form textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px 7px; border: 1px solid #d6d5c1; border-radius: 5px; color: #565844; background: #fffef7; font: inherit; font-size: 11px; }
+.field-observation-form textarea { resize: vertical; line-height: 1.5; }
+.field-observation-note-label { grid-column: 1 / -1; }
+.field-observation-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px; }
+.field-observation-actions button, .field-observation-remove { min-height: 32px; padding: 6px 10px; border: 1px solid #cfcdb5; border-radius: 5px; color: #6b654d; background: #f2f1e3; font: inherit; font-size: 10px; cursor: pointer; }
+.field-observation-actions button:first-child { border-color: #9e9872; color: #fffef3; background: #817c5b; }
+.field-observation-actions button:disabled, .field-observation-remove:disabled { opacity: .5; cursor: default; }
+.field-observation-status { margin: 11px 0 0; color: #77745f; font-size: 10px; line-height: 1.7; }
+.field-observation-status[data-tone="working"] { color: #89774d; }
+.field-observation-status[data-tone="caution"] { padding: 8px; border-left: 2px solid #c19d6c; color: #8d6547; background: #f8efe3; }
+#field-observation-results { display: grid; gap: 8px; margin-top: 10px; }
+.field-observation-empty { margin: 0; color: #908d76; font-size: 10px; }
+.field-observation-item { padding: 10px 11px; border: 1px solid #e1dfca; border-radius: 6px; background: #fffef8; }
+.field-observation-item h3 { margin: 0 0 5px; color: #5c5e48; font-size: 12px; font-weight: 600; }
+.field-observation-item p { margin: 3px 0; color: #74745f; font-size: 10px; line-height: 1.7; }
+.field-observation-item .field-observation-note-text { color: #8c806b; }
+.field-observation-remove { min-height: 27px; margin-top: 5px; padding: 4px 8px; color: #82765e; background: #faf8ed; }
+.field-observation-card :focus-visible { outline: 2px solid #8d8864; outline-offset: 3px; }
+@media (max-width: 540px) { .field-observation-card { padding: 13px; } .field-observation-card > summary { align-items: flex-start; flex-direction: column; gap: 4px; } .field-observation-form { grid-template-columns: 1fr; } .field-observation-note-label, .field-observation-actions { grid-column: auto; } .field-observation-actions button { flex: 1 1 30%; } }

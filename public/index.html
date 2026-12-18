@@ -191,6 +191,20 @@
           <div class="timeline-legend"><span><i class="legend-unoccupied"></i> 未占用</span><span><i class="legend-night"></i> 无日间直射</span><span class="timeline-gradient-label"><i></i> 遮蔽多 → 直射多</span></div>
           <p class="timeline-note">颜色是该活动区域的面积平均，不代表每个人都站在阴影里；人数与时段来自输入假设。</p>
         </section>
+        <details class="field-observation-card" id="field-observation-card">
+          <summary><span>把现场看到的，和模型分开记</span><small>FIELD CHECK / MODEL + PLACE</small></summary>
+          <p class="field-observation-intro">现场观察是另一种证据，不会改写日照计算。选一群人和时刻，记下你实际看到的状态；页面同时保留同一时段的模型快照。</p>
+          <form id="field-observation-form" novalidate>
+            <label for="field-observation-zone">活动组<select id="field-observation-zone"></select></label>
+            <label for="field-observation-time">现场时刻<input id="field-observation-time" type="time" min="06:00" max="20:00" step="1800" value="12:00" required /></label>
+            <label for="field-observation-state">现场状态<select id="field-observation-state"><option value="sun">直晒较多</option><option value="mixed">明暗混合</option><option value="shade">遮蔽较多</option><option value="unknown">无法判断</option></select></label>
+            <label class="field-observation-note-label" for="field-observation-note">补充说明（可选）<textarea id="field-observation-note" maxlength="500" rows="2" placeholder="例如：树冠只遮住靠北一侧"></textarea></label>
+            <div class="field-observation-actions"><button id="field-observation-submit" type="submit">记下这一条</button><button id="field-observation-export" type="button" disabled>导出现场记录</button><button id="field-observation-clear" type="button" disabled>清空本页</button></div>
+          </form>
+          <p id="field-observation-status" class="field-observation-status" role="status" aria-live="polite">记录你的观察，不修改模型。</p>
+          <div id="field-observation-results"></div>
+          <p class="field-observation-note">记录只留在当前标签页，不写入场景 JSON、本机项目或方案报告；导出是另一个明确的 JSON 文件。请不要在备注中写姓名、精确地址或访客资料。刷新前如需保留，请先导出。</p>
+        </details>
         <section class="occupancy-window-card" aria-labelledby="occupancy-window-title">
           <div class="timeline-heading"><div><span class="panel-kicker">SAME PEOPLE / SAME DURATION</span><h2 id="occupancy-window-title">如果活动能换个时间？</h2></div></div>
           <p class="timeline-intro">只移动一群人的活动时段，人数、停留时长和场地设施保持不变。看看当前摆法下，哪些同样日照时长的窗口会更阴凉。</p>

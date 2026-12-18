@@ -126,7 +126,11 @@ Date previews also allow read-only occupancy-window comparison using the preview
 
 The standalone report accepts an optional completed occupancy-window result for the scene it reports. It validates the selected zone, status, current window, sampling basis, candidate boundaries, durations and derived changes before rendering a script-free table. Reports preserve the current row and all returned candidates, including unchanged and worse windows; preview reports label the comparison read-only. Starting a new comparison disables export until the result is complete.
 
+`public/field-observation-view.mjs`: the optional “现场核对” panel records a user's observation for one existing activity group at a half-hour local time as `sun|mixed|shade|unknown`, with an optional note of at most 500 characters. It shows the observation beside the matching baseline/proposal timeline slot without classifying the observation as correct, changing the solar model, or inferring temperature, UV, health, safety, walkability or individual exposure. Records are session-only, are cleared after a validated scene replacement, are disabled during calculations and date preview, never enter scene JSON, local project storage, undo, or the HTML report, and require an explicit separate JSON export to persist. The export carries only scene ID/title/date/UTC offset and observation fields, not coordinates or the full scene. Failed scene imports leave existing records untouched because replacement occurs only after complete validation.
+
 ## Evidence and limits
+
+The field-observation lane is motivated by the NSW Cancer Institute's [Shade audit worksheet](https://www.cancer.nsw.gov.au/getmedia/33ebecb2-2cd2-440c-b84a-fd9a7af3152f/4-2-1-f-Shade-audit.pdf), which describes a five-step audit beginning with determining site usage patterns. That source supports the separation of usage/observation from a modeled proposal; it does not validate Commonshade, its solar approximation, or any participant comprehension claim.
 
 ## Deliberate offline reopening
 

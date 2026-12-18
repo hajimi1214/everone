@@ -16,6 +16,7 @@ import { createLayoutStudy } from './layout-study-view.mjs';
 import { createRouteStudy } from './route-view.mjs';
 import { createMarginalView } from './marginal-view.mjs';
 import { createZonePatternStudy } from './zone-pattern-view.mjs';
+import { createFieldObservationView } from './field-observation-view.mjs';
 import { createBlankTryDraft, loadTrySample, resolveTrySession } from './try-session.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -89,6 +90,7 @@ const state = {
   layoutStudy: null,
   routeStudy: null,
   zonePatternStudy: null,
+  fieldObservationView: null,
   siteDialog: null
 };
 
@@ -178,6 +180,7 @@ function replaceScene(nextScene, message = '', remember = true, configure = null
   if (remember) rememberScene();
   state.planRequestId += 1;
   state.scene = acceptedScene;
+  state.fieldObservationView?.clear('场景条件已变化；旧的现场记录已清除。');
   clearFacilityRemoval('场地条件已变化；旧的逐设施反事实已清除。');
   state.selectedId = null;
   state.placing = null;
@@ -494,6 +497,7 @@ function renderWorld() {
   state.world.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline, route: state.routeStudy?.render() ?? null });
   updateSunReadout();
   renderTimeline();
+  state.fieldObservationView?.render();
   state.zonePatternStudy?.render();
   const selected = [...scene.objects, ...scene.zones].find((item) => item.id === state.selectedId);
   const chip = $('#selection-chip');
@@ -1590,6 +1594,29 @@ function exportCurrent() {
   } catch (error) { notify(error.message || '场景导出失败'); }
 }
 
+function exportFieldObservations(observations, scene) {
+  const payload = {
+    format: 'commonshade-field-observations',
+    formatVersion: 1,
+    context: {
+      sceneId: scene.id,
+      sceneTitle: scene.title,
+      date: scene.site.date,
+      utcOffset: scene.site.utcOffset
+    },
+    observations: observations.map(({ id, sceneId, date, zoneId, zoneLabel, hour, state, stateLabel, note }) => ({
+      id, sceneId, date, zoneId, zoneLabel, hour, state, stateLabel, note
+    }))
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${scene.id || 'commonshade'}-现场记录.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 0);
+  notify('现场记录已导出；它没有写入场景 JSON。');
+}
+
 async function importFile(file) {
   if (!file) return;
   try {
@@ -2237,6 +2264,15 @@ async function start() {
         $('#hour-slider').value = hour;
         renderWorld();
       }
+    });
+    state.fieldObservationView = createFieldObservationView({
+      document,
+      getScene: activeScene,
+      getTimeline: () => state.timeline,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy
+        || state.temporalSensitivityBusy || state.optimizerSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
+      isPreview: () => state.calendarPreview !== null,
+      onExport: exportFieldObservations
     });
     bind();
     createExperience({ document, compute, onAdopt: adoptExperience, temporary: state.trySession.mode === 'temporary' });
