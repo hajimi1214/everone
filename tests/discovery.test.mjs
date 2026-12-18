@@ -55,3 +55,8 @@ test('optimizer alternatives label switching as applying the selected layout', (
   assert.match(app, /state\.appliedObjective === objective \? '正在画布上' : '应用这版摆法 ↗'/);
   assert.match(app, /state\.appliedObjective === 'floor' \? '正在画布上' : '应用这版摆法 ↗'/);
 });
+
+test('empty activity state names the available add path', () => {
+  assert.match(app, /还没有活动区域；点击下方“添加一群人”，再填写名称、人数和时段。/);
+  assert.doesNotMatch(app, /还没有活动区域；在沙盘里放一块，或点击下方添加。/);
+});

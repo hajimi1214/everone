@@ -570,7 +570,7 @@ function renderActivities() {
   if (!state.scene.zones.length) {
     const empty = document.createElement('p');
     empty.className = 'group-helper';
-    empty.textContent = '还没有活动区域；在沙盘里放一块，或点击下方添加。';
+    empty.textContent = '还没有活动区域；点击下方“添加一群人”，再填写名称、人数和时段。';
     list.append(empty);
   }
   const footnote = $('.score-footnote');
