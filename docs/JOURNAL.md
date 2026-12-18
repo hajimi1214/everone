@@ -1,5 +1,11 @@
 # Creation journal
 
+## 2026-12-18 — name the layout-changing action
+
+Tracing the main optimizer control showed that “比较方案选择” did more than compare: it calculated two policies, immediately replaced all added facilities with the selected policy, and saved the result locally. The choice cards also said “查看摆法” although selecting one applied it. A quiet seven-pixel caption did not disclose replacement, session-only undo or the need to export first.
+
+Renamed the primary control “计算并应用当前优先方案,” connected it accessibly to a readable pre-action note that explains replacement, local persistence, undo expiry after reload, export, and the no-apply minimum-shade failure. Result cards now say “应用这版摆法.” This is a reversible wording/layout correction, not evidence that any user previously misunderstood the action. Next: use real try-outs to learn whether this notice is sufficiently visible before someone changes a saved layout.
+
 ## 2026-12-18 — put the try-out where the instrument lives
 
 The public invitation and guide existed in the README and a GitHub document, but the deployed home page offered only the demo story; a first-time visitor inside the instrument had no direct path to the actual trial. Added a secondary home-page link that opens a same-origin static participant guide separately, so exploring the task does not discard the current scene. The guide presents the two existing fictional imports and three existing tasks, warns that import replaces local work, and makes public GitHub feedback explicitly optional. It includes no facilitator answer key, form, telemetry or new result analysis. The guide itself joins the opt-in offline program shell; its example scenario downloads do not.

@@ -1656,7 +1656,7 @@ function renderAlternatives() {
     button.className = 'tradeoff-option';
     button.setAttribute('aria-pressed', String(state.appliedObjective === objective));
     button.setAttribute('aria-label', `采用${titles[objective]}的摆法`);
-    button.innerHTML = `<h3>${titles[objective]}</h3><strong>${formatNumber(result.comparison.avoidedPersonHours)}</strong><small>相较现状少的直晒人时</small><div class="tradeoff-zone-list"></div><div class="tradeoff-foot"><span>最弱组 ${formatNumber(activeMinimum(result) * 100)}% 遮蔽</span><b>${state.appliedObjective === objective ? '正在画布上' : '查看摆法 ↗'}</b></div>`;
+    button.innerHTML = `<h3>${titles[objective]}</h3><strong>${formatNumber(result.comparison.avoidedPersonHours)}</strong><small>相较现状少的直晒人时</small><div class="tradeoff-zone-list"></div><div class="tradeoff-foot"><span>最弱组 ${formatNumber(activeMinimum(result) * 100)}% 遮蔽</span><b>${state.appliedObjective === objective ? '正在画布上' : '应用这版摆法 ↗'}</b></div>`;
     const rows = result.comparison.proposal.zones.map((zoneResult) => {
       const zone = state.scene.zones.find((candidate) => candidate.id === zoneResult.id);
       const row = document.createElement('span');
@@ -1711,7 +1711,7 @@ function makeFloorOption(result, { diagnostic = false, bestRatio = null } = {}) 
     && state.scene.zones.find((source) => source.id === zone.id)?.people > 0);
   const minimum = active.length ? Math.min(...active.map((zone) => zone.shadeFraction)) : 0;
   const shownMinimum = (bestRatio ?? minimum) * 100;
-  button.innerHTML = `<h3>${diagnostic ? '最高可达布局 · 仅供诊断' : '先守住每组底线'}</h3><strong>${formatNumber(result.comparison.avoidedPersonHours)}</strong><small>相较现状少的直晒人时 · ${diagnostic ? '当前候选位置中的最佳可达' : `${result.count} 座设施`}</small><div class="tradeoff-zone-list"></div><div class="tradeoff-foot"><span>最弱组 ${formatNumber(shownMinimum)}% / 目标 ${formatNumber(state.floorResult.minimumShadeFraction * 100, 2)}%</span><b>${diagnostic ? '未达标 · 不会应用' : state.appliedObjective === 'floor' ? '正在画布上' : '查看摆法 ↗'}</b></div>`;
+  button.innerHTML = `<h3>${diagnostic ? '最高可达布局 · 仅供诊断' : '先守住每组底线'}</h3><strong>${formatNumber(result.comparison.avoidedPersonHours)}</strong><small>相较现状少的直晒人时 · ${diagnostic ? '当前候选位置中的最佳可达' : `${result.count} 座设施`}</small><div class="tradeoff-zone-list"></div><div class="tradeoff-foot"><span>最弱组 ${formatNumber(shownMinimum)}% / 目标 ${formatNumber(state.floorResult.minimumShadeFraction * 100, 2)}%</span><b>${diagnostic ? '未达标 · 不会应用' : state.appliedObjective === 'floor' ? '正在画布上' : '应用这版摆法 ↗'}</b></div>`;
   const rows = result.comparison.proposal.zones.map((zoneResult) => {
     const zone = state.scene.zones.find((candidate) => candidate.id === zoneResult.id);
     const row = document.createElement('span');

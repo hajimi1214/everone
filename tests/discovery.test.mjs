@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const tryout = await readFile(new URL('../public/try.html', import.meta.url), 'utf8');
+const app = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
 
 test('home page offers a distinct, low-pressure trial path beside the read-only story', () => {
   const entry = home.match(/<div class="experience-entry">([\s\S]*?)<\/div>/)?.[1];
@@ -24,4 +25,21 @@ test('participant guide contains the fictional tasks without exposing facilitato
   assert.ok(tryout.includes('href="https://github.com/hajimi1214/everone/issues/1"'));
   assert.match(tryout, /账号名称和评论会公开/);
   assert.doesNotMatch(tryout, /主持人|答案核对|29\.67|3\.30/);
+});
+test('optimizer action explains the selected priority and application consequences', () => {
+  const consequence = home.match(/id="plan-consequence" role="note">([^<]+)/)?.[1];
+
+  assert.match(home, /id="plan-button"[^>]*aria-describedby="plan-consequence"[^>]*>[\s\S]*?计算并应用当前优先方案/);
+  assert.ok(consequence);
+  assert.match(consequence, /替换当前新增设施/);
+  assert.match(consequence, /保存到本机/);
+  assert.match(consequence, /本页可撤销/);
+  assert.match(consequence, /刷新后无法撤销回旧摆法/);
+  assert.match(consequence, /先导出 JSON/);
+  assert.match(consequence, /底线未达标时不会应用/);
+});
+
+test('optimizer alternatives label switching as applying the selected layout', () => {
+  assert.match(app, /state\.appliedObjective === objective \? '正在画布上' : '应用这版摆法 ↗'/);
+  assert.match(app, /state\.appliedObjective === 'floor' \? '正在画布上' : '应用这版摆法 ↗'/);
 });

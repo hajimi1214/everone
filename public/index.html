@@ -260,8 +260,8 @@
             <p>只对有人且有日间占用的组设下限。按 30 分钟时间步长、2 米空间采样计算，最多搜索两座新设施；应用后自动检查 1 米与 0.5 米采样。这个比例是你的规划选择，不是安全或舒适标准。</p>
             <p id="shade-floor-count-warning" class="shade-floor-warning" hidden>当前底线搜索最多枚举两座设施，请把“最多新建几座”调到 1 或 2。</p>
           </div>
-          <button class="primary-action" id="plan-button" type="button"><span>比较方案选择</span><span class="action-arrow" aria-hidden="true">↗</span></button>
-          <p class="optimizer-caption">候选摆位与采样会限制结果；设施数量上限不是价格预算。</p>
+          <button class="primary-action" id="plan-button" type="button" aria-describedby="plan-consequence"><span>计算并应用当前优先方案</span><span class="action-arrow" aria-hidden="true">↗</span></button>
+          <p class="optimizer-caption" id="plan-consequence" role="note">会替换当前新增设施并保存到本机；本页可撤销，刷新后无法撤销回旧摆法。如需保留，请先导出 JSON。候选受摆位与采样限制；设施数量上限不是价格预算。底线未达标时不会应用。</p>
         </section>
 
         <section class="design-card group-card" aria-labelledby="groups-title">

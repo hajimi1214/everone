@@ -209,7 +209,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .primary-action:active { transform: translateY(1px); }
 .primary-action:disabled { opacity: .6; cursor: progress; }
 .action-arrow { font-size: 15px; font-weight: 450; }
-.optimizer-caption { margin: 7px 0 0; color: #99998e; font-size: 7px; text-align: center; }
+.optimizer-caption { margin: 8px 0 0; padding: 9px 11px; border-left: 2px solid #b58b55; border-radius: 0 5px 5px 0; color: #596959; background: #f1f1e8; font-size: 10px; line-height: 1.75; text-align: left; }
 .facility-options { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 10px; padding-bottom: 4px; }
 .facility-options .field-label-row { grid-column: 1 / -1; margin-bottom: 0; }
 .kind-label { color: #8c9185; font-size: 8px; }
@@ -591,7 +591,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .priority-switch strong { font-size: 12px; }
 .priority-switch small { font-size: 10px; }
 .primary-action { min-height: 44px; font-size: 12px; }
-.optimizer-caption { font-size: 9px; line-height: 1.7; }
+.optimizer-caption { font-size: 10px; line-height: 1.75; }
 .group-helper, .activity-details small, .activity-exposure, .add-zone-button { font-size: 10px; }
 .activity-details strong { font-size: 12px; }
 .activity-exposure span, .activity-add-row > span { font-size: 9px; }
