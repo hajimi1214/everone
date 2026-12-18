@@ -2205,15 +2205,24 @@ function bind() {
 }
 
 function showFatal(error) {
-  const target = $('#fatal-error');
+  const target = $('#app-startup');
+  document.body.classList.add('is-starting');
   target.hidden = false;
-  target.textContent = `这个本地原型没有成功启动。\n\n${error.message || error}`;
+  target.classList.add('has-error');
+  target.setAttribute('role', 'alert');
+  target.querySelector('strong').textContent = '场景没有启动';
+  $('#app-startup-message').textContent = error.message || error;
 }
 
 async function start() {
   try {
     state.trySession = resolveTrySession(window.location.search);
     if (state.trySession.mode === 'invalid') throw new Error(state.trySession.message);
+    $('#app-startup-message').textContent = state.trySession.mode === 'temporary'
+      ? state.trySession.kind === 'blank'
+        ? '正在创建临时空白草稿；不会读取或改写设备保存的场地。'
+        : '正在下载并完整校验虚构样例；失败时不会读取或改写设备保存的场地。'
+      : '正在读取并校验本机保存的场地…';
     state.scene = state.trySession.mode === 'temporary'
       ? state.trySession.kind === 'blank'
         ? createBlankTryDraft()
@@ -2301,6 +2310,9 @@ async function start() {
     renderActivities();
     syncPlacementButtons();
     renderWorld();
+    $('#main').setAttribute('aria-busy', 'false');
+    $('#app-startup').hidden = true;
+    document.body.classList.remove('is-starting');
     await requestAnalysis();
   } catch (error) { showFatal(error); throw error; }
 }

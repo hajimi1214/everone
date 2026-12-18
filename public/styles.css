@@ -25,6 +25,15 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { min-width: 320px; scroll-behavior: smooth; }
 body { min-width: 320px; min-height: 100vh; margin: 0; }
+body.is-starting { overflow: hidden; }
+body.is-starting > :not(#app-startup) { visibility: hidden; }
+.app-startup { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--paper); color: var(--ink); }
+.app-startup[hidden] { display: none; }
+.app-startup-card { width: min(420px, 100%); display: grid; justify-items: center; gap: 13px; padding: 36px 28px; border: 1px solid var(--hair); border-radius: 14px; background: var(--surface); text-align: center; box-shadow: 0 14px 44px #233a350b; }
+.app-startup-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #cdd8c7; border-radius: 50%; color: var(--forest); font-family: var(--display); font-size: 13px; font-weight: 650; }
+.app-startup-card strong { font-family: var(--display); font-size: 19px; font-weight: 600; }
+.app-startup-card > span:last-child { color: var(--muted); font-size: 12px; line-height: 1.8; }
+.app-startup.has-error .app-startup-mark { border-color: #dcaa9b; color: #7f3e2d; }
 button, input { font: inherit; }
 button { color: inherit; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #b26e4f; outline-offset: 3px; }

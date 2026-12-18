@@ -12,7 +12,14 @@
     <link rel="stylesheet" href="./styles.css" />
     <script type="module" src="./app.mjs"></script>
   </head>
-  <body>
+  <body class="is-starting">
+    <div id="app-startup" class="app-startup" role="status" aria-live="polite" aria-atomic="true">
+      <div class="app-startup-card">
+        <span class="app-startup-mark" aria-hidden="true">共荫</span>
+        <strong>正在打开共荫</strong>
+        <span id="app-startup-message">正在安全准备场景；完成后才会进入沙盘。</span>
+      </div>
+    </div>
     <header class="topbar">
       <a class="brand" href="#main" aria-label="共荫首页">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -31,7 +38,7 @@
       </div>
     </header>
 
-    <main id="main" class="layout">
+    <main id="main" class="layout" aria-busy="true">
       <section class="field-column" aria-labelledby="main-title">
         <div class="masthead-copy">
           <p class="eyebrow"><span>OPEN FIELD NOTE</span><span aria-hidden="true">·</span><span>01 / SHARING SHADE</span></p>

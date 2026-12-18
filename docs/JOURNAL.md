@@ -1,5 +1,9 @@
 # Creation journal
 
+## 2026-12-18 — keep the placeholder off the first frame
+
+A live first visit to `?try=removal-two-sails` briefly exposed the static ordinary-demo shell before the selected fixture had loaded and passed validation. The save guard already failed closed, but that first frame named the normal demo, showed local-mode controls and hid the temporary-session notice; it could confuse a participant or look actionable while no event handlers were ready. Added a neutral, accessible startup curtain with mode-specific copy, hid the placeholder until the validated scene is rendered, and keep startup failures on the curtain as an alert rather than revealing a substitute scene. The built-in browser confirmed a valid sample opens with the temporary label and an invalid selector produces only the error card. `npm test` passes 300/300, including a startup-order guard; offline shell fingerprint is `6c0df4b6f094`. This verifies startup presentation and fail-closed routing, not a user's saved-project contents or actual trial comprehension.
+
 ## 2026-12-18 — let a planner begin without inheriting the courtyard
 
 Current entry points offered either the fictional demonstration or imported samples; an operator starting their own scenario had to alter those assumptions. Public planning guidance such as [Shade Phoenix](https://www.phoenix.gov/content/dam/phoenix/heatsite/documents/BP_ShadePhoenixPlan_Report_031025_EN.pdf#page=43) varies its shade-cover guidance by exposure duration, forced waiting, activity intensity and occupancy. Those cover targets are not the same quantity as Commonshade's schedule-integrated, area-average direct-sun fraction, so no published percentages or priority categories were transplanted into this model.

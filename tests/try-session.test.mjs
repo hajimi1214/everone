@@ -84,3 +84,27 @@ test('main-app persistence keeps all scene saves behind the temporary-mode guard
   assert.match(html, /id="scene-persistence-note"/);
   assert.match(html, /href="\.\/\?draft=blank" target="_blank" rel="noopener"/);
 });
+
+test('startup hides the placeholder scene until the selected session is ready', async () => {
+  const app = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const styles = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const startup = app.slice(app.indexOf('async function start()'));
+  const sceneReady = startup.indexOf('state.scene = state.trySession.mode === \'temporary\'');
+  const initialSnapshot = startup.indexOf('state.tryInitialScene = structuredClone(state.scene)', sceneReady);
+  const renderReady = startup.indexOf("renderWorld();\n    $('#main').setAttribute('aria-busy', 'false');", initialSnapshot);
+  const reveal = startup.indexOf("$('#app-startup').hidden = true;", renderReady);
+  const analysis = startup.indexOf('await requestAnalysis();', reveal);
+
+  assert.match(html, /<body class="is-starting">/);
+  assert.match(html, /id="app-startup" class="app-startup" role="status"/);
+  assert.match(html, /<main id="main" class="layout" aria-busy="true">/);
+  assert.match(styles, /body\.is-starting > :not\(#app-startup\) \{ visibility: hidden; \}/);
+  assert.ok(sceneReady >= 0);
+  assert.ok(initialSnapshot > sceneReady);
+  assert.ok(renderReady > initialSnapshot);
+  assert.ok(reveal > renderReady);
+  assert.ok(analysis > reveal);
+  assert.match(startup, /正在下载并完整校验虚构样例/);
+  assert.match(app, /target\.setAttribute\('role', 'alert'\)/);
+});
