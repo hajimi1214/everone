@@ -1,0 +1,46 @@
+{
+  "format": "commonshade",
+  "formatVersion": 1,
+  "scene": {
+    "schemaVersion": 1,
+    "id": "zone-pattern-contrast",
+    "title": "镜像日照样例",
+    "site": {
+      "latitude": 0,
+      "longitude": 0,
+      "utcOffset": 0,
+      "date": "2026-03-20"
+    },
+    "bounds": {
+      "width": 20,
+      "depth": 20
+    },
+    "objects": [
+      {
+        "id": "trial-sail",
+        "kind": "sail",
+        "x": 7,
+        "z": 10,
+        "width": 2,
+        "depth": 6,
+        "height": 1,
+        "transmission": 0.25,
+        "added": true
+      }
+    ],
+    "zones": [
+      {
+        "id": "rest",
+        "label": "休憩区",
+        "color": "#6688aa",
+        "x": 10,
+        "z": 10,
+        "width": 8,
+        "depth": 2,
+        "people": 4,
+        "start": 10,
+        "end": 14
+      }
+    ]
+  }
+}
