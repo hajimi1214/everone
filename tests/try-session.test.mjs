@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { loadTrySample, resolveTrySession } from '../public/try-session.mjs';
+import { createBlankTryDraft, loadTrySample, resolveTrySession } from '../public/try-session.mjs';
+import { validateProject } from '../public/project.mjs';
 
 const examples = new Map([
   ['removal-two-sails', 'removal-two-sails.json'],
@@ -17,12 +18,31 @@ test('ordinary application URLs remain in saved-project mode', () => {
 
 test('temporary mode accepts only one allowlisted sample and never falls back to normal mode', () => {
   for (const [sample, file] of examples) {
-    assert.deepEqual(resolveTrySession(`?try=${sample}`), { mode: 'temporary', sample, file });
+    assert.deepEqual(resolveTrySession(`?try=${sample}`), { mode: 'temporary', kind: 'sample', sample, file });
   }
 
-  for (const search of ['?try=unknown', '?try=', '?try=removal-two-sails&try=removal-overlap']) {
+  for (const search of [
+    '?try=unknown', '?try=', '?try=removal-two-sails&try=removal-overlap',
+    '?draft=unknown', '?draft=blank&draft=blank', '?draft=blank&try=removal-two-sails'
+  ]) {
     assert.equal(resolveTrySession(search).mode, 'invalid');
   }
+  assert.deepEqual(resolveTrySession('?draft=blank'), { mode: 'temporary', kind: 'blank' });
+});
+
+test('blank draft is a valid empty scene with placeholder coordinates and no copied sample entities', async () => {
+  const first = createBlankTryDraft();
+  const second = createBlankTryDraft();
+
+  assert.deepEqual(validateProject(first), []);
+  assert.equal(first.title, '新建空白草稿');
+  assert.deepEqual(first.site, { latitude: 0, longitude: 0, utcOffset: 0, date: '2026-06-21' });
+  assert.deepEqual(first.bounds, { width: 48, depth: 34 });
+  assert.deepEqual(first.objects, []);
+  assert.deepEqual(first.zones, []);
+  first.bounds.width = 12;
+  assert.equal(second.bounds.width, 48);
+  await assert.rejects(loadTrySample(resolveTrySession('?draft=blank')), /链接无效/);
 });
 
 test('each temporary sample is fetched and fully validated before scene replacement', async () => {
@@ -57,7 +77,10 @@ test('main-app persistence keeps all scene saves behind the temporary-mode guard
   assert.match(persistence, /state\.trySession\?\.mode === 'temporary'/);
   assert.match(persistence, /if \(issues\.length\) throw/);
   assert.equal((app.match(/saveProject\(/g) ?? []).length, 1);
-  assert.match(app, /state\.scene = state\.trySession\.mode === 'temporary'\s*\? await loadTrySample\(state\.trySession\)\s*: makeScene\(\)/);
+  assert.match(app, /state\.scene = state\.trySession\.mode === 'temporary'\s*\? state\.trySession\.kind === 'blank'\s*\? createBlankTryDraft\(\)\s*: await loadTrySample\(state\.trySession\)\s*: makeScene\(\)/);
+  assert.match(app, /state\.tryInitialScene = structuredClone\(state\.scene\)/);
+  assert.match(app, /structuredClone\(state\.tryInitialScene\)/);
   assert.match(html, /不会读取或改写设备保存的场地/);
   assert.match(html, /id="scene-persistence-note"/);
+  assert.match(html, /href="\.\/\?draft=blank" target="_blank" rel="noopener"/);
 });

@@ -16,7 +16,7 @@ import { createLayoutStudy } from './layout-study-view.mjs';
 import { createRouteStudy } from './route-view.mjs';
 import { createMarginalView } from './marginal-view.mjs';
 import { createZonePatternStudy } from './zone-pattern-view.mjs';
-import { loadTrySample, resolveTrySession } from './try-session.mjs';
+import { createBlankTryDraft, loadTrySample, resolveTrySession } from './try-session.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -26,6 +26,7 @@ const zoneLabels = ['活动区', '社区花园', '临时等候'];
 const state = {
   scene: null,
   trySession: null,
+  tryInitialScene: null,
   layer: 'shadows',
   baseline: false,
   hour: 12,
@@ -255,19 +256,33 @@ function updateStaticText(resetDates = false) {
   const offsetMinutes = Math.round(Math.abs(site.utcOffset) * 60);
   const utcOffsetLabel = `UTC${site.utcOffset < 0 ? '−' : '+'}${String(Math.floor(offsetMinutes / 60)).padStart(2, '0')}:${String(offsetMinutes % 60).padStart(2, '0')}`;
   $('#calendar-time-basis').textContent = `${utcOffsetLabel} 固定偏移 · 本地 06:00–20:00 · 每 30 分钟、2 米区域采样。`;
-  $('#project-state').textContent = `${state.trySession?.mode === 'temporary' ? '临时试用' : state.calendarPreview ? '日期情景预览' : '本地原型'} · ${state.scene.title}`;
-  $('#export-button').title = state.trySession?.mode === 'temporary'
-    ? '单独导出当前临时试用场景为 JSON，不会改写本机保存的场地'
+  $('#project-state').textContent = `${state.trySession?.mode === 'temporary' ? '临时草稿' : state.calendarPreview ? '日期情景预览' : '本地原型'} · ${state.scene.title}`;
+  $('#scene-title').textContent = state.scene.title;
+  const temporarySession = state.trySession?.mode === 'temporary';
+  $('#temporary-session-note').hidden = !temporarySession;
+  $('#temporary-session-heading').textContent = state.trySession?.kind === 'blank'
+    ? '空白草稿 · 只在此标签页'
+    : '虚构样例 · 临时试用';
+  $('#temporary-session-copy').textContent = state.trySession?.kind === 'blank'
+    ? '不读取或改写设备保存的场地。初始地点、日期和 48×34 米边界都只是占位；先填写自己的场地条件，再添加活动区和设施。编辑只留在本页；刷新恢复空白草稿。需要保留请导出 JSON。'
+    : '不会读取或改写设备保存的场地。导入、编辑与撤销只在本页生效；刷新会重新载入链接样例。需要保留当前试用草稿，请用“导出场地”。离线缓存不包含样例文件。';
+  $('#reset-button').title = state.trySession?.mode === 'temporary'
+    ? state.trySession.kind === 'blank'
+      ? '恢复当前链接的空白草稿，不改写本机保存的场地'
+      : '恢复当前链接中的虚构样例，不改写本机保存的场地'
+    : '恢复一方小院的初始演示场景';
+  $('#export-button').title = temporarySession
+    ? '单独导出当前临时草稿为 JSON，不会改写本机保存的场地'
     : state.calendarPreview
       ? '导出当前日期与逐树透射率预览场景；完整跨日期假设请下载方案报告'
       : '导出当前本机场景';
-  $('#scene-title').textContent = state.scene.title;
-  $('#temporary-session-note').hidden = state.trySession?.mode !== 'temporary';
-  $('#scene-persistence-note').textContent = state.trySession?.mode === 'temporary'
-    ? '仅本页临时；刷新恢复样例'
+  $('#scene-persistence-note').textContent = temporarySession
+    ? state.trySession.kind === 'blank' ? '仅本页临时；刷新恢复空白草稿' : '仅本页临时；刷新恢复样例'
     : '你的场地 · 本机保存';
   $('#plan-consequence').textContent = `${state.trySession?.mode === 'temporary'
-    ? '试用编辑只留在本页；刷新会重新载入链接样例。需要保留请先导出 JSON。'
+    ? state.trySession.kind === 'blank'
+      ? '空白草稿编辑只留在本页；刷新会恢复空白起点。需要保留请先导出 JSON。'
+      : '试用编辑只留在本页；刷新会重新载入链接样例。需要保留请先导出 JSON。'
     : '会替换当前新增设施并保存到本机；本页可撤销，刷新后无法撤销回旧摆法。如需保留，请先导出 JSON。'}候选受摆位与采样限制；设施数量上限不是价格预算。底线未达标时不会应用。`;
   $('#site-coordinate').textContent = `${Math.abs(site.latitude).toFixed(2)}° ${site.latitude >= 0 ? 'N' : 'S'}　${Math.abs(site.longitude).toFixed(2)}° ${site.longitude >= 0 ? 'E' : 'W'}`;
   $('#site-date-readout').textContent = readableDate(site.date);
@@ -1903,7 +1918,9 @@ function renderCalendarTreeControls() {
 function renderCalendar() {
   $('#calendar-preview-note').hidden = !state.calendarPreview;
   $('#calendar-preview-note p').textContent = state.trySession?.mode === 'temporary'
-    ? '沙盘正在临时预览所选日期及树冠假设。继续编辑仍只更改本页试用草稿；刷新会重新载入链接样例。'
+    ? state.trySession.kind === 'blank'
+      ? '沙盘正在临时预览所选日期及树冠假设。继续编辑仍只更改本页空白草稿；刷新会恢复空白起点。'
+      : '沙盘正在临时预览所选日期及树冠假设。继续编辑仍只更改本页试用草稿；刷新会重新载入链接样例。'
     : '沙盘正在临时预览所选日期及树冠假设，本机原场地没有改写。导出带走当前预览；继续编辑会保存当前假设。';
   renderDateComparison($('#calendar-results'), activeScene(), state.calendar, (date) => {
     const entry = state.calendar?.entries.find((candidate) => candidate.date === date);
@@ -2160,9 +2177,21 @@ function bind() {
   $('#import-file').addEventListener('change', (event) => { importFile(event.target.files?.[0]); event.target.value = ''; });
   $('#reset-button').addEventListener('click', () => {
     const message = state.trySession?.mode === 'temporary'
-      ? '恢复到演示小院？当前试用草稿会被替换；如需保留，请先导出场景。'
+      ? state.trySession.kind === 'blank'
+        ? '恢复到空白草稿？当前临时改动会被替换；如需保留，请先导出场景。'
+        : '恢复到链接中的虚构样例？当前试用草稿会被替换；如需保留，请先导出场景。'
       : '恢复到演示小院？本机保存的布置会被替换；先导出场景可以保留。';
-    if (window.confirm(message)) replaceScene(cloneScene(sampleScene), '已恢复演示场景', true, () => state.routeStudy?.clear());
+    if (window.confirm(message)) {
+      const restored = state.trySession?.mode === 'temporary'
+        ? structuredClone(state.tryInitialScene)
+        : cloneScene(sampleScene);
+      const label = state.trySession?.mode === 'temporary' && state.trySession.kind === 'blank'
+        ? '已恢复空白草稿'
+        : state.trySession?.mode === 'temporary'
+          ? '已恢复链接中的虚构样例'
+          : '已恢复演示场景';
+      replaceScene(restored, label, true, () => state.routeStudy?.clear());
+    }
   });
   $('#location-button').addEventListener('click', openSiteDialog);
   $('#site-dialog').addEventListener('click', (event) => { if (event.target === $('#site-dialog')) $('#site-dialog').close(); });
@@ -2186,8 +2215,11 @@ async function start() {
     state.trySession = resolveTrySession(window.location.search);
     if (state.trySession.mode === 'invalid') throw new Error(state.trySession.message);
     state.scene = state.trySession.mode === 'temporary'
-      ? await loadTrySample(state.trySession)
+      ? state.trySession.kind === 'blank'
+        ? createBlankTryDraft()
+        : await loadTrySample(state.trySession)
       : makeScene();
+    if (state.trySession.mode === 'temporary') state.tryInitialScene = structuredClone(state.scene);
     state.worker = createWorker();
     state.marginalView = createMarginalView({ document });
     state.timelineView = createTimelineView($('#timeline-view'), {
