@@ -1,4 +1,4 @@
-const VERSION = 'b13701ec69ef';
+const VERSION = 'e4385e6653a8';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -37,6 +37,7 @@ const ASSETS = [
   './styles.css',
   './timeline-view.mjs',
   './try.html',
+  './try-session.mjs',
   './worker.mjs',
   './world.mjs',
   './zone-pattern-view.mjs'

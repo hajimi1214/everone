@@ -21,7 +21,7 @@ function changeLabel(value) {
   return `遮蔽${value > 0 ? '增加' : '减少'} ${amount < 0.1 ? '<0.1' : number(amount)} 个百分点`;
 }
 
-export function createExperience({ document, compute, onAdopt }) {
+export function createExperience({ document, compute, onAdopt, temporary = false }) {
   const find = (selector) => document.querySelector(selector);
   const dialog = find('#experience-dialog');
   let generation = 0;
@@ -118,6 +118,9 @@ export function createExperience({ document, compute, onAdopt }) {
 
   function requestAdoption() {
     if (!session) return;
+    find('#experience-handoff-note').textContent = temporary
+      ? '接手会用这座虚构小院和当前单棚方案替换本页试用草稿，不改写设备保存的场地。本页可连续撤销；刷新会重新载入试用链接中的样例。若要保留当前场景，请先导出 JSON。'
+      : '接手会用这座虚构小院和当前单棚方案替换本机场景，结果立即保存到本机。可在本页连续撤销；刷新后无法撤销回原场景。若要保留当前场地，请先导出，再继续。';
     find('#experience-handoff').hidden = false;
     find('#experience-handoff-cancel').focus();
   }

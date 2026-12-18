@@ -48,6 +48,10 @@
             </button>
           </div>
           <div class="experience-entry"><button id="experience-open" type="button">先看一座棚的故事 <span aria-hidden="true">↗</span></button><span>只读观看；接手时再确认替换场地</span><a class="experience-entry-link" href="./try.html" target="_blank" rel="noopener">参加 7 分钟试用 ↗</a><a class="experience-entry-link" href="https://github.com/hajimi1214/everone/issues/1" target="_blank" rel="noopener">自愿反馈 · GitHub 评论公开 ↗</a></div>
+          <section class="temporary-session-note" id="temporary-session-note" role="status" hidden>
+            <strong>临时试用 · 只在此标签页</strong>
+            <span>不会读取或改写设备保存的场地。导入、编辑与撤销只在本页生效；刷新会重新载入链接样例。需要保留当前试用草稿，请用“导出场地”。离线缓存不包含样例文件。</span>
+          </section>
           <details class="offline-panel" id="offline-panel">
             <summary><span>准备这台设备离线打开</span><small>OPTIONAL / PROGRAM ONLY</small></summary>
             <p>首次准备需要联网下载程序文件；仅缓存共荫应用，不读取或保存场地数据。准备好后可断网重开此应用。浏览器可能清理缓存；它不是场景备份，请另行导出 JSON。</p>
@@ -305,7 +309,7 @@
             <button type="button" class="dialog-save object-apply" id="apply-zone">应用活动假设</button>
             <button type="button" class="delete-zone-button" id="delete-zone">移除这个活动区域</button>
           </section>
-          <div class="activity-add-row"><button type="button" id="add-zone" class="add-zone-button"><span aria-hidden="true">＋</span> 添加一群人</button><span>你的场地 · 本机保存</span></div>
+          <div class="activity-add-row"><button type="button" id="add-zone" class="add-zone-button"><span aria-hidden="true">＋</span> 添加一群人</button><span id="scene-persistence-note">你的场地 · 本机保存</span></div>
         </section>
 
         <section class="design-card object-editor" id="object-editor" aria-labelledby="object-editor-title" hidden>
@@ -358,7 +362,7 @@
         </div>
       </div>
       <div id="experience-handoff" class="experience-handoff" hidden>
-        <p>接手会用这座虚构小院和当前单棚方案替换本机场景，结果立即保存到本机。可在本页连续撤销；刷新后无法撤销回原场景。若要保留当前场地，请先导出，再继续。</p>
+        <p id="experience-handoff-note">接手会用这座虚构小院和当前单棚方案替换本机场景，结果立即保存到本机。可在本页连续撤销；刷新后无法撤销回原场景。若要保留当前场地，请先导出，再继续。</p>
         <div><button id="experience-handoff-cancel" class="text-button" type="button">再看看演示</button><button id="experience-handoff-confirm" class="dialog-save" type="button">替换场地，开始试摆</button></div>
       </div>
       <div class="experience-footer"><span id="experience-resource">临时只读示例 · 不保存、不替换场地</span><div><button id="experience-adopt" class="experience-adopt" type="button" disabled>接着改这座棚 ↗</button><button id="experience-done" class="dialog-save" type="button">回到我的场地</button></div></div>

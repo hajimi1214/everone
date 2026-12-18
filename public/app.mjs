@@ -16,6 +16,7 @@ import { createLayoutStudy } from './layout-study-view.mjs';
 import { createRouteStudy } from './route-view.mjs';
 import { createMarginalView } from './marginal-view.mjs';
 import { createZonePatternStudy } from './zone-pattern-view.mjs';
+import { loadTrySample, resolveTrySession } from './try-session.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -24,6 +25,7 @@ const zoneColors = ['#d5815a', '#d5ae67', '#819d9c', '#8c89aa', '#789d78'];
 const zoneLabels = ['活动区', '社区花园', '临时等候'];
 const state = {
   scene: null,
+  trySession: null,
   layer: 'shadows',
   baseline: false,
   hour: 12,
@@ -98,6 +100,15 @@ function makeScene() {
   return issues.length === 0 ? candidate : cloneScene(sampleScene);
 }
 
+function persistScene(scene) {
+  if (state.trySession?.mode === 'temporary') {
+    const issues = validateProject(scene);
+    if (issues.length) throw new Error(`临时场景没有更新：${issues[0].path} ${issues[0].message}`);
+    return;
+  }
+  saveProject(scene);
+}
+
 function formatHour(hour) {
   const totalMinutes = Math.round(hour * 60);
   const hours = Math.floor(totalMinutes / 60);
@@ -161,7 +172,7 @@ function replaceScene(nextScene, message = '', remember = true, configure = null
     return false;
   }
   const acceptedScene = structuredClone(nextScene);
-  try { saveProject(acceptedScene); }
+  try { persistScene(acceptedScene); }
   catch (error) { notify(error.message || '无法保存；当前布置保持不变'); return false; }
   if (remember) rememberScene();
   state.planRequestId += 1;
@@ -244,11 +255,20 @@ function updateStaticText(resetDates = false) {
   const offsetMinutes = Math.round(Math.abs(site.utcOffset) * 60);
   const utcOffsetLabel = `UTC${site.utcOffset < 0 ? '−' : '+'}${String(Math.floor(offsetMinutes / 60)).padStart(2, '0')}:${String(offsetMinutes % 60).padStart(2, '0')}`;
   $('#calendar-time-basis').textContent = `${utcOffsetLabel} 固定偏移 · 本地 06:00–20:00 · 每 30 分钟、2 米区域采样。`;
-  $('#project-state').textContent = `${state.calendarPreview ? '日期情景预览' : '本地原型'} · ${state.scene.title}`;
-  $('#export-button').title = state.calendarPreview
-    ? '导出当前日期与逐树透射率预览场景；完整跨日期假设请下载方案报告'
-    : '导出当前本机场景';
+  $('#project-state').textContent = `${state.trySession?.mode === 'temporary' ? '临时试用' : state.calendarPreview ? '日期情景预览' : '本地原型'} · ${state.scene.title}`;
+  $('#export-button').title = state.trySession?.mode === 'temporary'
+    ? '单独导出当前临时试用场景为 JSON，不会改写本机保存的场地'
+    : state.calendarPreview
+      ? '导出当前日期与逐树透射率预览场景；完整跨日期假设请下载方案报告'
+      : '导出当前本机场景';
   $('#scene-title').textContent = state.scene.title;
+  $('#temporary-session-note').hidden = state.trySession?.mode !== 'temporary';
+  $('#scene-persistence-note').textContent = state.trySession?.mode === 'temporary'
+    ? '仅本页临时；刷新恢复样例'
+    : '你的场地 · 本机保存';
+  $('#plan-consequence').textContent = `${state.trySession?.mode === 'temporary'
+    ? '试用编辑只留在本页；刷新会重新载入链接样例。需要保留请先导出 JSON。'
+    : '会替换当前新增设施并保存到本机；本页可撤销，刷新后无法撤销回旧摆法。如需保留，请先导出 JSON。'}候选受摆位与采样限制；设施数量上限不是价格预算。底线未达标时不会应用。`;
   $('#site-coordinate').textContent = `${Math.abs(site.latitude).toFixed(2)}° ${site.latitude >= 0 ? 'N' : 'S'}　${Math.abs(site.longitude).toFixed(2)}° ${site.longitude >= 0 ? 'E' : 'W'}`;
   $('#site-date-readout').textContent = readableDate(site.date);
   $('#site-dialog-title').textContent = `换一个日子和地点`;
@@ -1472,7 +1492,7 @@ function moveEntity(id, x, z) {
   updated.x = x;
   updated.z = z;
   if (validateProject(next).length) return;
-  try { saveProject(next); }
+  try { persistScene(next); }
   catch (error) { notify(error.message || '场景未能保存到本机'); return; }
   const now = Date.now();
   if (state.lastMoveId !== id || now - state.lastMoveAt > 500) rememberScene();
@@ -1617,7 +1637,7 @@ function applyAlternative(objective, remember = true) {
   if (objective === 'floor' && state.floorResult?.status !== 'feasible') return;
   const next = structuredClone(activeScene());
   next.objects = structuredClone(result.objects);
-  saveProject(next);
+  persistScene(next);
   if (remember) rememberScene();
   state.scene = next;
   clearFacilityRemoval('设施方案已变；旧的逐设施反事实已清除。');
@@ -1882,6 +1902,9 @@ function renderCalendarTreeControls() {
 
 function renderCalendar() {
   $('#calendar-preview-note').hidden = !state.calendarPreview;
+  $('#calendar-preview-note p').textContent = state.trySession?.mode === 'temporary'
+    ? '沙盘正在临时预览所选日期及树冠假设。继续编辑仍只更改本页试用草稿；刷新会重新载入链接样例。'
+    : '沙盘正在临时预览所选日期及树冠假设，本机原场地没有改写。导出带走当前预览；继续编辑会保存当前假设。';
   renderDateComparison($('#calendar-results'), activeScene(), state.calendar, (date) => {
     const entry = state.calendar?.entries.find((candidate) => candidate.date === date);
     if (!entry) return;
@@ -1904,7 +1927,7 @@ function renderCalendar() {
     renderActivities();
     renderWorld();
     renderCalendar();
-    requestAnalysis(`临时预览 ${date}，设施位置与本机原场地保持不变`);
+    requestAnalysis(`临时预览 ${date}，设施位置与${state.trySession?.mode === 'temporary' ? '当前试用草稿' : '本机原场地'}保持不变`);
   });
 }
 
@@ -1922,7 +1945,7 @@ function returnFromCalendarPreview() {
   renderActivities();
   renderWorld();
   renderCalendar();
-  requestAnalysis('已回到本机保存的原场地');
+  requestAnalysis(state.trySession?.mode === 'temporary' ? '已回到当前临时试用场景' : '已回到本机保存的原场地');
 }
 
 async function compareCalendarDates() {
@@ -2136,7 +2159,10 @@ function bind() {
   $('#import-button').addEventListener('click', () => $('#import-file').click());
   $('#import-file').addEventListener('change', (event) => { importFile(event.target.files?.[0]); event.target.value = ''; });
   $('#reset-button').addEventListener('click', () => {
-    if (window.confirm('恢复到演示小院？本机保存的布置会被替换；先导出场景可以保留。')) replaceScene(cloneScene(sampleScene), '已恢复演示场景', true, () => state.routeStudy?.clear());
+    const message = state.trySession?.mode === 'temporary'
+      ? '恢复到演示小院？当前试用草稿会被替换；如需保留，请先导出场景。'
+      : '恢复到演示小院？本机保存的布置会被替换；先导出场景可以保留。';
+    if (window.confirm(message)) replaceScene(cloneScene(sampleScene), '已恢复演示场景', true, () => state.routeStudy?.clear());
   });
   $('#location-button').addEventListener('click', openSiteDialog);
   $('#site-dialog').addEventListener('click', (event) => { if (event.target === $('#site-dialog')) $('#site-dialog').close(); });
@@ -2157,7 +2183,11 @@ function showFatal(error) {
 
 async function start() {
   try {
-    state.scene = makeScene();
+    state.trySession = resolveTrySession(window.location.search);
+    if (state.trySession.mode === 'invalid') throw new Error(state.trySession.message);
+    state.scene = state.trySession.mode === 'temporary'
+      ? await loadTrySample(state.trySession)
+      : makeScene();
     state.worker = createWorker();
     state.marginalView = createMarginalView({ document });
     state.timelineView = createTimelineView($('#timeline-view'), {
@@ -2168,7 +2198,7 @@ async function start() {
       }
     });
     bind();
-    createExperience({ document, compute, onAdopt: adoptExperience });
+    createExperience({ document, compute, onAdopt: adoptExperience, temporary: state.trySession.mode === 'temporary' });
     state.layoutStudy = createLayoutStudy({
       document,
       getScene: () => state.scene,
