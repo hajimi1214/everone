@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzePlan, optimizePlan } from '../public/engine/analysis.mjs';
+import { analyzePlan, comparePlans, optimizePlan } from '../public/engine/analysis.mjs';
+import { compareOptimizerSensitivity } from '../public/engine/optimizer-sensitivity.mjs';
 import { sampleScene } from '../public/presets.mjs';
 
 const reportOptions = { stepMinutes: 30, cellSize: 2, grid: false };
@@ -131,4 +132,92 @@ test('counts one through four stay deterministic, bounded, and clear of building
 
   assert.throws(() => optimizePlan(scene, { count: 0 }), RangeError);
   assert.throws(() => optimizePlan(scene, { count: 5 }), RangeError);
+});
+
+test('optimizer sampling comparison preserves production 30-minute parity without mutating input', () => {
+  const scene = structuredClone(sampleScene);
+  const before = structuredClone(scene);
+  const result = compareOptimizerSensitivity(scene, { count: 1, kind: 'sail' });
+  const production = optimizePlan(scene, { count: 1, kind: 'sail', objective: 'total' });
+
+  assert.equal(result.status, 'ready');
+  assert.deepEqual(result.stepMinutes, [30, 5]);
+  assert.equal(result.cellSize, 2);
+  assert.ok(result.estimatedWork > 0 && result.estimatedWork <= 12_500_000);
+  assert.equal(result.candidateCount, 125);
+  for (const objective of ['fair', 'total']) {
+    const optimized = objective === 'total' ? production
+      : optimizePlan(scene, { count: 1, kind: 'sail', objective });
+    const sampled = result.entries.find(entry => entry.stepMinutes === 30).objectives[objective];
+    assert.deepEqual(sampled.objects, optimized.objects.filter(object => object.added).map(object => ({
+      id: object.id,
+      kind: object.kind,
+      x: object.x,
+      z: object.z,
+      width: object.width,
+      depth: object.depth,
+      height: object.height,
+      transmission: object.transmission
+    })));
+    assert.deepEqual(sampled.comparison, optimized.comparison);
+    assert.equal(sampled.evaluated, optimized.evaluated);
+    assert.equal(sampled.explanation, optimized.explanation);
+  }
+  assert.equal(result.crossEvaluations.length, 8);
+  for (const row of result.crossEvaluations) {
+    const objects = scene.objects.filter(object => !object.added)
+      .concat(row.objects.map(object => ({ ...object, added: true })));
+    const comparison = comparePlans({ ...scene, objects }, {
+      stepMinutes: row.evaluationStepMinutes, cellSize: 2,
+      grid: row.designStepMinutes === row.evaluationStepMinutes
+    });
+    assert.deepEqual(row.comparison, comparison);
+  }
+  assert.deepEqual(scene, before);
+});
+
+test('fair optimizer sampling comparison keeps the ordered fairness outcome inspectable', () => {
+  const result = compareOptimizerSensitivity(fairnessFixture(), { count: 1, kind: 'sail' });
+  assert.deepEqual(result.entries.map(entry => entry.objectives.fair.comparison.proposal.stepMinutes), [30, 5]);
+  let crossStepDifference = false;
+  for (const row of result.crossEvaluations.filter(item => item.objective === 'fair')) {
+    assert.equal(row.totalRegretPersonHours, null);
+    assert.equal(row.comparison.proposal.zones.length, 3);
+    if (row.designStepMinutes === row.evaluationStepMinutes) {
+      assert.equal(row.leximinRelationToEvaluationStepChoice, 'tie');
+    } else if (row.leximinRelationToEvaluationStepChoice !== 'tie') crossStepDifference = true;
+  }
+  assert.ok(crossStepDifference);
+});
+
+test('optimizer sampling comparison rejects over-budget scenes before optimization', () => {
+  const scene = structuredClone(sampleScene);
+  scene.bounds = { width: 202, depth: 102 };
+  scene.zones = [{ ...scene.zones[0], id: 'large', x: 101, z: 51, width: 201, depth: 101,
+    start: 6, end: 20, people: 1 }];
+  scene.objects = [];
+  assert.throws(() => compareOptimizerSensitivity(scene, { count: 4, kind: 'sail' }),
+    error => error instanceof RangeError && error.maximumWork === 12_500_000 && error.estimatedWork > error.maximumWork);
+});
+
+test('optimizer sampling comparison bounds candidate enumeration and detaches returned rows', () => {
+  const scene = structuredClone(sampleScene);
+  scene.bounds.width = 100_000;
+  scene.zones[0].x = scene.bounds.width / 2;
+  assert.throws(() => compareOptimizerSensitivity(scene, { count: 1 }), /candidate axis exceeds/);
+
+  const ordinary = structuredClone(sampleScene);
+  const result = compareOptimizerSensitivity(ordinary, { count: 1 });
+  const diagonal = result.crossEvaluations.find(row => row.objective === 'total'
+    && row.designStepMinutes === row.evaluationStepMinutes);
+  const originalPosition = result.entries.find(entry => entry.stepMinutes === diagonal.designStepMinutes)
+    .objectives.total.objects[0].x;
+  diagonal.objects[0].x += 1;
+  diagonal.comparison.proposal.totalPersonHours += 1;
+  result.stepMinutes[0] = 5;
+  assert.equal(result.entries.find(entry => entry.stepMinutes === diagonal.designStepMinutes)
+    .objectives.total.objects[0].x, originalPosition);
+  assert.notEqual(result.entries[0].stepMinutes, 5);
+  assert.deepEqual(result.stepMinutes, [5, 5]);
+  assert.deepEqual(compareOptimizerSensitivity(ordinary, { count: 1 }).stepMinutes, [30, 5]);
 });

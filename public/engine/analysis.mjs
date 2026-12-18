@@ -261,7 +261,7 @@ function proposalId(kind, usedIds, sequence) {
   return id;
 }
 
-export function optimizePlan(scene, options = {}) {
+function optimizePlanWithSampling(scene, options, analysisResolution) {
   validateScene(scene);
   const count = options.count ?? 2;
   const kind = options.kind ?? 'sail';
@@ -284,7 +284,6 @@ export function optimizePlan(scene, options = {}) {
   const height = kind === 'tree' ? 5 : 3.5;
   const transmission = kind === 'tree' ? 0.15 : 0;
   const spacing = Math.max(2, Math.min(bounds.width, bounds.depth) / 8);
-  const analysisResolution = { stepMinutes: 30, cellSize: 2 };
   const candidates = candidatePositions(scene, width, depth, spacing)
     .filter((candidate) => !buildings.some((building) => overlapsBuilding(candidate, width, depth, building)));
   const candidateOptions = { ...analysisResolution, grid: false, includeAdded: true };
@@ -347,4 +346,20 @@ export function optimizePlan(scene, options = {}) {
   const explanation = `确定性贪心启发式：${objectiveText}。候选中心按约 ${spacing.toFixed(1)} 米粗网格及占用区中心搜索，每轮最多评估 ${candidates.length} 个位置；候选分析与最终比较统一采用 ${analysisResolution.stepMinutes} 分钟时间步长和 ${analysisResolution.cellSize} 米区域采样。网格、采样与固定设施尺寸会限制结果精度；未评估成本或工程适用性。`;
 
   return { objects, comparison, objective, explanation, evaluated };
+}
+
+export function optimizePlan(scene, options = {}) {
+  return optimizePlanWithSampling(scene, options, { stepMinutes: 30, cellSize: 2 });
+}
+
+export function optimizePlanAtSampling(scene, options = {}) {
+  const stepMinutes = options.stepMinutes;
+  const cellSize = options.cellSize ?? 2;
+  if (!Number.isFinite(stepMinutes) || ![5, 30].includes(stepMinutes)) {
+    throw new RangeError('stepMinutes must be either 5 or 30 for an optimizer sampling comparison');
+  }
+  if (!Number.isFinite(cellSize) || cellSize !== 2) {
+    throw new RangeError('cellSize must be 2 metres for an optimizer sampling comparison');
+  }
+  return optimizePlanWithSampling(scene, options, { stepMinutes, cellSize });
 }

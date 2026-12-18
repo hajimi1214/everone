@@ -5,6 +5,7 @@ import { optimizeWithShadeFloor } from '../public/engine/floor.mjs';
 import { compareDates } from '../public/engine/calendar.mjs';
 import { compareResolutions } from '../public/engine/resolution.mjs';
 import { compareTemporalSensitivity } from '../public/engine/temporal-sensitivity.mjs';
+import { compareOptimizerSensitivity } from '../public/engine/optimizer-sensitivity.mjs';
 import { compareOccupancyWindows } from '../public/engine/windows.mjs';
 import { compareAvailableOccupancyWindows } from '../public/engine/availability-windows.mjs';
 import { compareLayouts } from '../public/layouts.mjs';
@@ -91,6 +92,10 @@ function resolutionSectionOf(html) {
 
 function temporalSensitivitySectionOf(html) {
   return html.match(/<section aria-labelledby="temporal-sensitivity-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
+}
+
+function optimizerSensitivitySectionOf(html) {
+  return html.match(/<section aria-labelledby="optimizer-sensitivity-heading">([\s\S]*?)<\/section>/)?.[1] ?? '';
 }
 
 function layoutStudySectionOf(html) {
@@ -832,6 +837,100 @@ test('temporal sensitivity report calls out a short daylight window missed by 30
   assert.match(section, /较细步长最多显示/);
   assert.match(section, /可能漏掉短时日照/);
   assert.match(section, /不会替换主分析/);
+});
+
+test('optimizer placement sensitivity is optional and reports both objectives with escaped group data', () => {
+  const input = reportFixture();
+  const attack = '</th><script>alert("x")</script>&';
+  input.scene.zones[0].label = attack;
+  const ordinary = createReportHtml(input);
+  assert.equal(optimizerSensitivitySectionOf(ordinary), '');
+
+  const optimizerSensitivity = compareOptimizerSensitivity(input.scene, { count: 1, kind: 'sail' });
+  const placementAttack = '</td><script>alert("placement")</script>&';
+  for (const entry of optimizerSensitivity.entries) {
+    for (const result of Object.values(entry.objectives)) {
+      for (const object of result.objects) object.id = placementAttack;
+    }
+  }
+  for (const evaluation of optimizerSensitivity.crossEvaluations) {
+    for (const object of evaluation.objects) object.id = placementAttack;
+  }
+  const html = createReportHtml({ ...input, optimizerSensitivity });
+  const section = optimizerSensitivitySectionOf(html);
+
+  assert.match(section, /摆位敏感性核对/);
+  assert.match(section, /公平目标（fair）/);
+  assert.match(section, /总量目标（total）/);
+  assert.match(section, /30 分钟/);
+  assert.match(section, /5 分钟/);
+  assert.equal((section.match(/class="optimizer-cross-evaluation"/g) ?? []).length, 8);
+  assert.match(section, /30 → 30 分钟/);
+  assert.match(section, /30 → 5 分钟/);
+  assert.match(section, /5 → 30 分钟/);
+  assert.match(section, /5 → 5 分钟/);
+  assert.match(section, /等候区域/);
+  assert.ok(section.includes('&lt;\/th&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;\/script&gt;&amp;'));
+  assert.ok(section.includes('&lt;/td&gt;&lt;script&gt;alert(&quot;placement&quot;)&lt;/script&gt;&amp;'));
+  assert.match(section, /有限候选贪心启发式/);
+  assert.match(section, /5 分钟采样不是真值，也不是更准确的依据/);
+  assert.match(section, /不给出误差界或置信区间/);
+  assert.match(section, /不证明候选空间或连续空间中的全局最优/);
+  assert.doesNotMatch(section, /<script\b/i);
+});
+
+test('optimizer placement sensitivity rejects incomplete, duplicated, mismatched, and non-finite data', () => {
+  const input = reportFixture();
+  const optimizerSensitivity = compareOptimizerSensitivity(input.scene, { count: 1, kind: 'sail' });
+  const corruptions = [
+    { pattern: /stepMinutes 必须依序为 30、5 分钟/, mutate: value => { value.stepMinutes = [30, 30]; } },
+    { pattern: /entries 必须恰有 2 个设计步长/, mutate: value => { value.entries.pop(); } },
+    { pattern: /stepMinutes 必须依序唯一地为 30、5 分钟/, mutate: value => { value.entries[1].stepMinutes = 30; } },
+    { pattern: /objectives 必须恰含 fair、total/, mutate: value => { delete value.entries[0].objectives.fair; } },
+    { pattern: /必须使用 30 分钟和 2 米采样/, mutate: value => { value.entries[0].objectives.fair.comparison.proposal.cellSize = 1; } },
+    { pattern: /必须包含符合场景的 2 米格网数据/, mutate: value => {
+      value.entries[1].objectives.total.comparison.baseline.grid = null;
+    } },
+    { pattern: /grid 必须为 null/, mutate: value => {
+      value.crossEvaluations[1].comparison.proposal.grid = structuredClone(
+        value.entries[0].objectives.fair.comparison.proposal.grid
+      );
+    } },
+    { pattern: /comparison\.proposal\.grid\.values\[0\]/, mutate: value => {
+      value.crossEvaluations[0].comparison.proposal.grid = {
+        cols: 15, rows: 12, cellSize: 2, values: Array(180).fill(Infinity)
+      };
+    } },
+    { pattern: /zones\[1\]\.id 必须与场景区域一一对应且唯一/, mutate: value => {
+      value.entries[0].objectives.fair.comparison.proposal.zones[1].id = 'rest';
+    } },
+    { pattern: /proposal\.zones\[0\]\.personHours/, mutate: value => {
+      value.entries[1].objectives.total.comparison.proposal.zones[0].personHours = Infinity;
+    } },
+    { pattern: /crossEvaluations 必须完整覆盖 8 种/, mutate: value => { value.crossEvaluations.pop(); } },
+    { pattern: /重复覆盖交叉评估组合/, mutate: value => {
+      value.crossEvaluations[1].evaluationStepMinutes = value.crossEvaluations[0].evaluationStepMinutes;
+    } },
+    { pattern: /设计\/评估步长无效/, mutate: value => { value.crossEvaluations[0].evaluationStepMinutes = 15; } },
+    { pattern: /objects 必须对应指定设计步长的摆位/, mutate: value => {
+      value.crossEvaluations[0].objects[0].id = 'different-placement';
+    } },
+    { pattern: /comparison 必须与相同步长设计结果一致/, mutate: value => {
+      value.crossEvaluations[0].comparison.proposal.totalPersonHours += 1;
+    } },
+    { pattern: /placementsChanged\.fair 与两种设计步长的摆位不一致/, mutate: value => {
+      value.placementsChanged.fair = !value.placementsChanged.fair;
+    } },
+    { pattern: /totalRegretPersonHours 与交叉评估结果不一致/, mutate: value => {
+      value.crossEvaluations.find(row => row.objective === 'total').totalRegretPersonHours += 1;
+    } }
+  ];
+
+  for (const { mutate, pattern } of corruptions) {
+    const candidate = structuredClone(optimizerSensitivity);
+    mutate(candidate);
+    assert.throws(() => createReportHtml({ ...input, optimizerSensitivity: candidate }), pattern);
+  }
 });
 
 test('resolution report marks shade fractions and weakest group inapplicable during polar night', () => {

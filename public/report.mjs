@@ -255,6 +255,325 @@ function validateTemporalSensitivity(scene, temporalSensitivity) {
   });
 }
 
+function requireExactKeys(value, expectedKeys, path) {
+  const actualKeys = Object.keys(value);
+  if (actualKeys.length !== expectedKeys.length
+    || expectedKeys.some(key => !Object.hasOwn(value, key))) {
+    throw new TypeError(`报告数据不完整：${path} 必须恰含 ${expectedKeys.join('、')}。`);
+  }
+}
+
+function validateOptimizerComparison(scene, comparison, path, stepMinutes, expectGrid) {
+  if (!isRecord(comparison)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+  for (const layout of ['baseline', 'proposal']) {
+    const result = comparison[layout];
+    const resultPath = `${path}.${layout}`;
+    if (!isRecord(result)) throw new TypeError(`报告数据不完整：${resultPath} 必须是对象。`);
+    requireNumber(result.stepMinutes, `${resultPath}.stepMinutes`, Number.MIN_VALUE);
+    requireNumber(result.cellSize, `${resultPath}.cellSize`, Number.MIN_VALUE);
+    if (result.stepMinutes !== stepMinutes || result.cellSize !== 2) {
+      throw new TypeError(`报告数据不完整：${resultPath} 必须使用 ${stepMinutes} 分钟和 2 米采样。`);
+    }
+    if (!expectGrid && result.grid !== null) {
+      throw new TypeError(`报告数据不完整：${resultPath}.grid 必须为 null。`);
+    }
+    if (expectGrid) {
+      const gridPath = `${resultPath}.grid`;
+      const expectedCols = Math.ceil(scene.bounds.width / 2);
+      const expectedRows = Math.ceil(scene.bounds.depth / 2);
+      if (!isRecord(result.grid) || result.grid.cellSize !== 2
+        || result.grid.cols !== expectedCols || result.grid.rows !== expectedRows
+        || !Array.isArray(result.grid.values)
+        || result.grid.values.length !== expectedCols * expectedRows) {
+        throw new TypeError(`报告数据不完整：${gridPath} 必须包含符合场景的 2 米格网数据。`);
+      }
+      for (const [index, value] of result.grid.values.entries()) {
+        requireNumber(value, `${gridPath}.values[${index}]`);
+      }
+    }
+  }
+  return validateCalendarComparison(scene, comparison, path, stepMinutes, 2);
+}
+
+function validateOptimizerPlacements(scene, optimizerSensitivity, objects, path) {
+  if (!Array.isArray(objects) || objects.length > optimizerSensitivity.count) {
+    throw new TypeError(`报告数据不完整：${path} 必须是数量不超过 count 的摆位数组。`);
+  }
+  const ids = new Set(scene.objects.map(object => object.id));
+  for (const zone of scene.zones) ids.add(zone.id);
+  for (const [index, object] of objects.entries()) {
+    const objectPath = `${path}[${index}]`;
+    if (!isRecord(object)) throw new TypeError(`报告数据不完整：${objectPath} 必须是对象。`);
+    requireText(object.id, `${objectPath}.id`);
+    if (ids.has(object.id)) throw new TypeError(`报告数据不完整：${objectPath}.id 重复。`);
+    ids.add(object.id);
+    if (object.kind !== optimizerSensitivity.kind) {
+      throw new TypeError(`报告数据不完整：${objectPath}.kind 必须与 optimizerSensitivity.kind 一致。`);
+    }
+    for (const field of ['x', 'z', 'width', 'depth', 'height']) {
+      requireNumber(object[field], `${objectPath}.${field}`, field === 'x' || field === 'z' ? 0 : Number.MIN_VALUE);
+    }
+    requireNumber(object.transmission, `${objectPath}.transmission`, 0, 1);
+    if (object.x - object.width / 2 < 0 || object.x + object.width / 2 > scene.bounds.width
+      || object.z - object.depth / 2 < 0 || object.z + object.depth / 2 > scene.bounds.depth) {
+      throw new TypeError(`报告数据不完整：${objectPath} 必须位于场景边界内。`);
+    }
+  }
+}
+
+function optimizerPlacementsMatch(left, right) {
+  return left.length === right.length && left.every((object, index) => {
+    const other = right[index];
+    return other && ['id', 'kind', 'x', 'z', 'width', 'depth', 'height', 'transmission']
+      .every(field => object[field] === other[field]);
+  });
+}
+
+function optimizerPlacementsChanged(left, right) {
+  return left.length !== right.length || left.some((object, index) => {
+    const other = right[index];
+    return !other || ['kind', 'x', 'z', 'width', 'depth', 'height', 'transmission']
+      .some(field => object[field] !== other[field]);
+  });
+}
+
+function optimizerFairMetrics(result, scene) {
+  const zones = result instanceof Map ? [...result.values()] : result.zones;
+  return zones.filter(metric => metric.scheduledHours > 0
+    && scene.zones.some(zone => zone.id === metric.id && zone.people > 0))
+    .map(metric => ({ id: metric.id, fraction: metric.shadeFraction }))
+    .sort((left, right) => left.fraction - right.fraction || left.id.localeCompare(right.id));
+}
+
+function compareOptimizerFairMetrics(left, right) {
+  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+    const difference = left[index].fraction - right[index].fraction;
+    if (Math.abs(difference) > 1e-10) {
+      return {
+        relation: difference > 0 ? 'better' : 'worse',
+        firstDifferentRank: index + 1,
+        shadeDifferencePercentagePoints: difference * 100,
+        lengthMismatch: false,
+        noActiveZones: false
+      };
+    }
+  }
+  if (left.length !== right.length) {
+    return {
+      relation: left.length > right.length ? 'better' : 'worse',
+      firstDifferentRank: Math.min(left.length, right.length) + 1,
+      shadeDifferencePercentagePoints: null,
+      lengthMismatch: true,
+      noActiveZones: false
+    };
+  }
+  return {
+    relation: 'tie',
+    firstDifferentRank: null,
+    shadeDifferencePercentagePoints: null,
+    lengthMismatch: false,
+    noActiveZones: left.length === 0
+  };
+}
+
+function optimizerComparisonsMatch(left, leftLayouts, right, rightLayouts) {
+  if (['avoidedPersonHours', 'improvementPercent']
+    .some(field => left[field] !== right[field])) return false;
+  for (const layout of ['baseline', 'proposal']) {
+    const leftResult = left[layout];
+    const rightResult = right[layout];
+    if (['totalPersonHours', 'totalOccupiedPersonHours', 'protection', 'daylightHours', 'stepMinutes', 'cellSize']
+      .some(field => leftResult[field] !== rightResult[field])) return false;
+    const leftGrid = leftResult.grid;
+    const rightGrid = rightResult.grid;
+    if (leftGrid === null || rightGrid === null) {
+      if (leftGrid !== rightGrid) return false;
+    } else if (leftGrid.cols !== rightGrid.cols || leftGrid.rows !== rightGrid.rows
+      || leftGrid.cellSize !== rightGrid.cellSize || leftGrid.values.some((value, index) => value !== rightGrid.values[index])) {
+      return false;
+    }
+    const leftZones = leftLayouts[layout];
+    const rightZones = rightLayouts[layout];
+    if (leftZones.size !== rightZones.size) return false;
+    for (const [id, leftMetric] of leftZones) {
+      const rightMetric = rightZones.get(id);
+      if (!rightMetric || ['exposureHours', 'shadeHours', 'shadeFraction', 'personHours', 'scheduledHours']
+        .some(field => leftMetric[field] !== rightMetric[field])) return false;
+    }
+  }
+  return true;
+}
+
+function validateOptimizerSensitivity(scene, optimizerSensitivity) {
+  const path = 'optimizerSensitivity';
+  if (!isRecord(optimizerSensitivity)) throw new TypeError(`报告数据不完整：${path} 必须是对象。`);
+  if (optimizerSensitivity.status !== 'ready') {
+    throw new TypeError(`报告数据不完整：${path}.status 必须为 ready。`);
+  }
+  if (!Array.isArray(optimizerSensitivity.stepMinutes)
+    || optimizerSensitivity.stepMinutes.length !== 2
+    || optimizerSensitivity.stepMinutes.some((step, index) => step !== [30, 5][index])) {
+    throw new TypeError(`报告数据不完整：${path}.stepMinutes 必须依序为 30、5 分钟。`);
+  }
+  requireNumber(optimizerSensitivity.cellSize, `${path}.cellSize`, Number.MIN_VALUE);
+  if (optimizerSensitivity.cellSize !== 2) {
+    throw new TypeError(`报告数据不完整：${path}.cellSize 必须为 2 米。`);
+  }
+  if (!Number.isInteger(optimizerSensitivity.count) || optimizerSensitivity.count < 1
+    || optimizerSensitivity.count > 4) {
+    throw new TypeError(`报告数据不完整：${path}.count 必须为 1–4 的整数。`);
+  }
+  if (!['tree', 'sail'].includes(optimizerSensitivity.kind)) {
+    throw new TypeError(`报告数据不完整：${path}.kind 无效。`);
+  }
+  requireNumber(optimizerSensitivity.estimatedWork, `${path}.estimatedWork`, Number.MIN_VALUE, 12_500_000);
+  if (!Number.isInteger(optimizerSensitivity.candidateCount)
+    || optimizerSensitivity.candidateCount < 1 || optimizerSensitivity.candidateCount > 200) {
+    throw new TypeError(`报告数据不完整：${path}.candidateCount 必须为 1–200 的整数。`);
+  }
+  requireText(optimizerSensitivity.note, `${path}.note`);
+
+  const objectives = ['fair', 'total'];
+  if (!Array.isArray(optimizerSensitivity.entries) || optimizerSensitivity.entries.length !== 2) {
+    throw new TypeError(`报告数据不完整：${path}.entries 必须恰有 2 个设计步长。`);
+  }
+  const entriesByStep = new Map();
+  const resultsByStep = new Map();
+  optimizerSensitivity.entries.forEach((entry, index) => {
+    const entryPath = `${path}.entries[${index}]`;
+    if (!isRecord(entry)) throw new TypeError(`报告数据不完整：${entryPath} 必须是对象。`);
+    const expectedStep = [30, 5][index];
+    if (entry.stepMinutes !== expectedStep || entriesByStep.has(entry.stepMinutes)) {
+      throw new TypeError(`报告数据不完整：${entryPath}.stepMinutes 必须依序唯一地为 30、5 分钟。`);
+    }
+    if (!isRecord(entry.objectives)) {
+      throw new TypeError(`报告数据不完整：${entryPath}.objectives 必须是对象。`);
+    }
+    requireExactKeys(entry.objectives, objectives, `${entryPath}.objectives`);
+    const objectiveResults = new Map();
+    for (const objective of objectives) {
+      const resultPath = `${entryPath}.objectives.${objective}`;
+      const result = entry.objectives[objective];
+      if (!isRecord(result)) throw new TypeError(`报告数据不完整：${resultPath} 必须是对象。`);
+      validateOptimizerPlacements(scene, optimizerSensitivity, result.objects, `${resultPath}.objects`);
+      if (!Number.isInteger(result.evaluated) || result.evaluated < 1
+        || result.evaluated > optimizerSensitivity.count * optimizerSensitivity.candidateCount) {
+        throw new TypeError(`报告数据不完整：${resultPath}.evaluated 超出候选评估范围。`);
+      }
+      requireText(result.explanation, `${resultPath}.explanation`);
+      const layouts = validateOptimizerComparison(
+        scene, result.comparison, `${resultPath}.comparison`, expectedStep, true
+      );
+      objectiveResults.set(objective, { ...result, layouts });
+    }
+    entriesByStep.set(entry.stepMinutes, entry);
+    resultsByStep.set(entry.stepMinutes, objectiveResults);
+  });
+
+  if (!isRecord(optimizerSensitivity.placementsChanged)) {
+    throw new TypeError(`报告数据不完整：${path}.placementsChanged 必须是对象。`);
+  }
+  requireExactKeys(optimizerSensitivity.placementsChanged, objectives, `${path}.placementsChanged`);
+  for (const objective of objectives) {
+    const changed = optimizerSensitivity.placementsChanged[objective];
+    if (typeof changed !== 'boolean') {
+      throw new TypeError(`报告数据不完整：${path}.placementsChanged.${objective} 必须是布尔值。`);
+    }
+    const thirtyMinute = resultsByStep.get(30).get(objective).objects;
+    const fiveMinute = resultsByStep.get(5).get(objective).objects;
+    if (changed !== optimizerPlacementsChanged(thirtyMinute, fiveMinute)) {
+      throw new TypeError(`报告数据不完整：${path}.placementsChanged.${objective} 与两种设计步长的摆位不一致。`);
+    }
+  }
+
+  if (!Array.isArray(optimizerSensitivity.crossEvaluations)
+    || optimizerSensitivity.crossEvaluations.length !== 8) {
+    throw new TypeError(`报告数据不完整：${path}.crossEvaluations 必须完整覆盖 8 种目标与步长组合。`);
+  }
+  const crossEvaluationsByKey = new Map();
+  for (const [index, evaluation] of optimizerSensitivity.crossEvaluations.entries()) {
+    const evaluationPath = `${path}.crossEvaluations[${index}]`;
+    if (!isRecord(evaluation) || !objectives.includes(evaluation.objective)
+      || ![30, 5].includes(evaluation.designStepMinutes)
+      || ![30, 5].includes(evaluation.evaluationStepMinutes)) {
+      throw new TypeError(`报告数据不完整：${evaluationPath} 的目标或设计/评估步长无效。`);
+    }
+    const key = `${evaluation.objective}:${evaluation.designStepMinutes}:${evaluation.evaluationStepMinutes}`;
+    if (crossEvaluationsByKey.has(key)) {
+      throw new TypeError(`报告数据不完整：${evaluationPath} 重复覆盖交叉评估组合 ${key}。`);
+    }
+    const designResult = resultsByStep.get(evaluation.designStepMinutes).get(evaluation.objective);
+    const referenceResult = resultsByStep.get(evaluation.evaluationStepMinutes).get(evaluation.objective);
+    validateOptimizerPlacements(scene, optimizerSensitivity, evaluation.objects, `${evaluationPath}.objects`);
+    if (!optimizerPlacementsMatch(evaluation.objects, designResult.objects)) {
+      throw new TypeError(`报告数据不完整：${evaluationPath}.objects 必须对应指定设计步长的摆位。`);
+    }
+    const layouts = validateOptimizerComparison(
+      scene, evaluation.comparison, `${evaluationPath}.comparison`, evaluation.evaluationStepMinutes,
+      evaluation.designStepMinutes === evaluation.evaluationStepMinutes
+    );
+    if (evaluation.designStepMinutes === evaluation.evaluationStepMinutes
+      && !optimizerComparisonsMatch(evaluation.comparison, layouts,
+        designResult.comparison, designResult.layouts)) {
+      throw new TypeError(`报告数据不完整：${evaluationPath}.comparison 必须与相同步长设计结果一致。`);
+    }
+    const comparisonMetrics = layouts.proposal;
+    const referenceMetrics = referenceResult.layouts.proposal;
+    const fairnessComparison = compareOptimizerFairMetrics(
+      optimizerFairMetrics(comparisonMetrics, scene),
+      optimizerFairMetrics(referenceMetrics, scene)
+    );
+    const expectedRelation = fairnessComparison.relation;
+    if (evaluation.leximinRelationToEvaluationStepChoice !== expectedRelation) {
+      throw new TypeError(`报告数据不完整：${evaluationPath}.leximinRelationToEvaluationStepChoice 与逐组遮蔽结果不一致。`);
+    }
+    if (evaluation.objective === 'total') {
+      requireNumber(evaluation.totalRegretPersonHours, `${evaluationPath}.totalRegretPersonHours`);
+      if (evaluation.weakestShadeShortfallPercentagePoints !== null) {
+        throw new TypeError(`报告数据不完整：${evaluationPath}.weakestShadeShortfallPercentagePoints 应为 null。`);
+      }
+      const expectedRegret = Math.max(0, evaluation.comparison.proposal.totalPersonHours
+        - referenceResult.comparison.proposal.totalPersonHours);
+      if (Math.abs(evaluation.totalRegretPersonHours - expectedRegret) > 1e-9) {
+        throw new TypeError(`报告数据不完整：${evaluationPath}.totalRegretPersonHours 与交叉评估结果不一致。`);
+      }
+    } else {
+      if (evaluation.totalRegretPersonHours !== null) {
+        throw new TypeError(`报告数据不完整：${evaluationPath}.totalRegretPersonHours 应为 null。`);
+      }
+      const selectedFair = optimizerFairMetrics(comparisonMetrics, scene);
+      const referenceFair = optimizerFairMetrics(referenceMetrics, scene);
+      const expectedShortfall = selectedFair.length
+        ? Math.max(0, ((referenceFair[0]?.fraction ?? 0) - selectedFair[0].fraction) * 100)
+        : null;
+      if (expectedShortfall === null) {
+        if (evaluation.weakestShadeShortfallPercentagePoints !== null) {
+          throw new TypeError(`报告数据不完整：${evaluationPath}.weakestShadeShortfallPercentagePoints 应为 null。`);
+        }
+      } else {
+        requireNumber(evaluation.weakestShadeShortfallPercentagePoints,
+          `${evaluationPath}.weakestShadeShortfallPercentagePoints`);
+        if (Math.abs(evaluation.weakestShadeShortfallPercentagePoints - expectedShortfall) > 1e-9) {
+          throw new TypeError(`报告数据不完整：${evaluationPath}.weakestShadeShortfallPercentagePoints 与交叉评估结果不一致。`);
+        }
+      }
+    }
+    crossEvaluationsByKey.set(key, { ...evaluation, layouts, fairnessComparison });
+  }
+
+  for (const objective of objectives) {
+    for (const designStepMinutes of [30, 5]) {
+      for (const evaluationStepMinutes of [30, 5]) {
+        const key = `${objective}:${designStepMinutes}:${evaluationStepMinutes}`;
+        if (!crossEvaluationsByKey.has(key)) {
+          throw new TypeError(`报告数据不完整：${path}.crossEvaluations 缺少组合 ${key}。`);
+        }
+      }
+    }
+  }
+  return { entriesByStep, resultsByStep, crossEvaluationsByKey };
+}
+
 function validatePhaseCheck(scene, phaseCheck) {
   if (!isRecord(phaseCheck)) throw new TypeError('报告数据不完整：resolution.phaseCheck 必须是对象。');
   requireNumber(phaseCheck.cellSize, 'resolution.phaseCheck.cellSize', Number.MIN_VALUE);
@@ -1093,6 +1412,104 @@ function temporalSensitivitySection(scene, temporalSensitivity, entries) {
   </section>`;
 }
 
+function optimizerSensitivitySection(scene, optimizerSensitivity, validated) {
+  const objectives = ['fair', 'total'];
+  const objectiveLabels = {
+    fair: '公平目标（fair）',
+    total: '总量目标（total）'
+  };
+  const relationLabels = { better: '更高', worse: '更低', tie: '相同' };
+  const designRows = objectives.flatMap(objective => [30, 5].map(stepMinutes => {
+    const result = validated.resultsByStep.get(stepMinutes).get(objective);
+    const placements = result.objects.length
+      ? result.objects.map(object => `${escapeHtml(object.id)}（${number(object.x)}，${number(object.z)}）`).join('；')
+      : '未新增设施';
+    return `<tr>
+      <th scope="row">${objectiveLabels[objective]}</th>
+      <td class="numeric">${number(stepMinutes, 0)} 分钟</td>
+      <td class="numeric">${result.objects.length} / ${optimizerSensitivity.count}</td>
+      <td class="numeric">${number(result.comparison.proposal.totalPersonHours)} 人·小时</td>
+      <td>${placements}</td>
+    </tr>`;
+  })).join('');
+  const placementSummary = objectives.map(objective => `<li>${objectiveLabels[objective]}：${
+    optimizerSensitivity.placementsChanged[objective] ? '30 与 5 分钟设计得到不同摆位' : '30 与 5 分钟设计得到相同摆位'
+  }。</li>`).join('');
+  const crossRows = [...validated.crossEvaluationsByKey.values()].map(evaluation => {
+    const objective = evaluation.objective;
+    const designStep = number(evaluation.designStepMinutes, 0);
+    const evaluationStep = number(evaluation.evaluationStepMinutes, 0);
+    const selectedPersonHours = evaluation.comparison.proposal.totalPersonHours;
+    const referencePersonHours = validated.resultsByStep.get(evaluation.evaluationStepMinutes)
+      .get(objective).comparison.proposal.totalPersonHours;
+    const fairness = evaluation.fairnessComparison;
+    const fairnessRelation = fairness.noActiveZones ? '无有效活动组（不适用）'
+      : fairness.lengthMismatch
+        ? `有效组数量不同（向量长度关系：${relationLabels[fairness.relation]}）`
+        : fairness.firstDifferentRank === null ? '完整比例向量相同'
+          : `第 ${fairness.firstDifferentRank} 位${relationLabels[fairness.relation]}`;
+    const targetDifference = objective === 'total'
+      ? `${number(evaluation.totalRegretPersonHours)} 人·小时总量遗憾`
+      : fairness.noActiveZones ? '无有效活动组（不适用）'
+        : fairness.lengthMismatch ? `第 ${fairness.firstDifferentRank} 位无对应遮蔽比例`
+          : fairness.firstDifferentRank === null ? '无不同位次'
+            : `${fairness.firstDifferentRank} 位 ${signedNumber(fairness.shadeDifferencePercentagePoints,
+              Math.abs(fairness.shadeDifferencePercentagePoints) < 0.005 ? 8 : 2)} 个百分点`;
+    return `<tr class="optimizer-cross-evaluation">
+      <th scope="row">${objectiveLabels[objective]}</th>
+      <td class="numeric">${designStep} 分钟</td>
+      <td class="numeric">${evaluationStep} 分钟</td>
+      <td class="numeric">${number(selectedPersonHours)} 人·小时</td>
+      <td class="numeric">${number(referencePersonHours)} 人·小时</td>
+      <td>${fairnessRelation}</td>
+      <td>${targetDifference}</td>
+    </tr>`;
+  }).join('');
+  const zoneTables = objectives.map(objective => {
+    const zoneRows = scene.zones.map(zone => {
+      const values = [30, 5].flatMap(designStep => [30, 5].map(evaluationStep => {
+        const comparison = validated.crossEvaluationsByKey.get(`${objective}:${designStep}:${evaluationStep}`).comparison;
+        const metric = comparison.proposal.zones.find(item => item.id === zone.id);
+        return metric.scheduledHours > 0 && zone.people > 0
+          ? `<td class="numeric">${number(metric.personHours)} 人时 / ${number(metric.shadeFraction * 100)}%</td>`
+          : '<td class="numeric">—</td>';
+      })).join('');
+      return `<tr><th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>${values}</tr>`;
+    }).join('');
+    return `<div class="table-wrap">
+      <table>
+        <caption>${objectiveLabels[objective]}下各区域的交叉回评：方案直射人时 / 活动区平均遮蔽比例；“—”表示无人或无日间占用。</caption>
+        <thead><tr><th scope="col">使用群体 / ID</th>${[30, 5].flatMap(designStep => [30, 5].map(evaluationStep =>
+          `<th scope="col" class="numeric">${number(designStep, 0)} → ${number(evaluationStep, 0)} 分钟</th>`
+        )).join('')}</tr></thead>
+        <tbody>${zoneRows || '<tr><td colspan="5" class="empty">未设置使用区域。</td></tr>'}</tbody>
+      </table>
+    </div>`;
+  }).join('');
+
+  return `<section aria-labelledby="optimizer-sensitivity-heading">
+    <h2 id="optimizer-sensitivity-heading">摆位敏感性核对</h2>
+    <p>分别以 30 分钟和 5 分钟时间采样运行 ${escapeHtml(facilityNames.get(optimizerSensitivity.kind))} 的公平与总量优化；每次最多布置 ${number(optimizerSensitivity.count, 0)} 个设施，候选中心数为 ${number(optimizerSensitivity.candidateCount, 0)}。下表再把两种设计步长得到的摆位，分别按 30 分钟和 5 分钟采样交叉回评。</p>
+    <ul>${placementSummary}</ul>
+    <div class="table-wrap">
+      <table>
+        <caption>两种设计步长下有限候选启发式的摆位及其本步长方案直射人时。</caption>
+        <thead><tr><th scope="col">优化目标</th><th scope="col">设计采样</th><th scope="col">新增设施 / 上限</th><th scope="col">方案直射人时</th><th scope="col">新增设施 ID 与中心坐标（米）</th></tr></thead>
+        <tbody>${designRows}</tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <caption>交叉回评与同目标、同评估步长重新选出的启发式摆位比较。公平排序按有效区域的遮蔽比例从低到高逐位比较，差值以所示位次的“当前摆位 − 同步长参考摆位”计算。</caption>
+        <thead><tr><th scope="col">优化目标</th><th scope="col">摆位设计采样</th><th scope="col">回评采样</th><th scope="col">该摆位直射人时</th><th scope="col">同采样重选摆位直射人时</th><th scope="col">完整公平比例向量关系（低→高）</th><th scope="col">首异位次差 / 总量遗憾</th></tr></thead>
+        <tbody>${crossRows}</tbody>
+      </table>
+    </div>
+    ${zoneTables}
+    <p class="note">这只核对有限候选贪心启发式在两种选定采样步长下的摆位敏感性。公平向量差为正表示首个不同位次遮蔽比例更高，负表示更低；无有效活动组时标记不适用。生产 fair 优化器在完整遮蔽比例向量相同时，再以遮荫人时打破并列。本节 5 分钟采样不是真值，也不是更准确的依据；这些结果不给出误差界或置信区间，也不证明候选空间或连续空间中的全局最优。它们是模型比较，不是现场测量。</p>
+  </section>`;
+}
+
 function floorCheckSection(scene, floorCheck) {
   const labels = {
     feasible: '找到达标布局',
@@ -1130,7 +1547,7 @@ function floorCheckSection(scene, floorCheck) {
   </section>`;
 }
 
-export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, temporalSensitivity, floorCheck, layoutStudy, routeStudyExcluded = false }) {
+export function createReportHtml({ scene, comparison, hour = 12, objective = '', explanation = '', svgMarkup = '', alternatives, sensitivityPercentage = 25, calendar, occupancyWindow, occupancyWindowPreviewOnly = false, resolution, temporalSensitivity, optimizerSensitivity, floorCheck, layoutStudy, routeStudyExcluded = false }) {
   const results = validateReport(scene, comparison, hour);
   const distribution = summarizeDistribution(scene, comparison);
   const distributionById = new Map(distribution.zones.map((zone) => [zone.id, zone]));
@@ -1150,6 +1567,9 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
   const hasTemporalSensitivity = temporalSensitivity !== undefined && temporalSensitivity !== null;
   const temporalSensitivityEntries = hasTemporalSensitivity
     ? validateTemporalSensitivity(scene, temporalSensitivity) : null;
+  const hasOptimizerSensitivity = optimizerSensitivity !== undefined && optimizerSensitivity !== null;
+  const validatedOptimizerSensitivity = hasOptimizerSensitivity
+    ? validateOptimizerSensitivity(scene, optimizerSensitivity) : null;
   const hasFloorCheck = floorCheck !== undefined && floorCheck !== null;
   const validatedFloorCheck = hasFloorCheck ? validateFloorCheck(scene, floorCheck) : null;
   const hasLayoutStudy = layoutStudy !== undefined && layoutStudy !== null;
@@ -1179,6 +1599,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
       String(3 + Number(hasSensitivity) + Number(hasCalendar)).padStart(2, '0')) : '',
     hasResolution ? resolutionSection(scene, resolution, resolutionEntries, appliedFloorTarget, phaseCheck) : '',
     hasTemporalSensitivity ? temporalSensitivitySection(scene, temporalSensitivity, temporalSensitivityEntries) : '',
+    hasOptimizerSensitivity ? optimizerSensitivitySection(scene, optimizerSensitivity, validatedOptimizerSensitivity) : '',
     hasFloorCheck ? floorCheckSection(scene, validatedFloorCheck) : '',
     hasLayoutStudy ? layoutStudySection(validatedLayoutStudy, hour, offset) : ''
   ].filter(Boolean).join('\n\n  ');

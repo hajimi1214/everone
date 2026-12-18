@@ -125,6 +125,13 @@
             <div id="temporal-sensitivity-results"></div>
             <p class="resolution-note">使用 2 米空间格网，只改变 30、15、10、5、1 分钟中点时间步长。差异是选定采样下的敏感性比较，不是误差界或实测真值；较细步长不保证更接近真实场地。主分析仍用 30 分钟；核对不改变场景或布局，也不会按其他步长重新选址，所以不能证明优化器在其他步长下会选同一位置。</p>
           </div>
+          <button class="resolution-button" id="optimizer-sensitivity-button" type="button" aria-expanded="false" disabled>核对摆位对采样的敏感性 <span aria-hidden="true">↗</span></button>
+          <p class="resolution-ready" id="optimizer-sensitivity-ready" role="status" hidden>已完成；摆位敏感性核对会随方案报告导出。</p>
+          <div class="resolution-panel" id="optimizer-sensitivity-panel" hidden>
+            <p class="resolution-status" id="optimizer-sensitivity-status">重新运行有限候选摆位搜索，再交叉比较 30 与 5 分钟采样。</p>
+            <div id="optimizer-sensitivity-results"></div>
+            <p class="resolution-note">公平与总量目标分别用同一有限候选贪心搜索重新选址；“选址步长”决定位置，“复评步长”只评分。公平逐级比较按各组遮蔽比例从低到高，遇到第一个不同的比例即决定先后；比例全同时，生产优化还用遮荫人时打破并列。30 分钟生产优化与主结果不变。5 分钟不是更真实或更准确的标准，不构成误差界或全局最优证明。此只读核对不应用或保存新布局；设施数量上限不代表成本。</p>
+          </div>
         </section>
         <details class="facility-removal-card" id="facility-removal-card">
           <summary><span>每座新增设施单独改变了什么？</span><small>ONE-AT-A-TIME / MARGINAL</small></summary>
