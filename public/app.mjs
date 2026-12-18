@@ -496,7 +496,8 @@ async function requestAnalysis(message = '') {
 function renderWorld() {
   if (!state.world) return;
   const scene = activeScene();
-  state.world.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing: state.placing, baseline: state.baseline, route: state.routeStudy?.render() ?? null });
+  const placing = state.placing === 'existing-tree' ? 'tree' : state.placing;
+  state.world.render({ scene, hour: state.hour, layer: state.layer, comparison: state.comparison, selectedId: state.selectedId, placing, baseline: state.baseline, route: state.routeStudy?.render() ?? null });
   updateSunReadout();
   renderTimeline();
   state.fieldObservationView?.render();
@@ -1451,7 +1452,7 @@ function deleteOpenZone() {
 }
 
 function syncPlacementButtons() {
-  for (const kind of ['tree', 'sail', 'building']) {
+  for (const kind of ['tree', 'sail', 'building', 'existing-tree']) {
     const button = $(`#place-${kind}`);
     const armed = state.placing === kind;
     button.disabled = Boolean(state.routeStudy?.isPicking());
@@ -1460,7 +1461,9 @@ function syncPlacementButtons() {
   }
   const hint = $('#placement-hint');
   hint.hidden = !state.placing;
-  if (state.placing) hint.textContent = `点击沙盘空位放置${objectNames[state.placing]}，也可以拖动已放置的设施。`;
+  if (state.placing) hint.textContent = state.placing === 'existing-tree'
+    ? '点击沙盘空位录入既有树冠；现状与方案都会包含它。录入后请修改冠幅、冠面高度与透射率；再次点击按钮取消。'
+    : `点击沙盘空位放置${objectNames[state.placing]}，也可以拖动已放置的设施。`;
 }
 
 function syncFloorControls() {
@@ -1480,7 +1483,7 @@ function clearPlanAlternatives() {
 }
 
 function togglePlacement(kind) {
-  if (state.baseline && kind !== 'building') {
+  if (state.baseline && kind !== 'building' && kind !== 'existing-tree') {
     state.baseline = false;
     $('#baseline-button').setAttribute('aria-pressed', 'false');
     $('#baseline-button').textContent = '看现状';
@@ -1491,6 +1494,7 @@ function togglePlacement(kind) {
 }
 
 function placeObject(kind, x, z) {
+  const existingTree = kind === 'tree' && state.placing === 'existing-tree';
   const defaults = kind === 'tree' ? { width: 6, depth: 6, height: 5, transmission: .15 }
     : kind === 'building' ? { width: 8, depth: 6, height: 6, transmission: 0 }
       : { width: 6, depth: 6, height: 3.5, transmission: 0 };
@@ -1499,11 +1503,15 @@ function placeObject(kind, x, z) {
     id: `${kind}-${Date.now()}`, kind,
     x: Math.max(defaults.width / 2, Math.min(next.bounds.width - defaults.width / 2, x)),
     z: Math.max(defaults.depth / 2, Math.min(next.bounds.depth - defaults.depth / 2, z)),
-    ...defaults, added: kind !== 'building'
+    ...defaults, added: kind !== 'building' && !existingTree
   };
   next.objects.push(object);
-  state.placing = null;
-  replaceScene(next, `${objectNames[kind]}已放置，正在重新计算`);
+  const placed = replaceScene(next, existingTree ? '既有树冠已录入；请核对尺寸与透射假设' : `${objectNames[kind]}已放置，正在重新计算`);
+  if (placed && existingTree) {
+    state.selectedId = object.id;
+    openObjectEditor(object.id);
+    renderWorld();
+  }
 }
 
 function moveEntity(id, x, z) {
@@ -2131,6 +2139,7 @@ function bind() {
   $('#place-tree').addEventListener('click', () => togglePlacement('tree'));
   $('#place-sail').addEventListener('click', () => togglePlacement('sail'));
   $('#place-building').addEventListener('click', () => togglePlacement('building'));
+  $('#place-existing-tree').addEventListener('click', () => togglePlacement('existing-tree'));
   $('#facility-count').addEventListener('input', (event) => {
     state.facilityCount = Number(event.target.value);
     $('#facility-count-readout').textContent = `${state.facilityCount} 座`;

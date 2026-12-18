@@ -353,8 +353,10 @@
 
         <details class="site-tools">
           <summary>把这方小院改成自己的场地</summary>
-          <p>尺寸是草图估算；点选建筑可编辑位置与高度。</p>
+          <p>先录入已经存在的遮挡；它们会同时进入现状与方案，不算新增收益。尺寸是草图估算；点选物件可修改位置、尺寸与高度。</p>
           <button type="button" id="place-building" class="secondary-action">＋ 添加现状建筑</button>
+          <button type="button" id="place-existing-tree" class="secondary-action" aria-pressed="false" aria-describedby="existing-tree-note">＋ 录入既有树冠</button>
+          <p id="existing-tree-note">已有大树用此入口；“种一棵树”才是新增提案。默认冠幅 6 × 6 米、冠面高 5 米、透射率 15% 只是可改的占位假设，不是树种预测。既有树不能拖动，选中后可填坐标。</p>
           <button type="button" id="edit-site-button" class="secondary-action">场地尺寸、日期与地点 ↗</button>
         </details>
 
