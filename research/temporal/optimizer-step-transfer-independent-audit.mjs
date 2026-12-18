@@ -11,6 +11,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const INPUT = path.join(ROOT, 'research/temporal/optimizer-step-transfer-v1.json');
 const OUTPUT = path.join(ROOT, 'research/temporal/optimizer-step-transfer-independent-audit-v1.json');
 const STEP_MINUTES = [30, 15, 10, 5, 1];
+const REFERENCE_STEP_MINUTES = 0.25;
+const OBJECTIVES = ['total', 'fair'];
 const CELL_SIZE = 2;
 const EPSILON = 1e-10;
 const SOURCE_PATHS = [
@@ -135,6 +137,7 @@ function metricSignature(analysis) {
   return {
     totalPersonHours: round(analysis.totalPersonHours),
     totalOccupiedPersonHours: round(analysis.totalOccupiedPersonHours),
+    shadedPersonHours: round(Math.max(0, analysis.totalOccupiedPersonHours - analysis.totalPersonHours)),
     zones: analysis.zones.map(zone => ({
       id: zone.id,
       personHours: round(zone.personHours),
@@ -203,6 +206,44 @@ async function buildAudit() {
       mismatches.push({ key: `${row.scenarioId}:${row.objective}:${row.designStepMinutes}:${row.evaluationStepMinutes}`, message: error.message });
     }
   }
+  const referenceComparisons = study.records.map(row => {
+    const proposal = getProposal(row.scenarioId, REFERENCE_STEP_MINUTES, row.placement.x, row.placement.z).signature;
+    return {
+      scenarioId: row.scenarioId,
+      objective: row.objective,
+      designStepMinutes: row.stepMinutes,
+      x: row.placement.x,
+      z: row.placement.z,
+      proposalPersonHours: proposal.totalPersonHours,
+      shadedPersonHours: proposal.shadedPersonHours,
+      shadeFractions: proposal.shadeFractions,
+      weakestZoneIds: proposal.weakestZoneIds
+    };
+  });
+  const referenceSummary = study.scenarios.flatMap(scenario => OBJECTIVES.map(objective => {
+    const rows = referenceComparisons.filter(row => row.scenarioId === scenario.id && row.objective === objective);
+    const thirty = rows.find(row => row.designStepMinutes === 30);
+    const one = rows.find(row => row.designStepMinutes === 1);
+    const fairRelation = objective === 'fair'
+      ? (() => {
+        for (let index = 0; index < one.shadeFractions.length; index += 1) {
+          const difference = one.shadeFractions[index].fraction - thirty.shadeFractions[index].fraction;
+          if (Math.abs(difference) > EPSILON) return round(difference);
+        }
+        return 0;
+      })()
+      : null;
+    return {
+      scenarioId: scenario.id,
+      objective,
+      thirtyMinuteProposalPersonHours: thirty.proposalPersonHours,
+      oneMinuteProposalPersonHours: one.proposalPersonHours,
+      oneMinuteMinusThirtyMinutePersonHours: round(one.proposalPersonHours - thirty.proposalPersonHours),
+      fairRelationOneMinuteMinusThirtyMinuteAtReference: fairRelation,
+      thirtyMinuteShadeFractions: thirty.shadeFractions,
+      oneMinuteShadeFractions: one.shadeFractions
+    };
+  }));
   const highSensitivity = study.crossEvaluations.filter(row => row.objective === 'fair'
     && row.leximinRelationToStepWinner === 'worse'
     && row.leximinShortfallPercentagePoints > 1);
@@ -228,7 +269,11 @@ async function buildAudit() {
       chosen: [row.x, row.z],
       firstDifferingRank: row.leximinFirstDifferingShadeRank,
       shortfallPercentagePoints: row.leximinShortfallPercentagePoints
-    }))
+    })),
+    referenceStepMinutes: REFERENCE_STEP_MINUTES,
+    referenceComparisonCount: referenceComparisons.length,
+    referenceComparisons,
+    referenceSummary
   };
 }
 
@@ -250,7 +295,9 @@ async function main(args) {
       independentlyRecomputedCount: audit.independentlyRecomputedCount,
       cacheEvaluationCount: audit.cacheEvaluationCount,
       mismatchCount: audit.mismatchCount,
-      highSensitivityFairCaseCount: audit.highSensitivityFairCaseCount
+      highSensitivityFairCaseCount: audit.highSensitivityFairCaseCount,
+      referenceStepMinutes: audit.referenceStepMinutes,
+      referenceComparisonCount: audit.referenceComparisonCount
     }, null, 2) + '\n');
     return;
   }

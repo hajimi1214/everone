@@ -4,12 +4,12 @@
   "sourceHashes": {
     "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
     "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
-    "research/temporal/optimizer-step-transfer-independent-audit.mjs": "22081cce217578a9c15bf492b7d5fc151a2aecc54f07b997f6bd7713deb3592c"
+    "research/temporal/optimizer-step-transfer-independent-audit.mjs": "fb251bb10a1918e5de41d63f95f4bea94fa2e11f34ee412fa224738334d7522f"
   },
   "method": "Recomputes each archived cross-score with sunPosition and transmissionAt, using an independently written midpoint loop, 2 m area-weighted zone cells, and the archived fixed sail center. It does not call analyzePlan, comparePlans, or optimizePlan.",
   "archiveCrossEvaluationCount": 600,
   "independentlyRecomputedCount": 600,
-  "cacheEvaluationCount": 170,
+  "cacheEvaluationCount": 204,
   "mismatchCount": 0,
   "mismatches": [],
   "highSensitivityFairCaseCount": 12,
@@ -145,6 +145,3996 @@
       ],
       "firstDifferingRank": 2,
       "shortfallPercentagePoints": 1.577777777777778
+    }
+  ],
+  "referenceStepMinutes": 0.25,
+  "referenceComparisonCount": 120,
+  "referenceComparisons": [
+    {
+      "scenarioId": "spring",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 107.35902033,
+      "shadedPersonHours": 36.6409796703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 116.1006,
+      "shadedPersonHours": 27.8994,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.280886111111
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.406597222222
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 107.35902033,
+      "shadedPersonHours": 36.6409796703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 118.6231,
+      "shadedPersonHours": 25.3769,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.284427777778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.332986111111
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 107.35902033,
+      "shadedPersonHours": 36.6409796703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 116.1006,
+      "shadedPersonHours": 27.8994,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.280886111111
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.406597222222
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 107.35902033,
+      "shadedPersonHours": 36.6409796703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 118.6231,
+      "shadedPersonHours": 25.3769,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.284427777778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.332986111111
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 107.35902033,
+      "shadedPersonHours": 36.6409796703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 118.6231,
+      "shadedPersonHours": 25.3769,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.284427777778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.332986111111
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.236392308,
+      "shadedPersonHours": 31.7636076923,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407532051282
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 17,
+      "proposalPersonHours": 138.109263187,
+      "shadedPersonHours": 5.89073681319,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 32.75,
+      "z": 25,
+      "proposalPersonHours": 112.4787,
+      "shadedPersonHours": 31.5213,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.404166666667
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.370961905,
+      "shadedPersonHours": 4.62903809524,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.236392308,
+      "shadedPersonHours": 31.7636076923,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407532051282
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.370961905,
+      "shadedPersonHours": 4.62903809524,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.236392308,
+      "shadedPersonHours": 31.7636076923,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407532051282
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.370961905,
+      "shadedPersonHours": 4.62903809524,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.236392308,
+      "shadedPersonHours": 31.7636076923,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407532051282
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.370961905,
+      "shadedPersonHours": 4.62903809524,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 105.34887033,
+      "shadedPersonHours": 38.6511296703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 115.886759524,
+      "shadedPersonHours": 28.1132404762,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 105.34887033,
+      "shadedPersonHours": 38.6511296703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 115.886759524,
+      "shadedPersonHours": 28.1132404762,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 105.34887033,
+      "shadedPersonHours": 38.6511296703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 115.886759524,
+      "shadedPersonHours": 28.1132404762,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 105.34887033,
+      "shadedPersonHours": 38.6511296703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 115.886759524,
+      "shadedPersonHours": 28.1132404762,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 28.5,
+      "proposalPersonHours": 105.34887033,
+      "shadedPersonHours": 38.6511296703,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 13,
+      "z": 17,
+      "proposalPersonHours": 115.886759524,
+      "shadedPersonHours": 28.1132404762,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 31,
+      "proposalPersonHours": 75.3097637363,
+      "shadedPersonHours": 67.8152362637,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.335293407,
+      "shadedPersonHours": 31.6647065934,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406158424908
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.347610256,
+      "shadedPersonHours": 4.65238974359,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.335293407,
+      "shadedPersonHours": 31.6647065934,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406158424908
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.347610256,
+      "shadedPersonHours": 4.65238974359,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 112.335293407,
+      "shadedPersonHours": 31.6647065934,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406158424908
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.347610256,
+      "shadedPersonHours": 4.65238974359,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.298205494,
+      "shadedPersonHours": 31.7017945055,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406673534799
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.347610256,
+      "shadedPersonHours": 4.65238974359,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.298205494,
+      "shadedPersonHours": 31.7017945055,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406673534799
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.347610256,
+      "shadedPersonHours": 4.65238974359,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.27348022,
+      "shadedPersonHours": 31.7265197802,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407016941392
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.324258608,
+      "shadedPersonHours": 4.67574139194,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 31,
+      "z": 24.25,
+      "proposalPersonHours": 112.582546154,
+      "shadedPersonHours": 31.4174538462,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402724358974
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.324258608,
+      "shadedPersonHours": 4.67574139194,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.27348022,
+      "shadedPersonHours": 31.7265197802,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407016941392
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.324258608,
+      "shadedPersonHours": 4.67574139194,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.27348022,
+      "shadedPersonHours": 31.7265197802,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407016941392
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.324258608,
+      "shadedPersonHours": 4.67574139194,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.27348022,
+      "shadedPersonHours": 31.7265197802,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407016941392
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.324258608,
+      "shadedPersonHours": 4.67574139194,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.371128571,
+      "shadedPersonHours": 31.6288714286,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.405660714286
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.258445421,
+      "shadedPersonHours": 4.74155457875,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 31,
+      "z": 24.25,
+      "proposalPersonHours": 112.419359341,
+      "shadedPersonHours": 31.5806406593,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.404990842491
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.258445421,
+      "shadedPersonHours": 4.74155457875,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.371128571,
+      "shadedPersonHours": 31.6288714286,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.405660714286
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.258445421,
+      "shadedPersonHours": 4.74155457875,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.371128571,
+      "shadedPersonHours": 31.6288714286,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.405660714286
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.258445421,
+      "shadedPersonHours": 4.74155457875,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.371128571,
+      "shadedPersonHours": 31.6288714286,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.405660714286
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 139.258445421,
+      "shadedPersonHours": 4.74155457875,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 109.242733516,
+      "shadedPersonHours": 34.7572664835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 109.242733516,
+      "shadedPersonHours": 34.7572664835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 109.242733516,
+      "shadedPersonHours": 34.7572664835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 135.614848901,
+      "shadedPersonHours": 8.3851510989,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00137362637363
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0559027777778
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 109.242733516,
+      "shadedPersonHours": 34.7572664835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 135.614848901,
+      "shadedPersonHours": 8.3851510989,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00137362637363
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0559027777778
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 109.242733516,
+      "shadedPersonHours": 34.7572664835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 135.614848901,
+      "shadedPersonHours": 8.3851510989,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00137362637363
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0559027777778
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 25,
+      "proposalPersonHours": 109.242733516,
+      "shadedPersonHours": 34.7572664835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 135.614848901,
+      "shadedPersonHours": 8.3851510989,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00137362637363
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0559027777778
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 31,
+      "z": 24.25,
+      "proposalPersonHours": 113.095183516,
+      "shadedPersonHours": 30.9048164835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 11.5,
+      "z": 17,
+      "proposalPersonHours": 123.5787,
+      "shadedPersonHours": 20.4213,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 31,
+      "z": 24.25,
+      "proposalPersonHours": 113.095183516,
+      "shadedPersonHours": 30.9048164835,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 11.5,
+      "z": 17,
+      "proposalPersonHours": 123.5787,
+      "shadedPersonHours": 20.4213,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 31,
+      "z": 25,
+      "proposalPersonHours": 112.951776923,
+      "shadedPersonHours": 31.0482230769,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.397596153846
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 11.5,
+      "z": 17,
+      "proposalPersonHours": 123.5787,
+      "shadedPersonHours": 20.4213,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 33,
+      "z": 25,
+      "proposalPersonHours": 112.865238462,
+      "shadedPersonHours": 31.1347615385,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.398798076923
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 11.5,
+      "z": 17,
+      "proposalPersonHours": 123.5787,
+      "shadedPersonHours": 20.4213,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 33,
+      "z": 25,
+      "proposalPersonHours": 112.865238462,
+      "shadedPersonHours": 31.1347615385,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.398798076923
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 11.5,
+      "z": 17,
+      "proposalPersonHours": 123.5787,
+      "shadedPersonHours": 20.4213,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 85.6365565934,
+      "shadedPersonHours": 22.3634434066,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 17,
+      "proposalPersonHours": 102.115856593,
+      "shadedPersonHours": 5.88414340659,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 85.6365565934,
+      "shadedPersonHours": 22.3634434066,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 103.435247619,
+      "shadedPersonHours": 4.56475238095,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 85.6365565934,
+      "shadedPersonHours": 22.3634434066,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 103.435247619,
+      "shadedPersonHours": 4.56475238095,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 85.6365565934,
+      "shadedPersonHours": 22.3634434066,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 103.435247619,
+      "shadedPersonHours": 4.56475238095,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 85.6365565934,
+      "shadedPersonHours": 22.3634434066,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 20,
+      "z": 20,
+      "proposalPersonHours": 103.435247619,
+      "shadedPersonHours": 4.56475238095,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 24.25,
+      "z": 26,
+      "proposalPersonHours": 108.342985714,
+      "shadedPersonHours": 35.6570142857,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 17,
+      "proposalPersonHours": 133.953768681,
+      "shadedPersonHours": 10.0462313187,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 24.25,
+      "z": 26,
+      "proposalPersonHours": 108.342985714,
+      "shadedPersonHours": 35.6570142857,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 126.999533333,
+      "shadedPersonHours": 17.0004666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 24.25,
+      "z": 26,
+      "proposalPersonHours": 108.342985714,
+      "shadedPersonHours": 35.6570142857,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 126.999533333,
+      "shadedPersonHours": 17.0004666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 24.25,
+      "z": 26,
+      "proposalPersonHours": 108.342985714,
+      "shadedPersonHours": 35.6570142857,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 126.999533333,
+      "shadedPersonHours": 17.0004666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 24.25,
+      "z": 26,
+      "proposalPersonHours": 108.342985714,
+      "shadedPersonHours": 35.6570142857,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 126.999533333,
+      "shadedPersonHours": 17.0004666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "total",
+      "designStepMinutes": 30,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 83.5588093407,
+      "shadedPersonHours": 24.4411906593,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "fair",
+      "designStepMinutes": 30,
+      "x": 20,
+      "z": 17,
+      "proposalPersonHours": 100.038109341,
+      "shadedPersonHours": 7.96189065934,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "total",
+      "designStepMinutes": 15,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 83.5588093407,
+      "shadedPersonHours": 24.4411906593,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "fair",
+      "designStepMinutes": 15,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 93.1745333333,
+      "shadedPersonHours": 14.8254666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "total",
+      "designStepMinutes": 10,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 83.5588093407,
+      "shadedPersonHours": 24.4411906593,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "fair",
+      "designStepMinutes": 10,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 93.1745333333,
+      "shadedPersonHours": 14.8254666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "total",
+      "designStepMinutes": 5,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 83.5588093407,
+      "shadedPersonHours": 24.4411906593,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "fair",
+      "designStepMinutes": 5,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 93.1745333333,
+      "shadedPersonHours": 14.8254666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "total",
+      "designStepMinutes": 1,
+      "x": 28.5,
+      "z": 14,
+      "proposalPersonHours": 83.5588093407,
+      "shadedPersonHours": 24.4411906593,
+      "shadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "weakestZoneIds": [
+        "older-rest"
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "fair",
+      "designStepMinutes": 1,
+      "x": 15.75,
+      "z": 20,
+      "proposalPersonHours": 93.1745333333,
+      "shadedPersonHours": 14.8254666667,
+      "shadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ],
+      "weakestZoneIds": [
+        "child-play"
+      ]
+    }
+  ],
+  "referenceSummary": [
+    {
+      "scenarioId": "spring",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 107.35902033,
+      "oneMinuteProposalPersonHours": 107.35902033,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.272795833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.372504578755
+        }
+      ]
+    },
+    {
+      "scenarioId": "spring",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 116.1006,
+      "oneMinuteProposalPersonHours": 118.6231,
+      "oneMinuteMinusThirtyMinutePersonHours": 2.5225,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0.003541666667,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.280886111111
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.406597222222
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.04375
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.284427777778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.332986111111
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 112.236392308,
+      "oneMinuteProposalPersonHours": 112.236392308,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407532051282
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407532051282
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 138.109263187,
+      "oneMinuteProposalPersonHours": 139.370961905,
+      "oneMinuteMinusThirtyMinutePersonHours": 1.261698718,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0.00160256410256,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 105.34887033,
+      "oneMinuteProposalPersonHours": 105.34887033,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.268216666667
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.402712912088
+        }
+      ]
+    },
+    {
+      "scenarioId": "autumn",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 115.886759524,
+      "oneMinuteProposalPersonHours": 115.886759524,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0755952380952
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.302765277778
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.326967592593
+        }
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 75.3097637363,
+      "oneMinuteProposalPersonHours": 75.3097637363,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ]
+    },
+    {
+      "scenarioId": "winter",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 75.3097637363,
+      "oneMinuteProposalPersonHours": 75.3097637363,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.32657967033
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.385985765125
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.853993055556
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 112.335293407,
+      "oneMinuteProposalPersonHours": 112.298205494,
+      "oneMinuteMinusThirtyMinutePersonHours": -0.037087913,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406158424908
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.406673534799
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-7_5m",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 139.347610256,
+      "oneMinuteProposalPersonHours": 139.347610256,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00384615384615
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0542824074074
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 112.27348022,
+      "oneMinuteProposalPersonHours": 112.27348022,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407016941392
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.407016941392
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-15m",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 139.324258608,
+      "oneMinuteProposalPersonHours": 139.324258608,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00590659340659
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0508101851852
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 112.371128571,
+      "oneMinuteProposalPersonHours": 112.371128571,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.405660714286
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.405660714286
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-plus-22_5m",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 139.258445421,
+      "oneMinuteProposalPersonHours": 139.258445421,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00855677655678
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.047337962963
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 109.242733516,
+      "oneMinuteProposalPersonHours": 109.242733516,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-latitude-45",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 109.242733516,
+      "oneMinuteProposalPersonHours": 135.614848901,
+      "oneMinuteMinusThirtyMinutePersonHours": 26.372115385,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0.00137362637363,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00137362637363
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0559027777778
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.174270833333
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 113.095183516,
+      "oneMinuteProposalPersonHours": 112.865238462,
+      "oneMinuteMinusThirtyMinutePersonHours": -0.229945054,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.395604395604
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.398798076923
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-utc-plus-9",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 123.5787,
+      "oneMinuteProposalPersonHours": 123.5787,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.5
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 85.6365565934,
+      "oneMinuteProposalPersonHours": 85.6365565934,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-child-count-9",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 102.115856593,
+      "oneMinuteProposalPersonHours": 103.435247619,
+      "oneMinuteMinusThirtyMinutePersonHours": 1.319391026,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0.00160256410256,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00018315018315
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.00178571428571
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0577546296296
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 108.342985714,
+      "oneMinuteProposalPersonHours": 108.342985714,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.461607142857
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 133.953768681,
+      "oneMinuteProposalPersonHours": 126.999533333,
+      "oneMinuteMinusThirtyMinutePersonHours": -6.954235348,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0.0025183150183,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "total",
+      "thirtyMinuteProposalPersonHours": 83.5588093407,
+      "oneMinuteProposalPersonHours": 83.5588093407,
+      "oneMinuteMinusThirtyMinutePersonHours": 0,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": null,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "older-rest",
+          "fraction": 0
+        },
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.621023611111
+        }
+      ]
+    },
+    {
+      "scenarioId": "summer-child-shifted-count-9",
+      "objective": "fair",
+      "thirtyMinuteProposalPersonHours": 100.038109341,
+      "oneMinuteProposalPersonHours": 93.1745333333,
+      "oneMinuteMinusThirtyMinutePersonHours": -6.8635760077,
+      "fairRelationOneMinuteMinusThirtyMinuteAtReference": 0.0025183150183,
+      "thirtyMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0578983516484
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0766333333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.0866319444444
+        }
+      ],
+      "oneMinuteShadeFractions": [
+        {
+          "id": "child-play",
+          "fraction": 0.0604166666667
+        },
+        {
+          "id": "bus-queue",
+          "fraction": 0.0672583333333
+        },
+        {
+          "id": "older-rest",
+          "fraction": 0.284143518519
+        }
+      ]
     }
   ]
 }
