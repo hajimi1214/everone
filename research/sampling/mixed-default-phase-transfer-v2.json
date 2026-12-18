@@ -1,0 +1,4635 @@
+{
+  "study": "Phase-mean scoring transfer to the default mixed-occluder courtyard",
+  "status": "One fixed fictional courtyard; exploratory transfer check, not field or population validation.",
+  "inputPath": "public/presets.mjs#sampleScene",
+  "sceneId": "courtyard-01",
+  "sceneComposition": {
+    "buildings": 2,
+    "trees": 2,
+    "zones": [
+      {
+        "id": "older-rest",
+        "people": 9,
+        "start": 11,
+        "end": 15
+      },
+      {
+        "id": "child-play",
+        "people": 18,
+        "start": 12,
+        "end": 16
+      },
+      {
+        "id": "bus-queue",
+        "people": 6,
+        "start": 11,
+        "end": 17
+      }
+    ]
+  },
+  "methods": {
+    "production": "Current deterministic 2 m zone-relative midpoint scoring for two opaque 6×6 m sails.",
+    "phaseMean": "Same finite candidates and greedy stopping rule, averaging per-zone metrics across 16 offsets {0, 0.5, 1, 1.5} m on each axis.",
+    "mixedHoldout": "32 fixed layouts evaluated at the cross-axis combinations of training and holdout offsets; neither axis pair repeats a training pair.",
+    "finerChecks": "Same layout and 30-minute time midpoint with 0.5 m and 0.25 m spatial midpoint cells; these are numerical sensitivity checks, not truth bounds."
+  },
+  "preflight": {
+    "sceneValid": true,
+    "productSinglePhaseLayoutsMatch": true,
+    "uniqueZoneIds": true,
+    "candidates": 125,
+    "allMetricsFinite": true
+  },
+  "sourceHashes": {
+    "research/sampling/mixed-default-phase-transfer.mjs": "84871a9a21dba3faf3d2cd120f95115ac1fc8a89add87b351d843f36b1c2b40f",
+    "public/presets.mjs": "b65407854896e5c8d38e85c3ec100ab321be6507055d5bdce1e90b8d5b8a61ca",
+    "public/engine/analysis.mjs": "358df3a4acc4b84985f3c7f19ac46e4229348765dfb234d394622938e7292248",
+    "public/engine/geometry.mjs": "6b6bc8e81478c5904d38ef90373baa8a0a144d61cbef9ea17d0793712c119983",
+    "public/engine/solar.mjs": "5a0792d2b3f2a5e4f09c0ad8903410a19bdf568349f59d52d318350782e154a4",
+    "public/project.mjs": "1fa55b5d4c8b5d68cbe7cb14d39c9803b58bf81d7e571eb775841dbe73a9613c"
+  },
+  "objectives": {
+    "total": {
+      "candidateCount": 125,
+      "productionEvaluations": 250,
+      "phaseMeanCandidateEvaluations": 249,
+      "productionPositions": [
+        {
+          "x": 28.5,
+          "z": 25
+        },
+        {
+          "x": 33,
+          "z": 25
+        }
+      ],
+      "phaseMeanPositions": [
+        {
+          "x": 31,
+          "z": 25
+        },
+        {
+          "x": 28.5,
+          "z": 14
+        }
+      ],
+      "productionBaselineAt2m": {
+        "totalPersonHours": 141.732,
+        "totalOccupiedPersonHours": 144,
+        "zones": [
+          {
+            "id": "older-rest",
+            "exposureHours": 4,
+            "scheduledHours": 4,
+            "shadeFraction": 0,
+            "personHours": 36
+          },
+          {
+            "id": "child-play",
+            "exposureHours": 4,
+            "scheduledHours": 4,
+            "shadeFraction": 0,
+            "personHours": 72
+          },
+          {
+            "id": "bus-queue",
+            "exposureHours": 5.622,
+            "scheduledHours": 6,
+            "shadeFraction": 0.063,
+            "personHours": 33.732
+          }
+        ]
+      },
+      "productionProposalAt2m": {
+        "totalPersonHours": 91.0946373626,
+        "totalOccupiedPersonHours": 144,
+        "zones": [
+          {
+            "id": "older-rest",
+            "exposureHours": 4,
+            "scheduledHours": 4,
+            "shadeFraction": 0,
+            "personHours": 36
+          },
+          {
+            "id": "child-play",
+            "exposureHours": 1.18681318681,
+            "scheduledHours": 4,
+            "shadeFraction": 0.703296703297,
+            "personHours": 21.3626373626
+          },
+          {
+            "id": "bus-queue",
+            "exposureHours": 5.622,
+            "scheduledHours": 6,
+            "shadeFraction": 0.063,
+            "personHours": 33.732
+          }
+        ]
+      },
+      "trainingScoreAt16Phases": {
+        "totalPersonHours": 91.1839903846,
+        "totalOccupiedPersonHours": 144,
+        "zones": [
+          {
+            "id": "older-rest",
+            "exposureHours": 4,
+            "scheduledHours": 4,
+            "shadeFraction": 0,
+            "personHours": 36
+          },
+          {
+            "id": "child-play",
+            "exposureHours": 2.32692307692,
+            "scheduledHours": 4,
+            "shadeFraction": 0.418269230769,
+            "personHours": 41.8846153846
+          },
+          {
+            "id": "bus-queue",
+            "exposureHours": 2.2165625,
+            "scheduledHours": 6,
+            "shadeFraction": 0.630572916667,
+            "personHours": 13.299375
+          }
+        ]
+      },
+      "mixedHoldout": {
+        "phaseCount": 32,
+        "singlePhase": {
+          "totalPersonHours": 90.0410234804,
+          "totalOccupiedPersonHours": 144,
+          "zones": [
+            {
+              "id": "older-rest",
+              "exposureHours": 4,
+              "scheduledHours": 4,
+              "shadeFraction": 0,
+              "personHours": 36
+            },
+            {
+              "id": "child-play",
+              "exposureHours": 1.14896462912,
+              "scheduledHours": 4,
+              "shadeFraction": 0.71275884272,
+              "personHours": 20.6813633242
+            },
+            {
+              "id": "bus-queue",
+              "exposureHours": 5.55994335937,
+              "scheduledHours": 6,
+              "shadeFraction": 0.0733427734375,
+              "personHours": 33.3596601562
+            }
+          ]
+        },
+        "phaseMean": {
+          "totalPersonHours": 91.8386635045,
+          "totalOccupiedPersonHours": 144,
+          "zones": [
+            {
+              "id": "older-rest",
+              "exposureHours": 4,
+              "scheduledHours": 4,
+              "shadeFraction": 0,
+              "personHours": 36
+            },
+            {
+              "id": "child-play",
+              "exposureHours": 2.34517857143,
+              "scheduledHours": 4,
+              "shadeFraction": 0.413705357143,
+              "personHours": 42.2132142857
+            },
+            {
+              "id": "bus-queue",
+              "exposureHours": 2.27090820312,
+              "scheduledHours": 6,
+              "shadeFraction": 0.621515299479,
+              "personHours": 13.6254492187
+            }
+          ]
+        },
+        "totalPersonHoursChange": 1.79764002404,
+        "leximinComparison": 1,
+        "phaseResults": {
+          "singlePhase": [
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.3018461538,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.17076923077,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.707307692308,
+                  "personHours": 21.0738461538
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.538,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.077,
+                  "personHours": 33.228
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 88.457489011,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.07005494505,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.732486263736,
+                  "personHours": 19.260989011
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.53275,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.077875,
+                  "personHours": 33.1965
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.0291043956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.27197802198,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.682005494505,
+                  "personHours": 22.8956043956
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.52225,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.079625,
+                  "personHours": 33.1335
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 93.012032967,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.28983516484,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.677541208791,
+                  "personHours": 23.217032967
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.6325,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.06125,
+                  "personHours": 33.795
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 88.8881909341,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.08217032967,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.729457417582,
+                  "personHours": 19.4790659341
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5681875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07196875,
+                  "personHours": 33.409125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 86.6838708791,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 0.979395604396,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.755151098901,
+                  "personHours": 17.6291208791
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.509125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0818125,
+                  "personHours": 33.05475
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.7367019231,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.19711538462,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.700721153846,
+                  "personHours": 21.5480769231
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5314375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07809375,
+                  "personHours": 33.188625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 91.6081936813,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.21840659341,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.695398351648,
+                  "personHours": 21.9313186813
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.6128125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.06453125,
+                  "personHours": 33.676875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 89.7309642857,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.13642857143,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.715892857143,
+                  "personHours": 20.4557142857
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.545875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0756875,
+                  "personHours": 33.27525
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 87.787532967,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.03983516484,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.740041208791,
+                  "personHours": 18.717032967
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.51175,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.081375,
+                  "personHours": 33.0705
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 91.8406236264,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.24313186813,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.689217032967,
+                  "personHours": 22.3763736264
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.577375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0704375,
+                  "personHours": 33.46425
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.1329258242,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.25412087912,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.68646978022,
+                  "personHours": 22.5741758242
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.593125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0678125,
+                  "personHours": 33.55875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 88.6136662088,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.08354395604,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.729114010989,
+                  "personHours": 19.5037912088
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5183125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08028125,
+                  "personHours": 33.109875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 86.8277348901,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 0.986950549451,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.753262362637,
+                  "personHours": 17.7651098901
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5104375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08159375,
+                  "personHours": 33.062625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.61875,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.1875,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.703125,
+                  "personHours": 21.375
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.540625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0765625,
+                  "personHours": 33.24375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 91.4465521978,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.19848901099,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.700377747253,
+                  "personHours": 21.5728021978
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.0653379121,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.18956043956,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.70260989011,
+                  "personHours": 21.4120879121
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.608875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0651875,
+                  "personHours": 33.65325
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 89.9284697802,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.1614010989,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.709649725275,
+                  "personHours": 20.9052197802
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.503875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0826875,
+                  "personHours": 33.02325
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 86.4503406593,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 0.953296703297,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.761675824176,
+                  "personHours": 17.1593406593
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5485,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07525,
+                  "personHours": 33.291
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.9147129121,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.25206043956,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.68698489011,
+                  "personHours": 22.5370879121
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5629375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07284375,
+                  "personHours": 33.377625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 90.7418818681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.15934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.710164835165,
+                  "personHours": 20.8681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 89.5432005495,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.12774725275,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.718063186813,
+                  "personHours": 20.2994505495
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.540625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0765625,
+                  "personHours": 33.24375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 85.557510989,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 0.929945054945,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.767513736264,
+                  "personHours": 16.739010989
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.46975,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.088375,
+                  "personHours": 32.8185
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.735875,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.25,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.6875,
+                  "personHours": 22.5
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5393125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07678125,
+                  "personHours": 33.235875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.8792445055,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.22252747253,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.694368131868,
+                  "personHours": 22.0054945055
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 90.7851387363,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.19368131868,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.70157967033,
+                  "personHours": 21.4862637363
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5498125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07503125,
+                  "personHours": 33.298875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 86.8906483516,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 0.991758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.75206043956,
+                  "personHours": 17.8516483516
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5065,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08225,
+                  "personHours": 33.039
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.9276085165,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.29258241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.676854395604,
+                  "personHours": 23.2664835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.6101875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.06496875,
+                  "personHours": 33.661125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.1213901099,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.20054945055,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.699862637363,
+                  "personHours": 21.6098901099
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.58525,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.069125,
+                  "personHours": 33.5115
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 90.3804725275,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.17513736264,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.706215659341,
+                  "personHours": 21.1524725275
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.538,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.077,
+                  "personHours": 33.228
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 86.7693956044,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 0.978021978022,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.755494505495,
+                  "personHours": 17.6043956044
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5275,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07875,
+                  "personHours": 33.165
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.9053434066,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 1.27953296703,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.680116758242,
+                  "personHours": 23.0315934066
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            }
+          ],
+          "phaseMean": [
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 91.6577802198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3410989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414725274725,
+                  "personHours": 42.1397802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.253,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6245,
+                  "personHours": 13.518
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.9488571429,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.301,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6165,
+                  "personHours": 13.806
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 93.0556318681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.28125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.619791666667,
+                  "personHours": 13.6875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 93.2789835165,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.29375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.617708333333,
+                  "personHours": 13.7625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.8099052198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3410989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414725274725,
+                  "personHours": 42.1397802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.1116875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.648052083333,
+                  "personHours": 12.670125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.0912321429,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.1580625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.640322916667,
+                  "personHours": 12.948375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.2036318681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.13925,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.643458333333,
+                  "personHours": 12.8355
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.4989835165,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.16375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.639375,
+                  "personHours": 12.9825
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.9925302198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3410989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414725274725,
+                  "personHours": 42.1397802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.142125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.642979166667,
+                  "personHours": 12.85275
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.3271071429,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.197375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.633770833333,
+                  "personHours": 13.18425
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.2891318681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.1535,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.641083333333,
+                  "personHours": 12.921
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.5814835165,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.1775,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.637083333333,
+                  "personHours": 13.065
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 91.5835302198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3410989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414725274725,
+                  "personHours": 42.1397802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.240625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6265625,
+                  "personHours": 13.44375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 90.8491071429,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.284375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.619270833333,
+                  "personHours": 13.70625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 92.9150068681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.2578125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.623697916667,
+                  "personHours": 13.546875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 93.1571085165,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.2734375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.62109375,
+                  "personHours": 13.640625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.6846703297,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.35164835165,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.412087912088,
+                  "personHours": 42.3296703297
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.3925,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.60125,
+                  "personHours": 14.355
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.378967033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33516483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416208791209,
+                  "personHours": 42.032967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.391,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6015,
+                  "personHours": 14.346
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 90.305793956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21978021978,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.445054945055,
+                  "personHours": 39.956043956
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.391625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.601395833333,
+                  "personHours": 14.34975
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 93.6194052198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.4010989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399725274725,
+                  "personHours": 43.2197802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.3999375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.600010416667,
+                  "personHours": 14.399625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.4574203297,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.35164835165,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.412087912088,
+                  "personHours": 42.3296703297
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.354625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6075625,
+                  "personHours": 14.12775
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.940592033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33516483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416208791209,
+                  "personHours": 42.032967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.3179375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.613677083333,
+                  "personHours": 13.907625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 89.792793956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21978021978,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.445054945055,
+                  "personHours": 39.956043956
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.306125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.615645833333,
+                  "personHours": 13.83675
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 93.2020302198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.4010989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399725274725,
+                  "personHours": 43.2197802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.330375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.611604166667,
+                  "personHours": 13.98225
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.9759203297,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.35164835165,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.412087912088,
+                  "personHours": 42.3296703297
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.274375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6209375,
+                  "personHours": 13.64625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 91.587342033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33516483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416208791209,
+                  "personHours": 42.032967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.2590625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.623489583333,
+                  "personHours": 13.554375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 89.317293956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21978021978,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.445054945055,
+                  "personHours": 39.956043956
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.226875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.628854166667,
+                  "personHours": 13.36125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.7235302198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.4010989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399725274725,
+                  "personHours": 43.2197802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.250625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.624895833333,
+                  "personHours": 13.50375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.4484203297,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.35164835165,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.412087912088,
+                  "personHours": 42.3296703297
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.353125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6078125,
+                  "personHours": 14.11875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 92.002842033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33516483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416208791209,
+                  "personHours": 42.032967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.3283125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.611947916667,
+                  "personHours": 13.969875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 89.906043956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21978021978,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.445054945055,
+                  "personHours": 39.956043956
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.325,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.6125,
+                  "personHours": 13.95
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 93.2541552198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 4,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0,
+                  "personHours": 36
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.4010989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399725274725,
+                  "personHours": 43.2197802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 2.3390625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.61015625,
+                  "personHours": 14.034375
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "finerFixedLayoutChecks": {
+        "0.5": {
+          "singlePhase": {
+            "totalPersonHours": 92.5844093407,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 4,
+                "scheduledHours": 4,
+                "shadeFraction": 0,
+                "personHours": 36
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 1.2967032967,
+                "scheduledHours": 4,
+                "shadeFraction": 0.675824175824,
+                "personHours": 23.3406593407
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 5.540625,
+                "scheduledHours": 6,
+                "shadeFraction": 0.0765625,
+                "personHours": 33.24375
+              }
+            ]
+          },
+          "phaseMean": {
+            "totalPersonHours": 93.4942335165,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 4,
+                "scheduledHours": 4,
+                "shadeFraction": 0,
+                "personHours": 36
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 2.41758241758,
+                "scheduledHours": 4,
+                "shadeFraction": 0.395604395604,
+                "personHours": 43.5164835165
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 2.329625,
+                "scheduledHours": 6,
+                "shadeFraction": 0.611729166667,
+                "personHours": 13.97775
+              }
+            ]
+          },
+          "totalPersonHoursChange": 0.909824175824,
+          "singleFairFractions": [
+            0,
+            0.0765625,
+            0.675824175824
+          ],
+          "phaseMeanFairFractions": [
+            0,
+            0.395604395604,
+            0.611729166667
+          ]
+        },
+        "0.25": {
+          "singlePhase": {
+            "totalPersonHours": 92.3734038462,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 4,
+                "scheduledHours": 4,
+                "shadeFraction": 0,
+                "personHours": 36
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 1.28673076923,
+                "scheduledHours": 4,
+                "shadeFraction": 0.678317307692,
+                "personHours": 23.1611538462
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 5.535375,
+                "scheduledHours": 6,
+                "shadeFraction": 0.0774375,
+                "personHours": 33.21225
+              }
+            ]
+          },
+          "phaseMean": {
+            "totalPersonHours": 93.3299546703,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 4,
+                "scheduledHours": 4,
+                "shadeFraction": 0,
+                "personHours": 36
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 2.41585164835,
+                "scheduledHours": 4,
+                "shadeFraction": 0.396037087912,
+                "personHours": 43.4853296703
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 2.3074375,
+                "scheduledHours": 6,
+                "shadeFraction": 0.615427083333,
+                "personHours": 13.844625
+              }
+            ]
+          },
+          "totalPersonHoursChange": 0.956550824176,
+          "singleFairFractions": [
+            0,
+            0.0774375,
+            0.678317307692
+          ],
+          "phaseMeanFairFractions": [
+            0,
+            0.396037087912,
+            0.615427083333
+          ]
+        }
+      }
+    },
+    "fair": {
+      "candidateCount": 125,
+      "productionEvaluations": 250,
+      "phaseMeanCandidateEvaluations": 249,
+      "productionPositions": [
+        {
+          "x": 20,
+          "z": 17
+        },
+        {
+          "x": 28.5,
+          "z": 25
+        }
+      ],
+      "phaseMeanPositions": [
+        {
+          "x": 20,
+          "z": 20
+        },
+        {
+          "x": 31,
+          "z": 25
+        }
+      ],
+      "productionBaselineAt2m": {
+        "totalPersonHours": 141.732,
+        "totalOccupiedPersonHours": 144,
+        "zones": [
+          {
+            "id": "older-rest",
+            "exposureHours": 4,
+            "scheduledHours": 4,
+            "shadeFraction": 0,
+            "personHours": 36
+          },
+          {
+            "id": "child-play",
+            "exposureHours": 4,
+            "scheduledHours": 4,
+            "shadeFraction": 0,
+            "personHours": 72
+          },
+          {
+            "id": "bus-queue",
+            "exposureHours": 5.622,
+            "scheduledHours": 6,
+            "shadeFraction": 0.063,
+            "personHours": 33.732
+          }
+        ]
+      },
+      "productionProposalAt2m": {
+        "totalPersonHours": 108.76167033,
+        "totalOccupiedPersonHours": 144,
+        "zones": [
+          {
+            "id": "older-rest",
+            "exposureHours": 3.66666666667,
+            "scheduledHours": 4,
+            "shadeFraction": 0.0833333333333,
+            "personHours": 33
+          },
+          {
+            "id": "child-play",
+            "exposureHours": 2.35164835165,
+            "scheduledHours": 4,
+            "shadeFraction": 0.412087912088,
+            "personHours": 42.3296703297
+          },
+          {
+            "id": "bus-queue",
+            "exposureHours": 5.572,
+            "scheduledHours": 6,
+            "shadeFraction": 0.0713333333333,
+            "personHours": 33.432
+          }
+        ]
+      },
+      "trainingScoreAt16Phases": {
+        "totalPersonHours": 109.284417067,
+        "totalOccupiedPersonHours": 144,
+        "zones": [
+          {
+            "id": "older-rest",
+            "exposureHours": 3.79969618056,
+            "scheduledHours": 4,
+            "shadeFraction": 0.0500759548611,
+            "personHours": 34.197265625
+          },
+          {
+            "id": "child-play",
+            "exposureHours": 2.31971153846,
+            "scheduledHours": 4,
+            "shadeFraction": 0.420072115385,
+            "personHours": 41.7548076923
+          },
+          {
+            "id": "bus-queue",
+            "exposureHours": 5.555390625,
+            "scheduledHours": 6,
+            "shadeFraction": 0.0741015625,
+            "personHours": 33.33234375
+          }
+        ]
+      },
+      "mixedHoldout": {
+        "phaseCount": 32,
+        "singlePhase": {
+          "totalPersonHours": 108.56682673,
+          "totalOccupiedPersonHours": 144,
+          "zones": [
+            {
+              "id": "older-rest",
+              "exposureHours": 3.65698242187,
+              "scheduledHours": 4,
+              "shadeFraction": 0.0857543945312,
+              "personHours": 32.9128417969
+            },
+            {
+              "id": "child-play",
+              "exposureHours": 2.37029017857,
+              "scheduledHours": 4,
+              "shadeFraction": 0.407427455357,
+              "personHours": 42.6652232143
+            },
+            {
+              "id": "bus-queue",
+              "exposureHours": 5.49812695312,
+              "scheduledHours": 6,
+              "shadeFraction": 0.0836455078125,
+              "personHours": 32.9887617188
+            }
+          ]
+        },
+        "phaseMean": {
+          "totalPersonHours": 109.654122296,
+          "totalOccupiedPersonHours": 144,
+          "zones": [
+            {
+              "id": "older-rest",
+              "exposureHours": 3.80045572917,
+              "scheduledHours": 4,
+              "shadeFraction": 0.0498860677083,
+              "personHours": 34.2041015625
+            },
+            {
+              "id": "child-play",
+              "exposureHours": 2.33835336538,
+              "scheduledHours": 4,
+              "shadeFraction": 0.415411658654,
+              "personHours": 42.0903605769
+            },
+            {
+              "id": "bus-queue",
+              "exposureHours": 5.55994335937,
+              "scheduledHours": 6,
+              "shadeFraction": 0.0733427734375,
+              "personHours": 33.3596601562
+            }
+          ]
+        },
+        "totalPersonHoursChange": 1.08729556576,
+        "leximinComparison": -1,
+        "phaseResults": {
+          "singlePhase": [
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.14278022,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.66666666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0833333333333,
+                  "personHours": 33
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3410989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414725274725,
+                  "personHours": 42.1397802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5005,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08325,
+                  "personHours": 33.003
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 106.964357143,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.66666666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0833333333333,
+                  "personHours": 33
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.47025,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0882916666667,
+                  "personHours": 32.8215
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.351631868,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.70833333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0729166666667,
+                  "personHours": 33.375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.43475,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0942083333333,
+                  "personHours": 32.6085
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.061483516,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.68055555556,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0798611111111,
+                  "personHours": 33.125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.57,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0716666666667,
+                  "personHours": 33.42
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.023596154,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.60416666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0989583333333,
+                  "personHours": 32.4375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.35826923077,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.410432692308,
+                  "personHours": 42.4488461538
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.522875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0795208333333,
+                  "personHours": 33.13725
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 106.753273352,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.60416666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0989583333333,
+                  "personHours": 32.4375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.30425824176,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.42393543956,
+                  "personHours": 41.4766483516
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.4731875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0878020833333,
+                  "personHours": 32.839125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.239809753,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.65364583333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0865885416667,
+                  "personHours": 32.8828125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.42376373626,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.394059065934,
+                  "personHours": 43.6277472527
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.454875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0908541666667,
+                  "personHours": 32.72925
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.735511676,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.62065972222,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0948350694444,
+                  "personHours": 32.5859375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.43337912088,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.39165521978,
+                  "personHours": 43.8008241758
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.558125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0736458333333,
+                  "personHours": 33.34875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.433162088,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.09375,
+                  "personHours": 32.625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.37543956044,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.40614010989,
+                  "personHours": 42.7579120879
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.508375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0819375,
+                  "personHours": 33.05025
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 107.28093956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.09375,
+                  "personHours": 32.625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3228021978,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.419299450549,
+                  "personHours": 41.8104395604
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.47425,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.087625,
+                  "personHours": 32.8455
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.873487637,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.671875,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.08203125,
+                  "personHours": 33.046875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.43818681319,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.390453296703,
+                  "personHours": 43.8873626374
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.489875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0850208333333,
+                  "personHours": 32.93925
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.034539835,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.640625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.08984375,
+                  "personHours": 32.765625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.44917582418,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.387706043956,
+                  "personHours": 44.0851648352
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.530625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0782291666667,
+                  "personHours": 33.18375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 107.630493132,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.09375,
+                  "personHours": 32.625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.34315934066,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414210164835,
+                  "personHours": 42.1768681319
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.4714375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08809375,
+                  "personHours": 32.828625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 106.511732143,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.09375,
+                  "personHours": 32.625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.4573125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0904479166667,
+                  "personHours": 32.743875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.719453984,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.66927083333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0826822916667,
+                  "personHours": 33.0234375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.39491758242,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.401270604396,
+                  "personHours": 43.1085164835
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.43125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0947916666667,
+                  "personHours": 32.5875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.687108516,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.640625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.08984375,
+                  "personHours": 32.765625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5675,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0720833333333,
+                  "personHours": 33.405
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 108.667467033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.70833333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0729166666667,
+                  "personHours": 33.375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33516483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416208791209,
+                  "personHours": 42.032967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.54325,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.076125,
+                  "personHours": 33.2595
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.556663462,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.70833333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0729166666667,
+                  "personHours": 33.375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.31730769231,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.420673076923,
+                  "personHours": 41.7115384615
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.4116875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0980520833333,
+                  "personHours": 32.470125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 105.90089011,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.70833333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0729166666667,
+                  "personHours": 33.375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.20054945055,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.449862637363,
+                  "personHours": 39.6098901099
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.486,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0856666666667,
+                  "personHours": 32.916
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.384802198,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.73263888889,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0668402777778,
+                  "personHours": 33.59375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.38598901099,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.403502747253,
+                  "personHours": 42.9478021978
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.473875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0876875,
+                  "personHours": 32.84325
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.885631868,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.65625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0859375,
+                  "personHours": 32.90625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.601875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0663541666667,
+                  "personHours": 33.61125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.064217033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.65625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0859375,
+                  "personHours": 32.90625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.39766483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.400583791209,
+                  "personHours": 43.157967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0833333333333,
+                  "personHours": 33
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 106.779832418,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.65625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0859375,
+                  "personHours": 32.90625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28708791209,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428228021978,
+                  "personHours": 41.1675824176
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.451,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0915,
+                  "personHours": 32.706
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 110.177890797,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.68489583333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0787760416667,
+                  "personHours": 33.1640625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.45398351648,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.386504120879,
+                  "personHours": 44.1717032967
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.4736875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08771875,
+                  "personHours": 32.842125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 110.294835165,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.67708333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0807291666667,
+                  "personHours": 33.09375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.42582417582,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.393543956044,
+                  "personHours": 43.6648351648
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.589375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0684375,
+                  "personHours": 33.53625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.515770604,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.67708333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0807291666667,
+                  "personHours": 33.09375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41552197802,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.396119505495,
+                  "personHours": 43.4793956044
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.4904375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0849270833333,
+                  "personHours": 32.942625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.458986264,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.67708333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0807291666667,
+                  "personHours": 33.09375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.30631868132,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.42342032967,
+                  "personHours": 41.5137362637
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.47525,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0874583333333,
+                  "personHours": 32.8515
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 110.934493819,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.70399305556,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0740017361111,
+                  "personHours": 33.3359375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.46909340659,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.382726648352,
+                  "personHours": 44.4436813187
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5258125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07903125,
+                  "personHours": 33.154875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 108.459576923,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.60416666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0989583333333,
+                  "personHours": 32.4375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.38461538462,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.403846153846,
+                  "personHours": 42.9230769231
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5165,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0805833333333,
+                  "personHours": 33.099
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.872574176,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.60416666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0989583333333,
+                  "personHours": 32.4375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.37087912088,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.40728021978,
+                  "personHours": 42.6758241758
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.459875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0900208333333,
+                  "personHours": 32.75925
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 105.988351648,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.60416666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0989583333333,
+                  "personHours": 32.4375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.25824175824,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.43543956044,
+                  "personHours": 40.6483516484
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.48375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0860416666667,
+                  "personHours": 32.9025
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.753111264,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.63715277778,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0907118055556,
+                  "personHours": 32.734375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.43131868132,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.39217032967,
+                  "personHours": 43.7637362637
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5425,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07625,
+                  "personHours": 33.255
+                }
+              ]
+            }
+          ],
+          "phaseMean": [
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.49278022,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.79166666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0520833333333,
+                  "personHours": 34.125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3410989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414725274725,
+                  "personHours": 42.1397802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.538,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.077,
+                  "personHours": 33.228
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.714357143,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.81944444444,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0451388888889,
+                  "personHours": 34.375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.28571428571,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.428571428571,
+                  "personHours": 41.1428571429
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.53275,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.077875,
+                  "personHours": 33.1965
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 111.126631868,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.84722222222,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0381944444444,
+                  "personHours": 34.625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40934065934,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.397664835165,
+                  "personHours": 43.3681318681
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.52225,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.079625,
+                  "personHours": 33.1335
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 111.186483516,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.76388888889,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0590277777778,
+                  "personHours": 33.875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41758241758,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.395604395604,
+                  "personHours": 43.5164835165
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.6325,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.06125,
+                  "personHours": 33.795
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.211078984,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.75260416667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0618489583333,
+                  "personHours": 33.7734375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33491758242,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416270604396,
+                  "personHours": 42.0285164835
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5681875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07196875,
+                  "personHours": 33.409125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.131930632,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.78559027778,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0536024305556,
+                  "personHours": 34.0703125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.27815934066,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.430460164835,
+                  "personHours": 41.0068681319
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.509125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0818125,
+                  "personHours": 33.05475
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.862131181,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.81857638889,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0453559027778,
+                  "personHours": 34.3671875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40590659341,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.398523351648,
+                  "personHours": 43.3063186813
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5314375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07809375,
+                  "personHours": 33.188625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.583382555,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.71961805556,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0700954861111,
+                  "personHours": 33.4765625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.41277472527,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.396806318681,
+                  "personHours": 43.4299450549
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.6128125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.06453125,
+                  "personHours": 33.676875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 109.083127747,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.765625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.05859375,
+                  "personHours": 33.890625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.32873626374,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.417815934066,
+                  "personHours": 41.9172527473
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.545875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0756875,
+                  "personHours": 33.27525
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.113254121,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.796875,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.05078125,
+                  "personHours": 34.171875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.2706043956,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.432348901099,
+                  "personHours": 40.8708791209
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.51175,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.081375,
+                  "personHours": 33.0705
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 111.161880495,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.828125,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.04296875,
+                  "personHours": 34.453125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40247252747,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399381868132,
+                  "personHours": 43.2445054945
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.577375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0704375,
+                  "personHours": 33.46425
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.511531593,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.734375,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.06640625,
+                  "personHours": 33.609375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40796703297,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.398008241758,
+                  "personHours": 43.3434065934
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.593125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0678125,
+                  "personHours": 33.55875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 108.806489011,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.765625,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.05859375,
+                  "personHours": 33.890625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.32255494505,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.419361263736,
+                  "personHours": 41.805989011
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5183125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08028125,
+                  "personHours": 33.109875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 0.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 107.96939011,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.796875,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.05078125,
+                  "personHours": 34.171875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.26304945055,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.434237637363,
+                  "personHours": 40.7348901099
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5104375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08159375,
+                  "personHours": 33.062625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.25,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.879567308,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.828125,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.04296875,
+                  "personHours": 34.453125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.39903846154,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.400240384615,
+                  "personHours": 43.1826923077
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.540625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0765625,
+                  "personHours": 33.24375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.5,
+                "z": 1.75,
+                "group": "training-x/holdout-z"
+              },
+              "totalPersonHours": 110.739993132,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.734375,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.06640625,
+                  "personHours": 33.609375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.40315934066,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399210164835,
+                  "personHours": 43.2568681319
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 110.18346978,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.80555555556,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0486111111111,
+                  "personHours": 34.25
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3489010989,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.412774725275,
+                  "personHours": 42.2802197802
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.608875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0651875,
+                  "personHours": 33.65325
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.463153846,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.82986111111,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0425347222222,
+                  "personHours": 34.46875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33173076923,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.417067307692,
+                  "personHours": 41.9711538462
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.503875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0826875,
+                  "personHours": 33.02325
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.909818681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.85416666667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0364583333333,
+                  "personHours": 34.6875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21840659341,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.445398351648,
+                  "personHours": 39.9313186813
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5485,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07525,
+                  "personHours": 33.291
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 111.466567308,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.87847222222,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0303819444444,
+                  "personHours": 34.90625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.39903846154,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.400240384615,
+                  "personHours": 43.1826923077
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5629375,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07284375,
+                  "personHours": 33.377625
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.992568681,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.77083333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0572916666667,
+                  "personHours": 33.9375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.34340659341,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.414148351648,
+                  "personHours": 42.1813186813
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.286589973,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.79947916667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0501302083333,
+                  "personHours": 34.1953125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.32486263736,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.418784340659,
+                  "personHours": 41.8475274725
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.540625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0765625,
+                  "personHours": 33.24375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.153493132,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.828125,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.04296875,
+                  "personHours": 34.453125
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21565934066,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.446085164835,
+                  "personHours": 39.8818681319
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.46975,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.088375,
+                  "personHours": 32.8185
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 0.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 111.055328984,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.85677083333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0358072916667,
+                  "personHours": 34.7109375
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.39491758242,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.401270604396,
+                  "personHours": 43.1085164835
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5393125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07678125,
+                  "personHours": 33.235875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 110.018667582,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.78472222222,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0538194444444,
+                  "personHours": 34.0625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33791208791,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.415521978022,
+                  "personHours": 42.0824175824
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.327463599,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.81163194444,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0470920138889,
+                  "personHours": 34.3046875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.31799450549,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.420501373626,
+                  "personHours": 41.7239010989
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5498125,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07503125,
+                  "personHours": 33.298875
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.418292582,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.83854166667,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0403645833333,
+                  "personHours": 34.546875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21291208791,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.446771978022,
+                  "personHours": 39.8324175824
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5065,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.08225,
+                  "personHours": 33.039
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.25,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 111.484528159,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.86545138889,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0336371527778,
+                  "personHours": 34.7890625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.3907967033,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.402300824176,
+                  "personHours": 43.0343406593
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.6101875,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.06496875,
+                  "personHours": 33.661125
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.46617033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.73611111111,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0659722222222,
+                  "personHours": 33.625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.35164835165,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.412087912088,
+                  "personHours": 42.3296703297
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.58525,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.069125,
+                  "personHours": 33.5115
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 0.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 109.182842033,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.76909722222,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0577256944444,
+                  "personHours": 33.921875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.33516483516,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.416208791209,
+                  "personHours": 42.032967033
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.538,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.077,
+                  "personHours": 33.228
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 107.339793956,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.80208333333,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0494791666667,
+                  "personHours": 34.21875
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.21978021978,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.445054945055,
+                  "personHours": 39.956043956
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.5275,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.07875,
+                  "personHours": 33.165
+                }
+              ]
+            },
+            {
+              "phase": {
+                "x": 1.75,
+                "z": 1.5,
+                "group": "holdout-x/training-z"
+              },
+              "totalPersonHours": 111.60915522,
+              "zones": [
+                {
+                  "id": "older-rest",
+                  "exposureHours": 3.83506944444,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.0412326388889,
+                  "personHours": 34.515625
+                },
+                {
+                  "id": "child-play",
+                  "exposureHours": 2.4010989011,
+                  "scheduledHours": 4,
+                  "shadeFraction": 0.399725274725,
+                  "personHours": 43.2197802198
+                },
+                {
+                  "id": "bus-queue",
+                  "exposureHours": 5.645625,
+                  "scheduledHours": 6,
+                  "shadeFraction": 0.0590625,
+                  "personHours": 33.87375
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "finerFixedLayoutChecks": {
+        "0.5": {
+          "singlePhase": {
+            "totalPersonHours": 109.79114011,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 3.65625,
+                "scheduledHours": 4,
+                "shadeFraction": 0.0859375,
+                "personHours": 32.90625
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 2.45054945055,
+                "scheduledHours": 4,
+                "shadeFraction": 0.387362637363,
+                "personHours": 44.1098901099
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 5.4625,
+                "scheduledHours": 6,
+                "shadeFraction": 0.0895833333333,
+                "personHours": 32.775
+              }
+            ]
+          },
+          "phaseMean": {
+            "totalPersonHours": 110.593681319,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 3.78125,
+                "scheduledHours": 4,
+                "shadeFraction": 0.0546875,
+                "personHours": 34.03125
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 2.40659340659,
+                "scheduledHours": 4,
+                "shadeFraction": 0.398351648352,
+                "personHours": 43.3186813187
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 5.540625,
+                "scheduledHours": 6,
+                "shadeFraction": 0.0765625,
+                "personHours": 33.24375
+              }
+            ]
+          },
+          "totalPersonHoursChange": 0.802541208791,
+          "singleFairFractions": [
+            0.0859375,
+            0.0895833333333,
+            0.387362637363
+          ],
+          "phaseMeanFairFractions": [
+            0.0546875,
+            0.0765625,
+            0.398351648352
+          ]
+        },
+        "0.25": {
+          "singlePhase": {
+            "totalPersonHours": 109.848017514,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 3.66536458333,
+                "scheduledHours": 4,
+                "shadeFraction": 0.0836588541667,
+                "personHours": 32.98828125
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 2.44881868132,
+                "scheduledHours": 4,
+                "shadeFraction": 0.38779532967,
+                "personHours": 44.0787362637
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 5.4635,
+                "scheduledHours": 6,
+                "shadeFraction": 0.0894166666667,
+                "personHours": 32.781
+              }
+            ]
+          },
+          "phaseMean": {
+            "totalPersonHours": 110.639071772,
+            "totalOccupiedPersonHours": 144,
+            "zones": [
+              {
+                "id": "older-rest",
+                "exposureHours": 3.78776041667,
+                "scheduledHours": 4,
+                "shadeFraction": 0.0530598958333,
+                "personHours": 34.08984375
+              },
+              {
+                "id": "child-play",
+                "exposureHours": 2.40760989011,
+                "scheduledHours": 4,
+                "shadeFraction": 0.398097527473,
+                "personHours": 43.336978022
+              },
+              {
+                "id": "bus-queue",
+                "exposureHours": 5.535375,
+                "scheduledHours": 6,
+                "shadeFraction": 0.0774375,
+                "personHours": 33.21225
+              }
+            ]
+          },
+          "totalPersonHoursChange": 0.791054258242,
+          "singleFairFractions": [
+            0.0836588541667,
+            0.0894166666667,
+            0.38779532967
+          ],
+          "phaseMeanFairFractions": [
+            0.0530598958333,
+            0.0774375,
+            0.398097527473
+          ]
+        }
+      }
+    }
+  }
+}
