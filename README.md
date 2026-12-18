@@ -6,7 +6,7 @@ An open, local-first instrument for exploring how shade is shared across people,
 
 **[打开共荫 · 在线演示](https://hajimi1214.github.io/everone/)**
 
-正在寻找公共空间运营者与社区讨论参与者的真实反例：[7 分钟试用指南](docs/TRY_COMMONSHADE.md)、[可复算样例](https://hajimi1214.github.io/everone/examples/removal-two-sails.json)和[公开试用邀请 / 反馈](https://github.com/hajimi1214/everone/issues/1)。不需要真实场地资料；找不到入口、看不懂或决定不用都值得记录。目前尚无真实用户试用结果。
+正在寻找公共空间运营者与社区讨论参与者的真实反例：[7 分钟试用指南](docs/TRY_COMMONSHADE.md)、[可复算样例](https://hajimi1214.github.io/everone/examples/removal-two-sails.json)和[公开试用邀请 / 反馈](https://github.com/hajimi1214/everone/issues/1)。指南还附了一个自愿、只读的约 2 分钟摆位敏感性扩展；不需要真实场地资料。找不到入口、看不懂或决定不用都值得记录。目前尚无真实用户试用结果。
 
 把日照几何与社区日常放在同一张可编辑沙盘里：拖动树冠和棚，改变日期与纬经度，调整每群人的地点、人数与时段。共荫会计算现状与方案的直接日照人时，并展示两种优先级为什么可能给出不同答案。
 
