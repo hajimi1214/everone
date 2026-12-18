@@ -6,6 +6,7 @@ import { compareOptimizerSensitivity } from './engine/optimizer-sensitivity.mjs'
 import { optimizeWithShadeFloor } from './engine/floor.mjs';
 import { compareAvailableOccupancyWindows } from './engine/availability-windows.mjs';
 import { compareFacilityRemovalEffects } from './engine/marginal.mjs';
+import { compareZonePattern } from './engine/zone-pattern.mjs';
 
 self.onmessage = (event) => {
   const { requestId, type, payload } = event.data ?? {};
@@ -23,6 +24,7 @@ self.onmessage = (event) => {
     else if (type === 'floor') result = optimizeWithShadeFloor(payload.scene, payload.options);
     else if (type === 'occupancyWindows') result = compareAvailableOccupancyWindows(payload.scene, payload.options);
     else if (type === 'facilityRemoval') result = compareFacilityRemovalEffects(payload.scene, payload.options);
+    else if (type === 'zonePattern') result = compareZonePattern(payload.scene, payload.zoneId);
     else throw new Error(`未知计算任务：${type}`);
     self.postMessage({ requestId, ok: true, result });
   } catch (error) {

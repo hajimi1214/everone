@@ -1,5 +1,9 @@
 # Creation journal
 
+## 2026-12-18 — look inside an activity zone
+
+The existing group metric is an area average. A read-only zone view now lays out matched 2 m ground samples side-by-side for the same group and modeled occupied daylight; selecting either map identifies the same position in both. Its separate engine path includes partial edge-cell area, reuses each transmission evaluation, and only computes when requested. On a prevalidated synthetic fixture, two layouts share exactly the same 0.40625-hour average while their cell patterns reverse (`[0.125, 0.5, 0.5, 0.5]` vs `[0.5, 0.5, 0.5, 0.125]`). This shows why a mean need not describe a zone's internal variation; it does not establish what planners notice or value. A browser rendering of the default courtyard showed 4.00→3.67 h for Older Rest and 4.00→2.35 h for Child Play. Keyboard navigation, stale-result cancellation, busy invalidation, zero-people/no-daylight states and narrow viewport were checked; an initial arrow-key edge case that switched columns has been fixed. The full suite passes (281 tests), and the offline shell fingerprint is `3ac21aecb06e`. This exploratory page-only chart is not included in imports or reports. Next: seek a planner's counterexample to whether paired location-level information helps explain an average, without implying standable area, individual exposure or observed flow.
+
 ## 2026-12-18 — name the layout-changing action
 
 Tracing the main optimizer control showed that “比较方案选择” did more than compare: it calculated two policies, immediately replaced all added facilities with the selected policy, and saved the result locally. The choice cards also said “查看摆法” although selecting one applied it. A quiet seven-pixel caption did not disclose replacement, session-only undo or the need to export first.

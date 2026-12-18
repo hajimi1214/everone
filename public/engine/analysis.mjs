@@ -45,6 +45,21 @@ function validateOptions(options) {
   return { stepMinutes, cellSize, includeAdded: options.includeAdded ?? true, grid: options.grid ?? true };
 }
 
+function validateZoneDetailId(scene, zoneDetailId) {
+  if (zoneDetailId === undefined) return;
+  if (typeof zoneDetailId !== 'string'
+    || zoneDetailId.replace(/[\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, '').length === 0) {
+    const error = new TypeError('options.zoneDetailId must be a nonempty zone ID string');
+    error.code = 'INVALID_ARGUMENT';
+    throw error;
+  }
+  if (!scene.zones.some((zone) => zone.id === zoneDetailId)) {
+    const error = new RangeError('options.zoneDetailId must identify a zone in the scene');
+    error.code = 'ZONE_NOT_FOUND';
+    throw error;
+  }
+}
+
 function timeIntervals(start, end, stepHours) {
   const intervals = [];
   let index = Math.floor((start - dayStart) / stepHours);
@@ -82,6 +97,32 @@ function spatialSamples(zone, cellSize) {
   return samples;
 }
 
+function spatialDetailSamples(zone, cellSize) {
+  const samples = [];
+  const left = zone.x - zone.width / 2;
+  const top = zone.z - zone.depth / 2;
+  const right = left + zone.width;
+  const bottom = top + zone.depth;
+
+  for (let z = top; z < bottom - epsilon;) {
+    const nextZ = Math.min(bottom, z + cellSize);
+    for (let x = left; x < right - epsilon;) {
+      const nextX = Math.min(right, x + cellSize);
+      samples.push({
+        x: (x + nextX) / 2,
+        z: (z + nextZ) / 2,
+        width: nextX - x,
+        depth: nextZ - z,
+        area: (nextX - x) * (nextZ - z),
+        exposureHours: 0
+      });
+      x = nextX;
+    }
+    z = nextZ;
+  }
+  return samples;
+}
+
 function gridSamples(bounds, cellSize) {
   const cols = Math.ceil(bounds.width / cellSize);
   const rows = Math.ceil(bounds.depth / cellSize);
@@ -105,9 +146,14 @@ function normalizedExposure(exposureHours, scheduledHours) {
 export function analyzePlan(scene, options = {}) {
   validateScene(scene);
   const { stepMinutes, cellSize, includeAdded, grid } = validateOptions(options);
+  const zoneDetailId = options.zoneDetailId;
+  validateZoneDetailId(scene, zoneDetailId);
+  let zoneSpatial;
   const objects = includeAdded ? scene.objects : scene.objects.filter((object) => !object.added);
   const zoneWork = scene.zones.map((zone) => {
-    const samples = spatialSamples(zone, cellSize);
+    const detailed = zoneDetailId !== undefined && zone.id === zoneDetailId;
+    const samples = detailed ? spatialDetailSamples(zone, cellSize) : spatialSamples(zone, cellSize);
+    if (detailed) zoneSpatial = { zoneId: zoneDetailId, cells: samples };
     const area = samples.reduce((sum, sample) => sum + sample.area, 0);
     return {
       zone,
@@ -144,6 +190,21 @@ export function analyzePlan(scene, options = {}) {
 
   for (const work of zoneWork) {
     if (work.area <= 0) continue;
+    if (zoneSpatial && work.samples === zoneSpatial.cells) {
+      for (const interval of work.intervals) {
+        const sun = sunAt(interval.midpoint);
+        if (sun.up <= 0 || sun.altitude <= 0) continue;
+        work.scheduledHours += interval.duration;
+        let areaTransmission = 0;
+        for (const sample of work.samples) {
+          const transmission = transmissionAt(sample.x, sample.z, objects, sun);
+          areaTransmission += transmission * sample.area;
+          sample.exposureHours += transmission * interval.duration;
+        }
+        work.exposureHours += areaTransmission / work.area * interval.duration;
+      }
+      continue;
+    }
     for (const interval of work.intervals) {
       const sun = sunAt(interval.midpoint);
       if (sun.up <= 0 || sun.altitude <= 0) continue;
@@ -174,7 +235,7 @@ export function analyzePlan(scene, options = {}) {
     };
   });
 
-  return {
+  const result = {
     grid: gridInfo ? {
       cols: gridInfo.cols,
       rows: gridInfo.rows,
@@ -191,6 +252,8 @@ export function analyzePlan(scene, options = {}) {
     stepMinutes,
     cellSize
   };
+  if (zoneSpatial) result.zoneSpatial = zoneSpatial;
+  return result;
 }
 
 export function comparePlans(scene, options = {}) {

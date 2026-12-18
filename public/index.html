@@ -133,6 +133,14 @@
             <p class="resolution-note">公平与总量目标分别用同一有限候选贪心搜索重新选址；“选址步长”决定位置，“复评步长”只评分。公平逐级比较按各组遮蔽比例从低到高，遇到第一个不同的比例即决定先后；比例全同时，生产优化还用遮荫人时打破并列。30 分钟生产优化与主结果不变。5 分钟不是更真实或更准确的标准，不构成误差界或全局最优证明。此只读核对不应用或保存新布局；设施数量上限不代表成本。</p>
           </div>
         </section>
+        <details class="zone-pattern-card" id="zone-pattern-card">
+          <summary><span>均值背后，哪里仍在晒？</span><small>探索 / WITHIN THE GROUP</small></summary>
+          <p>同一活动区的平均值，不代表每个位置都一样。选一组人，只累计它的假设活动时段，看现状与方案的区内分布；不是沙盘的全天地面累计。</p>
+          <div class="zone-pattern-controls"><label for="zone-pattern-zone">活动组<select id="zone-pattern-zone"></select></label><button id="zone-pattern-run" type="button">生成这组的时段图</button></div>
+          <p id="zone-pattern-status" class="zone-pattern-status" role="status" aria-live="polite">打开后可选活动组，按需生成只读时段图。</p>
+          <div id="zone-pattern-results" hidden></div>
+          <p class="zone-pattern-note">每格取中点、按实际格子面积加权，沿用 30 分钟 / 2 米采样；格线不是精确日影边界。俯视图仅绘活动区范围，不表示设施位置或哪片地方可站人。固定位置的等效直射小时，不是个人轨迹、实际人流、温度、UV 或安全判断。本图临时留在本页，不随场景 JSON 或方案报告导出。</p>
+        </details>
         <details class="facility-removal-card" id="facility-removal-card">
           <summary><span>每座新增设施单独改变了什么？</span><small>ONE-AT-A-TIME / MARGINAL</small></summary>
           <p>逐次移除一座新增设施，保持其他当前设施、人数与时段不变，重算全日逐组直射人时。它回答的是“这套摆法里拿掉这一件会怎样”，不是脱离其他物件的独立功劳；阴影重叠时各项差值不会相加成总收益。</p>
