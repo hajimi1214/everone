@@ -819,6 +819,21 @@ test('temporal sensitivity report is optional, fixed-layout, and validates all f
   }
 });
 
+test('temporal sensitivity report calls out a short daylight window missed by 30-minute samples', () => {
+  const input = reportFixture();
+  input.scene.site = { latitude: 66.503, longitude: 25.73, utcOffset: 2, date: '2026-12-21' };
+  input.scene.objects = [];
+  input.scene.zones = [{ ...input.scene.zones[0], id: 'winter-rest', label: '冬季活动', x: 10, z: 10,
+    width: 4, depth: 4, people: 20, start: 11.5, end: 12 }];
+  input.comparison = comparePlans(input.scene, { grid: false, stepMinutes: 30, cellSize: 2 });
+  const temporalSensitivity = compareTemporalSensitivity(input.scene);
+  const section = temporalSensitivitySectionOf(createReportHtml({ ...input, temporalSensitivity }));
+  assert.match(section, /30 分钟为 0 小时/);
+  assert.match(section, /较细步长最多显示/);
+  assert.match(section, /可能漏掉短时日照/);
+  assert.match(section, /不会替换主分析/);
+});
+
 test('resolution report marks shade fractions and weakest group inapplicable during polar night', () => {
   const input = reportFixture();
   input.scene.site = { latitude: 90, longitude: 0, utcOffset: 0, date: '2026-12-21' };

@@ -888,6 +888,7 @@ function clearTemporalSensitivity() {
   }
   const panel = $('#temporal-sensitivity-panel');
   if (panel) panel.hidden = true;
+  $('#temporal-sensitivity-status')?.classList.remove('has-warning');
   $('#temporal-sensitivity-results')?.replaceChildren();
   const ready = $('#temporal-sensitivity-ready');
   if (ready) ready.hidden = true;
@@ -1049,10 +1050,24 @@ async function checkTemporalSensitivity() {
         && metric.scheduledHours > 0)
       .map(metric => metric.id).sort().join('\n'));
     const changedActivity = activeSets.some(value => value !== activeSets[0]);
+    const shortDaylightWarnings = scene.zones.flatMap(zone => {
+      if (zone.people <= 0) return [];
+      const coarse = result.entries[0].comparison.proposal.zones.find(metric => metric.id === zone.id);
+      const finer = result.entries.slice(1).map(entry => entry.comparison.proposal.zones.find(metric => metric.id === zone.id)?.scheduledHours ?? 0);
+      const maximumFinerHours = Math.max(0, ...finer);
+      return coarse?.scheduledHours <= 0 && maximumFinerHours > 0
+        ? [`${zone.label}（30 分钟为 0 小时，较细步长最多显示 ${formatNumber(maximumFinerHours, 2)} 小时）`]
+        : [];
+    });
     const totalSummary = totals.every(value => value === 0)
       ? '五种步长下方案直射人时均为 0.00 人·小时'
       : `五种步长下方案直射人时为 ${formatNumber(minimum, 2)}–${formatNumber(maximum, 2)} 人·小时`;
-    $('#temporal-sensitivity-status').textContent = `${totalSummary}；${changedActivity ? '有效日间占用组随步长变化' : '有效日间占用组保持一致'}。这是敏感性范围，不是误差界。`;
+    const daylightWarning = shortDaylightWarnings.length
+      ? `注意：${shortDaylightWarnings.join('；')}。30 分钟中点采样可能漏掉短时日照；这只是敏感性提示，不会替换主分析。`
+      : '';
+    const status = $('#temporal-sensitivity-status');
+    status.classList.toggle('has-warning', shortDaylightWarnings.length > 0);
+    status.textContent = `${totalSummary}；${changedActivity ? '有效日间占用组随步长变化' : '有效日间占用组保持一致'}。这是敏感性范围，不是误差界。${daylightWarning}`;
     const row = (values, header = false) => {
       const tr = document.createElement('tr');
       values.forEach((value, index) => {

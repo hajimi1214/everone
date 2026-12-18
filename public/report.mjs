@@ -1052,6 +1052,18 @@ function resolutionSection(scene, resolution, entries, floorTarget = null, phase
 
 function temporalSensitivitySection(scene, temporalSensitivity, entries) {
   const stepValues = entries.map(entry => number(entry.comparison.proposal.totalPersonHours));
+  const shortDaylightWarnings = scene.zones.flatMap(zone => {
+    if (zone.people <= 0) return [];
+    const coarse = entries[0].proposal.get(zone.id);
+    const finer = entries.slice(1).map(entry => entry.proposal.get(zone.id)?.scheduledHours ?? 0);
+    const maximumFinerHours = Math.max(0, ...finer);
+    return coarse?.scheduledHours <= 0 && maximumFinerHours > 0
+      ? [`${escapeHtml(zone.label)}（30 分钟为 0 小时，较细步长最多显示 ${number(maximumFinerHours)} 小时）`]
+      : [];
+  });
+  const shortDaylightNote = shortDaylightWarnings.length
+    ? `<p class="warning">注意：${shortDaylightWarnings.join('；')}。30 分钟中点采样可能漏掉短时日照；这只是敏感性提示，不会替换主分析。</p>`
+    : '';
   const personHourRows = scene.zones.map(zone => `<tr>
     <th scope="row">${escapeHtml(zone.label)}<small>${escapeHtml(zone.id)}</small></th>
     ${entries.map(entry => {
@@ -1065,6 +1077,7 @@ function temporalSensitivitySection(scene, temporalSensitivity, entries) {
   return `<section aria-labelledby="temporal-sensitivity-heading">
     <h2 id="temporal-sensitivity-heading">时间步长敏感性核对</h2>
     <p>固定当前场景与设施布局，以 ${number(temporalSensitivity.cellSize)} 米空间格网和中点时间采样分别重算；不重新优化。方案直射人时在这五个选定步长下为 ${number(Math.min(...stepValues))}–${number(Math.max(...stepValues))} 人·小时。</p>
+    ${shortDaylightNote}
     <div class="table-wrap">
       <table>
         <caption>各行是一个选定步长下的模型结果；组别单元格依次为日间占用 / 直射人时 / 活动区平均遮蔽比例。“—”表示无人或没有日间占用。</caption>
@@ -1201,6 +1214,7 @@ export function createReportHtml({ scene, comparison, hour = 12, objective = '',
     .metric small { font-size: 11px; color: #586a5d; }
     .metric:last-child { background: #edf3e9; }
     .note { color: #586a5d; font-size: 12px; }
+    .warning { padding: 10px 12px; border-left: 3px solid #b86e4f; color: #8f5946; background: #fff4ec; font-size: 12px; }
     figure { margin: 24px 0 0; padding: 16px; border: 1px solid #d9dfd3; break-inside: avoid; }
     figure svg { display: block; width: 100%; height: auto; max-height: 420px; }
     figcaption { margin-top: 12px; color: #586a5d; font-size: 11px; }
