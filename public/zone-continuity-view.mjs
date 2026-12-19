@@ -44,40 +44,91 @@ export function createZoneContinuityStudy({ document, getScene, isBusy, isPrevie
     const position = element('p', undefined, 'zone-continuity-position');
     const matrix = element('div', undefined, 'zone-continuity-grid');
     matrix.setAttribute('role', 'grid');
-    const selected = { cell: 0, slot: 0 };
+    const selected = { cell: 0, slot: 0, row: 0 };
     const selectedText = element('div', undefined, 'zone-continuity-summaries');
+    const layouts = [['baseline', '现状'], ['proposal', '方案']];
+    let slotButtons = [];
 
-    function stateLabel(slot, layout) { const transmission = slot[`${layout}Transmission`]; return !slot.daylight ? '无日间直射' : transmission < 1 - 1e-10 ? '直射有所减弱' : '直射未减弱'; }
+    function stateLabel(slot, layout) {
+      if (!slot.daylight) return '无日间直射';
+      const transmission = slot[`${layout}Transmission`];
+      const state = transmission < 1 - 1e-10 ? '直射有所减弱' : '直射未减弱';
+      return `${state} · 等效直射 ${number(transmission * 100)}%`;
+    }
+
+    function updateSelection(rowIndex, slotIndex) {
+      selected.row = rowIndex;
+      selected.slot = slotIndex;
+      slotButtons.forEach((buttons, currentRow) => buttons.forEach((button, currentSlot) => {
+        const active = currentRow === selected.row && currentSlot === selected.slot;
+        button.tabIndex = active ? 0 : -1;
+        button.setAttribute('aria-selected', String(active));
+        button.setAttribute('aria-current', String(currentSlot === selected.slot));
+      }));
+      const slot = result.cells[selected.cell].timeline[selected.slot];
+      const [layout, label] = layouts[selected.row];
+      selectedText.replaceChildren(element('p', `${label} · 所选采样区间 ${clock(slot.start)}–${clock(slot.end)}：${stateLabel(slot, layout)}。这是固定布局在区间中点的几何判断。`, 'zone-continuity-selected'));
+    }
+
+    function navigate(event, rowIndex, slotIndex) {
+      const lastSlot = result.cells[selected.cell].timeline.length - 1;
+      const destinations = {
+        ArrowLeft: [rowIndex, Math.max(0, slotIndex - 1)],
+        ArrowRight: [rowIndex, Math.min(lastSlot, slotIndex + 1)],
+        ArrowUp: [0, slotIndex],
+        ArrowDown: [1, slotIndex],
+        Home: [rowIndex, 0],
+        End: [rowIndex, lastSlot]
+      };
+      if (!Object.hasOwn(destinations, event.key)) return;
+      event.preventDefault();
+      const [nextRow, nextSlot] = destinations[event.key];
+      updateSelection(nextRow, nextSlot);
+      slotButtons[nextRow][nextSlot].focus();
+    }
+
     function renderMatrix() {
       const cell = result.cells[selected.cell]; const timeline = cell.timeline;
       position.textContent = `位置 x=${number(cell.x)}、z=${number(cell.z)} m · ${number(cell.width)} × ${number(cell.depth)} m；每格按所示区间中点采样，不是连续日影轨迹。`;
       matrix.replaceChildren();
+      slotButtons = [];
       const header = element('div', undefined, 'zone-continuity-row zone-continuity-header');
       header.setAttribute('role', 'row');
       header.style.gridTemplateColumns = `190px repeat(${timeline.length}, minmax(58px, 1fr))`;
-      header.append(element('span', '时间', 'zone-continuity-row-label'));
-      timeline.forEach((slot) => header.append(element('span', `${clock(slot.start)}–${clock(slot.end)}`, 'zone-continuity-time')));
+      const corner = element('span', '时间', 'zone-continuity-row-label');
+      corner.setAttribute('role', 'columnheader');
+      header.append(corner);
+      timeline.forEach((slot) => {
+        const heading = element('span', `${clock(slot.start)}–${clock(slot.end)}`, 'zone-continuity-time');
+        heading.setAttribute('role', 'columnheader');
+        header.append(heading);
+      });
       matrix.append(header);
-      for (const [layout, label] of [['baseline', '现状'], ['proposal', '方案']]) {
+      layouts.forEach(([layout, label], rowIndex) => {
         const row = element('div', undefined, 'zone-continuity-row'); row.setAttribute('role', 'row'); row.style.gridTemplateColumns = `190px repeat(${timeline.length}, minmax(58px, 1fr))`;
         const metric = cell[layout];
-        row.append(element('span', `${label} · 最长连续直射减弱 ${number(metric.longestReducedDirectRunHours)} h · 最长连续直射未减弱 ${number(metric.longestUnblockedDirectRunHours)} h`, 'zone-continuity-row-label'));
+        const rowHeading = element('span', `${label} · 累计等效直射 ${number(metric.exposureHours)} h · 最长连续减弱 ${number(metric.longestReducedDirectRunHours)} h · 最长连续未减弱 ${number(metric.longestUnblockedDirectRunHours)} h`, 'zone-continuity-row-label');
+        rowHeading.setAttribute('role', 'rowheader');
+        row.append(rowHeading);
+        const buttons = [];
         timeline.forEach((slot, slotIndex) => {
           const state = stateLabel(slot, layout); const button = element('button', state, 'zone-continuity-slot'); button.type = 'button'; button.setAttribute('role', 'gridcell');
           button.setAttribute('aria-label', `${label}，${clock(slot.start)}–${clock(slot.end)}，${state}；采样点 x=${number(cell.x)}、z=${number(cell.z)} m`);
-          if (slotIndex === selected.slot) button.setAttribute('aria-current', 'true');
-          button.addEventListener('click', () => { selected.slot = slotIndex; renderMatrix(); }); row.append(button);
+          button.addEventListener('focus', () => updateSelection(rowIndex, slotIndex));
+          button.addEventListener('click', () => updateSelection(rowIndex, slotIndex));
+          button.addEventListener('keydown', (event) => navigate(event, rowIndex, slotIndex));
+          buttons.push(button);
+          row.append(button);
         });
+        slotButtons.push(buttons);
         matrix.append(row);
-      }
-      const slot = timeline[selected.slot]; const state = stateLabel(slot, 'proposal');
-      selectedText.replaceChildren(element('p', `所选采样区间 ${clock(slot.start)}–${clock(slot.end)}：${state === '直射有所减弱' ? '方案采样点上直射有所减弱' : state}。这是固定布局在区间中点的几何判断。`, 'zone-continuity-selected'));
+      });
+      updateSelection(selected.row, selected.slot);
     }
 
     cellSelect.addEventListener('change', () => { selected.cell = Number(cellSelect.value); selected.slot = 0; renderMatrix(); });
-    matrix.addEventListener('keydown', (event) => { const movement = { ArrowLeft: -1, ArrowRight: 1 }; if (!(event.key in movement)) return; event.preventDefault(); selected.slot = Math.max(0, Math.min(result.cells[selected.cell].timeline.length - 1, selected.slot + movement[event.key])); renderMatrix(); });
     const heading = element('p', `${isPreview() ? '只读日期预览 · ' : ''}${zone.label} · ${scene.site.date} · 固定 UTC${scene.site.utcOffset >= 0 ? '+' : ''}${scene.site.utcOffset} · ${result.sampling.stepMinutes} 分钟中点采样。`, 'zone-continuity-context');
-    matrix.setAttribute('aria-label', '选中固定采样点的现状与方案时间格；左右方向键浏览时间');
+    matrix.setAttribute('aria-label', '选中固定采样点的现状与方案时间格；左右方向键浏览时间，上下切换现状与方案，Home/End 到首尾');
     const note = element('p', '每个位置单独报告，不把格点平均成整区连续性。夜间或无日间直射时段会中断连续段。', 'zone-continuity-note');
     results.append(heading, positionLabel, position, matrix, selectedText, note); renderMatrix();
   }

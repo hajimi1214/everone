@@ -57,21 +57,38 @@ function spatialSamples(zone, cellSize) {
   const samples = [];
   const left = zone.x - zone.width / 2;
   const top = zone.z - zone.depth / 2;
-  const right = left + zone.width;
-  const bottom = top + zone.depth;
-  for (let z = top; z < bottom - epsilon;) {
-    const nextZ = Math.min(bottom, z + cellSize);
-    for (let x = left; x < right - epsilon;) {
-      const nextX = Math.min(right, x + cellSize);
+  const columns = Math.ceil(zone.width / cellSize);
+  const rows = Math.ceil(zone.depth / cellSize);
+  for (let row = 0; row < rows; row += 1) {
+    const zOffset = row * cellSize;
+    const depth = Math.min(cellSize, zone.depth - zOffset);
+    for (let column = 0; column < columns; column += 1) {
+      const xOffset = column * cellSize;
+      const width = Math.min(cellSize, zone.width - xOffset);
       samples.push({
-        x: (x + nextX) / 2, z: (z + nextZ) / 2,
-        width: nextX - x, depth: nextZ - z, area: (nextX - x) * (nextZ - z)
+        x: left + xOffset + width / 2, z: top + zOffset + depth / 2,
+        width, depth, area: width * depth
       });
-      x = nextX;
     }
-    z = nextZ;
   }
   return samples;
+}
+
+function validateSpatialBudget(scene, zone, zoneIndex, cellSize, timeSamples) {
+  const columns = Math.ceil(zone.width / cellSize);
+  const rows = Math.ceil(zone.depth / cellSize);
+  const cells = columns * rows;
+  const path = `scene.zones[${zoneIndex}]`;
+  if (!Number.isSafeInteger(columns) || !Number.isSafeInteger(rows) || !Number.isSafeInteger(cells) || cells > maximumCells) {
+    throwIssues('WORK_BUDGET_EXCEEDED', [issue(path,
+      `固定位置连续性核对需要 ${cells} 个空间单元，超过 ${maximumCells} 个预算；不会自动降低分辨率。`, zone)]);
+  }
+  const work = cells * timeSamples * Math.max(1, scene.objects.length * 2);
+  if (!Number.isSafeInteger(work) || work > maximumWork) {
+    throwIssues('WORK_BUDGET_EXCEEDED', [issue(path,
+      `固定位置连续性核对需要 ${work} 次采样-物件步骤，超过 ${maximumWork} 次预算；不会自动降低分辨率。`, zone)]);
+  }
+  return { columns, rows, cells };
 }
 
 function createMetric() {
@@ -122,24 +139,25 @@ export function compareZoneContinuity(scene, zoneId, options = {}) {
   const zone = scene.zones.find((candidate) => candidate.id === zoneId);
   if (!zone) throwIssues('ZONE_NOT_FOUND', [issue('zoneId', '场景中找不到此使用区域。', zoneId)]);
 
-  const cells = spatialSamples(zone, cellSize);
   const occupiedHours = Math.max(0, Math.min(dayEnd, zone.end) - Math.max(dayStart, zone.start));
   const timeSamples = occupiedHours > 0 ? Math.ceil(occupiedHours * 60 / stepMinutes) + 1 : 0;
-  const work = cells.length * timeSamples * Math.max(1, scene.objects.length * 2);
-  if (cells.length > maximumCells || !Number.isFinite(work) || work > maximumWork) {
-    throwIssues('WORK_BUDGET_EXCEEDED', [issue(`scene.zones[${scene.zones.indexOf(zone)}]`,
-      `固定位置连续性核对需要 ${work} 次采样-物件步骤，超过预算；不会自动降低分辨率。`, zone)]);
-  }
-
+  validateSpatialBudget(scene, zone, scene.zones.indexOf(zone), cellSize, timeSamples);
   const intervals = timeIntervals(Math.max(dayStart, zone.start), Math.min(dayEnd, zone.end), stepMinutes / 60);
+  if (intervals.length === 0) return { status: 'no-daylight', zoneId, sampling: { stepMinutes, cellSize }, scheduledHours: 0, slots: [], cells: [] };
+  const solarSamples = intervals.map((interval) => {
+    const sun = sunPosition(scene.site, interval.midpoint);
+    return { interval, sun, daylight: sun.up > 0 && sun.altitude > 0 };
+  });
+  if (!solarSamples.some((sample) => sample.daylight)) {
+    return { status: 'no-daylight', zoneId, sampling: { stepMinutes, cellSize }, scheduledHours: 0, slots: [], cells: [] };
+  }
+  const cells = spatialSamples(zone, cellSize);
   const baselineObjects = scene.objects.filter((object) => !object.added);
   const proposalObjects = scene.objects;
   const cellTimelines = cells.map(() => []);
   const slots = [];
   let scheduledHours = 0;
-  for (const interval of intervals) {
-    const sun = sunPosition(scene.site, interval.midpoint);
-    const daylight = sun.up > 0 && sun.altitude > 0;
+  for (const { interval, sun, daylight } of solarSamples) {
     slots.push({ start: interval.start, end: interval.end, daylight });
     if (!daylight) {
       cells.forEach((_cell, index) => {
