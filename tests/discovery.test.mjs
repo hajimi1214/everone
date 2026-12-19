@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const tryout = await readFile(new URL('../public/try.html', import.meta.url), 'utf8');
+const guide = await readFile(new URL('../docs/TRY_COMMONSHADE.md', import.meta.url), 'utf8');
 const app = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
 
 test('home page offers a distinct, low-pressure trial path beside the read-only story', () => {
@@ -25,6 +26,19 @@ test('participant guide contains the fictional tasks without exposing facilitato
   assert.ok(tryout.includes('href="https://github.com/hajimi1214/everone/issues/1"'));
   assert.match(tryout, /账号名称和评论会公开/);
   assert.doesNotMatch(tryout, /主持人|答案核对|29\.67|3\.30/);
+});
+
+test('blank-draft observation path is optional, low-pressure, and answer-free', () => {
+  const participantGuide = guide.split('## 主持人 / 结果记录')[0];
+  assert.match(tryout, /约 3 分钟？从空白场地开始/);
+  assert.match(tryout, /href="\.\/\?draft=blank" target="_blank" rel="noopener"/);
+  assert.match(tryout, /添加第一群人/);
+  assert.match(tryout, /已经存在的建筑或树冠/);
+  assert.match(tryout, /不要输入姓名、精确地址、真实项目资料/);
+  assert.match(guide, /从空白场地开始（另加约 3 分钟）/);
+  assert.match(guide, /\?draft=blank/);
+  assert.doesNotMatch(tryout, /29\.67|3\.30|主持人部分/);
+  assert.doesNotMatch(participantGuide, /29\.67|3\.30/);
 });
 
 test('visible model boundary discloses solar approximation and sample limits', () => {

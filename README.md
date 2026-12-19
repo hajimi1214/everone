@@ -6,7 +6,7 @@ An open, local-first instrument for exploring how shade is shared across people,
 
 **[打开共荫 · 在线演示](https://hajimi1214.github.io/everone/)**
 
-正在寻找公共空间运营者与社区讨论参与者的真实反例：[7 分钟试用指南](docs/TRY_COMMONSHADE.md)、[可复算样例](https://hajimi1214.github.io/everone/examples/removal-two-sails.json)和[公开试用邀请 / 反馈](https://github.com/hajimi1214/everone/issues/1)。指南还附了一个自愿、只读的约 2 分钟摆位敏感性扩展；不需要真实场地资料。找不到入口、看不懂或决定不用都值得记录。目前尚无真实用户试用结果。
+正在寻找公共空间运营者与社区讨论参与者的真实反例：[7 分钟试用指南](docs/TRY_COMMONSHADE.md)、[可复算样例](https://hajimi1214.github.io/everone/examples/removal-two-sails.json)和[公开试用邀请 / 反馈](https://github.com/hajimi1214/everone/issues/1)。指南还附了自愿的约 2 分钟摆位敏感性扩展，以及一个独立的约 3 分钟“从空白场地开始”入口观察；不需要真实场地资料。找不到入口、看不懂或决定不用都值得记录。目前尚无真实用户试用结果。
 
 想从自己的条件开始，可在首页选“从空白场地开始”：它在新标签页创建只在当前页暂存的空白草稿，不读取或覆盖本机已有场景。地点、日期、时区与场地边界的初值只是占位；完成输入后导出 JSON 留存。刷新会恢复空白起点。
 
