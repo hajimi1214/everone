@@ -895,3 +895,31 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .field-observation-remove { min-height: 27px; margin-top: 5px; padding: 4px 8px; color: #82765e; background: #faf8ed; }
 .field-observation-card :focus-visible { outline: 2px solid #8d8864; outline-offset: 3px; }
 @media (max-width: 540px) { .field-observation-card { padding: 13px; } .field-observation-card > summary { align-items: flex-start; flex-direction: column; gap: 4px; } .field-observation-form { grid-template-columns: 1fr; } .field-observation-note-label, .field-observation-actions { grid-column: auto; } .field-observation-actions button { flex: 1 1 30%; } }
+.operational-context-card { margin-top: 14px; padding: 16px 18px; border: 1px solid #d3d9c8; border-radius: 10px; background: #f5f8ef; }
+.operational-context-card > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #5f765e; cursor: pointer; font-size: 15px; }
+.operational-context-card > summary::marker { color: #7b9a76; }
+.operational-context-card > summary small { color: #82977d; font-size: 9px; letter-spacing: .11em; white-space: nowrap; }
+.operational-context-intro, .operational-context-note { margin: 12px 0; color: #71816c; font-size: 11px; line-height: 1.8; }
+.operational-context-form { display: grid; gap: 9px; }
+.operational-context-form > label, .operational-context-form fieldset { min-width: 0; color: #70806c; font-size: 10px; }
+.operational-context-form select, .operational-context-form textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px 7px; border: 1px solid #d2dccb; border-radius: 5px; color: #536451; background: #fffef7; font: inherit; font-size: 11px; }
+.operational-context-form fieldset { display: flex; flex-wrap: wrap; gap: 7px 12px; margin: 0; padding: 9px; border: 1px solid #dbe4d5; border-radius: 6px; background: #fbfcf7; }
+.operational-context-form legend { padding: 0 4px; color: #70806c; }
+.operational-context-form fieldset label { display: inline-flex; align-items: center; gap: 4px; }
+.operational-context-form textarea { resize: vertical; line-height: 1.5; }
+.operational-context-form textarea:disabled, .operational-context-form select:disabled, .operational-context-form input:disabled { opacity: .55; }
+.operational-context-basis, .operational-context-status, .operational-context-context { margin: 0; color: #6d7e68; font-size: 10px; line-height: 1.7; }
+.operational-context-basis { padding: 9px 11px; border-left: 2px solid #83a178; background: #eaf2e4; }
+.operational-context-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.operational-context-actions button, .operational-context-remove { min-height: 32px; padding: 6px 10px; border: 1px solid #c9d7c2; border-radius: 5px; color: #587052; background: #edf4e9; font: inherit; font-size: 10px; cursor: pointer; }
+.operational-context-actions button:first-child { border-color: #709665; color: #fffef3; background: #6e9067; }
+.operational-context-actions button:disabled, .operational-context-remove:disabled { opacity: .5; cursor: default; }
+#operational-context-results { display: grid; gap: 8px; margin-top: 10px; }
+.operational-context-empty { margin: 0; color: #8a9984; font-size: 10px; }
+.operational-context-item { padding: 10px 11px; border: 1px solid #dce6d8; border-radius: 6px; background: #fffef8; }
+.operational-context-item h3 { margin: 0 0 5px; color: #587052; font-size: 12px; font-weight: 600; }
+.operational-context-item p { margin: 3px 0; color: #71816c; font-size: 10px; line-height: 1.7; }
+.operational-context-recorded, .operational-context-changed { color: #8b7c68 !important; }
+.operational-context-remove { min-height: 27px; margin-top: 5px; padding: 4px 8px; color: #7a7562; background: #faf9ef; }
+.operational-context-card :focus-visible { outline: 2px solid #78966e; outline-offset: 3px; }
+@media (max-width: 540px) { .operational-context-card { padding: 13px; } .operational-context-card > summary { align-items: flex-start; flex-direction: column; gap: 4px; } .operational-context-actions button { flex: 1 1 30%; } }

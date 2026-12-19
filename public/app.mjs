@@ -17,6 +17,7 @@ import { createRouteStudy } from './route-view.mjs';
 import { createMarginalView } from './marginal-view.mjs';
 import { createZonePatternStudy } from './zone-pattern-view.mjs';
 import { createFieldObservationView } from './field-observation-view.mjs';
+import { createOperationalContextView } from './operational-context-view.mjs';
 import { applyPlacePreset, placePresets } from './place-presets.mjs';
 import { createBlankTryDraft, loadTrySample, resolveTrySession } from './try-session.mjs';
 
@@ -92,6 +93,7 @@ const state = {
   routeStudy: null,
   zonePatternStudy: null,
   fieldObservationView: null,
+  operationalContextView: null,
   siteDialog: null
 };
 
@@ -182,6 +184,7 @@ function replaceScene(nextScene, message = '', remember = true, configure = null
   state.planRequestId += 1;
   state.scene = acceptedScene;
   state.fieldObservationView?.render();
+  state.operationalContextView?.render();
   clearFacilityRemoval('场地条件已变化；旧的逐设施反事实已清除。');
   state.selectedId = null;
   state.placing = null;
@@ -489,6 +492,7 @@ async function requestAnalysis(message = '') {
       syncCalculationControls();
       syncReportButton();
       state.fieldObservationView?.render();
+      state.operationalContextView?.render();
     }
   }
 }
@@ -501,6 +505,7 @@ function renderWorld() {
   updateSunReadout();
   renderTimeline();
   state.fieldObservationView?.render();
+  state.operationalContextView?.render();
   state.zonePatternStudy?.render();
   const selected = [...scene.objects, ...scene.zones].find((item) => item.id === state.selectedId);
   const chip = $('#selection-chip');
@@ -531,6 +536,7 @@ async function updateTimeline(scene = structuredClone(activeScene()), revision =
   state.timeline = timeline;
   renderTimeline();
   state.fieldObservationView?.render();
+  state.operationalContextView?.render();
 }
 
 function updateSunReadout() {
@@ -681,6 +687,7 @@ function syncCalculationControls() {
   state.layoutStudy?.render();
   state.zonePatternStudy?.render();
   state.fieldObservationView?.render();
+  state.operationalContextView?.render();
   if (state.routeStudy && state.world) renderWorld();
 }
 
@@ -1531,6 +1538,7 @@ function moveEntity(id, x, z) {
   state.lastMoveAt = now;
   state.scene = next;
   state.fieldObservationView?.render();
+  state.operationalContextView?.render();
   clearFacilityRemoval('场地布局已变化；旧的逐设施反事实已清除。');
   clearOccupancyWindows('活动区或设施已移动；请重新比较当前时段。');
   clearResolution();
@@ -1648,6 +1656,16 @@ function exportFieldObservations(payload) {
   notify('现场记录已导出；它没有写入场景 JSON。');
 }
 
+function exportOperationalContext(payload) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = (state.scene.id || 'commonshade') + '-运营背景.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 0);
+  notify('运营背景已导出；它没有写入场景 JSON。');
+}
+
 async function importFile(file) {
   if (!file) return;
   try {
@@ -1714,6 +1732,7 @@ function applyAlternative(objective, remember = true) {
   if (remember) rememberScene();
   state.scene = next;
   state.fieldObservationView?.render();
+  state.operationalContextView?.render();
   clearFacilityRemoval('设施方案已变；旧的逐设施反事实已清除。');
   clearOccupancyWindows('设施方案已变；请重新比较当前时段。');
   clearResolution();
@@ -2311,6 +2330,14 @@ async function start() {
         || state.temporalSensitivityBusy || state.optimizerSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
       isPreview: () => state.calendarPreview !== null,
       onExport: exportFieldObservations
+    });
+    state.operationalContextView = createOperationalContextView({
+      document,
+      getScene: activeScene,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy
+        || state.temporalSensitivityBusy || state.optimizerSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
+      isPreview: () => state.calendarPreview !== null,
+      onExport: exportOperationalContext
     });
     bind();
     createExperience({ document, compute, onAdopt: adoptExperience, temporary: state.trySession.mode === 'temporary' });

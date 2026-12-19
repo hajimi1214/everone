@@ -208,6 +208,21 @@
           <div id="field-observation-results"></div>
           <p class="field-observation-note">记录只留在当前标签页，不写入场景 JSON、本机项目或方案报告；导出是另一个明确的 JSON 文件。请不要在备注中写姓名、精确地址或访客资料。刷新前如需保留，请先导出。</p>
         </details>
+        <details class="operational-context-card" id="operational-context-card">
+          <summary><span>把运营背景也分开记</span><small>CONTEXT ONLY / NO MODEL WEIGHT</small></summary>
+          <p class="operational-context-intro">这不是日照计算，也不替你决定优先级。可把一个活动组的等待、座椅、排队、通行或维护背景留在本页；它们不会改变场景结果。没有相关背景可以跳过。</p>
+          <form id="operational-context-form" class="operational-context-form" novalidate>
+            <label for="operational-context-zone">活动组<select id="operational-context-zone"></select></label>
+            <fieldset><legend>可多选的背景</legend><label><input type="checkbox" name="operational-context-tag" value="wait" />必须等待</label><label><input type="checkbox" name="operational-context-tag" value="seat" />座椅或停留点</label><label><input type="checkbox" name="operational-context-tag" value="queue" />排队或候车区</label><label><input type="checkbox" name="operational-context-tag" value="access" />通行/无障碍约束</label><label><input type="checkbox" name="operational-context-tag" value="maintenance" />维护责任</label><label><input type="checkbox" name="operational-context-tag" value="future" />未来需求</label></fieldset>
+            <label class="operational-context-note-label" for="operational-context-note">补充说明（可选）<textarea id="operational-context-note" maxlength="500" rows="2" placeholder="例如：班次少时，候车者通常停留更久"></textarea></label>
+            <p id="operational-context-basis" class="operational-context-basis" role="status" aria-live="polite"></p>
+            <div class="operational-context-actions"><button id="operational-context-submit" type="submit">记下运营背景</button><button id="operational-context-export" type="button" disabled>导出背景记录</button><button id="operational-context-clear" type="button" disabled>清空本页</button></div>
+          </form>
+          <p id="operational-context-status" class="operational-context-status" role="status" aria-live="polite">记录只留在当前标签页，不影响日照模型。</p>
+          <p id="operational-context-context" class="operational-context-context" role="status" aria-live="polite"></p>
+          <div id="operational-context-results"></div>
+          <p class="operational-context-note">背景记录不会写入场景 JSON、本机项目或方案报告；导出是另一个明确的 JSON 文件。刷新后记录会消失，如需保留请先导出。请不要写姓名、精确地址或访客资料。</p>
+        </details>
         <section class="occupancy-window-card" aria-labelledby="occupancy-window-title">
           <div class="timeline-heading"><div><span class="panel-kicker">SAME PEOPLE / SAME DURATION</span><h2 id="occupancy-window-title">如果活动能换个时间？</h2></div></div>
           <p class="timeline-intro">只移动一群人的活动时段，人数、停留时长和场地设施保持不变。看看当前摆法下，哪些同样日照时长的窗口会更阴凉。</p>
