@@ -50,6 +50,8 @@ test('visible model boundary discloses solar approximation and sample limits', (
   assert.match(note, /太阳较低时/);
   assert.match(note, /30 分钟和 2 米网格采样/);
   assert.match(note, /不是实测值/);
+  assert.match(note, /必须等待、活动强度、座椅\/队列位置/);
+  assert.match(note, /不能把结果当作舒适度、健康风险或运营优先级结论/);
 });
 
 test('optimizer action explains the selected priority and application consequences', () => {

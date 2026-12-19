@@ -63,6 +63,8 @@ node --test tests/*.test.mjs
 
 初始场地是虚构的 48 × 34 米小院，人数和时段是输入假设。太阳向量采用 NOAA 近似公式；建筑为长方体，树冠为水平椭圆透光面，棚为水平矩形。按当地固定 UTC 偏移、06:00–20:00、30 分钟和 2 米采样积分。对照和候选排名使用相同分辨率。
 
+人数与时段会让人时对较久的使用更敏感，但当前不单独记录必须等待、活动强度、座椅/队列位置或未来需求；因此结果不能代替舒适度、健康风险或运营优先级判断。
+
 这不是温度、紫外线、热舒适度或健康风险预测，也不是建筑日照合规工具。未录入的遮挡、天气、地形、漫反射、树木生长与蒸散不在模型内。活动区人数假设在给定时段内保持不变、均匀分布；不代表实测人流。树冠方案假设已经成荫，不能把结果解释为幼树即时收益。贪心搜索不保证全局最优，也不计价格和施工约束。
 
 Physical context and method: [NOAA calculation details](https://gml.noaa.gov/grad/solcalc/calcdetails.html), [EPA trees and vegetation](https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands). Related tools already include ShadeMap and CanopyCast Pro. This project's hypothesis concerns an understandable, local instrument for discussing who receives shade; it does not claim to invent solar analysis. No real-world user study has been completed.
