@@ -1,1 +1,140 @@
-const VERSION = 'fb0a2090701f';const SCOPE = new URL(self.registration.scope);const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;const ASSETS = [  './',  './app.mjs',  './calendar-view.mjs',  './distribution.mjs',  './engine/analysis.mjs',  './engine/availability-windows.mjs',  './engine/calendar.mjs',  './engine/floor.mjs',  './engine/geometry.mjs',  './engine/marginal.mjs',  './engine/optimizer-sensitivity.mjs',  './engine/phase.mjs',  './engine/resolution.mjs',  './engine/route.mjs',  './engine/sensitivity.mjs',  './engine/solar.mjs',  './engine/temporal-sensitivity.mjs',  './engine/timeline.mjs',  './engine/windows.mjs',  './engine/zone-pattern.mjs',  './experience-view.mjs',  './experience.mjs',  './field-observation-view.mjs',  './index.html',  './layout-study-view.mjs',  './layouts.mjs',  './marginal-view.mjs',  './offline.mjs',  './operational-context-view.mjs',  './place-presets.mjs',  './presets.mjs',  './project.mjs',  './report.mjs',  './route-view.mjs',  './styles.css',  './timeline-view.mjs',  './try.html',  './try-session.mjs',  './worker.mjs',  './world.mjs',  './zone-pattern-view.mjs'];const ASSET_URLS = ASSETS.map((asset) => new URL(asset, SCOPE).href);const INDEX_URL = new URL('./index.html', SCOPE);const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();let repairTask = null;async function cacheVerifiedShell() {  let resources;  try {    resources = await Promise.all(FILES.map(async (file) => {      const response = await fetch(new Request(new URL(file, SCOPE), { cache: 'reload' }));      if (!response.ok) throw new Error(`Shell request failed: ${file}`);      return { file, response, bytes: new Uint8Array(await response.clone().arrayBuffer()) };    }));    const encoder = new TextEncoder();    const parts = resources.flatMap(({ file, bytes }) => [encoder.encode(`${file}\0`), bytes, new Uint8Array(1)]);    const input = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));    let offset = 0;    for (const part of parts) {      input.set(part, offset);      offset += part.length;    }    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input));    const version = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 12);    if (version !== VERSION) return 'VERSION_UNAVAILABLE';  } catch {    return 'NETWORK_ERROR';  }  try {    const cache = await caches.open(CACHE_NAME);    for (const { file, response } of resources) {      await cache.put(new URL(file, SCOPE).href, response.clone());    }    await cache.put(SCOPE.href, resources.find(({ file }) => file === 'index.html').response.clone());    return 'ready';  } catch {    return 'STORAGE_ERROR';  }}function repairShell() {  if (!repairTask) repairTask = cacheVerifiedShell().finally(() => { repairTask = null; });  return repairTask;}self.addEventListener('install', (event) => {  event.waitUntil(repairShell().then((status) => {    if (status !== 'ready') throw new Error(`Commonshade shell install failed: ${status}`);  }));});self.addEventListener('activate', (event) => {  event.waitUntil(caches.keys().then((names) => Promise.all(    names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)      .map((name) => caches.delete(name))  )));});self.addEventListener('fetch', (event) => {  const { request } = event;  if (request.method !== 'GET') return;  const url = new URL(request.url);  let cacheUrl = url.href;  if (request.mode === 'navigate' && url.origin === SCOPE.origin) {    if (url.pathname === SCOPE.pathname) cacheUrl = SCOPE.href;    else if (url.pathname === INDEX_URL.pathname) cacheUrl = INDEX_URL.href;  }  if (!ASSET_URLS.includes(cacheUrl)) return;  event.respondWith(caches.match(cacheUrl, { cacheName: CACHE_NAME }).then((cached) => (    cached ?? fetch(request)  )));});self.addEventListener('message', (event) => {  const type = event.data?.type;  if (!['COMMONSHADE_OFFLINE_STATUS', 'COMMONSHADE_OFFLINE_REPAIR'].includes(type) || !event.ports?.[0]) return;  const result = type === 'COMMONSHADE_OFFLINE_REPAIR'    ? repairShell().then((status) => ({ status }))    : Promise.all(    ASSET_URLS.map((url) => caches.match(url, { cacheName: CACHE_NAME }))    ).then((responses) => ({ ready: responses.every(Boolean) }), () => ({ ready: false }));  event.waitUntil(result.then((details) => {    event.ports[0].postMessage({      type,      ...details,      version: VERSION,      assetCount: ASSETS.length    });  }));});
+const VERSION = 'fb0a2090701f';
+const SCOPE = new URL(self.registration.scope);
+const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
+const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
+const ASSETS = [
+  './',
+  './app.mjs',
+  './calendar-view.mjs',
+  './distribution.mjs',
+  './engine/analysis.mjs',
+  './engine/availability-windows.mjs',
+  './engine/calendar.mjs',
+  './engine/floor.mjs',
+  './engine/geometry.mjs',
+  './engine/marginal.mjs',
+  './engine/optimizer-sensitivity.mjs',
+  './engine/phase.mjs',
+  './engine/resolution.mjs',
+  './engine/route.mjs',
+  './engine/sensitivity.mjs',
+  './engine/solar.mjs',
+  './engine/temporal-sensitivity.mjs',
+  './engine/timeline.mjs',
+  './engine/windows.mjs',
+  './engine/zone-pattern.mjs',
+  './experience-view.mjs',
+  './experience.mjs',
+  './field-observation-view.mjs',
+  './index.html',
+  './layout-study-view.mjs',
+  './layouts.mjs',
+  './marginal-view.mjs',
+  './offline.mjs',
+  './operational-context-view.mjs',
+  './place-presets.mjs',
+  './presets.mjs',
+  './project.mjs',
+  './report.mjs',
+  './route-view.mjs',
+  './styles.css',
+  './timeline-view.mjs',
+  './try.html',
+  './try-session.mjs',
+  './worker.mjs',
+  './world.mjs',
+  './zone-pattern-view.mjs'
+];
+const ASSET_URLS = ASSETS.map((asset) => new URL(asset, SCOPE).href);
+const INDEX_URL = new URL('./index.html', SCOPE);
+const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();
+let repairTask = null;
+
+async function cacheVerifiedShell() {
+  let resources;
+  try {
+    resources = await Promise.all(FILES.map(async (file) => {
+      const response = await fetch(new Request(new URL(file, SCOPE), { cache: 'reload' }));
+      if (!response.ok) throw new Error(`Shell request failed: ${file}`);
+      return { file, response, bytes: new Uint8Array(await response.clone().arrayBuffer()) };
+    }));
+    const encoder = new TextEncoder();
+    const parts = resources.flatMap(({ file, bytes }) => [encoder.encode(`${file}\0`), bytes, new Uint8Array(1)]);
+    const input = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+      input.set(part, offset);
+      offset += part.length;
+    }
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+    const version = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 12);
+    if (version !== VERSION) return 'VERSION_UNAVAILABLE';
+  } catch {
+    return 'NETWORK_ERROR';
+  }
+
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    for (const { file, response } of resources) {
+      await cache.put(new URL(file, SCOPE).href, response.clone());
+    }
+    await cache.put(SCOPE.href, resources.find(({ file }) => file === 'index.html').response.clone());
+    return 'ready';
+  } catch {
+    return 'STORAGE_ERROR';
+  }
+}
+
+function repairShell() {
+  if (!repairTask) repairTask = cacheVerifiedShell().finally(() => { repairTask = null; });
+  return repairTask;
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(repairShell().then((status) => {
+    if (status !== 'ready') throw new Error(`Commonshade shell install failed: ${status}`);
+  }));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys().then((names) => Promise.all(
+    names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+      .map((name) => caches.delete(name))
+  )));
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  let cacheUrl = url.href;
+  if (request.mode === 'navigate' && url.origin === SCOPE.origin) {
+    if (url.pathname === SCOPE.pathname) cacheUrl = SCOPE.href;
+    else if (url.pathname === INDEX_URL.pathname) cacheUrl = INDEX_URL.href;
+  }
+  if (!ASSET_URLS.includes(cacheUrl)) return;
+
+  event.respondWith(caches.match(cacheUrl, { cacheName: CACHE_NAME }).then((cached) => (
+    cached ?? fetch(request)
+  )));
+});
+
+self.addEventListener('message', (event) => {
+  const type = event.data?.type;
+  if (!['COMMONSHADE_OFFLINE_STATUS', 'COMMONSHADE_OFFLINE_REPAIR'].includes(type) || !event.ports?.[0]) return;
+
+  const result = type === 'COMMONSHADE_OFFLINE_REPAIR'
+    ? repairShell().then((status) => ({ status }))
+    : Promise.all(
+    ASSET_URLS.map((url) => caches.match(url, { cacheName: CACHE_NAME }))
+    ).then((responses) => ({ ready: responses.every(Boolean) }), () => ({ ready: false }));
+  event.waitUntil(result.then((details) => {
+    event.ports[0].postMessage({
+      type,
+      ...details,
+      version: VERSION,
+      assetCount: ASSETS.length
+    });
+  }));
+});
