@@ -34,9 +34,11 @@ test('blank-draft observation path is optional, low-pressure, and answer-free', 
   assert.match(tryout, /href="\.\/\?draft=blank" target="_blank" rel="noopener"/);
   assert.match(tryout, /添加第一群人/);
   assert.match(tryout, /已经存在的建筑或树冠/);
+  assert.match(tryout, /等待时长、座椅或排队位置、通行条件、维护责任/);
   assert.match(tryout, /不要输入姓名、精确地址、真实项目资料/);
   assert.match(guide, /从空白场地开始（另加约 3 分钟）/);
   assert.match(guide, /\?draft=blank/);
+  assert.match(guide, /等待时长、座椅或排队位置、通行条件、维护责任/);
   assert.doesNotMatch(tryout, /29\.67|3\.30|主持人部分/);
   assert.doesNotMatch(participantGuide, /29\.67|3\.30/);
 });
