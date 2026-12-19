@@ -154,7 +154,7 @@
         </details>
         <details class="zone-continuity-card" id="zone-continuity-card">
           <summary><span>等候时，阴影会不会中断？</span><small>FIXED POSITION / SAMPLED TIME</small></summary>
-          <p>区内平均会掩盖时间顺序。选一个活动组和一个固定采样点，对照同一位置每个时间格的现状与方案，查看最长连续“直射有所减弱”或“直射未减弱”的采样时长。</p>
+          <p>区内平均会掩盖时间顺序。选一个活动组，再在平面小图点选固定采样位置，对照该位置每个时间格的现状与方案。切换位置会保留同一时间格；小图只帮助辨认位置，不推荐站位。</p>
           <div class="zone-continuity-controls"><label for="zone-continuity-zone">活动组<select id="zone-continuity-zone"></select></label><label for="zone-continuity-step">中点采样间隔<select id="zone-continuity-step"><option value="30">30 分钟</option><option value="15">15 分钟</option><option value="5">5 分钟</option><option value="1">1 分钟</option></select></label><button id="zone-continuity-run" type="button">生成固定位置矩阵</button></div>
           <p id="zone-continuity-status" class="zone-continuity-status" role="status" aria-live="polite">打开后选择活动组与采样步长。</p>
           <div id="zone-continuity-results" hidden></div>

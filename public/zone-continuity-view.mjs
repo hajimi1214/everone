@@ -1,3 +1,5 @@
+import { createZonePointPicker } from './zone-point-picker.mjs';
+
 const number = (value) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value);
 
 function clock(hour) {
@@ -46,6 +48,8 @@ export function createZoneContinuityStudy({ document, getScene, isBusy, isPrevie
     matrix.setAttribute('role', 'grid');
     const selected = { cell: 0, slot: 0, row: 0 };
     const selectedText = element('div', undefined, 'zone-continuity-summaries');
+    selectedText.setAttribute('role', 'status');
+    selectedText.setAttribute('aria-live', 'polite');
     const layouts = [['baseline', '现状'], ['proposal', '方案']];
     let slotButtons = [];
 
@@ -126,11 +130,26 @@ export function createZoneContinuityStudy({ document, getScene, isBusy, isPrevie
       updateSelection(selected.row, selected.slot);
     }
 
-    cellSelect.addEventListener('change', () => { selected.cell = Number(cellSelect.value); selected.slot = 0; renderMatrix(); });
+    function chooseCell(index) {
+      selected.cell = index;
+      cellSelect.value = String(index);
+      pointPicker.select(index);
+      renderMatrix();
+    }
+
+    const pointPicker = createZonePointPicker({ document, zone, cells: result.cells, onSelect: chooseCell });
+    const location = element('div', undefined, 'zone-continuity-location');
+    const locationReadout = element('div', undefined, 'zone-continuity-location-readout');
+    locationReadout.append(positionLabel, position);
+    location.append(pointPicker.element, locationReadout);
+    cellSelect.value = '0';
+    cellSelect.addEventListener('change', () => chooseCell(Number(cellSelect.value)));
     const heading = element('p', `${isPreview() ? '只读日期预览 · ' : ''}${zone.label} · ${scene.site.date} · 固定 UTC${scene.site.utcOffset >= 0 ? '+' : ''}${scene.site.utcOffset} · ${result.sampling.stepMinutes} 分钟中点采样。`, 'zone-continuity-context');
     matrix.setAttribute('aria-label', '选中固定采样点的现状与方案时间格；左右方向键浏览时间，上下切换现状与方案，Home/End 到首尾');
     const note = element('p', '每个位置单独报告，不把格点平均成整区连续性。夜间或无日间直射时段会中断连续段。', 'zone-continuity-note');
-    results.append(heading, positionLabel, position, matrix, selectedText, note); renderMatrix();
+    const scroll = element('div', undefined, 'zone-continuity-scroll');
+    scroll.append(matrix);
+    results.append(heading, location, scroll, selectedText, note); renderMatrix();
   }
 
   function render() {
