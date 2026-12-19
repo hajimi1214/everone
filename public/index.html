@@ -152,6 +152,14 @@
           <div id="zone-pattern-results" hidden></div>
           <p class="zone-pattern-note">每格取中点、按实际格子面积加权，沿用 30 分钟 / 2 米采样；格线不是精确日影边界。俯视图仅绘活动区范围，不表示设施位置或哪片地方可站人。固定位置的等效直射小时，不是个人轨迹、实际人流、温度、UV 或安全判断。本图临时留在本页，不随场景 JSON 或方案报告导出。</p>
         </details>
+        <details class="zone-continuity-card" id="zone-continuity-card">
+          <summary><span>等候时，阴影会不会中断？</span><small>FIXED POSITION / SAMPLED TIME</small></summary>
+          <p>区内平均会掩盖时间顺序。选一个活动组和一个固定采样点，对照同一位置每个时间格的现状与方案，查看最长连续“直射有所减弱”或“直射未减弱”的采样时长。</p>
+          <div class="zone-continuity-controls"><label for="zone-continuity-zone">活动组<select id="zone-continuity-zone"></select></label><label for="zone-continuity-step">中点采样间隔<select id="zone-continuity-step"><option value="30">30 分钟</option><option value="15">15 分钟</option><option value="5">5 分钟</option><option value="1">1 分钟</option></select></label><button id="zone-continuity-run" type="button">生成固定位置矩阵</button></div>
+          <p id="zone-continuity-status" class="zone-continuity-status" role="status" aria-live="polite">打开后选择活动组与采样步长。</p>
+          <div id="zone-continuity-results" hidden></div>
+          <p class="zone-continuity-note">每格使用所示区间的中点与 2 米格内中点；首尾格可能因活动时段边界而较短。格间相邻不证明格内或格间持续遮挡；树冠透射也只是模型等效值。最长时长只在所选固定采样点、所选模型日间占用和当前采样下成立，不表示个人等待轨迹、现场状况、热舒适、UV 或安全。</p>
+        </details>
         <details class="facility-removal-card" id="facility-removal-card">
           <summary><span>每座新增设施单独改变了什么？</span><small>ONE-AT-A-TIME / MARGINAL</small></summary>
           <p>逐次移除一座新增设施，保持其他当前设施、人数与时段不变，重算全日逐组直射人时。它回答的是“这套摆法里拿掉这一件会怎样”，不是脱离其他物件的独立功劳；阴影重叠时各项差值不会相加成总收益。</p>

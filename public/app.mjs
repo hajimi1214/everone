@@ -16,6 +16,7 @@ import { createLayoutStudy } from './layout-study-view.mjs';
 import { createRouteStudy } from './route-view.mjs';
 import { createMarginalView } from './marginal-view.mjs';
 import { createZonePatternStudy } from './zone-pattern-view.mjs';
+import { createZoneContinuityStudy } from './zone-continuity-view.mjs';
 import { createFieldObservationView } from './field-observation-view.mjs';
 import { createOperationalContextView } from './operational-context-view.mjs';
 import { applyPlacePreset, placePresets } from './place-presets.mjs';
@@ -92,6 +93,7 @@ const state = {
   layoutStudy: null,
   routeStudy: null,
   zonePatternStudy: null,
+  zoneContinuityStudy: null,
   fieldObservationView: null,
   operationalContextView: null,
   siteDialog: null
@@ -378,6 +380,35 @@ function computeZonePattern(scene, zoneId, signal) {
   });
 }
 
+function computeZoneContinuity(scene, zoneId, options, signal) {
+  return new Promise((resolve, reject) => {
+    let worker = null;
+    let timeout = null;
+    let finished = false;
+    function finish(error, result) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', abort);
+      worker?.terminate();
+      if (error) reject(error); else resolve(result);
+    }
+    function abort() { finish(new Error('场地或选区已变化，旧的连续性核对已取消。')); }
+    if (signal.aborted) { abort(); return; }
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => {
+        if (data?.requestId !== 1) return;
+        finish(data.ok ? null : new Error(data.error?.message || '连续性核对失败'), data.result);
+      };
+      worker.onerror = () => finish(new Error('本地计算线程不可用；不会改到页面线程重算。'));
+      timeout = setTimeout(() => finish(new Error('固定位置连续性核对超过 5 秒，已停止；请缩小活动区或简化设施。')), 5000);
+      worker.postMessage({ requestId: 1, type: 'zoneContinuity', payload: { scene, zoneId, options } });
+    } catch { finish(new Error('当前浏览器无法启动本地计算线程，未生成连续性核对。')); }
+  });
+}
+
 function fallbackTask(type, payload) {
   if (type === 'facilityRemoval') return Promise.resolve(compareFacilityRemovalEffects(payload.scene, payload.options));
   if (type === 'temporalSensitivity') return Promise.resolve(compareTemporalSensitivity(payload.scene));
@@ -507,6 +538,7 @@ function renderWorld() {
   state.fieldObservationView?.render();
   state.operationalContextView?.render();
   state.zonePatternStudy?.render();
+  state.zoneContinuityStudy?.render();
   const selected = [...scene.objects, ...scene.zones].find((item) => item.id === state.selectedId);
   const chip = $('#selection-chip');
   if (selected) {
@@ -686,6 +718,7 @@ function syncCalculationControls() {
   renderFacilityRemoval();
   state.layoutStudy?.render();
   state.zonePatternStudy?.render();
+  state.zoneContinuityStudy?.render();
   state.fieldObservationView?.render();
   state.operationalContextView?.render();
   if (state.routeStudy && state.world) renderWorld();
@@ -2386,6 +2419,13 @@ async function start() {
       isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy || state.optimizerSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
       isPreview: () => state.calendarPreview !== null,
       compute: computeZonePattern
+    });
+    state.zoneContinuityStudy = createZoneContinuityStudy({
+      document,
+      getScene: activeScene,
+      isBusy: () => state.analysisBusy || state.optimizerBusy || state.calendarBusy || state.resolutionBusy || state.temporalSensitivityBusy || state.optimizerSensitivityBusy || state.occupancyWindowBusy || state.facilityRemovalBusy,
+      isPreview: () => state.calendarPreview !== null,
+      compute: computeZoneContinuity
     });
     state.world = createWorldView($('#site-svg'), {
       onSelect: (id) => {
