@@ -57,6 +57,24 @@ test('retains old context and marks changed scene conditions', () => {
   assert.match(elements.get('#operational-context-results').textContent, /与当前场景不同/);
 });
 
+test('same-content scene replacement does not create a false difference', () => {
+  const { elements, tagInputs, state, view } = setup();
+  tagInputs[0].checked = true; elements.get('#operational-context-form').dispatch('submit');
+  state.scene = structuredClone(state.scene);
+  view.render();
+  assert.equal(elements.get('#operational-context-context').textContent, '');
+  assert.doesNotMatch(elements.get('#operational-context-results').textContent, /与当前场景不同/);
+});
+
+test('zone mutation marks a retained context as belonging to different conditions', () => {
+  const { elements, tagInputs, state, view } = setup();
+  tagInputs[0].checked = true; elements.get('#operational-context-form').dispatch('submit');
+  state.scene.zones[0].label = '改名后的区域';
+  view.render();
+  assert.match(elements.get('#operational-context-context').textContent, /来自其他场景条件/);
+  assert.match(elements.get('#operational-context-results').textContent, /与当前场景不同/);
+});
+
 test('preview locks the form without deleting session records', () => {
   const { elements, tagInputs, state, view } = setup();
   tagInputs[0].checked = true; elements.get('#operational-context-form').dispatch('submit');

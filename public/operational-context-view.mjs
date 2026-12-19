@@ -18,6 +18,10 @@ export function createOperationalContextExport(records) {
   };
 }
 
+function sceneSignature(scene) {
+  return JSON.stringify(scene);
+}
+
 export function createOperationalContextView({ document, getScene, isBusy = () => false, isPreview = () => false, onExport = () => {}, onChange = () => {} } = {}) {
   if (!document?.querySelector || typeof getScene !== 'function') throw new TypeError('运营背景记录需要文档和场景读取器。');
   const form = document.querySelector('#operational-context-form');
@@ -68,7 +72,11 @@ export function createOperationalContextView({ document, getScene, isBusy = () =
       saved.className = 'operational-context-recorded';
       saved.textContent = '记录条件：' + record.date + ' · UTC' + (record.utcOffset >= 0 ? '+' : '') + record.utcOffset + ' · ' + record.sceneTitle;
       item.append(heading, note, saved);
-      const same = sceneReferences.get(record.id) === scene && record.sceneId === scene.id && record.sceneTitle === scene.title && record.date === scene.site.date && record.utcOffset === scene.site.utcOffset;
+      const same = sceneReferences.get(record.id) === sceneSignature(scene)
+        && record.sceneId === scene.id
+        && record.sceneTitle === scene.title
+        && record.date === scene.site.date
+        && record.utcOffset === scene.site.utcOffset;
       if (!same) {
         const changed = document.createElement('p');
         changed.className = 'operational-context-changed';
@@ -107,7 +115,12 @@ export function createOperationalContextView({ document, getScene, isBusy = () =
     status.textContent = isPreview() ? '日期预览只读；背景记录不会被当前预览改写。'
       : isBusy() ? '场景正在更新；更新完成后再记录运营背景。'
         : scene.zones.length ? statusMessage || '记录运营背景，不修改模型。' : '先添加活动组，运营背景才有对应对象。';
-    const changedCount = records.filter((record) => sceneReferences.get(record.id) !== scene || record.sceneId !== scene.id || record.sceneTitle !== scene.title || record.date !== scene.site.date || record.utcOffset !== scene.site.utcOffset).length;
+    const signature = sceneSignature(scene);
+    const changedCount = records.filter((record) => sceneReferences.get(record.id) !== signature
+      || record.sceneId !== scene.id
+      || record.sceneTitle !== scene.title
+      || record.date !== scene.site.date
+      || record.utcOffset !== scene.site.utcOffset).length;
     context.textContent = changedCount ? changedCount + ' 条记录来自其他场景条件；不会被当前编辑重新解释。' : '';
     renderRecords(scene);
   }
@@ -132,7 +145,7 @@ export function createOperationalContextView({ document, getScene, isBusy = () =
     const labels = selected.map((value) => contextTags.find(([key]) => key === value)?.[1] ?? value);
     const id = 'context-' + nextId++;
     records.push({ id, sceneId: scene.id, sceneTitle: scene.title, date: scene.site.date, utcOffset: scene.site.utcOffset, zoneId: zone.id, zoneLabel: zone.label, tags: selected, tagLabels: labels, note });
-    sceneReferences.set(id, scene);
+    sceneReferences.set(id, sceneSignature(scene));
     noteInput.value = '';
     tagInputs().forEach((input) => { input.checked = false; });
     statusMessage = '已记下 ' + zone.label + ' 的运营背景。';
