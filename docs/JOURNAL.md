@@ -1,5 +1,14 @@
 # Creation journal
 
+## Resume snapshot — 2026-12-20
+
+- **作品 / 价值：** 共荫（Commonshade）是本机优先的参与式遮荫规划工具，把太阳几何与“谁在何时何地活动”放在同一可编辑沙盘中，呈现直射日照分配，不把遮荫等同于舒适、健康或工程结论。
+- **已实现：** 虚构样例与空白草稿入口、位置和既有树冠录入、两种优先目标、逐组人时对照、逐设施条件反事实、日期与时段比较、空间/时间/摆位敏感性、固定位置连续性矩阵、现场核对与运营背景分离、离线程序壳、独立报告和安全导入导出。
+- **最近证据：** 样例 A/B 的公开数字与指南及引擎一致；只读故事接手后可撤销恢复；连续性矩阵的移动端键盘焦点已修复并在托管版验证。最近专项回归 26/26；最近记录的全套测试 363/363。
+- **边界：** 没有真实规划者或参与者反馈；GitHub Issue #1 只有维护者评论。样例、浏览器冒烟和合成敏感性研究都不能替代现场价值证据。
+- **当前探索：** 保持试用邀请可用，等待独立参与者的操作过程、具体反例或“这不能支持我的决定”的理由；只在源码可证明的缺陷出现时修复。
+- **下一步：** 只读检查新增公开反馈；若无反馈，不制造新功能或合成研究来填补证据空缺。
+
 ## 2026-12-18 — keep the placeholder off the first frame
 
 A live first visit to `?try=removal-two-sails` briefly exposed the static ordinary-demo shell before the selected fixture had loaded and passed validation. The save guard already failed closed, but that first frame named the normal demo, showed local-mode controls and hid the temporary-session notice; it could confuse a participant or look actionable while no event handlers were ready. Added a neutral, accessible startup curtain with mode-specific copy, hid the placeholder until the validated scene is rendered, and keep startup failures on the curtain as an alert rather than revealing a substitute scene. The built-in browser confirmed a valid sample opens with the temporary label and an invalid selector produces only the error card. During live verification, a previous controlled test tab kept the old edition visible as designed; closing only my own old tabs let a fresh tab activate and show the updated states. `npm test` passes 300/300, including a startup-order guard; offline shell fingerprint is `6c0df4b6f094`. This verifies startup presentation and fail-closed routing, not a user's saved-project contents or actual trial comprehension.
