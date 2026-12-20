@@ -106,6 +106,29 @@ test('person-hour integration weights schedule, daylight, and people', () => {
   assert.ok(result.daylightHours > 11 && result.daylightHours < 13);
 });
 
+test('analysis rejects pathological sampling before entering non-progressing loops', () => {
+  for (const options of [
+    { stepMinutes: Number.MIN_VALUE },
+    { cellSize: Number.MIN_VALUE },
+    { cellSize: 1e-9 },
+    { stepMinutes: 1e-6 }
+  ]) {
+    assert.throws(() => analyzePlan(simpleScene(), { ...options, grid: false }), (error) => {
+      assert.equal(error.code, 'WORK_BUDGET_EXCEEDED');
+      assert.ok(error.maximum > 0);
+      return true;
+    });
+  }
+
+  const largeCoordinate = simpleScene({
+    bounds: { width: 2e16, depth: 20 },
+    zones: [{ ...simpleScene().zones[0], x: 1e16, width: 16 }]
+  });
+  assert.throws(() => analyzePlan(largeCoordinate, { grid: false, cellSize: 0.5 }), {
+    code: 'WORK_BUDGET_EXCEEDED'
+  });
+});
+
 test('proposal shade cannot increase direct-sun person-hours', () => {
   const scene = simpleScene({
     objects: [{

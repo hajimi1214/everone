@@ -168,6 +168,8 @@ Optional `options.treeTransmissions` maps each selected date to a tree-ID-to-tra
 
 NOAA solar calculation details: https://gml.noaa.gov/grad/solcalc/calcdetails.html
 
+The core `analyzePlan` entry point validates a complete per-call budget before allocating temporal or spatial samples: 250,000 spatial samples total and 5,000,000 sample-object evaluations. Requests over either budget return `WORK_BUDGET_EXCEEDED`; the analysis does not silently reduce resolution. Coordinate loops also reject a finite step that cannot advance the current floating-point value.
+
 EPA shade and vegetation context: https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands
 
 Related work already covers the broad people/place/time framing. The Region of Waterloo's Shade Audit Guide asks planners to divide a site into activity zones, record who uses each one and when it is used, then prioritize those zones and shade solutions. Queensland Health's free CanopyCast Pro supports date/time-range shade design; its public guide describes results as the percentage of area reaching UV-index levels and the percentage receiving selected shade durations. This is stronger prior art than simply naming digital shadow mappers: a connection between activity schedules and shade provision is not novel to Commonshade.

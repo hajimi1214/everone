@@ -4,6 +4,52 @@ import { sunPosition } from './solar.mjs';
 const dayStart = 6;
 const dayEnd = 20;
 const epsilon = 1e-10;
+const maximumSamples = 250_000;
+const maximumWork = 5_000_000;
+
+function throwWorkLimit(path, estimate, maximum, unit) {
+  const error = new RangeError(`${path} estimates ${Number.isFinite(estimate) ? estimate : 'Infinity'} ${unit}, exceeding the limit of ${maximum}.`);
+  error.code = 'WORK_BUDGET_EXCEEDED';
+  error.estimate = estimate;
+  error.maximum = maximum;
+  throw error;
+}
+
+function estimateSamples(width, depth, cellSize) {
+  return Math.ceil(width / cellSize) * Math.ceil(depth / cellSize);
+}
+
+function estimateIntervals(hours, stepMinutes) {
+  return hours > 0 ? Math.ceil(hours * 60 / stepMinutes) + 1 : 0;
+}
+
+function validateSamplingBudget(scene, { stepMinutes, cellSize, includeAdded, grid }) {
+  const objects = includeAdded ? scene.objects : scene.objects.filter((object) => !object.added);
+  const objectChecks = Math.max(1, objects.length);
+  let samples = 0;
+  let work = 0;
+
+  if (grid) {
+    const gridSamples = estimateSamples(scene.bounds.width, scene.bounds.depth, cellSize);
+    const gridIntervals = estimateIntervals(dayEnd - dayStart, stepMinutes);
+    samples += gridSamples;
+    work += gridSamples * gridIntervals * objectChecks;
+  }
+
+  for (const zone of scene.zones) {
+    const zoneSamples = estimateSamples(zone.width, zone.depth, cellSize);
+    const occupiedHours = Math.max(0, Math.min(dayEnd, zone.end) - Math.max(dayStart, zone.start));
+    samples += zoneSamples;
+    work += zoneSamples * estimateIntervals(occupiedHours, stepMinutes) * objectChecks;
+  }
+
+  if (!Number.isSafeInteger(samples) || samples > maximumSamples) {
+    throwWorkLimit('analysis samples', samples, maximumSamples, 'spatial samples');
+  }
+  if (!Number.isSafeInteger(work) || work > maximumWork) {
+    throwWorkLimit('analysis work', work, maximumWork, 'sample-object evaluations');
+  }
+}
 
 function validateScene(scene) {
   if (!scene || !scene.site || !scene.bounds || !Array.isArray(scene.objects) || !Array.isArray(scene.zones)) {
@@ -83,8 +129,10 @@ function spatialSamples(zone, cellSize) {
 
   for (let z = top; z < bottom - epsilon;) {
     const nextZ = Math.min(bottom, z + cellSize);
+    if (nextZ <= z) throwWorkLimit('zone z sampling', Infinity, maximumSamples, 'spatial samples');
     for (let x = left; x < right - epsilon;) {
       const nextX = Math.min(right, x + cellSize);
+      if (nextX <= x) throwWorkLimit('zone x sampling', Infinity, maximumSamples, 'spatial samples');
       samples.push({
         x: (x + nextX) / 2,
         z: (z + nextZ) / 2,
@@ -106,8 +154,10 @@ function spatialDetailSamples(zone, cellSize) {
 
   for (let z = top; z < bottom - epsilon;) {
     const nextZ = Math.min(bottom, z + cellSize);
+    if (nextZ <= z) throwWorkLimit('zone z sampling', Infinity, maximumSamples, 'spatial samples');
     for (let x = left; x < right - epsilon;) {
       const nextX = Math.min(right, x + cellSize);
+      if (nextX <= x) throwWorkLimit('zone x sampling', Infinity, maximumSamples, 'spatial samples');
       samples.push({
         x: (x + nextX) / 2,
         z: (z + nextZ) / 2,
@@ -148,6 +198,10 @@ export function analyzePlan(scene, options = {}) {
   const { stepMinutes, cellSize, includeAdded, grid } = validateOptions(options);
   const zoneDetailId = options.zoneDetailId;
   validateZoneDetailId(scene, zoneDetailId);
+  if (stepMinutes / 60 === 0) {
+    throwWorkLimit('stepMinutes', Infinity, maximumWork, 'sample-object evaluations');
+  }
+  validateSamplingBudget(scene, { stepMinutes, cellSize, includeAdded, grid });
   let zoneSpatial;
   const objects = includeAdded ? scene.objects : scene.objects.filter((object) => !object.added);
   const zoneWork = scene.zones.map((zone) => {
