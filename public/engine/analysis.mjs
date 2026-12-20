@@ -27,7 +27,7 @@ function validateSamplingBudget(scene, { stepMinutes, cellSize, includeAdded, gr
   const objects = includeAdded ? scene.objects : scene.objects.filter((object) => !object.added);
   const objectChecks = Math.max(1, objects.length);
   let samples = 0;
-  let work = 0;
+  let work = estimateIntervals(dayEnd - dayStart, stepMinutes);
 
   if (grid) {
     const gridSamples = estimateSamples(scene.bounds.width, scene.bounds.depth, cellSize);

@@ -168,7 +168,7 @@ Optional `options.treeTransmissions` maps each selected date to a tree-ID-to-tra
 
 NOAA solar calculation details: https://gml.noaa.gov/grad/solcalc/calcdetails.html
 
-The core `analyzePlan` entry point validates a complete per-call budget before allocating temporal or spatial samples: 250,000 spatial samples total and 5,000,000 sample-object evaluations. Requests over either budget return `WORK_BUDGET_EXCEEDED`; the analysis does not silently reduce resolution. Coordinate loops also reject a finite step that cannot advance the current floating-point value.
+The core `analyzePlan` entry point validates a complete per-call budget before allocating temporal or spatial samples: 250,000 spatial samples total and 5,000,000 sample-object evaluations, including the 06:00–20:00 temporal sequence even when the scene has no zones and the exposure grid is disabled. Requests over either budget return `WORK_BUDGET_EXCEEDED`; the analysis does not silently reduce resolution. Coordinate loops also reject a finite step that cannot advance the current floating-point value.
 
 EPA shade and vegetation context: https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands
 

@@ -120,6 +120,11 @@ test('analysis rejects pathological sampling before entering non-progressing loo
     });
   }
 
+  const emptyScene = simpleScene({ zones: [] });
+  assert.throws(() => analyzePlan(emptyScene, { grid: false, stepMinutes: 1e-6 }), {
+    code: 'WORK_BUDGET_EXCEEDED'
+  });
+
   const largeCoordinate = simpleScene({
     bounds: { width: 2e16, depth: 20 },
     zones: [{ ...simpleScene().zones[0], x: 1e16, width: 16 }]
