@@ -4,14 +4,14 @@
 
 - **作品 / 价值：** 共荫（Commonshade）是本机优先的参与式遮荫规划工具，把太阳几何与“谁在何时何地活动”放在同一可编辑沙盘中，呈现直射日照分配，不把遮荫等同于舒适、健康或工程结论。
 - **已实现：** 虚构样例与空白草稿入口、位置和既有树冠录入、两种优先目标、逐组人时对照、逐设施条件反事实、日期与时段比较、空间/时间/摆位敏感性、固定位置连续性矩阵、现场核对与运营背景分离、逐格并列现状/方案的键盘友好时间轴、离线程序壳、独立报告和安全导入导出。
-- **最近证据：** 双棚样例的时间轴在本机与托管版都显示现状/方案双带；390px 视口无横向溢出，键盘焦点正常，无控制台错误。核心分析加入异常采样前置预算后，定向测试通过，全套测试 369/369；Pages run 131 成功，公开版已激活 c6f7b5c。
+- **最近证据：** 双棚样例的时间轴在本机与托管版都显示现状/方案双带；390px 视口无横向溢出，键盘焦点正常。核心分析加入异常采样前置预算后，全套测试 369/369；Pages run 133 成功，最新公开空白草稿按默认输入显示 32.0 直射人时与 28 格/56 带时间轴，无浏览器错误。
 - **边界：** 没有真实规划者或参与者反馈；GitHub Issue #1 只有维护者评论。样例、浏览器冒烟和合成敏感性研究都不能替代现场价值证据。
 - **当前探索：** 保持试用邀请可用，等待独立参与者的操作过程、具体反例或“这不能支持我的决定”的理由；只在源码可证明的缺陷出现时修复。
 - **下一步：** 只读检查新增公开反馈；若无反馈，不制造新功能或合成研究来填补证据空缺。
 
 ## 2026-12-20 — preflight core analysis work
 
-An independent API audit found that `analyzePlan` accepted every positive finite sampling interval but had no work preflight. `Number.MIN_VALUE` temporal steps underflowed to zero hours in the interval iterator; tiny spatial steps could also fail to advance a floating-point coordinate. Added whole-call estimates before allocations (250,000 spatial samples and 5,000,000 sample-object evaluations), explicit `WORK_BUDGET_EXCEEDED` errors, and coordinate-progress checks. Targeted engine tests pass 9/9; the full suite now passes 369/369 with shell fingerprint `5dfd023c0b96`. Normal sampling is unchanged and the guard does not imply field validity.
+An independent API audit found that `analyzePlan` accepted every positive finite sampling interval but had no work preflight. `Number.MIN_VALUE` temporal steps underflowed to zero hours in the interval iterator; tiny spatial steps could also fail to advance a floating-point coordinate. Added whole-call estimates before allocations (250,000 spatial samples and 5,000,000 sample-object evaluations), explicit `WORK_BUDGET_EXCEEDED` errors, and coordinate-progress checks. Targeted engine tests pass 9/9; the full suite passes 369/369 with shell fingerprint `5dfd023c0b96`. Pages run 133 completed; a fresh hosted blank draft calculated 32.0 direct-sun person-hours, rendered 28 timeline cells/56 bands, and logged no browser errors. Normal sampling is unchanged and these checks do not imply field validity.
 
 ## 2026-12-20 — make the time comparison visible in one cell
 
