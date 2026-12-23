@@ -2,9 +2,9 @@
 
 ## Resume snapshot — 2026-12-23 / 候场
 
-After Left Unsaid, the next independent work is Queuecraft: one extra service token under uncertain arrivals. The pure engine and eight focused tests are complete. The local page exposes two constructed scenario families, editable arrivals, fixed-minute and threshold policies, and a full worst-scenario trace. Browser smoke checks show “two bursts” at threshold worst 1 person-minute versus fixed-first 4, and “threshold trap” at fixed-first 5 versus threshold 4, with no console errors. These are defined-model witnesses, not queue forecasts or operations advice.
+Queuecraft now solves exact prefix-tree causal minimax, compares all eight fixed minutes, exposes a non-executable clairvoyant lower bound, and replays shared observations with current-action continuation costs and scenario regret. The default sequences `[2,2,0,0,0,0,2,0]` and `[2,0,0,0,2,2,0,0]` give worst costs 3 causal / 2 clairvoyant / 4 best fixed. Both wait at prefix `[2]`; different second observations permit different actions. The full suite passes 464/464; browser checks covered shared-prefix replay, regret rendering and fixed-minute selection without console errors. This is a constructed information constraint, not operator evidence. All prior untracked sampling artifacts remain untouched.
 
-Next: add the root entry and boundary doc (done in this phase), run the full suite with the offline shell fingerprint, then commit/push only Queuecraft files and preserve old untracked research artifacts.
+Next valuable question: does winning on two hand-selected scenarios merely exploit excluded futures? Explore an explicit arrival-budget uncertainty set and a compact robust dynamic program rather than adding more hand-picked examples or repeating release checks.
 
 ## Resume snapshot — 2026-12-23 / 余白
 

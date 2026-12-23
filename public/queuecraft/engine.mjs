@@ -160,6 +160,16 @@ export function comparePolicies(caseData, policies) {
 }
 
 export function createExample(kind = 'two-bursts') {
+  if (kind === 'information-fork') {
+    return validateCase({
+      schemaVersion: 1,
+      title: '相同开场，不同未来',
+      scenarios: [
+        { id: 'early-pressure', label: '眼前接续到达，后段零星', arrivals: [2, 2, 0, 0, 0, 0, 2, 0] },
+        { id: 'later-pressure', label: '眼前暂歇，后段接续到达', arrivals: [2, 0, 0, 0, 2, 2, 0, 0] }
+      ]
+    });
+  }
   if (kind === 'two-bursts') {
     return validateCase({
       schemaVersion: 1,
