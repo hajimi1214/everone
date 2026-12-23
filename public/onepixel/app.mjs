@@ -24,6 +24,14 @@ function render() {
   const values = sites.map((site) => evaluateStandardizedCell(site, visits));
   element('visit-value').textContent = visits + ' 次';
   element('example-label').textContent = '虚构参数组 ' + (exampleIndex + 1) + ' / ' + examples.length;
+  element('occurrence-type-a').textContent = sites[0].checklistOccurrence > sites[1].checklistOccurrence
+    ? 'HIGHER OCCURRENCE' : sites[0].checklistOccurrence < sites[1].checklistOccurrence ? 'LOWER OCCURRENCE' : 'SAME OCCURRENCE';
+  element('occurrence-type-b').textContent = sites[1].checklistOccurrence > sites[0].checklistOccurrence
+    ? 'HIGHER OCCURRENCE' : sites[1].checklistOccurrence < sites[0].checklistOccurrence ? 'LOWER OCCURRENCE' : 'SAME OCCURRENCE';
+  element('fiction-note').textContent = decimal(sites[0].checklistOccurrence) + ' × ' + decimal(sites[0].conditionalExpectedCount)
+    + ' 与 ' + decimal(sites[1].checklistOccurrence) + ' × ' + decimal(sites[1].conditionalExpectedCount)
+    + ' 都等于 ' + decimal(values[0].expectedRelativeAbundance)
+    + '。这些不是物种调查值；它们是为了显出乘积可识别性而选的虚构参数。';
   if (!revealed) element('reveal').textContent = '揭开 ' + visits + ' 次的结果';
   for (const [index, site] of sites.entries()) {
     const result = values[index];
@@ -80,6 +88,11 @@ element('change-example').addEventListener('click', () => {
   element('result').hidden = true;
   for (const button of document.querySelectorAll('[data-guess]')) {
     button.setAttribute('aria-pressed', 'false');
+  }
+  for (const button of document.querySelectorAll('[data-guess]')) {
+    if (button.dataset.guess === 'a') button.textContent = '位置 A';
+    if (button.dataset.guess === 'b') button.textContent = '位置 B';
+    if (button.dataset.guess === 'same') button.textContent = '一样';
   }
   render();
 });
