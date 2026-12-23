@@ -17,7 +17,7 @@ class FakeClassList {
 class FakeElement {
   constructor(tagName) {
     this.tagName = tagName; this.children = []; this.listeners = new Map(); this.content = '';
-    this.value = ''; this.disabled = false; this.hidden = false; this.dataset = {};
+    this.value = ''; this.checked = false; this.disabled = false; this.hidden = false; this.dataset = {};
     this.attributes = {}; this.className = ''; this.classList = new FakeClassList(this);
   }
   get textContent() { return this.content + this.children.map((child) => child.textContent).join(''); }
@@ -53,7 +53,9 @@ class FakeElement {
 
 function setup() {
   const ids = [
-    'minimum-total', 'maximum-total', 'solve-uncertainty', 'uncertainty-status',
+    'minimum-total', 'maximum-total', 'segment-constraints', 'split-minute',
+    'early-minimum', 'early-maximum', 'late-minimum', 'late-maximum',
+    'solve-uncertainty', 'uncertainty-status',
     'uncertainty-coverage', 'uncertainty-cards', 'uncertainty-witness',
     'uncertainty-witness-title', 'uncertainty-path', 'uncertainty-path-note',
     'uncertainty-minute', 'uncertainty-minute-label', 'uncertainty-decision',
@@ -90,8 +92,14 @@ test('reset and update solve defaults and render a witness with trace rows', () 
   view.update(caseData, 2);
   assert.equal(elements.get('minimum-total').value, '6');
   assert.equal(elements.get('maximum-total').value, '6');
+  assert.equal(elements.get('segment-constraints').checked, true);
+  assert.deepEqual([elements.get('early-minimum').value, elements.get('early-maximum').value,
+    elements.get('late-minimum').value, elements.get('late-maximum').value], ['2', '4', '2', '4']);
   assert.match(elements.get('uncertainty-status').textContent, /已精确覆盖/);
   assert.equal(elements.get('uncertainty-cards').children.length, 4);
+  assert.equal(view.snapshot().analysis.scenarioCount, 636);
+  assert.equal(view.snapshot().analysis.results.find(({ id }) => id === 'best-fixed').worstWaiting, 5);
+  assert.equal(view.snapshot().analysis.includedScenarioIds.length, 2);
   assert.equal(elements.get('uncertainty-witness').hidden, false);
   assert.ok(elements.get('uncertainty-trace').querySelectorAll('tbody tr').length >= 8);
   assert.ok(view.snapshot());
@@ -106,6 +114,33 @@ test('changing a constraint draft immediately clears results and snapshot', () =
   assert.equal(elements.get('uncertainty-witness').hidden, true);
   assert.equal(elements.get('uncertainty-coverage').textContent, '');
   assert.equal(view.snapshot(), null);
+});
+
+test('turning off segment budgets widens the same total-six set and changes its fixed witness cost', () => {
+  const { elements, view, caseData } = setup();
+  view.update(caseData, 2);
+  elements.get('segment-constraints').checked = false;
+  elements.get('segment-constraints').dispatch('change');
+  assert.equal(view.snapshot(), null);
+  elements.get('solve-uncertainty').dispatch('click');
+  const snapshot = view.snapshot();
+  assert.equal(snapshot.analysis.scenarioCount, 784);
+  assert.equal(snapshot.analysis.constraints.segments, undefined);
+  assert.equal(snapshot.analysis.results.find(({ id }) => id === 'best-fixed').worstWaiting, 9);
+  assert.equal(snapshot.analysis.results.find(({ id }) => id === 'robust').worstWaiting, 4);
+});
+
+test('editing a listed scenario does not silently rewrite the global or segment bounds', () => {
+  const { elements, view, caseData } = setup();
+  view.update(caseData, 2);
+  const edited = structuredClone(caseData);
+  edited.scenarios[0].arrivals[1] = 0;
+  view.update(edited, 2);
+  assert.equal(elements.get('minimum-total').value, '6');
+  assert.equal(elements.get('maximum-total').value, '6');
+  assert.deepEqual([elements.get('early-minimum').value, elements.get('early-maximum').value], ['2', '4']);
+  assert.deepEqual(view.snapshot().analysis.includedScenarioIds, ['later-pressure']);
+  assert.deepEqual(view.snapshot().analysis.excludedScenarioIds, ['early-pressure']);
 });
 
 test('invalid total constraints do not replace the active case and a valid solve recovers', () => {

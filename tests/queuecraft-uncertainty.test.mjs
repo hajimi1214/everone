@@ -4,11 +4,15 @@ import { analyzeUncertainty, validateUncertainty } from '../public/queuecraft/un
 import { createExample } from '../public/queuecraft/engine.mjs';
 import { synthesizePolicy } from '../public/queuecraft/causal.mjs';
 
-function enumerateArrivals(minimumTotal, maximumTotal) {
+function enumerateArrivals(minimumTotal, maximumTotal, segments = []) {
   const sequences = [];
   function append(arrivals, total) {
     if (arrivals.length === 8) {
-      if (total >= minimumTotal && total <= maximumTotal) sequences.push(arrivals);
+      const windowsFit = segments.every(({ startMinute, endMinute, minimum, maximum }) => {
+        const windowTotal = arrivals.slice(startMinute, endMinute).reduce((sum, value) => sum + value, 0);
+        return windowTotal >= minimum && windowTotal <= maximum;
+      });
+      if (total >= minimumTotal && total <= maximumTotal && windowsFit) sequences.push(arrivals);
       return;
     }
     for (let nextArrival = 0; nextArrival <= 2; nextArrival += 1) {
@@ -17,6 +21,29 @@ function enumerateArrivals(minimumTotal, maximumTotal) {
   }
   append([], 0);
   return sequences;
+}
+
+function exhaustiveTrieValue(sequences) {
+  const root = { children: new Map() };
+  for (const arrivals of sequences) {
+    let parent = root;
+    for (const [minute, value] of arrivals.entries()) {
+      if (!parent.children.has(value)) parent.children.set(value, { minute, arrivals: value, children: new Map() });
+      parent = parent.children.get(value);
+    }
+  }
+  function valueAt(node, queueBefore, tokenAvailable) {
+    const afterArrivals = queueBefore + node.arrivals;
+    const costs = (tokenAvailable ? ['wait', 'spend'] : ['wait']).map((action) => {
+      const queueAfter = Math.max(0, afterArrivals - (action === 'spend' ? 2 : 1));
+      const continuation = node.minute === 7 ? queueAfter * (queueAfter - 1) / 2
+        : Math.max(...[...node.children.values()].map((child) =>
+          valueAt(child, queueAfter, tokenAvailable && action !== 'spend')));
+      return queueAfter + continuation;
+    });
+    return Math.min(...costs);
+  }
+  return Math.max(...[...root.children.values()].map((child) => valueAt(child, 0, true)));
 }
 
 function replay(arrivals, spendMinute) {
@@ -111,6 +138,22 @@ test('constraints accept exactly ordered whole totals from zero through sixteen'
   ]) assert.throws(() => validateUncertainty(constraints));
 });
 
+test('segment bounds must exactly partition eight minutes and intersect the global budget', () => {
+  const segments = [
+    { startMinute: 0, endMinute: 4, minimum: 2, maximum: 4 },
+    { startMinute: 4, endMinute: 8, minimum: 2, maximum: 4 }
+  ];
+  assert.deepEqual(validateUncertainty({ minimumTotal: 6, maximumTotal: 6, segments }),
+    { minimumTotal: 6, maximumTotal: 6, segments });
+  for (const candidate of [
+    [{ ...segments[0], startMinute: 1 }, segments[1]],
+    [{ ...segments[0], endMinute: 3 }, segments[1]],
+    [{ ...segments[0], endMinute: 5 }, segments[1]],
+    [{ ...segments[0], minimum: 9, maximum: 9 }, segments[1]],
+    [segments[0], { ...segments[1], minimum: 0, maximum: 0 }]
+  ]) assert.throws(() => validateUncertainty({ minimumTotal: 6, maximumTotal: 6, segments: candidate }));
+});
+
 test('enumerates 784 exact-six futures and returns compact robust and fixed counterexamples', () => {
   const caseData = createExample('two-bursts');
   const result = analyzeUncertainty(caseData, { minimumTotal: 6, maximumTotal: 6 });
@@ -174,6 +217,51 @@ test('all rule scores use the same complete future set and the original strategy
     validateWitness(entry.witness, constraints);
     assert.equal(entry.worstWaiting, entry.witness.totalWaiting);
   }
+});
+
+test('two cumulative-window bounds retain both examples and expose coarse timing information', () => {
+  const caseData = createExample('information-fork');
+  const constraints = { minimumTotal: 6, maximumTotal: 6, segments: [
+    { startMinute: 0, endMinute: 4, minimum: 2, maximum: 4 },
+    { startMinute: 4, endMinute: 8, minimum: 2, maximum: 4 }
+  ] };
+  const result = analyzeUncertainty(caseData, constraints);
+  const sequences = enumerateArrivals(6, 6, constraints.segments);
+  assert.equal(result.scenarioCount, 636);
+  assert.equal(result.stateCount, 164);
+  assert.deepEqual(result.includedScenarioIds, ['early-pressure', 'later-pressure']);
+  assert.deepEqual(result.excludedScenarioIds, []);
+  assert.deepEqual(result.bestFixedMinutes, [3]);
+  assert.deepEqual(result.results.map(({ id, worstWaiting }) => [id, worstWaiting]), [
+    ['robust', 4], ['best-fixed', 5], ['threshold', 4], ['completed-causal', 4]
+  ]);
+  assert.equal(result.results.find(({ id }) => id === 'robust').witness.arrivals.join(','), '0,0,0,2,0,0,2,2');
+  const segmentTrace = result.results.find(({ id }) => id === 'robust').witness.trace;
+  assert.equal(segmentTrace[3].segmentTotal, 2);
+  assert.equal(segmentTrace[4].segmentTotal, 0);
+  for (const fixed of result.fixed) {
+    const actualWorst = Math.max(...sequences.map((arrivals) => replay(arrivals, fixed.minute).totalWaiting));
+    assert.equal(fixed.worstWaiting, actualWorst);
+    assert.equal(fixed.witness.totalWaiting, fixed.worstWaiting);
+  }
+  assert.equal(exhaustiveTrieValue(sequences), result.results.find(({ id }) => id === 'robust').worstWaiting);
+  const totalOnly = analyzeUncertainty(caseData, { minimumTotal: 6, maximumTotal: 6 });
+  assert.equal(totalOnly.scenarioCount, 784);
+  assert.equal(totalOnly.results.find(({ id }) => id === 'best-fixed').worstWaiting, 9);
+});
+
+test('segment intersections may be infeasible and may deliberately exclude edited examples', () => {
+  const caseData = createExample('information-fork');
+  const exactThreeEach = analyzeUncertainty(caseData, { minimumTotal: 6, maximumTotal: 6, segments: [
+    { startMinute: 0, endMinute: 4, minimum: 3, maximum: 3 },
+    { startMinute: 4, endMinute: 8, minimum: 3, maximum: 3 }
+  ] });
+  assert.equal(exactThreeEach.scenarioCount, 256);
+  assert.deepEqual(exactThreeEach.includedScenarioIds, []);
+  assert.deepEqual(exactThreeEach.excludedScenarioIds, ['early-pressure', 'later-pressure']);
+  assert.deepEqual(exactThreeEach.results.map(({ id, worstWaiting }) => [id, worstWaiting]), [
+    ['robust', 2], ['best-fixed', 4], ['threshold', 2], ['completed-causal', 3]
+  ]);
 });
 
 test('a broad total interval gives an explicit whole-space worst case', () => {

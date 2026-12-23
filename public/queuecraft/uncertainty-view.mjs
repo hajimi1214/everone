@@ -25,7 +25,15 @@ export function createUncertaintyView(document, { onAddWitness }) {
 
   function readConstraints() {
     const value = (id) => element(id).value === '' ? NaN : Number(element(id).value);
-    return validateUncertainty({ minimumTotal: value('minimum-total'), maximumTotal: value('maximum-total') });
+    const constraints = { minimumTotal: value('minimum-total'), maximumTotal: value('maximum-total') };
+    if (element('segment-constraints').checked) {
+      const splitMinute = value('split-minute');
+      constraints.segments = [
+        { startMinute: 0, endMinute: splitMinute, minimum: value('early-minimum'), maximum: value('early-maximum') },
+        { startMinute: splitMinute, endMinute: 8, minimum: value('late-minimum'), maximum: value('late-maximum') }
+      ];
+    }
+    return validateUncertainty(constraints);
   }
 
   function markPending(message) {
@@ -52,7 +60,8 @@ export function createUncertaintyView(document, { onAddWitness }) {
       summary.textContent = prefix + action + '。从当前分钟起，不用额外服务的最坏剩余成本为 '
         + entry.waitWorstRemaining + ' 人·分；现在使用为 '
         + (entry.spendWorstRemaining === null ? '不可用' : entry.spendWorstRemaining + ' 人·分')
-        + '。后续仍可按新观测决策；只考虑能完成所填总人数约束的到达。';
+        + '。后续仍可按新观测决策；只考虑能完成总人数'
+        + (result.constraints.segments ? '及时段总量' : '') + '约束的顺序。';
     } else {
       summary.textContent = prefix + (entry.usedExtra ? '本分钟使用额外服务。' : '本分钟基础服务。')
         + (selectedId === 'completed-causal' ? '一旦前缀不在原情景树中，永久转为队列 ≥ 2 时使用；不把新未来身份交给策略。'
@@ -68,21 +77,27 @@ export function createUncertaintyView(document, { onAddWitness }) {
     element('uncertainty-path').textContent = '[' + witness.arrivals.join(', ') + '] · 累计 ' + witness.totalWaiting + ' 人·分';
     const firstUnseen = witness.firstUnseenMinute;
     const handpicked = currentCase.scenarios.some((scenario) => scenario.arrivals.every((arrival, index) => arrival === witness.arrivals[index]));
-    element('uncertainty-path-note').textContent = (handpicked ? '这条顺序已在上方手选情景中。' : '这条到达顺序不在上方手选情景中，但满足当前总人数约束。')
+    element('uncertainty-path-note').textContent = (handpicked ? '这条顺序已在上方手选情景中。'
+      : '这条到达顺序不在上方手选情景中，但满足当前总量'
+        + (result.constraints.segments ? '及时段' : '') + '约束。')
       + (selectedId === 'completed-causal' ? firstUnseen === null ? '本路径没有触发回退。' : 'M' + (firstUnseen + 1) + ' 首次出现未列前缀，开始使用明确回退规则。' : '');
     const table = node('table');
     table.append(node('caption', '先到达、再决策、后服务；M8 后基础排空，尾部成本同样计入。'));
     const head = node('thead'); const heading = node('tr');
-    for (const label of ['分钟', '已到达总数', '本分到达', '到达前等候', '服务能力', '已服务', '服务后等候', '本分成本']) {
+    const labels = ['分钟', '已到达总数'];
+    if (result.constraints.segments) labels.push('当前时段累计到达');
+    labels.push('本分到达', '到达前等候', '服务能力', '已服务', '服务后等候', '本分成本');
+    for (const label of labels) {
       const cell = node('th', label); cell.scope = 'col'; heading.append(cell);
     }
     head.append(heading); const body = node('tbody'); let observedTotal = 0;
     for (const entry of witness.trace) {
       observedTotal += entry.arrivals;
       const row = node('tr', undefined, entry.minute === firstUnseen && selectedId === 'completed-causal' ? 'first-unseen' : undefined);
-      const values = [entry.minute < 8 ? 'M' + (entry.minute + 1) : 'M' + (entry.minute + 1) + ' 排空',
-        observedTotal, entry.arrivals, entry.queueBefore, entry.capacity + (entry.usedExtra ? ' · 额外' : ''),
-        entry.served, entry.queueAfter, entry.waitingCost];
+      const values = [entry.minute < 8 ? 'M' + (entry.minute + 1) : 'M' + (entry.minute + 1) + ' 排空', observedTotal];
+      if (result.constraints.segments) values.push(entry.segmentTotal ?? '—');
+      values.push(entry.arrivals, entry.queueBefore, entry.capacity + (entry.usedExtra ? ' · 额外' : ''),
+        entry.served, entry.queueAfter, entry.waitingCost);
       for (const value of values) row.append(node('td', String(value)));
       body.append(row);
     }
@@ -115,10 +130,16 @@ export function createUncertaintyView(document, { onAddWitness }) {
         + next.excludedScenarioIds.length + ' 条被此约束排除。'
         + (next.excludedScenarioIds.length ? '这不是原情景族的超集，不能称为原保证的扩展。' : '只要不排除原情景，新增未来只能保持或提高因果最优的最坏成本。')
         + '上方面板与这里的数字针对不同集合，不能直接当作策略进步或退步。';
+      if (constraints.segments) {
+        const first = constraints.segments[0]; const second = constraints.segments[1];
+        element('uncertainty-coverage').textContent += ' 前 ' + first.endMinute + ' 分钟合计 '
+          + first.minimum + '—' + first.maximum + ' 人；后 ' + (8 - first.endMinute) + ' 分钟合计 '
+          + second.minimum + '—' + second.maximum + ' 人。时段边界是附加假设，不是由总量推出或来自实时观测。';
+      }
       element('uncertainty-cards').replaceChildren(...next.results.map((entry) => {
         const card = node('article', undefined, 'policy-card'); card.dataset.policy = entry.id;
         card.append(node('h4', policyLabels[entry.id]), node('strong', entry.worstWaiting + ' 人·分'));
-        const detail = entry.id === 'robust' ? '当分钟到达可见；余下到达只受总数与逐分上限约束。'
+        const detail = entry.id === 'robust' ? '当分钟到达可见；余下顺序受总量和已启用的时段约束。'
           : entry.id === 'best-fixed' ? '最优固定分钟：' + next.bestFixedMinutes.map((value) => 'M' + (value + 1)).join('、')
             : entry.id === 'threshold' ? '到达后队列 ≥ ' + currentThreshold + ' 时使用。'
               : '保留原树动作；新前缀后明确回退到队列 ≥ 2。这是补全策略，不是原策略天然覆盖新未来。';
@@ -134,9 +155,11 @@ export function createUncertaintyView(document, { onAddWitness }) {
     }
   }
 
-  for (const id of ['minimum-total', 'maximum-total']) {
+  for (const id of ['minimum-total', 'maximum-total', 'split-minute', 'early-minimum', 'early-maximum', 'late-minimum', 'late-maximum']) {
     element(id).addEventListener('input', () => markPending('约束草稿已变化；请重新求解。不沿用旧数值。上方情景保持不变。'));
   }
+  element('segment-constraints').addEventListener('change', () =>
+    markPending('时段约束开关已变化；请重新求解。不沿用旧结果。'));
   element('solve-uncertainty').addEventListener('click', calculate);
   element('uncertainty-minute').addEventListener('input', (event) => { minute = Number(event.target.value); drawDecision(); });
   element('add-uncertainty-witness').addEventListener('click', () => {
@@ -149,8 +172,22 @@ export function createUncertaintyView(document, { onAddWitness }) {
     reset(caseData, constraints) {
       const totals = caseData.scenarios.map(({ arrivals }) => arrivals.reduce((sum, arrival) => sum + arrival, 0));
       const settings = constraints ?? { minimumTotal: Math.min(...totals), maximumTotal: Math.max(...totals) };
+      const splitMinute = constraints?.segments?.[0].endMinute ?? 4;
+      const sumsFor = (startMinute, endMinute) => caseData.scenarios.map(({ arrivals }) =>
+        arrivals.slice(startMinute, endMinute).reduce((sum, arrival) => sum + arrival, 0));
+      const earlyTotals = sumsFor(0, splitMinute); const lateTotals = sumsFor(splitMinute, 8);
+      const ranges = constraints?.segments ?? [
+        { startMinute: 0, endMinute: splitMinute, minimum: Math.min(...earlyTotals), maximum: Math.max(...earlyTotals) },
+        { startMinute: splitMinute, endMinute: 8, minimum: Math.min(...lateTotals), maximum: Math.max(...lateTotals) }
+      ];
       element('minimum-total').value = String(settings.minimumTotal);
       element('maximum-total').value = String(settings.maximumTotal);
+      element('segment-constraints').checked = constraints === undefined || constraints.segments !== undefined;
+      element('split-minute').value = String(splitMinute);
+      element('early-minimum').value = String(ranges[0].minimum);
+      element('early-maximum').value = String(ranges[0].maximum);
+      element('late-minimum').value = String(ranges[1].minimum);
+      element('late-maximum').value = String(ranges[1].maximum);
       selectedId = 'robust'; minute = 0; element('uncertainty-minute').value = '0'; signature = '';
     },
     update(caseData, threshold) {

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./causal.css" />
   <link rel="stylesheet" href="./uncertainty.css" />
-  <script type="module" src="./app.mjs?v=20261223-uncertainty"></script>
+  <script type="module" src="./app.mjs?v=20261223-segment-bounds"></script>
 </head>
 <body>
   <header><a class="wordmark" href="../index.html">EVERONE <span>开放创造 / 06</span></a><nav aria-label="作品导航"><a href="../leftunsaid/index.html">余白 ↗</a><a href="#method">模型与边界</a></nav></header>
@@ -23,8 +23,9 @@
       <section class="witness" aria-labelledby="witness-title"><div class="subhead"><h3 id="witness-title">当前规则的最坏见证</h3><span id="selected-policy-label">—</span></div><div class="witness-summary"><strong id="worst-cost">—</strong><span>最坏累计等待 · 人·分</span><p id="worst-scenarios">正在计算。</p></div><div id="trace" class="trace"></div></section>
       <section class="uncertainty" aria-labelledby="uncertainty-title">
         <div class="subhead"><h3 id="uncertainty-title">03 / 没写进列表的未来呢？</h3><span>从手选情景到约束集合</span></div>
-        <p class="lede">只列两种未来，可能让策略从第二分钟就“认出”整条后续。现在不指定顺序，只限制八分钟的总到达人数，让计算器找出最坏反例。默认总数取自上方情景，是一个可以质疑的假设，不是预测。</p>
+        <p class="lede">只列两种未来，可能让策略从第二分钟就“认出”整条后续。现在不指定顺序，由总到达区间约束所有允许次序；还可补充前后两段各自的总量区间，表达比“总人数”更多、但仍不指定具体分钟的粗略信息。切换或导入情景时，默认上下限只从上方虚构情景取极值；手改某格后上下限不会自动跟着变，排除的情景会显示出来。它们不是预测或实测。</p>
         <div class="uncertainty-controls"><label for="minimum-total">总到达至少<input id="minimum-total" type="number" min="0" max="16" step="1" /></label><label for="maximum-total">总到达至多<input id="maximum-total" type="number" min="0" max="16" step="1" /></label><button id="solve-uncertainty" type="button">求解全部允许顺序</button></div>
+        <fieldset class="segment-bounds"><legend>附加假设：分段到达总量</legend><label class="segment-toggle"><input id="segment-constraints" type="checkbox" checked />限制前后两个连续时段</label><p>切换或导入情景时，M4 分界的两个时段上下限取自上方对应时段的情景最小／最大值。手改情景格不会自动改写这些假设；重新载入示例才重置。取消勾选即只约束总到达。它们不代表预约、现场实测或概率。</p><div class="uncertainty-controls"><label for="split-minute">前段结束于 M<input id="split-minute" type="number" min="1" max="7" step="1" value="4" /></label><label for="early-minimum">前段至少<input id="early-minimum" type="number" min="0" max="14" step="1" /></label><label for="early-maximum">前段至多<input id="early-maximum" type="number" min="0" max="14" step="1" /></label><label for="late-minimum">后段至少<input id="late-minimum" type="number" min="0" max="14" step="1" /></label><label for="late-maximum">后段至多<input id="late-maximum" type="number" min="0" max="14" step="1" /></label></div></fieldset>
         <p id="uncertainty-status" class="uncertainty-status" role="status"></p><p id="uncertainty-coverage" class="small-note"></p>
         <p class="small-note">原前缀策略对未出现过的前缀没有定义。下面明确补上一条规则：一旦遇到新前缀，转为到达后队列 ≥ 2 时使用额外机会。它不是原策略的自然保证。所有策略都在同一约束集合内寻找最坏路径；不存在概率、样本平均或现实稳健性承诺。</p>
         <div id="uncertainty-cards" class="policy-cards"></div>
