@@ -9,6 +9,12 @@ The separate Borrowspace edge-tolerance experiment bounds room and rectangle bou
 
 Next meaningful work: replace the false comfort of “one of four models remains” with a continuous compatible-flow interval and an experiment-before-reading preview of the worst remaining interval width. A 0.8 L meter reading at 10 min with 0.1 L rounding only constrains flow to [0.075,0.085) L/min. Interval inversion and experiment design have mature IBEX/Pyomo precedents; do not claim invention of those methods or learning effectiveness.
 
+## 2026-12-23 — make Stillflow continuous rather than four-choice
+
+Added public/stillflow/inference.mjs: deterministic analytic set inversion for continuous flow q∈[0,0.16] L/min, preserving open/closed rounding endpoints and rejecting contradictory ledgers. The UI now reports the current compatible flow set and, before reading, partitions possible rounded outcomes to show worst/best remaining width. A 10-minute 0.1 L meter reading visibly narrows the sample to [0.0750,0.0850); repeating the discrete “model C” label alone would hide that residual uncertainty. Focused engine/inference tests pass 25/25 and the built-in browser showed the live interval with no console errors.
+
+This is interval reasoning and experiment-design organization, not a new inversion method: IBEX and Pyomo.DoE are documented precedents. The interval is model-conditioned and deterministic, not confidence, probability, measurement truth or a real leak diagnosis. Full regression and release still follow.
+
 ## Resume snapshot — 2026-12-23 / 借位
 
 EVERONE continues beyond Commonshade. Independent work **借位 / Borrowspace** now explores a second intervention: keep selected blockers in the room, find sequential non-rotating rectangular translations to reachable in-room positions, and independently retain the finite-graph human-route witness. The UI draws the route, swept translation traces and candidate parking locations, displays route length and envelope clearance, and applies the detached scene only on request with undo. Existing minimum-removal, editing, route preview and local import/export remain intact. The search uses exact swept-AABB checks per segment, finite candidate placements and a width-12 beam; it is not a manipulation planner or access/safety assessor.

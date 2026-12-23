@@ -1,4 +1,5 @@
 import { hypotheses, experimentTypes, simulateObservation, predictExperiment, compatibleHypotheses } from './engine.mjs';
+import { inferFlowRange, predictFlowExperiment } from './inference.mjs';
 
 const element = (id) => document.getElementById(id);
 const allIds = hypotheses.map((hypothesis) => hypothesis.id);
@@ -38,6 +39,16 @@ function experiment() { return experimentTypes.find((candidate) => candidate.id 
 function currentCandidates() { return compatibleHypotheses(observations); }
 function groupNames(ids) { return ids.map((id) => labels.get(id)).join('、'); }
 function announce(text) { element('announcement').textContent = text; }
+function formatFlow(value) { return value.toFixed(4); }
+function formatFlowRange(range) {
+  if (!range) return '没有相容的连续流量';
+  return (range.minInclusive ? '[' : '(') + formatFlow(range.min) + ', ' + formatFlow(range.max)
+    + (range.maxInclusive ? ']' : ')') + ' L/min';
+}
+function formatOutcomeRange(range) {
+  return (range.minInclusive ? '[' : '(') + formatFlow(range.min) + ', ' + formatFlow(range.max)
+    + (range.maxInclusive ? ']' : ')');
+}
 
 function setPrecisionChoices() {
   const selected = experiment();
@@ -68,6 +79,38 @@ function renderPrediction() {
     : '这次实验可能给出 ' + groups.length + ' 组不同读数；实际读数会决定哪些解释仍相容。';
   element('prediction').replaceChildren(...rows, node('p', hint, 'prediction-equal'));
   element('run').disabled = candidates.length === 0;
+  renderFlowInference();
+}
+
+function renderFlowInference() {
+  const result = inferFlowRange(observations);
+  const rangeElement = element('flow-range');
+  const widthElement = element('flow-range-width');
+  const previewElement = element('flow-preview');
+  if (result.status === 'incompatible') {
+    rangeElement.textContent = '记录互相矛盾';
+    widthElement.textContent = '无法计算连续相容区间。';
+    previewElement.replaceChildren(node('p', '当前记录在这个理想模型下没有共同的流量解释。', 'prediction-equal'));
+    return;
+  }
+  const range = result.range;
+  const width = range.max - range.min;
+  rangeElement.textContent = formatFlowRange(range);
+  widthElement.textContent = '剩余宽度 ' + formatFlow(width) + ' L/min；这是取整相容集，不是置信区间。';
+  const preview = predictFlowExperiment(range, experimentId, { minutes, precision });
+  const rows = preview.outcomes.length <= 6
+    ? preview.outcomes.map(() => node('div', undefined, 'flow-preview-row'))
+    : [node('div', preview.outcomes.length + ' 种可能取整读数；这里显示最坏与最好剩余宽度。', 'flow-preview-note')];
+  if (preview.outcomes.length <= 6) {
+    for (const [index, row] of rows.entries()) {
+      const outcome = preview.outcomes[index];
+      row.append(node('strong', format(outcome.value, precision) + ' ' + outcome.unit),
+        node('span', formatOutcomeRange(outcome.range) + ' · 宽 ' + formatFlow(outcome.range.max - outcome.range.min), 'flow-preview-range'));
+    }
+  }
+  rows.push(node('p', '这项实验后，最宽可能还剩 ' + formatFlow(preview.worstCaseWidth)
+    + ' L/min；最窄可能剩 ' + formatFlow(preview.bestCaseWidth) + ' L/min。先看预测，再决定是否取得读数。', 'flow-preview-note'));
+  previewElement.replaceChildren(...rows);
 }
 
 function renderCandidates() {
