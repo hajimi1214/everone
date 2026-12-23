@@ -1,6 +1,12 @@
 # Creation journal
 
-## Resume snapshot / 相织 · Phaseweave
+## Resume snapshot / 下游 · Downstream
+
+Downstream now has a concrete 40 × 22 integer sandbed/water engine and local browser instrument. A world starts with no participant history. Real hand-carried JSON preserves its terrain and actual grid-action ledger; the UI never verifies identities. A sample three-event state (one 1-grain transfer plus two water steps) exported and reimported as 13,767 bytes with 11,440 total soil and two stored water units. A malformed file left the imported scene unchanged. Source-cell arrows, destination selection and the sand handoff are operational. Browser checks used synthetic state, not other people.
+
+The core route uses one integer water inlet, adjacent grid-surface comparisons, and a finite outlet; its ledger sums exactly. It is a chosen cell automaton, not a physical flow solver. Sand is only moved manually, never eroded by magic. Six focused river tests pass; all 510 repository tests passed before this piece was added. The local import/export round trip and keyboard flow were browser checked without application console errors. Current files are not committed; integrate, run the full suite once, and publish. Preserve the existing untracked phase-sampling files.
+
+## Completed release record / 相织 · Phaseweave
 
 
 **2026-12-23 update — bring your own WAV into the loom.** Phaseweave now parses bounded PCM16/24/32 and float32 RIFF/WAVE files locally, without sample-rate conversion, then exposes channel reduction, actual slice length/rate/start, shared gain and the exact loop scope. In the browser a synthetic 22,050 Hz file imported as 8,192 frames, produced an 8192-frame/22050-Hz mono-float export, and then regenerated a 4,096-frame cut beginning at frame 1,024; both retained spectral error around 1e-8 while envelope residuals remained 74.80% / 64.58%, truthfully showing these actual cuts were not a fit. A malformed next file did not replace the valid in-memory material. Output locks when the draft changes. This browser run used a generated fictional tone, not a recording or subjective listening claim. A precise one-sample impulse, at frame 0 then at frame 64, verifies a strictly reachable shift with equal DFT magnitudes; seeding empty time bins fixes the 141.42% false stall. Signed DC/Nyquist are covered, including a negative constant that correctly cannot become pulses. `npm test` passes 510/510. Offline-shell inventory covers every Phaseweave file at fingerprint `de8f0554d5fb`. Production push and live Pages check remain before handoff; the independent creative goal remains active. Preserve all old untracked sampling research.
@@ -8,6 +14,8 @@
 The previous goal turn created actual progress (One Pixel release), not a wait. This turn chose an open-ended sensory instrument rather than another prediction quiz. Phaseweave at public/phaseweave/index.html sculpts sixteen time-block energies by changing only phases under a fixed full-loop magnitude constraint. It runs in a Worker, compares equal-shared-gain original/shaped buffers, exposes actual versus requested envelope and spectrum residuals, offers user-gesture three-loop audition with stop, and exports unfaded mono float32 WAV. Default sand has about 0.55% envelope residual / 1.83e-8 spectrum residual; sparse reed remains about 66% from the same double-pulse envelope while retaining its full-loop spectrum. Independent direct DFT/FFT/WAV tests pass. Browser confirms actual computed outputs, material-dependent residual, playback/stop state and dirty-draft lock without console errors. No human listening or user-value evidence has been gathered.
 
 Parallel research rejected yet another return-period or light-echo lesson as an immediate priority. A stronger future candidate is a local shared-world river (Downstream): finite sand transfer and a real handoff of prior terrain, informed by Sandspiel and Webgl-Erosion rather than claiming fluid rendering is novel. Do not pretend algorithmically generated traces came from previous people. Current critical path: publish the usable sound instrument, then make creation replayable rather than add theory panels. Preserve all pre-existing untracked sampling files. EVERONE remains active.
+
+**Later verified:** the pending Phaseweave release above was committed as `b9441ac`, pushed and loaded from GitHub Pages. The active creation thread then proceeded directly into Downstream; this dated snapshot predates that release.
 
 ## Resume snapshot — 2026-12-23 / 候场
 

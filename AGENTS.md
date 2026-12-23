@@ -6,6 +6,8 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 
 **共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 
+**下游 / Downstream** at public/downstream/index.html is a local, finite river-and-handoff instrument (docs/DOWNSTREAM.md). A serialized JSON file carries edits between people; nothing invents shared sessions or participant identities. Water/sand ledgers are exact only in the stated integer-grid rules, not physical river predictions.
+
 **一格之外 / One Pixel** at public/onepixel/index.html is a fictional science-map reading experiment (docs/ONEPIXEL.md). **相织 / Phaseweave** at public/phaseweave/index.html locally sculpts synthetic material or a user-selected mono WAV loop (docs/PHASEWEAVE.md); PCM/float import does not resample, and numerical single-loop magnitude preservation is not full-recording preservation, short-time spectrum, equal perceived loudness, subjective listening evidence or a hearing-safety claim.
 
 - Use native browser ES modules and a dependency-free Node static server. No build step.
