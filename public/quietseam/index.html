@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#243c32" />
+  <meta name="description" content="静隙：不减少作业，只重排它们。直接拉出一段希望保住的空白，检查时间窗与单一资源是否允许。" />
+  <title>静隙 / Quietseam — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a href="../index.html" class="wordmark">EVERONE <span>开放创造 / 04</span></a><nav aria-label="作品导航"><a href="../stillflow/index.html">暗流 ↗</a><a href="#method">模型与来源</a></nav></header>
+  <main>
+    <section class="intro" aria-labelledby="title"><div><p class="eyebrow">EDIT THE SPACE BETWEEN</p><h1 id="title">静隙<span>。</span></h1></div><div class="intro-copy"><p>同样八分钟的空白，<br />可以被切碎，也可以连起来。</p><small>不减少一段作业。先试着改变它们之间的距离。<br />本机计算 · 不录音 · 不上传</small></div></section>
+    <section class="instrument" aria-labelledby="instrument-title">
+      <div class="instrument-head"><div><span class="eyebrow">01 / RESERVE A QUIET INTERVAL</span><h2 id="instrument-title">这次，直接拉动空白。</h2></div><label class="example">虚构条件<select id="example"><option value="open">时间窗宽松的小院</option><option value="constrained">两批任务，各有时限</option></select></label></div>
+      <p class="hint">在图中拖动两端的橙色把手改变期望静隙，拖动上方浅色带平移整段；也可用下方滑块和方向键。作业只能在各自允许的窗口里重排，并且一次只能进行一项。图是时间表，不是真实声音记录。</p>
+      <div class="legend"><span class="before-key">当前作业</span><span class="after-key">候选排程</span><span class="window-key">允许时间窗</span></div>
+      <svg id="schedule" viewBox="0 0 1000 440" role="img" aria-label="当前与候选作业时间表；下方滑块提供同等的静隙调整操作。"></svg>
+      <div class="gap-inputs"><label for="quiet-start">静隙起点 <output id="quiet-start-label" for="quiet-start">4 分钟</output><input id="quiet-start" type="range" min="0" max="11.75" step="0.25" value="4" /></label><label for="quiet-end">静隙终点 <output id="quiet-end-label" for="quiet-end">12 分钟</output><input id="quiet-end" type="range" min="0.25" max="12" step="0.25" value="12" /></label><div class="requested"><small>期望连续空白</small><strong id="quiet-length">8.00 <small>min</small></strong></div></div>
+      <p id="result" class="result" role="status">正在计算候选排程。</p>
+      <div class="metrics"><div><span>连续静隙最长一段</span><strong id="longest">—</strong><small>当前 → 候选 · 分钟</small></div><div><span>总空白时长</span><strong id="total-quiet">—</strong><small>不靠删除作业换取</small></div><div><span>总作业时长</span><strong id="total-busy">—</strong><small>同一批任务，完整保留</small></div></div>
+      <div class="actions"><button id="apply" class="primary" type="button" disabled>应用候选排程</button><button id="undo" type="button" disabled>撤回上次排程</button><button id="export" type="button">导出生效排程 JSON ↓</button><label class="import-label">导入 JSON<input id="import" type="file" accept="application/json,.json" /></label></div>
+      <p id="notice" class="hint" role="status">预览不改动生效排程。没有自动保存；需要留存时请导出独立文件。</p>
+    </section>
+    <section class="conditions" aria-labelledby="conditions-title"><div><span class="eyebrow">02 / WHAT MAY MOVE?</span><h2 id="conditions-title">让约束也能被看见。</h2><p class="hint">作业时长、最早开始与最迟结束，都是输入假设。修改完整表格后一次应用；无效输入不会替换当前排程。所有时间以分析窗口起点为零，单位是分钟。</p></div><form id="conditions-form"><div class="scene-fields"><label for="scene-title">场景名称<input id="scene-title" maxlength="80" required /></label><label for="horizon">分析窗口（分钟）<input id="horizon" type="number" min="1" max="120" step="any" required /></label></div><div class="table-scroll"><table><thead><tr><th scope="col">作业</th><th scope="col">持续</th><th scope="col">最早开始</th><th scope="col">最迟结束</th><th scope="col">当前开始</th><th scope="col">操作</th></tr></thead><tbody id="events"></tbody></table></div><div class="actions"><button type="submit">应用完整作业条件</button><button id="cancel-edits" type="button" disabled>放弃未应用修改</button><button id="add-event" type="button">添加一项作业</button></div></form></section>
+    <section id="method" class="method"><div><span class="eyebrow">WHY AN EMPTY INTERVAL?</span><h2>总量相同，<br />并不总是同一种时间。</h2><p>四项各一分钟的任务，在第 0、3、6、9 分钟进行，会留下合计八分钟、最长仅两分钟的空白。如果允许集中在前四分钟，合计空白仍是八分钟，最长一段变成八分钟。改变的是结构，不是工作总量。</p><p>“静隙”只指本时间表里没有列出作业的区间，不表示真实环境完全安静。美国国家公园管理局的无噪声间隔指标有实际听觉与环境定义；这里不把它的定义或阈值套用为城市标准。</p></div><div><h3>这个求解器保证什么？</h3><p>最多十二项、单一共享资源、作业不能拆开、不能重叠、每项有已知时长和允许时窗。子集动态规划保留每一任务集合的最早可行完成时刻，构造避开请求静隙的完整排程；不是每十五秒采样一次时间来碰运气。</p><p>预览采用确定的最早完成见证，不保证离原排程最近、搬动最少或总体最佳。无解时指出一个任务数最少的联合阻挡集合；不表示其中每项都单独阻挡，也不覆盖人员偏好、切换时间、多个团队、声级、传播、背景声或未知事件。</p><p>它不是声学模拟、健康建议、噪声合规判断，也不能证明更长空白必然更舒适。区间指标和约束排程已有成熟先例；待验证的是“编辑空白”能否帮助人看懂约束与连续时间。</p><ul><li><a href="https://www.nps.gov/subjects/sound/rm47-part-5-impact.htm" target="_blank" rel="noopener noreferrer">NPS · Noise-free intervals / 既有指标 ↗</a></li><li><a href="https://github.com/dbetchkal/AcousticRecord" target="_blank" rel="noopener noreferrer">AcousticRecord / 既有声音区间模拟 ↗</a></li><li><a href="https://github.com/Universite-Gustave-Eiffel/NoiseModelling" target="_blank" rel="noopener noreferrer">NoiseModelling / 专业环境声学工具 ↗</a></li></ul></div></section>
+  </main><footer><span>EVERONE / 静隙 · QUIETSEAM</span><span>给空白留一个连续的形状。</span><a href="https://github.com/hajimi1214/everone" target="_blank" rel="noopener noreferrer">开放创造记录 ↗</a></footer>
+</body>
+</html>

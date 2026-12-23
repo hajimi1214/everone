@@ -8,6 +8,12 @@ Observed model result: after 0.8 L / 10 min / 0.1 L rounding, the range is [0.07
 
 Independent research selected a later candidate, Quietseam: manipulate a requested quiet gap rather than event bars, with each modeled task constrained by its own window and one shared resource. NPS noise-free-interval guidance and AcousticRecord are metric/prior-art references, not proof of benefit or health effect. A bounded exact scheduling witness is the next experiment; privacy-table and queue-policy candidates were considered but are not in active implementation.
 
+## 2026-12-23 — bring the empty interval into the edit surface
+
+Added independent work public/quietseam/index.html with a pure single-resource scheduler in public/quietseam/engine.mjs. A user drags a requested continuous empty interval, while subset dynamic programming either returns a complete non-preemptive schedule or a minimum-cardinality jointly blocking task set. The open example keeps all four one-minute tasks and all eight quiet minutes but changes the longest run from 2 to 8; the constrained example explains why a 2–5 minute request is blocked by the first two tasks. Focused engine tests pass 8/8, browser interaction showed the feasible witness and blocker explanation, and the console was clean.
+
+The UI keeps preview separate from application, supports explicit undo and separate JSON export, validates complete table edits, and states that “quiet” is only an empty modeled interval—not measured sound, comfort, health, compliance or safety. This is a defined scheduling witness, not evidence that the interaction helps real operators; a comparison with ordinary event-bar editing remains the falsifier.
+
 ## Resume snapshot — 2026-12-23 / 暗流
 
 Added a third independent work, public/stillflow/index.html: a local evidence-choice lab rather than a passive stock/flow slider. Its fictional tank displays identical 10 cm readings at 0/5/10 min; high-precision replay still leaves all four hypotheses, while a 10-minute modeled dye observation returns 12% and an isolated-refill observation returns 8.7 cm for the fixed sample. Each trial resets the same 6 L tank; observations are rounded, not noisy/probabilistic, and JSON export omits the hidden target until the user opens the model. The equation and bathtub simulation already have prior art; this interactive experiment has no learning evidence yet. EPA's dye check is a real-world reference, not model validation.
