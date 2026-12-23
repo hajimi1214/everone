@@ -74,7 +74,7 @@ export const STAR_REPETITION = {
     { phase: 'B', spectrum: 'filtered', meanDegrees: 158, statisticValue: 1.862, pValue: 1.6e-4, pLabel: '1.6 × 10⁻⁴' },
     { phase: 'A2', spectrum: 'full', meanDegrees: 182, statisticValue: 1.733, pValue: 6.4e-4, pLabel: '6.4 × 10⁻⁴' }
   ],
-  boundary: '同一批 56 只蛾按 A1→B→A2 重复测试；不是三份互不相干的全谱/滤光记录。组间分布检验 W = 2.561, df = 4, P = 0.634；未检出差异不是等效性证明。滤光标签在正文与源表之间有 >500 nm / >480 nm 差异。'
+  boundary: '同一批 56 只蛾按 A1→B→A2 重复测试；不是三份互不相干的全谱/滤光记录。三阶段方向分布的 Mardia–Watson–Wheeler 检验 W = 2.561, df = 4, P = 0.634；未检出差异不是等效性证明。滤光标签在正文与源表之间有 >500 nm / >480 nm 差异。'
 };
 
 export const FIELD_REVERSAL_SWEEP = {

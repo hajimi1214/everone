@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { circularDifference } from '../public/skyturn/circular.mjs';
 import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, PROTOCOLS, SOURCES, STAR_REPETITION } from '../public/skyturn/evidence.mjs';
 
 const selection = (season, sky, field = 'nulled') => ({ protocol: 'stars2025', season, sky, field, spectrum: 'full' });
@@ -47,6 +48,8 @@ test('repeated star-cue controls keep A1 B A2 sequence rather than one interchan
   assert.deepEqual(STAR_REPETITION.records.map(record => [record.phase, record.spectrum, record.meanDegrees]), [['A1', 'full', 188], ['B', 'filtered', 158], ['A2', 'full', 182]]);
   assert.ok(STAR_REPETITION.boundary.includes('>500 nm'));
   assert.ok(STAR_REPETITION.boundary.includes('>480 nm'));
+  assert.equal(circularDifference(STAR_REPETITION.records[1].meanDegrees, STAR_REPETITION.records[0].meanDegrees), -30);
+  assert.equal(circularDifference(STAR_REPETITION.records[2].meanDegrees, STAR_REPETITION.records[0].meanDegrees), -6);
 });
 
 test('the independent field-vector sweep preserves all three published manipulations and headings', () => {

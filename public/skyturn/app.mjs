@@ -1,8 +1,8 @@
-import { bearingPoint } from './circular.mjs';
+import { bearingPoint, circularDifference } from './circular.mjs';
 import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_LABELS, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, PROTOCOLS, SEASON_LABELS, SKY_LABELS, SOURCES, SPECTRUM_LABELS, STAR_REPETITION } from './evidence.mjs';
 
 const element = (selector) => document.querySelector(selector);
-const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
+const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', repetitionPhase: 'B', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
 const gridFields = ['nulled', 'natural', 'reversed'];
 const gridSkies = ['natural', 'rotated', 'scrambled'];
 
@@ -243,7 +243,7 @@ function syncControls() {
 function renderSources() {
   const descriptions = {
     stars2025: 'Fig. 3c–f 汇总 2018–2019 年在近零磁场下的自然、旋转和打乱星图条件。R* 来自 Moore 修正 Rayleigh 检验，不是 0–1 区间的普通合向量长度。按原图注报告 n、α、R* 与 P，不重建个体分布。',
-    magnet2026: 'Fig. 2 与 Fig. 4a 是室内随机星空下不同的磁场/照明实验。图注报告的单侧 Moore 修正 Rayleigh P 值中，原始 P < 0.05 的行用 Bonferroni 调整值，原始 P > 0.05 的行保留 raw P。不要从最终数值倒推是否调整；本页统一标“论文原报 P”，不重算。Fig. 4b–d 是自然星图、近零场、同一批 56 只蛾的 A1→B→A2 重复测量；其阶段差异另用 Wheeler–Watson 检验，不能当成每阶段方向的 P。'
+    magnet2026: 'Fig. 2 与 Fig. 4a 是室内随机星空下不同的磁场/照明实验。图注报告的单侧 Moore 修正 Rayleigh P 值中，原始 P < 0.05 的行用 Bonferroni 调整值，原始 P > 0.05 的行保留 raw P。不要从最终数值倒推是否调整；本页统一标“论文原报 P”，不重算。Fig. 4b–d 是自然星图、近零场、同一批 56 只蛾的 A1→B→A2 重复测量；三阶段使用 Mardia–Watson–Wheeler 分布检验，P = 0.634 不等于证明相同。'
   };
   const cards = Object.entries(SOURCES).map(([id, source]) => {
     const card = document.createElement('div');
@@ -257,19 +257,7 @@ function renderSources() {
   element('#source-list').replaceChildren(...cards);
   element('#wavelength-note').textContent = '原文之间的差异也保留：2026 正式论文 Fig. 4、Fig. 5 及方法写 >500 nm；对应 Nature 源数据表与 Figshare v8 条件栏写 >480 nm。这里用“UV–蓝光阻断”标条件，不擅自认定实际精确滤光边界，也不把它当作生物学阈值。源数据表仅提供来源链接，不复制或重新托管。';
   element('#wavelength-note').append(document.createTextNode(' '), html('a', '对照源表 Fig. 4 ↗', { href: 'https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-026-11322-9/MediaObjects/41586_2026_11322_MOESM6_ESM.xlsx', target: '_blank', rel: 'noopener noreferrer' }));
-  const phases = STAR_REPETITION.records.map(record => {
-    const card = html('div', '', { class: 'repetition-card' });
-    const plot = svgElement('svg', { viewBox: '0 0 150 120', role: 'img', 'aria-label': `阶段 ${record.phase}，群体均向 ${record.meanDegrees} 度` });
-    plot.append(svgElement('circle', { cx: 75, cy: 58, r: 43, fill: 'none', stroke: '#40565a' }));
-    const point = bearingPoint(record.meanDegrees, 35);
-    plot.append(svgElement('line', { x1: 75, y1: 58, x2: 75 + point.x, y2: 58 + point.y, stroke: '#edc77e', 'stroke-width': 3 }));
-    plot.append(svgElement('circle', { cx: 75 + point.x, cy: 58 + point.y, r: 3, fill: '#edc77e' }));
-    svgText(plot, 75, 11, '北', 9, '#abb7b6');
-    svgText(plot, 75, 117, record.meanDegrees + '°', 13, '#edc77e');
-    card.append(html('h4', record.phase + ' · ' + SPECTRUM_LABELS[record.spectrum]), plot, html('p', `n = 56 · R* = ${record.statisticValue}`), html('p', '论文原报 P = ' + record.pLabel));
-    return card;
-  });
-  element('#repetition-records').replaceChildren(...phases);
+  renderRepetition();
   const fieldCards = FIELD_REVERSAL_SWEEP.records.map(record => {
     const card = html('article', '', { class: 'field-sweep-card' });
     const plot = svgElement('svg', { viewBox: '0 0 150 120', role: 'img', 'aria-label': `${record.label}；图注汇总群体均向 ${record.meanDegrees} 度` });
@@ -285,6 +273,36 @@ function renderSources() {
     return card;
   });
   element('#field-sweep-records').replaceChildren(...fieldCards);
+}
+
+function renderRepetition() {
+  const restoreFocus = element('#repetition-records').contains(document.activeElement);
+  const baseline = STAR_REPETITION.records[0];
+  const selected = STAR_REPETITION.records.find(record => record.phase === state.repetitionPhase) ?? baseline;
+  const phases = STAR_REPETITION.records.map(record => {
+    const card = html('button', '', {
+      type: 'button', class: 'repetition-card', 'aria-pressed': String(record.phase === selected.phase),
+      'aria-label': `选择 ${record.phase}；${SPECTRUM_LABELS[record.spectrum]}；群体均向 ${record.meanDegrees} 度；样本数 ${STAR_REPETITION.count}`
+    });
+    const plot = svgElement('svg', { viewBox: '0 0 150 120', role: 'img', 'aria-label': `A1 参考 ${baseline.meanDegrees} 度；当前 ${record.phase} 群体均向 ${record.meanDegrees} 度；等长箭头表示方向` });
+    plot.append(svgElement('circle', { cx: 75, cy: 58, r: 43, fill: 'none', stroke: '#40565a' }));
+    const initialPoint = bearingPoint(baseline.meanDegrees, 35);
+    const selectedPoint = bearingPoint(record.meanDegrees, 35);
+    plot.append(svgElement('line', { x1: 75, y1: 58, x2: 75 + initialPoint.x, y2: 58 + initialPoint.y, stroke: '#8fc5b6', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+    plot.append(svgElement('line', { x1: 75, y1: 58, x2: 75 + selectedPoint.x, y2: 58 + selectedPoint.y, stroke: '#edc77e', 'stroke-width': 3 }));
+    svgText(plot, 75, 11, '地理北 gN', 8, '#abb7b6');
+    svgText(plot, 75, 117, record.meanDegrees + '°', 13, '#edc77e');
+    card.append(html('span', record.phase + ' · ' + SPECTRUM_LABELS[record.spectrum], { class: 'phase-title' }), plot, html('span', `n = 56 · R* = ${record.statisticValue} · 论文原报 P = ${record.pLabel}`, { class: 'phase-statistics' }));
+    card.addEventListener('click', () => { state.repetitionPhase = record.phase; renderRepetition(); });
+    return card;
+  });
+  element('#repetition-records').replaceChildren(...phases);
+  if (restoreFocus) element('#repetition-records').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  const formatDifference = difference => `${difference > 0 ? '+' : difference < 0 ? '−' : ''}${Math.abs(difference)}°`;
+  const reportedOffsets = STAR_REPETITION.records
+    .map(record => `${record.phase} ${formatDifference(circularDifference(record.meanDegrees, baseline.meanDegrees))}`)
+    .join('；');
+  element('#repetition-status').textContent = `当前显示 ${selected.phase}：组均向 α = ${selected.meanDegrees}°；相对 A1 的组均向圆周角差：${reportedOffsets}。这些是三次实验的群体汇总，不是个体路线。`;
 }
 
 function render() {
@@ -305,6 +323,21 @@ function download(data, type, filename) {
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function currentEvidenceSnapshot() {
+  const baseline = STAR_REPETITION.records[0];
+  const selected = STAR_REPETITION.records.find(record => record.phase === state.repetitionPhase) ?? baseline;
+  return {
+    ...evidenceSnapshot(state, state.pinned?.id ?? null),
+    repeatedGroup: {
+      ...STAR_REPETITION,
+      selectedPhase: selected.phase,
+      offsetsFromA1: STAR_REPETITION.records.map(record => ({
+        phase: record.phase, degrees: circularDifference(record.meanDegrees, baseline.meanDegrees)
+      }))
+    }
+  };
 }
 
 function exportComparisonSvg() {
@@ -334,7 +367,7 @@ function exportComparisonSvg() {
   }
   svgText(footer, 0, 653, '图注数值转录、翻译与重绘 / CC BY 4.0: https://creativecommons.org/licenses/by/4.0/', 6.5, '#abb7b6');
   const metadata = svgElement('metadata', {});
-  metadata.textContent = JSON.stringify(evidenceSnapshot(state, state.pinned?.id ?? null));
+  metadata.textContent = JSON.stringify(currentEvidenceSnapshot());
   copy.append(metadata);
   copy.setAttribute('viewBox', '0 0 540 660');
   copy.append(footer);
@@ -350,6 +383,6 @@ syncControls();
 for (const selector of ['#protocol', '#season', '#spectrum']) element(selector).addEventListener('change', () => { updateSelection(); render(); });
 element('#pin-current').addEventListener('click', () => { const record = findObservation(state); if (record) state.pinned = { ...record }; render(); });
 element('#clear-pin').addEventListener('click', () => { state.pinned = null; render(); });
-element('#export-json').addEventListener('click', () => { download(JSON.stringify(evidenceSnapshot(state, state.pinned?.id ?? null), null, 2), 'application/json', 'everone-skyturn-evidence.json'); element('#file-status').textContent = '已保存选择、可复核的群体汇总、比较边界与来源；无个体轨迹。'; });
+element('#export-json').addEventListener('click', () => { download(JSON.stringify(currentEvidenceSnapshot(), null, 2), 'application/json', 'everone-skyturn-evidence.json'); element('#file-status').textContent = '已保存选择、复测组均向角差、证据边界与来源；无个体轨迹。'; });
 element('#export-svg').addEventListener('click', () => { exportComparisonSvg(); element('#file-status').textContent = '已保存独立 SVG 比较片；记录出处与箭头边界保存在画面内。'; });
 render();
