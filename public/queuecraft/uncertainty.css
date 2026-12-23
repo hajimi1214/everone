@@ -1,0 +1,27 @@
+.uncertainty{margin-top:28px;padding-top:25px;border-top:2px solid var(--ink)}
+.uncertainty .lede{max-width:800px}
+.uncertainty-controls{display:flex;flex-wrap:wrap;align-items:end;gap:15px;margin:22px 0}
+.uncertainty-controls label{font-size:11px;color:var(--muted)}
+.uncertainty-controls input{display:block;width:100px;margin-top:8px;padding:9px;border:1px solid var(--line);background:white;color:var(--ink);font:18px Georgia,serif}
+.uncertainty-controls button{background:var(--ink);color:white;padding:12px 18px}
+.uncertainty .policy-cards{margin:20px 0}
+.uncertainty .policy-card p{font-size:11px;line-height:1.8}
+.uncertainty-status{font-size:13px;line-height:1.9;font-weight:550}
+.uncertainty-witness{border:1px solid var(--line);padding:20px;background:#f3f5ef}
+.uncertainty-witness h4{margin:0 0 13px;font-size:15px;font-weight:550}
+.uncertainty-path{font:21px Georgia,serif;margin:12px 0;overflow-wrap:anywhere}
+.uncertainty-minute{display:block;max-width:480px;font-size:11px;margin:20px 0 10px}
+.uncertainty-minute output{float:right}
+.uncertainty-minute input{display:block;width:100%;margin:12px 0;accent-color:var(--teal)}
+.uncertainty-decision{font-size:12px;line-height:1.9;padding:12px 14px;background:#e2eee6;border-left:3px solid var(--teal);min-height:75px}
+.uncertainty-trace{overflow-x:auto;margin:15px 0}
+.uncertainty-trace table{border-collapse:collapse;min-width:680px;width:100%;font-size:11px;text-align:right}
+.uncertainty-trace caption{text-align:left;font-size:10px;color:var(--muted);padding:8px 0}
+.uncertainty-trace th,.uncertainty-trace td{border-bottom:1px solid var(--line);padding:9px;white-space:nowrap}
+.uncertainty-trace th{text-align:right;color:var(--muted);font-size:10px;font-weight:500}
+.uncertainty-trace .selected-minute{background:#d8e8dd}
+.uncertainty-trace .first-unseen td:first-child{border-left:3px solid var(--accent);color:var(--accent);font-weight:650}
+.uncertainty-witness>button{font-size:11px;margin-top:9px}
+.uncertainty-witness[hidden]{display:none}
+@media(max-width:640px){.uncertainty-witness{padding:12px}.uncertainty-path{font-size:17px}.uncertainty-controls{gap:12px}.uncertainty-controls input{width:90px}}
+@media print{.uncertainty-controls,.uncertainty-minute,.uncertainty-witness>button{display:none}}

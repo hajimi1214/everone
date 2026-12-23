@@ -1,9 +1,12 @@
 import { createExample, validateCase, evaluatePolicy } from './engine.mjs';
 import { synthesizePolicy } from './causal.mjs';
 import { createCausalReplay } from './causal-view.mjs';
+import { createUncertaintyView } from './uncertainty-view.mjs';
+import { validateUncertainty } from './uncertainty.mjs';
 
 const element = (id) => document.getElementById(id);
 const replay = createCausalReplay(document);
+const uncertainty = createUncertaintyView(document, { onAddWitness: addUncertaintyWitness });
 let current = createExample('information-fork');
 let fixedMinute = 0;
 let threshold = 2;
@@ -145,14 +148,32 @@ function renderResults() {
   element('information-gap').textContent = '若每条未来各自预先选最好时刻，再取最坏，得到这个不可执行下界。因果最优 '
     + analysis.optimal.worstWaiting + ' − 完美未来下界 ' + analysis.optimal.foresight.worstWaiting
     + ' = ' + analysis.optimal.informationGap + ' 人·分；差距仅在此声明模型与情景族下成立。';
-  renderTrace(); replay.render(current, analysis.optimal);
+  renderTrace(); replay.render(current, analysis.optimal); uncertainty.update(current, threshold);
 }
 
-function loadCase(source, example = 'custom') {
-  const candidate = validateCase(source);
-  const nextAnalysis = compute(candidate, 2);
+function addUncertaintyWitness(arrivals) {
+  if (current.scenarios.length >= 8 || current.scenarios.some((scenario) =>
+    scenario.arrivals.every((arrival, index) => arrival === arrivals[index]))) return;
+  let suffix = 1;
+  while (current.scenarios.some(({ id }) => id === 'counterexample-' + suffix)) suffix += 1;
+  const candidate = validateCase({ ...current, scenarios: [...current.scenarios, {
+    id: 'counterexample-' + suffix, label: '约束反例 ' + suffix, arrivals
+  }] });
+  const nextAnalysis = compute(candidate);
   current = candidate; analysis = nextAnalysis;
-  fixedMinute = 0; threshold = 2; selectedPolicyId = 'causal'; selectedScenarioId = '';
+  element('example').value = 'custom'; selectedScenarioId = ''; renderScenarios(); renderResults();
+  notify('已将真实计算出的反例加入情景族并重算策略；总人数约束保持。新策略仍只保证当前集合，不把加入一条当成覆盖全部未来。');
+}
+
+function loadCase(source, example = 'custom', settings = null) {
+  const candidate = validateCase(source);
+  const constraints = settings === null ? undefined : validateUncertainty(settings.constraints);
+  const nextThreshold = settings === null ? 2 : settings.threshold;
+  if (nextThreshold !== 1 && nextThreshold !== 2) throw new RangeError('阈值必须是 1 或 2。');
+  const nextAnalysis = compute(candidate, nextThreshold);
+  current = candidate; analysis = nextAnalysis;
+  fixedMinute = 0; threshold = nextThreshold; selectedPolicyId = 'causal'; selectedScenarioId = '';
+  uncertainty.reset(candidate, constraints);
   element('example').value = example; replay.reset(); renderScenarios(); renderResults();
   notify('已重算 ' + current.scenarios.length + ' 个情景的前缀树；因果最坏 ' + analysis.optimal.worstWaiting + ' 人·分。不为未声明的未来背书。');
 }
@@ -168,11 +189,11 @@ element('export').addEventListener('click', () => {
   const output = { format: 'everone-queuecraft', version: 1, case: validateCase(current), analysis: {
     scope: '有限已声明情景族；同一到达前缀使用同一动作；确定性 minimax；不赋概率、不外推现实。',
     fixed: analysis.fixed, selectedThreshold: analysis.threshold, causal: analysis.optimal
-  } };
+  }, uncertainty: uncertainty.snapshot() };
   const url = URL.createObjectURL(new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' }));
   const link = node('a'); link.href = url; link.download = 'queuecraft-policy-witness.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  notify('已导出情景、因果决策节点与逐分钟见证；再次导入时只接受情景并从头重算，不信任文件内的旧分析。');
+  notify('已导出情景与策略见证；已求解的约束随独立分析快照附带。重新导入时只接受输入并从头重算；未求解的约束草稿不导出。');
 });
 element('import').addEventListener('change', async (event) => {
   const file = event.target.files[0]; if (!file) return;
@@ -180,7 +201,7 @@ element('import').addEventListener('change', async (event) => {
     if (file.size > 256000) throw new Error('文件大于 256 KB。');
     const input = JSON.parse(await file.text());
     if (input?.format !== 'everone-queuecraft' || input.version !== 1) throw new Error('不是版本 1 的候场情景文件。');
-    loadCase(input.case);
+    loadCase(input.case, 'custom', input.uncertainty ?? null);
   } catch (error) { notify('导入失败，当前生效情景不变：' + error.message); }
   event.target.value = '';
 });
