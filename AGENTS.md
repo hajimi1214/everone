@@ -6,6 +6,8 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 
 **共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 
+**一格之外 / One Pixel** at public/onepixel/index.html is a fictional science-map reading experiment (docs/ONEPIXEL.md). **相织 / Phaseweave** at public/phaseweave/index.html is a local phase-only audio sculptor (docs/PHASEWEAVE.md): numerical full-period magnitude preservation is not short-time spectrum, equal perceived loudness, subjective listening evidence or a hearing-safety claim.
+
 - Use native browser ES modules and a dependency-free Node static server. No build step.
 - Keep solar geometry, exposure integration and optimization independent of the interface.
 - Report direct-sun exposure and model assumptions honestly. Do not infer temperature, UV dose, health safety or engineering suitability.
@@ -14,6 +16,7 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 - Keep UI text in Chinese, with concise English supporting labels where useful.
 - Do not add services, paid APIs, analytics, accounts or external runtime assets without a concrete need.
 - Validate physical invariants and core interactions proportionately. Do not let repeated testing become the work.
+- Native Web Audio/FFT experiments must distinguish algebraic invariants from perceptual claims; do not add a microphone or external runtime dependency without a concrete need.
 - Commit and push after meaningful progress. Keep `docs/JOURNAL.md` concise enough to resume from.
 
 Read `docs/CONTRACT.md` before changing interfaces. Delegate bounded work with disjoint file ownership when helpful.
