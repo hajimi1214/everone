@@ -1,6 +1,6 @@
 const cachePrefix = 'everone-borrowspace:' + self.registration.scope + ':';
 const cacheName = cachePrefix + 'v1';
-const programPaths = ['./index.html', './styles.css', './app.mjs', './engine.mjs', './worker.mjs'];
+const programPaths = ['./index.html', './styles.css', './app.mjs', './engine.mjs', './rearrange.mjs', './worker.mjs'];
 const programUrls = new Set(programPaths.map(path => new URL(path, self.location.href).href));
 
 self.addEventListener('install', event => {

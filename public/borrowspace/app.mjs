@@ -26,8 +26,22 @@ function validateProject(project) {
   return { format: project.format, version: 1, diameter: project.diameter, scene: clone(project.scene) };
 }
 let project = validateProject({ format: 'everone-borrowspace', version: 1, diameter: 0.85, scene: sample('pair') });
-let selected = 'cart-0', sampleKey = 'pair', result = null, view = 'before', generation = 0;
-let worker = null, analysisTimer = 0, deadline = 0, analysisError = '', drag = null, animation = 0, importGeneration = 0;
+let selected = 'cart-0', sampleKey = 'pair', result = null, rearrangement = null, view = 'before', generation = 0;
+let worker = null, analysisTimer = 0, deadline = 0, analysisError = '', rearrangementError = '', rearrangementBusy = false, drag = null, animation = 0, importGeneration = 0;
+function addRearrangementPanel() {
+  const panel = document.createElement('section');
+  panel.className = 'rearrangement-card';
+  const heading = Object.assign(document.createElement('h3'), { textContent: '不搬出去，能不能挪到里面？' });
+  const introduction = Object.assign(document.createElement('p'), { textContent: '给出移动顺序、室内停放点与逐段扫掠净空。最多探索三件；方案可应用并撤销。' });
+  const action = Object.assign(document.createElement('button'), { id: 'rearrange', type: 'button', disabled: true, textContent: '试着留在房内重摆 ↗' });
+  const status = Object.assign(document.createElement('p'), { id: 'rearrangement-status', className: 'hint', textContent: '先得到有限网格中的移出提案，再搜索。' });
+  status.setAttribute('role', 'status');
+  const steps = Object.assign(document.createElement('ol'), { id: 'rearrangement-steps' });
+  const apply = Object.assign(document.createElement('button'), { id: 'apply-rearrangement', className: 'primary', type: 'button', disabled: true, textContent: '把室内方案放进平面并撤销 ↶' });
+  panel.append(heading, introduction, action, status, steps, apply);
+  element('apply').after(panel);
+}
+addRearrangementPanel();
 const target = (scene, key) => key === 'start' || key === 'goal' ? scene[key] : scene.objects.find((object) => object.id === key);
 const route = () => { const candidate = result?.[view === 'after' ? 'proposal' : 'original']; return candidate?.found ? candidate : null; };
 function message(text, error = false) { element('message').textContent = text; element('message').classList.toggle('error', error); }
@@ -35,7 +49,7 @@ function remember(previous) { history.push(clone(previous)); if (history.length 
 function stopPlayback() { cancelAnimationFrame(animation); animation = 0; element('play').textContent = '▷ 沿路线试走'; element('play').setAttribute('aria-pressed', 'false'); }
 function invalidate(delay = 180) {
   generation += 1; clearTimeout(analysisTimer); clearTimeout(deadline); worker?.terminate(); worker = null;
-  result = null; analysisError = ''; view = 'before'; stopPlayback(); element('progress').value = 0;
+  result = null; rearrangement = null; analysisError = ''; rearrangementError = ''; rearrangementBusy = false; view = 'before'; stopPlayback(); element('progress').value = 0;
   render(); if (delay !== null) analysisTimer = setTimeout(analyze, delay);
 }
 function replace(next, text, { record = true, delay = 180, sample = null } = {}) {
@@ -47,7 +61,7 @@ function replace(next, text, { record = true, delay = 180, sample = null } = {})
     invalidate(delay); message(text); return true;
   } catch (error) { message(`未修改平面：${error.message}`, true); return false; }
 }
-function analyze() {
+function analyze(operation = 'analyze') {
   const revision = generation;
   try {
     const current = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
@@ -55,16 +69,20 @@ function analyze() {
     const finish = (reply) => {
       if (revision !== generation || worker !== current || reply?.generation !== revision) return;
       clearTimeout(deadline); current.terminate(); worker = null;
-      if (reply.ok) result = reply.result;
-      else analysisError = `${reply.error?.code ?? 'ANALYSIS_ERROR'}：${reply.error?.message ?? '无法读取计算结果。'}`;
+      if (reply.ok) {
+        if (operation === 'rearrange') { rearrangement = reply.result; rearrangementError = ''; rearrangementBusy = false; }
+        else result = reply.result;
+      } else if (operation === 'rearrange') {
+        rearrangementError = `${reply.error?.code ?? 'ANALYSIS_ERROR'}：${reply.error?.message ?? '无法读取计算结果。'}`; rearrangementBusy = false;
+      } else analysisError = `${reply.error?.code ?? 'ANALYSIS_ERROR'}：${reply.error?.message ?? '无法读取计算结果。'}`;
       render();
     };
     current.onmessage = ({ data }) => finish(data);
     current.onerror = (event) => { event.preventDefault(); finish({ generation: revision, error: { message: '计算线程未能运行；请检查程序文件后重试。' } }); };
     current.onmessageerror = () => finish({ generation: revision, error: { message: '计算线程返回了无法读取的数据。' } });
-    deadline = setTimeout(() => finish({ generation: revision, error: { code: 'TIMEOUT', message: '计算超过 15 秒，已停止。修改平面或重选样例后可重试。' } }), 15000);
-    current.postMessage({ generation: revision, scene: project.scene, diameter: project.diameter });
-  } catch (error) { worker?.terminate(); worker = null; clearTimeout(deadline); analysisError = error.message; render(); }
+    deadline = setTimeout(() => finish({ generation: revision, error: { code: 'TIMEOUT', message: `${operation === 'rearrange' ? '重摆搜索' : '路线计算'}超过 15 秒，已停止。` } }), 15000);
+    current.postMessage({ generation: revision, scene: project.scene, diameter: project.diameter, operation, analysis: operation === 'rearrange' ? result : undefined });
+  } catch (error) { worker?.terminate(); worker = null; clearTimeout(deadline); if (operation === 'rearrange') { rearrangementError = error.message; rearrangementBusy = false; } else analysisError = error.message; render(); }
 }
 function svgNode(name, attributes = {}, text) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -112,6 +130,30 @@ function draw() {
     if (endpoint || object.width > 0.5) group.append(svgNode('text', { x: object.x, y: object.y + (endpoint ? 0.65 : object.height / 2 + 0.22), fill: '#283830', 'text-anchor': 'middle', 'pointer-events': 'none' }, `${object.label.slice(0, 18)}${removed ? '（拟移出）' : ''}`));
     plan.append(group);
   }
+  if (rearrangement?.status === 'rearranged' && view === 'before') {
+    const preview = svgNode('g', { 'aria-hidden': 'true', 'pointer-events': 'none' });
+    preview.append(svgNode('text', { x: 0, y: -0.34, fill: '#9b512f', 'font-size': 0.16 },
+      '室内方案预览：橙色虚线为物件平移、半透明块为停放位置；绿色为保留路线（未应用）'));
+    const points = rearrangement.route.path.map((point) => point.x + ',' + point.y).join(' ');
+    preview.append(svgNode('polyline', { points, fill: 'none', stroke: '#3f8c69', opacity: 0.2,
+      'stroke-width': diameter, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+    svgNode('polyline', { points, fill: 'none', stroke: '#185d3d', 'stroke-width': 0.045,
+      'stroke-dasharray': '.12 .08' }));
+    for (const [index, step] of rearrangement.steps.entries()) {
+      const object = project.scene.objects.find((item) => item.id === step.id);
+      if (!object) continue;
+      const path = step.path.map((point) => point.x + ',' + point.y).join(' ');
+      preview.append(svgNode('polyline', { points: path, fill: 'none', stroke: '#bd663e', opacity: 0.75,
+        'stroke-width': 0.045, 'stroke-dasharray': '.12 .08' }),
+      svgNode('rect', { x: step.to.x - object.width / 2, y: step.to.y - object.height / 2,
+        width: object.width, height: object.height, rx: 0.025, fill: '#e8aa83', 'fill-opacity': 0.55,
+        stroke: '#bd663e', 'stroke-width': 0.035, 'stroke-dasharray': '.1 .07' }),
+      svgNode('circle', { cx: step.from.x, cy: step.from.y, r: 0.095, fill: '#bd663e' }),
+      svgNode('text', { x: step.from.x, y: step.from.y + 0.035, fill: '#fff', 'font-size': 0.1,
+        'text-anchor': 'middle' }, String(index + 1)));
+    }
+    plan.append(preview);
+  }
   drawTraveler(); if (focused) focusSelected();
 }
 function inspect() {
@@ -141,13 +183,38 @@ function render() {
   element('removal-list').replaceChildren(...(result?.proposal.removedIds ?? []).map((id) => Object.assign(document.createElement('li'), { textContent: target(project.scene, id)?.label ?? id })));
   for (const name of ['before', 'after']) { element(`view-${name}`).classList.toggle('active', view === name); element(`view-${name}`).setAttribute('aria-pressed', String(view === name)); }
   element('view-after').disabled = !result?.proposal.found; element('apply').disabled = !result?.proposal.removedIds.length;
+  const canRearrange = result?.proposal.found && result.proposal.removedIds.length > 0;
+  element('rearrange').disabled = !canRearrange || rearrangementBusy;
+  element('rearrange').textContent = rearrangementBusy ? '正在寻找室内停放位置…' : rearrangement ? '重新探索室内摆放' : '试着留在房内重摆 ↗';
+  element('rearrangement-status').textContent = rearrangementBusy
+    ? '检查几种物件次序、平面位置与无碰撞的拖移路线。'
+    : rearrangement ? rearrangement.explanation + ' ' + (rearrangement.limitations?.slice(0, 2).join(' ') ?? '')
+      : rearrangementError || (canRearrange ? '将单独探索；不会自动改变当前平面。' : '先得到有限网格中的移出提案，再搜索。');
+  element('rearrangement-steps').replaceChildren(...(rearrangement?.steps ?? []).map((step) =>
+    Object.assign(document.createElement('li'), {
+      textContent: `${target(step.id === 'start' || step.id === 'goal' ? project.scene : { ...project.scene, objects: rearrangement.scene.objects }, step.id)?.label ?? step.id}：${number(step.from.x)}、${number(step.from.y)} → ${number(step.to.x)}、${number(step.to.y)} 米 · ${number(step.length)} 米拖移`
+    })));
+  element('apply-rearrangement').disabled = rearrangement?.status !== 'rearranged';
   element('export-svg').disabled = !result; element('play').disabled = !route(); element('progress').disabled = !route();
   element('route-length').textContent = route() ? `${route().length.toFixed(2)} m` : '—';
   element('route-clearance').textContent = route() ? `${(route().clearance * 2).toFixed(2)} m` : '—';
   element('model-detail').textContent = result ? `${number(result.cellSize * 100)} cm 网格 · ${result.nodeCount} 个格点 · 检查 ${result.subsetsEvaluated} 组移出组合。最少件数仅限本图；不是连续空间最短或合规判断。` : '10 cm 有限网格；每段检查整个圆盘；旧结果已清除。';
-  element('drawing-status').textContent = result ? `${view === 'after' ? '移出提案预览，尚未应用' : '现在的摆放'} · ${route() ? '当前包络下找到路线' : '此图未找到路线'}` : analysisError ? '计算已停止；当前平面仍保留' : '正在检查当前平面…';
+  element('drawing-status').textContent = rearrangement?.status === 'rearranged' && view === 'before'
+    ? '室内方案预览 · 橙色虚线为物件平移，半透明块为新位置；绿线为保留路线（尚未应用）'
+    : result ? `${view === 'after' ? '移出提案预览，尚未应用' : '现在的摆放'} · ${route() ? '当前包络下找到路线' : '此图未找到路线'}` : analysisError ? '计算已停止；当前平面仍保留' : '正在检查当前平面…';
   inspect(); draw();
 }
+element('rearrange').addEventListener('click', () => {
+  if (!result?.proposal.found || !result.proposal.removedIds.length || rearrangementBusy) return;
+  rearrangementBusy = true; rearrangement = null; rearrangementError = ''; render(); analyze('rearrange');
+});
+element('apply-rearrangement').addEventListener('click', () => {
+  if (rearrangement?.status !== 'rearranged') return;
+  const next = clone(project); next.scene = clone(rearrangement.scene);
+  if (replace(next, '已应用室内重摆方案；所有物件仍在原房间，可撤销或继续编辑。')) {
+    selected = next.scene.objects.some((object) => object.id === selected) ? selected : 'start';
+  }
+});
 function drawTraveler() {
   plan.querySelector('[data-traveler]')?.remove();
   const current = route(); if (!current) { element('progress-label').textContent = 'A → B'; return; }
@@ -264,7 +331,7 @@ element('export-svg').addEventListener('click', () => {
     svgNode('text', { x: 40, y: 37, 'font-size': 23, fill: '#283830' }, `借位 / Borrowspace · ${project.scene.title.slice(0, 48)}`),
     svgNode('text', { x: 40, y: 66, 'font-size': 15 }, `${view === 'after' ? '移出提案预览，尚未应用' : '现在的摆放'} · 包络直径 ${number(project.diameter)} m · 房间 ${number(project.scene.room.width)} × ${number(project.scene.room.height)} m`), drawing);
   const notes = [result.explanation, `当前视图：${route() ? `路线 ${route().length.toFixed(2)} m；沿路最窄包络直径 ${(route().clearance * 2).toFixed(2)} m` : '本次图中未找到路线'}；${result.nodeCount} 格点 / ${result.subsetsEvaluated} 组移出组合。`,
-    `提案移出 ID：${result.proposal.removedIds.join('、') || '无'}；没有安排新的存放位置。`,
+    'SVG 绘出导出时本页的平面；绿色线为当前通路见证，物件中间搬运动作不作现实模拟。',
     '米制；x 向右、y 向下；矩形以中心定位。10 cm 有限网格，每段检查整个圆盘。',
     '最少移出仅限本搜索图；未找到路线不证明连续空间不可能；路线不是连续平面全局最短。',
     '圆盘只是假设尺度，不代表人体或轮椅标准；不模拟旋转、门扇、坡度、地面或人流。',

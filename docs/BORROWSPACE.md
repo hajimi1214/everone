@@ -14,6 +14,10 @@ Scene: `{schemaVersion:1,title,room:{width,height},start:{x,y},goal:{x,y},object
 
 Analysis result: `{status:'open'|'repairable'|'unresolved',diameter,cellSize,original:{found,path,length,clearance},proposal:{found,path,length,clearance,removedIds},minimalRemovalCount,subsetsEvaluated,nodeCount,explanation,limitations}`. `clearance` is the minimum **radius** from the route centerline to all retained geometry/boundaries. Proposal removes objects from this room; it does not decide a new storage location.
 
+## Keep movable objects in the room
+
+`rearrange.mjs` exports `rearrangeSpace(scene,{diameter,cellSize,placementStep,analysis})` and `translationIsClear(scene,id,path)`. The search takes the minimum-removal set and its independently checked human-route witness from `analyzeSpace`, then considers sequential, non-rotating rectangular translations to in-room positions that leave that route clear. Every mover sweep is checked against current obstacles and room edges. A returned arrangement is a finite-grid witness, not a globally shortest plan. Overlapping initial objects are unsupported; at most three selected objects, a 12-state beam, and a bounded placement grid are explored. `not-found` means this bounded search returned no arrangement, not that the room has no possible arrangement. It does not simulate a person reaching, lifting, turning, carrying, or storing furniture, simultaneous moves, human clearance while moving furniture, or any real-world access/safety standard. The UI keeps the proposal detached until explicit reversible application.
+
 ## Local use
 
 `npm start`, then `/borrowspace/index.html`. No accounts, uploads, analytics, external runtime assets or paid API. Analysis runs in a cancellable module worker. The scene lives in tab memory, with undo. Import validates the whole new project before replacing the current one; export creates a separate file. Project envelope: `{format:'everone-borrowspace',version:1,diameter,scene}`. The optional service worker caches only this work's program files, not user plans.
