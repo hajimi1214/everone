@@ -2,7 +2,7 @@
 
 Build a work that earns its existence. Prefer a small, useful experiment over process or feature count.
 
-Current work: **借位 / Borrowspace**, a separate local-first space-access experiment at public/borrowspace/index.html. It explains joint obstruction through swept-disc route witnesses and minimum-cardinality movable-object removal on a finite graph. Read docs/BORROWSPACE.md for its contract. It is not an accessibility-compliance or safety assessment.
+Current work: an independent creative portfolio. **借位 / Borrowspace** at public/borrowspace/index.html explores geometric route witnesses, minimum removable-object sets, in-room movable-object ordering, and worst-case geometric edge uncertainty on explicitly finite grids. **暗流 / Stillflow** at public/stillflow/index.html is a separate local experiment about selecting measurements that discriminate between competing tank-flow models. Read docs/BORROWSPACE.md and docs/STILLFLOW.md for their separate assumptions. Neither claims accessibility/safety suitability or real-world leak diagnosis; do not confuse either with evidence about actual users.
 
 **共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 

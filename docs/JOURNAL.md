@@ -1,5 +1,14 @@
 # Creation journal
 
+## Resume snapshot — 2026-12-23 / 暗流
+
+Added a third independent work, public/stillflow/index.html: a local evidence-choice lab rather than a passive stock/flow slider. Its fictional tank displays identical 10 cm readings at 0/5/10 min; high-precision replay still leaves all four hypotheses, while a 10-minute modeled dye observation returns 12% and an isolated-refill observation returns 8.7 cm for the fixed sample. Each trial resets the same 6 L tank; observations are rounded, not noisy/probabilistic, and JSON export omits the hidden target until the user opens the model. The equation and bathtub simulation already have prior art; this interactive experiment has no learning evidence yet. EPA's dye check is a real-world reference, not model validation.
+Full npm test passes 417/417. Local Codex in-app interaction checks confirmed high-precision replay leaves 4/4 models, isolate/10 min leaves 1/4, deterministic case rotation resets the notebook, and no browser errors appeared.
+
+The separate Borrowspace edge-tolerance experiment bounds room and rectangle boundaries independently by ±ε and reruns the finite graph. The fictional sample retains its two-object witness through 27.5 cm and finds no graph route at 30 cm. This is a selected worst-case geometric envelope, not measurement confidence or continuous-space impossibility. All prior untracked sampling research is untouched. Full verification passes 417/417, including the final tracer-dot edit. Current browser page shows the 12% reading and matching point illustration; earlier interaction checks found no errors, but the last inspection call timed out, so no fresh console claim is made. No participant evidence exists for either new interaction.
+
+Next meaningful work: replace the false comfort of “one of four models remains” with a continuous compatible-flow interval and an experiment-before-reading preview of the worst remaining interval width. A 0.8 L meter reading at 10 min with 0.1 L rounding only constrains flow to [0.075,0.085) L/min. Interval inversion and experiment design have mature IBEX/Pyomo precedents; do not claim invention of those methods or learning effectiveness.
+
 ## Resume snapshot — 2026-12-23 / 借位
 
 EVERONE continues beyond Commonshade. Independent work **借位 / Borrowspace** now explores a second intervention: keep selected blockers in the room, find sequential non-rotating rectangular translations to reachable in-room positions, and independently retain the finite-graph human-route witness. The UI draws the route, swept translation traces and candidate parking locations, displays route length and envelope clearance, and applies the detached scene only on request with undo. Existing minimum-removal, editing, route preview and local import/export remain intact. The search uses exact swept-AABB checks per segment, finite candidate placements and a width-12 beam; it is not a manipulation planner or access/safety assessor.

@@ -28,6 +28,7 @@ function validateProject(project) {
 let project = validateProject({ format: 'everone-borrowspace', version: 1, diameter: 0.85, scene: sample('pair') });
 let selected = 'cart-0', sampleKey = 'pair', result = null, rearrangement = null, view = 'before', generation = 0;
 let worker = null, analysisTimer = 0, deadline = 0, analysisError = '', rearrangementError = '', rearrangementBusy = false, drag = null, animation = 0, importGeneration = 0;
+let robustness = null, edgeTolerance = 0.05, robustnessBusy = false, robustnessError = '';
 function addRearrangementPanel() {
   const panel = document.createElement('section');
   panel.className = 'rearrangement-card';
@@ -42,6 +43,27 @@ function addRearrangementPanel() {
   element('apply').after(panel);
 }
 addRearrangementPanel();
+function addRobustnessPanel() {
+  const panel = Object.assign(document.createElement('section'), { id: 'robustness-panel', className: 'edit-details' });
+  panel.setAttribute('aria-labelledby', 'robustness-title');
+  const heading = Object.assign(document.createElement('h3'), { id: 'robustness-title', textContent: '边界有偏移，最少要移出几件？' });
+  const introduction = Object.assign(document.createElement('p'), { className: 'hint', textContent: '房间每条边与矩形每条边独立偏移 ±ε，取最坏情况；端点和圆形包络直径视为精确，不估计概率。' });
+  const label = Object.assign(document.createElement('label'), { htmlFor: 'edge-tolerance', textContent: '边线偏移上限 ε / 厘米（0–30，步长 1）' });
+  const tolerance = Object.assign(document.createElement('input'), { id: 'edge-tolerance', type: 'range', min: '0', max: '30', step: '1', value: '5' });
+  const output = Object.assign(document.createElement('output'), { id: 'edge-tolerance-output', textContent: '±5 cm' });
+  output.setAttribute('for', 'edge-tolerance');
+  const action = Object.assign(document.createElement('button'), { id: 'robustness', type: 'button', disabled: true, textContent: '检查边界偏移' });
+  const cancel = Object.assign(document.createElement('button'), { id: 'cancel-robustness', type: 'button', hidden: true, textContent: '停止检查' });
+  const actions = Object.assign(document.createElement('div'), { className: 'edit-actions' });
+  actions.append(action, cancel);
+  const status = Object.assign(document.createElement('p'), { id: 'robustness-status', className: 'hint' });
+  status.setAttribute('role', 'status');
+  const details = Object.assign(document.createElement('div'), { id: 'robustness-details', hidden: true });
+  const scope = Object.assign(document.createElement('p'), { className: 'hint', textContent: '比较原边线的最少移出提案与不确定性包络内独立搜索的移出提案，不验证当前室内重摆路线，也不代表原房间的任意摆放均成立。结果不应用到平面；件数最少仅限各自有限图，不作无障碍合规、工程或安全判断。' });
+  panel.append(heading, introduction, label, tolerance, output, actions, status, details, scope);
+  document.querySelector('.inspector').append(panel);
+}
+addRobustnessPanel();
 const target = (scene, key) => key === 'start' || key === 'goal' ? scene[key] : scene.objects.find((object) => object.id === key);
 const route = () => {
   const candidate = result?.[view === 'after' ? 'proposal' : 'original'];
@@ -53,7 +75,7 @@ function remember(previous) { history.push(clone(previous)); if (history.length 
 function stopPlayback() { cancelAnimationFrame(animation); animation = 0; element('play').textContent = '▷ 沿路线试走'; element('play').setAttribute('aria-pressed', 'false'); }
 function invalidate(delay = 180) {
   generation += 1; clearTimeout(analysisTimer); clearTimeout(deadline); worker?.terminate(); worker = null;
-  result = null; rearrangement = null; analysisError = ''; rearrangementError = ''; rearrangementBusy = false; view = 'before'; stopPlayback(); element('progress').value = 0;
+  result = null; rearrangement = null; robustness = null; analysisError = ''; rearrangementError = ''; robustnessError = ''; rearrangementBusy = false; robustnessBusy = false; view = 'before'; stopPlayback(); element('progress').value = 0;
   render(); if (delay !== null) analysisTimer = setTimeout(analyze, delay);
 }
 function replace(next, text, { record = true, delay = 180, sample = null } = {}) {
@@ -66,16 +88,20 @@ function replace(next, text, { record = true, delay = 180, sample = null } = {})
   } catch (error) { message(`未修改平面：${error.message}`, true); return false; }
 }
 function analyze(operation = 'analyze') {
-  const revision = generation;
+  const revision = generation, tolerance = edgeTolerance;
   try {
     const current = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
     worker = current;
     const finish = (reply) => {
-      if (revision !== generation || worker !== current || reply?.generation !== revision) return;
+      if (revision !== generation || worker !== current || reply?.generation !== revision || (reply.operation && reply.operation !== operation)) return;
+      if (reply.ok && operation === 'robustness' && reply.result?.edgeTolerance !== tolerance) return;
       clearTimeout(deadline); current.terminate(); worker = null;
       if (reply.ok) {
-        if (operation === 'rearrange') { rearrangement = reply.result; rearrangementError = ''; rearrangementBusy = false; }
+        if (operation === 'robustness') { robustness = reply.result; robustnessError = ''; robustnessBusy = false; }
+        else if (operation === 'rearrange') { rearrangement = reply.result; rearrangementError = ''; rearrangementBusy = false; }
         else result = reply.result;
+      } else if (operation === 'robustness') {
+        robustnessError = `${reply.error?.code ?? 'ANALYSIS_ERROR'}：${reply.error?.message ?? '无法读取计算结果。'}`; robustnessBusy = false;
       } else if (operation === 'rearrange') {
         rearrangementError = `${reply.error?.code ?? 'ANALYSIS_ERROR'}：${reply.error?.message ?? '无法读取计算结果。'}`; rearrangementBusy = false;
       } else analysisError = `${reply.error?.code ?? 'ANALYSIS_ERROR'}：${reply.error?.message ?? '无法读取计算结果。'}`;
@@ -84,9 +110,17 @@ function analyze(operation = 'analyze') {
     current.onmessage = ({ data }) => finish(data);
     current.onerror = (event) => { event.preventDefault(); finish({ generation: revision, error: { message: '计算线程未能运行；请检查程序文件后重试。' } }); };
     current.onmessageerror = () => finish({ generation: revision, error: { message: '计算线程返回了无法读取的数据。' } });
-    deadline = setTimeout(() => finish({ generation: revision, error: { code: 'TIMEOUT', message: `${operation === 'rearrange' ? '重摆搜索' : '路线计算'}超过 15 秒，已停止。` } }), 15000);
-    current.postMessage({ generation: revision, scene: project.scene, diameter: project.diameter, operation, analysis: operation === 'rearrange' ? result : undefined });
-  } catch (error) { worker?.terminate(); worker = null; clearTimeout(deadline); if (operation === 'rearrange') { rearrangementError = error.message; rearrangementBusy = false; } else analysisError = error.message; render(); }
+    deadline = setTimeout(() => finish({ generation: revision, error: { code: 'TIMEOUT', message: `${operation === 'rearrange' ? '重摆搜索' : operation === 'robustness' ? '边界偏移检查' : '路线计算'}超过 15 秒，已停止。` } }), 15000);
+    current.postMessage({ generation: revision, scene: project.scene, diameter: project.diameter, operation,
+      edgeTolerance: operation === 'robustness' ? tolerance : undefined,
+      analysis: operation === 'rearrange' || operation === 'robustness' ? result : undefined });
+  } catch (error) {
+    worker?.terminate(); worker = null; clearTimeout(deadline);
+    if (operation === 'robustness') { robustnessError = error.message; robustnessBusy = false; }
+    else if (operation === 'rearrange') { rearrangementError = error.message; rearrangementBusy = false; }
+    else analysisError = error.message;
+    render();
+  }
 }
 function svgNode(name, attributes = {}, text) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -173,6 +207,47 @@ function inspect() {
   element('size-fields').hidden = endpoint; element('movable-field').hidden = endpoint;
   element('edit-movable').disabled = endpoint; element('edit-movable').checked = !endpoint && object.movable; element('delete').disabled = endpoint;
 }
+function renderRobustness() {
+  element('edge-tolerance').value = edgeTolerance * 100;
+  element('edge-tolerance-output').textContent = `±${number(edgeTolerance * 100)} cm`;
+  element('robustness').disabled = !result || robustnessBusy || rearrangementBusy;
+  element('robustness').textContent = robustnessBusy ? '正在检查边界偏移…' : robustness ? '重新检查边界偏移' : '检查边界偏移';
+  element('cancel-robustness').hidden = !robustnessBusy;
+  element('robustness-panel').setAttribute('aria-busy', String(robustnessBusy));
+  const selectionChanged = robustness && robustness.edgeTolerance !== edgeTolerance;
+  element('robustness-status').textContent = robustnessBusy
+    ? `正在独立搜索 ±${number(edgeTolerance * 100)} cm 的最坏边线包络；当前平面与已完成结果保留。`
+    : robustnessError ? `本次检查未完成：${robustnessError} 当前平面与已完成结果保留。`
+      : !result ? '先完成当前平面分析；本项只在点击后计算。'
+        : selectionChanged ? '所选偏移上限已改变，尚未重新计算；下方保留上次完成结果及其偏移上限。'
+          : robustness ? '已完成独立比较；结果未应用，当前图面保持原有路线与重摆预览。' : '点击后单独计算；不会改变当前平面或重摆预览。';
+  const details = element('robustness-details');
+  details.hidden = !robustness; details.replaceChildren();
+  if (!robustness) return;
+  const statuses = {
+    stable: '找到路线，最少移出数未增加',
+    'extra-removals': '找到路线，需要更多移出',
+    'grid-not-found': '本次有限图未找到路线',
+    'no-baseline-route': '原边线提案无路线，无法比较',
+    unsupported: '当前几何或工作预算不支持'
+  };
+  details.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: `上次完成结果 · ±${number(robustness.edgeTolerance * 100)} cm：${statuses[robustness.status]}` }));
+  details.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: robustness.explanation }));
+  for (const [key, label] of [['nominal', '原边线 · 最少移出提案'], ['robust', '最坏偏移包络 · 独立移出提案']]) {
+    const candidate = robustness[key], witness = candidate?.route?.found ? candidate.route : null;
+    const count = candidate?.removalCount;
+    details.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: `${label}：${count === null || count === undefined ? '未得到移出件数' : `最少移出 ${count} 件`}` }));
+    const metrics = Object.assign(document.createElement('dl'), { className: 'metrics' });
+    for (const [title, value] of [['路线长度', witness ? `${witness.length.toFixed(2)} m` : '—'], ['沿路最窄包络直径', witness ? `${(witness.clearance * 2).toFixed(2)} m` : '—']]) {
+      const metric = document.createElement('div');
+      metric.append(Object.assign(document.createElement('dt'), { textContent: title }), Object.assign(document.createElement('dd'), { textContent: value }));
+      metrics.append(metric);
+    }
+    details.append(metrics);
+    if (key === 'robust' && witness) details.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: witness.removedIds.length ? `拟移出（未应用）：${witness.removedIds.map((id) => target(project.scene, id)?.label ?? id).join('、')}。` : '此独立提案无需移出物件。' }));
+  }
+  for (const limitation of robustness.limitations) details.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: limitation }));
+}
 function render() {
   element('room-title').value = project.scene.title;
   element('room-width').value = project.scene.room.width;
@@ -188,7 +263,7 @@ function render() {
   for (const name of ['before', 'after']) { element(`view-${name}`).classList.toggle('active', view === name); element(`view-${name}`).setAttribute('aria-pressed', String(view === name)); }
   element('view-after').disabled = !result?.proposal.found; element('apply').disabled = !result?.proposal.removedIds.length;
   const canRearrange = result?.proposal.found && result.proposal.removedIds.length > 0;
-  element('rearrange').disabled = !canRearrange || rearrangementBusy;
+  element('rearrange').disabled = !canRearrange || rearrangementBusy || robustnessBusy;
   element('rearrange').textContent = rearrangementBusy ? '正在寻找室内停放位置…' : rearrangement ? '重新探索室内摆放' : '试着留在房内重摆 ↗';
   element('rearrangement-status').textContent = rearrangementBusy
     ? '检查几种物件次序、平面位置与无碰撞的拖移路线。'
@@ -206,10 +281,25 @@ function render() {
   element('drawing-status').textContent = rearrangement?.status === 'rearranged' && view === 'before'
     ? '室内方案预览 · 橙色虚线为物件平移，半透明块为新位置；绿线为保留路线（尚未应用）'
     : result ? `${view === 'after' ? '移出提案预览，尚未应用' : '现在的摆放'} · ${route() ? '当前包络下找到路线' : '此图未找到路线'}` : analysisError ? '计算已停止；当前平面仍保留' : '正在检查当前平面…';
-  inspect(); draw();
+  renderRobustness(); inspect(); draw();
 }
+function cancelRobustness(text) {
+  if (!robustnessBusy) return;
+  clearTimeout(deadline); worker?.terminate(); worker = null; robustnessBusy = false; robustnessError = text;
+}
+element('edge-tolerance').addEventListener('input', (event) => {
+  const centimetres = event.target.valueAsNumber;
+  if (!Number.isInteger(centimetres) || centimetres < 0 || centimetres > 30 || centimetres / 100 === edgeTolerance) return;
+  cancelRobustness('偏移上限已改变，已停止旧检查；请点击重新计算。');
+  edgeTolerance = centimetres / 100; render();
+});
+element('robustness').addEventListener('click', () => {
+  if (!result || worker || robustnessBusy || rearrangementBusy || drag) return;
+  robustnessBusy = true; robustnessError = ''; render(); analyze('robustness');
+});
+element('cancel-robustness').addEventListener('click', () => { cancelRobustness('已停止边界偏移检查。'); render(); });
 element('rearrange').addEventListener('click', () => {
-  if (!result?.proposal.found || !result.proposal.removedIds.length || rearrangementBusy) return;
+  if (!result?.proposal.found || !result.proposal.removedIds.length || rearrangementBusy || robustnessBusy || worker || drag) return;
   rearrangementBusy = true; rearrangement = null; rearrangementError = ''; render(); analyze('rearrange');
 });
 element('apply-rearrangement').addEventListener('click', () => {
