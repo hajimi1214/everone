@@ -10,6 +10,8 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 
 **回痕 / Hysterprint** at public/hysterprint/index.html is a local, vector-exportable discrete Preisach-type mathematical memory print (docs/HYSTERPRINT.md). One scalar drive history determines relay states; the cells are a fixed visual encoding, not material microstructure. Nearest-print inversion minimizes explicit cellwise Hamming distance over the finite relay family, not turn count or artistic worth.
 
+**同闪 / One Flash** at public/oneflash/index.html pairs stationary-ring geometric echoes with a manually chosen local mono sound score (docs/ONEFLASH.md). The ring/dust are synthetic; the historic SN 1987A distance is only an explicitly borrowed scale. This page does not model thermal IR echoes, real data or atmospheric/acoustic sound. The 4-second/Julian-year map is fixed across inclination.
+
 **一格之外 / One Pixel** at public/onepixel/index.html is a fictional science-map reading experiment (docs/ONEPIXEL.md). **相织 / Phaseweave** at public/phaseweave/index.html locally sculpts synthetic material or a user-selected mono WAV loop (docs/PHASEWEAVE.md); PCM/float import does not resample, and numerical single-loop magnitude preservation is not full-recording preservation, short-time spectrum, equal perceived loudness, subjective listening evidence or a hearing-safety claim.
 
 - Use native browser ES modules and a dependency-free Node static server. No build step.

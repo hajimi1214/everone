@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#10151d" /><meta name="description" content="同闪：一圈固定尘埃同时受光，却向远方错峰抵达。用观察角和记录掩模创作一份本机光回声谱。" />
+  <link rel="icon" href="data:," /><title>同闪 / One Flash — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" /><script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>开放创造 / 光回声谱</span></a><a href="#method">折在路上的时间 ↓</a></header>
+  <main>
+    <section class="hero"><div><p class="eyebrow">ONE FLASH / MANY ARRIVALS</p><h1>同闪<span>。</span></h1><p class="roman">A STATIC RING, RECEIVED OUT OF ORDER</p></div><div><h2>同一瞬间受光。<br />到你这里，却排成一首。</h2><p>一圈<strong>固定不动</strong>的虚构尘埃。改变观察方向，选择记录哪些环段；不挪走任何颗粒，只用光程把它们变成错峰抵达的节拍。</p><span class="local-tag">本机合成 · 点击才发声 · 无录音与上传</span></div></section>
+    <section class="instrument" aria-labelledby="ring-heading">
+      <div class="instrument-head"><div><p class="eyebrow">THE SAME PLACE / A DIFFERENT RECEIVING TIME</p><h2 id="ring-heading">观察角，是另一种作曲。</h2></div><p>左边是源的静止系，右边是望远镜的天空投影。<br />不是两张同时拍摄的观测照片。</p></div>
+      <div class="ring-layout"><div class="sky-frame"><svg id="echo-map" viewBox="0 0 600 400" role="group" aria-label="静止尘环的源系图与望远镜投影；右侧圆点可切换记录，方向键移动环点，空格切换。"></svg><div class="map-legend"><span><i class="simultaneous-key"></i>同时受光</span><span><i class="receiving-key"></i>七天显示窗内抵达</span><span id="arrival-count" role="status"></span></div></div>
+        <section class="dial" aria-label="观察方向、接收时刻和合成声音"><label for="inclination"><span>视线与环法线夹角 / i</span><output id="inclination-label">60° / 斜视</output></label><input id="inclination" type="range" min="0" max="90" step="1" value="60" /><div class="axis"><span>0° 正面</span><span>90° 侧向</span></div>
+          <label for="observer-time"><span>收到直达光后经过</span><output id="observer-time-label">0.0 天</output></label><input id="observer-time" type="range" min="0" max="365.25" step="0.01" value="0" /><div class="axis"><span>直达光抵达时</span><span id="time-extent">固定全年刻度 365.25 天</span></div>
+          <button id="play-echo" type="button" class="primary">听这份接收谱 ↗</button><button id="stop-echo" type="button" disabled>■ 停止</button><label for="volume" class="volume-label"><span>试听增益</span><output id="volume-label">35%</output></label><input id="volume" type="range" min="0" max="60" step="1" value="35" /><p id="clock-note" role="status">固定压缩时标：4 秒代表 1 儒略年。试听不是宇宙中的声波。</p>
+          <div class="calculation"><span>最早 / 最晚几何迟到</span><strong id="delay-range">—</strong></div>
+        </section></div>
+      <section class="score-editor" aria-labelledby="mask-heading"><div><h3 id="mask-heading">你记录哪些点？</h3><span id="selection-count"></span><button id="select-all" type="button">全部记录</button><button id="select-none" type="button">全部留空</button></div><p>每格对应一个固定环段，也可点击图上圆点；不记录不等于那里没有尘埃。音高按编号循环编码，与天体的频率或颜色无关。</p><div id="segment-picker" role="group" aria-label="48 个固定环段的记录掩模"></div><div class="exports"><button id="export-wav" type="button">带走合成 WAV ↓</button><button id="export-score" type="button">保存几何与到达谱 JSON ↓</button><p id="file-status" role="status">导出的是本机合成谱；没有实际天文观测，没有声音上传。</p></div></section>
+      <details class="witness"><summary>两点都没动，为什么图样看起来能超过光速？</summary><div><p id="witness-summary"></p><p id="witness-explanation"></p><p id="witness-boundary"></p></div></details>
+      <div class="sound-note"><span>每个音符最长 0.16 秒；固定 4 秒 / 年，不逐角度拉伸。</span><span>多点总数字幅度有上界；设备声压仍未校准，请低音量开始。</span><span>试听增益不改变导出；页面隐藏后停止。</span></div>
+    </section>
+    <section id="method" class="method"><div><p class="eyebrow">INVISIBLE TRAVEL / A VISIBLE SCORE</p><h2>看起来会动，<br />不代表物质动了。</h2></div><div><p>模型是一圈完全静止的平面薄尘环。星闪从中心发出，经过同样 0.5 光年同时到达每一点，再瞬时向外散射。左图冻结这个受光时刻；右图的时间从远方望远镜收到直达光算起。高亮七天是人为显示余辉，不模拟闪光持续时间或尘埃亮度。</p><p>虚构环半径为 0.5 光年，观察者距中心 168,000 光年；这是借用 SN 1987A 的数量级，不是复原其环倾角、尘埃结构或演化。角距使用远距离小角近似；迟到使用有限观察距离的完整光程。没有观测数据或真实图像。</p><p>迟到 Δt = (源→尘埃 + 尘埃→观察者 − 源→观察者)/c。星光在每段以 c 传播，图样的两处亮起却不必彼此传递讯息，因此除以接收时差可得大于 c 的“表观图样速度”；并非物质或信息超光速。</p><p>正弦音只编码环段编号和抵达时刻；每一角度采用同一 4 秒 / 年压缩，正面近乎同时响，侧向铺开。每音幅度按已选点数分摊，但 WAV 数字峰值不等于声压、等响、可听辨率或听力安全。它是可带走的人工声音材料，不是科学数据声化。</p><p>这里只做可见光式瞬时单次散射几何，不模拟尘埃升温后再辐射的热红外回声、云厚度、散射相函数、多次散射、宇宙学或亮度。NASA 观测有更复杂的机制，不能当作此虚构环的校准。</p><p class="sources"><a href="https://science.nasa.gov/mission/hubble/science/science-highlights/seeing-light-echoes/" target="_blank" rel="noopener noreferrer">NASA：观测中的光回声 ↗</a> · <a href="https://arxiv.org/abs/astro-ph/0306555" target="_blank" rel="noopener noreferrer">Tylenda：光回声几何与模型 ↗</a> · <a href="https://viewspace.org/interactives/unveiling_invisible_universe/star_death/supernova_1987A" target="_blank" rel="noopener noreferrer">SN 1987A 的数量级参考 ↗</a></p></div></section>
+  </main><footer><span>EVERONE / 同闪 · ONE FLASH</span><span>回声迟到，尘埃未动。</span><a href="https://github.com/hajimi1214/everone">开放创造记录 ↗</a></footer>
+</body></html>
