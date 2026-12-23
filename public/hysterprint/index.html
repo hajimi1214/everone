@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#eee8dc" /><meta name="description" content="回痕：用驱动的往返刻一张数字记忆版画。输入归来，印面未必归来。本机创作与 SVG 导出。" />
+  <link rel="icon" href="data:," /><title>回痕 / Hysterprint — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" /><script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a href="../index.html" class="brand">EVERONE <span>开放创造 / 数字版画</span></a><a href="#method">它如何记住 ↓</a></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">A MARK MADE OF THE WAY BACK</p><h1>回<span>痕</span>。</h1><p class="roman">HYSTERPRINT / HISTORY AS A BRUSH</p></div><div><h2>输入可以回来。<br />走过的路，还在里面。</h2><p>用一个滑杆给一群小开关留下不同的往返。<br />不画每一格，画它们经历的历史。<br />印面留在本机，也可以带走。</p></div></section>
+    <div class="studio">
+      <section class="paper-frame" aria-labelledby="print-title">
+        <div class="frame-title"><h2 id="print-title">此刻的印面</h2><span id="print-meta">528 个记忆单元</span></div>
+        <svg id="print" viewBox="0 0 640 640" role="img" aria-label="由各单元记忆状态生成的版画；空白是关闭，墨色是开启。"></svg>
+        <div class="caption"><span>一根输入线 / 不止一个结果</span><strong id="active-count">0 / 528</strong></div>
+        <div id="target-compare" class="target-compare" hidden><div><strong>红边＝这张图无法由一个驱动复制</strong><span id="target-on-count"></span></div><svg id="target-wish" viewBox="0 0 640 640" role="img" aria-label="目标草图，与最近可达印面相比较；阈值网格外没有单元。"></svg></div>
+        <p id="preview-note" class="preview-note" hidden>正在预览这一笔；松开滑杆后才会记入路径，导出暂锁。</p>
+      </section>
+      <section class="controls" aria-label="记忆版画编辑台">
+        <p class="eyebrow">01 / DRIVE THE HISTORY</p><h2>向前，往返，留下。</h2>
+        <label class="drive-label" for="drive"><span>无量纲驱动 / u</span><output id="drive-label">−1.00</output></label>
+        <input id="drive" class="drive" type="range" min="-100" max="100" step="1" value="-100" />
+        <div class="axis"><span>−1 / 全关端</span><span>+1 / 全开端</span></div>
+        <p id="stroke-status" class="status" role="status">从全关端开始；移动滑杆，松开时落下这一笔。</p>
+        <div class="actions"><button id="undo" disabled type="button">撤回一笔</button><button id="erase" type="button">降到全关端</button><button id="gesture" type="button">试走一段嵌套往返 ↗</button></div>
+        <section class="target-section" aria-labelledby="target-title"><p class="eyebrow">INVERSE MEMORY / FIND A PATH</p><h3 id="target-title">先画想要的印，再寻找来路。</h3><p>共同输入无法任意开关每一格。编辑目标草图，求出这个有限模型里逐格差异最少的可达印面及其路径。</p><div class="actions"><button id="target-edit" type="button" aria-pressed="false">从当前印面编辑目标</button><button id="target-checker" type="button">给一张棋盘目标</button></div><div id="target-tools" hidden><p>在左侧点按或拖过格子。按住后首次遇到的格子会统一涂成墨色或空白；重复路过不反转。</p><div class="target-coordinate"><label>阈值列 X<input id="target-x" type="number" min="1" max="32" value="16" /></label><label>阈值行 Y<input id="target-y" type="number" min="1" max="32" value="8" /></label><button id="target-toggle" type="button">翻转这格</button></div><div class="actions"><button id="target-fit" type="button" class="primary">寻找最近的可达印面</button><button id="target-close" type="button">回到当前作品</button></div></div><p id="target-status" role="status">求解不改当前作品；采用前仍保留原路径。</p><div class="actions"><button id="target-apply" type="button" disabled>采用这个印面与路径</button><button id="target-restore" type="button" disabled>撤销整次采用</button></div></section>
+        <section class="stamp-section" aria-labelledby="stamp-title"><div class="stamp-heading"><h3 id="stamp-title">留一个印记，再回来。</h3><button id="stamp" type="button">记住这一张</button></div><p>记住后可继续创作。回到相同的输入，不保证回到相同的印面。</p><div id="stamp-empty" class="empty">尚无印记；比较只在你主动留下后出现。</div><div id="stamp-result" hidden><svg id="stamp-image" viewBox="0 0 640 640" role="img" aria-label="先前主动保留的参考印面"></svg><div><p id="stamp-comparison"></p><button id="return-input" type="button">回到印记的输入值</button></div></div></section>
+        <div class="style-controls"><label>墨色<select id="palette"><option value="carbon">碳墨 / 深灰</option><option value="indigo">靛蓝 / 深浅</option><option value="copper">铜绿 / 赤褐</option></select></label><label>印面编排<select id="layout"><option value="scatter">散印 / 固定置换</option><option value="threshold">阈值面 / 三角阵列</option></select></label></div>
+        <section class="exports"><span class="eyebrow">02 / TAKE THE WORK WITH YOU</span><div><button id="export-svg" class="primary" type="button">带走 SVG 版画 ↓</button><button id="export-json" type="button">保存可续作 JSON ↓</button></div><label class="file-label">续作文件 <input id="import-json" type="file" accept=".json,application/json" /></label><p id="file-status" role="status">没有上传、账号或自动保存。关闭页面前请主动保存。</p></section>
+      </section>
+    </div>
+    <section class="path-panel"><div><p class="eyebrow">THE PATH IS PART OF THE PRINT</p><h2>一张印面里的往返。</h2></div><div><svg id="drive-path" viewBox="0 0 800 150" role="img" aria-label="已提交的无量纲驱动序列；横轴为笔序，不代表时间或速度。"></svg><p id="path-caption">0 笔 / 起点 −1；横轴是落笔序号，不是时间。</p></div></section>
+    <details id="method"><summary>不是材料预测，也不是新的滞回理论。</summary><div><p>32 × 32 阈值面中有 528 个独立开关。每个开关有低阈值 β 与高阈值 α；向上越过 α 才开启，向下碰到 β 才关闭，中间保留过去。相同输入因此可以带着不同状态。这是经典离散 Preisach 型速率无关模型，不是新算法；现实材料不必遵循它。</p><p>“散印”只是把阈值单元固定重排在 23 × 23 格画纸上，位置没有物理含义；改墨色或编排不改状态。SVG 包含当前矢量印面和复算元数据；JSON 保存驱动序列，可在本页导入续作。输入只有一根，全体开关不能独立随意绘制；看似丰富的散印仍受共同输入限制。</p><p>“降到全关端”是施加 −1 并留下记录，不是删除历史；“撤回一笔”才撤掉最后记录。参考印记只在本页保留，不随 JSON 保存。预设往返明确由程序施加，不是此前的访客创作。没有参与者体验或艺术价值的实证结论。</p><p><a href="https://hess.copernicus.org/articles/25/1993/2021/" target="_blank" rel="noopener noreferrer">独立继电器与 Preisach 模型 ↗</a> · <a href="https://arxiv.org/abs/1810.08587" target="_blank" rel="noopener noreferrer">材料中的记忆 / 既有研究 ↗</a></p></div></details>
+  </main><footer><span>EVERONE / 回痕 · HYSTERPRINT</span><span>历史不是说明，是这张画的材料。</span><a href="https://github.com/hajimi1214/everone">开放创造记录 ↗</a></footer>
+</body>
+</html>

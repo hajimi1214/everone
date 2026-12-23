@@ -1,6 +1,18 @@
 # Creation journal
 
-## Resume snapshot / 下游 · Downstream
+## Current snapshot / 回痕 · Hysterprint
+
+回痕 / Hysterprint is an in-progress local printmaking instrument built on a deliberately bounded Preisach relay model. It has 528 stateful threshold cells, a scalar drive, committed reversal strokes, a named program-generated nested loop, genuinely pinned vector-print state plus ink/layout, exact Hamming-nearest target inverse, undo, SVG metadata export, and replayable JSON. No print or program gesture is described as user-created until an actual person creates it. The mathematical engine, inverse matcher and detachable JSON/SVG layers have focused tests.
+
+The inverse matcher is a concrete algorithmic continuation: valid final state is a monotone cutoff sequence; its dynamic program finds the exact minimum cellwise mismatch within that finite relay state family, not the fewest input moves. Four-cell reachability was independently enumerated with endpoint and midpoint drives; all 16 resulting states equal the admissible cutoff ideals, and brute-force comparison of all 1024 target masks checks every DP result. The 32×32 checkerboard is 253/528 cells from the nearest reachable imprint with a 13-stroke witness. On a seeded random target the result is 235/528 with a relaxed-row lower bound of 180 and a 9-stroke witness. These are engine/model results, not visitor evidence. The scannable file format and current print are detached; failed import retains present work.
+
+In the local browser, one slider history returned to -0.50 but left 176/528 cells different from a pinned reference. The captured stamp preserves palette and layout after changes. The binary checkerboard target was shown beside the fitted print: 264 black targets, a nearest reachable model print with 315 active cells, and 253 marked disagreements, with a 13-stroke path. Adopting and undoing restored the previous print. Editing one threshold cell invalidated the candidate without touching the original path. Focused Hysterprint tests pass 25/25; the full repository suite passes 544/544. Offline shell includes every Hysterprint runtime asset at fingerprint 48d96c53cd6c. The live Pages route is not yet deployed. The remaining check is public route, then its actual rendered inverse workflow. Existing untracked Commonshade sampling research remains outside the release.
+
+## Prior validated snapshot / 下游 · Downstream
+
+The 40×22 handoff river at public/downstream/index.html is published. Its finite integer water ledger closes exactly in the chosen grid rules; no real river, geology, flood or actual participant is inferred. Users can move existing sand, pass the versioned JSON by hand, and replay prior states from a recorded initial bed/water; inconsistent states are refused, though JSON is not authenticated. Commit fa979b7 is live, passed 519/519 tests, and the public browser showed actual sand, water and historical playback with no application console errors. Replay is a self-contained local action, not proof that any visitor handed the file onward.
+
+## Historical development note / Downstream
 
 Downstream now has a concrete 40 × 22 integer sandbed/water engine and local browser instrument. A world starts with no participant history. Real hand-carried JSON preserves its terrain and actual grid-action ledger; the UI never verifies identities. A sample three-event state (one 1-grain transfer plus two water steps) exported and reimported as 13,767 bytes with 11,440 total soil and two stored water units. A malformed file left the imported scene unchanged. Source-cell arrows, destination selection and the sand handoff are operational. Browser checks used synthetic state, not other people.
 

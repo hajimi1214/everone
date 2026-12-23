@@ -1,4 +1,4 @@
-const VERSION = '54aff8973698';
+const VERSION = '48d96c53cd6c';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -24,6 +24,12 @@ const ASSETS = [
   './engine/windows.mjs',
   './engine/zone-pattern.mjs',
   './engine/zone-continuity.mjs',
+  './hysterprint/app.mjs',
+  './hysterprint/engine.mjs',
+  './hysterprint/index.html',
+  './hysterprint/inverse.mjs',
+  './hysterprint/session.mjs',
+  './hysterprint/styles.css',
   './downstream/app.mjs',
   './downstream/index.html',
   './downstream/river.mjs',
