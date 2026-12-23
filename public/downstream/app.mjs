@@ -5,6 +5,7 @@ import {
   RIVER_WIDTH,
   createWorld,
   moveSand,
+  replayWorld,
   stepWorld,
   totalSoil,
   totalWater
@@ -20,6 +21,8 @@ let timer = null;
 let hasImportedWorld = false;
 let importedEventCount = 0;
 let gridCells = null;
+let viewWorld = null;
+let historyPosition = 0;
 let waterInTotal = 0;
 let waterOutTotal = 0;
 
@@ -71,6 +74,7 @@ function originText() {
 
 function updateMap() {
   const map = element('river-map');
+  const displayedWorld = viewWorld ?? world;
   if (gridCells === null) {
     gridCells = [];
     for (let z = 0; z < RIVER_HEIGHT; z += 1) {
@@ -84,8 +88,8 @@ function updateMap() {
   }
   for (const cell of gridCells) {
     const point = cell.point;
-    const bed = world.bed[indexOf(point)];
-    const depth = world.water[indexOf(point)];
+    const bed = displayedWorld.bed[indexOf(point)];
+    const depth = displayedWorld.water[indexOf(point)];
     const isLiftedFrom = lifted !== null && lifted.from.x === point.x && lifted.from.z === point.z;
     const isSelected = selectedCell !== null && selectedCell.x === point.x && selectedCell.z === point.z;
     const isActive = activeCell.x === point.x && activeCell.z === point.z;
@@ -106,22 +110,37 @@ function updateMap() {
 }
 
 function render() {
-  const inside = world.water.reduce((sum, amount) => sum + amount, 0);
+  const displayedWorld = viewWorld ?? world;
+  const reviewing = viewWorld !== null || historyPosition !== world.history.length;
+  const waterTotals = viewWorld === null
+    ? { entered: waterInTotal, exited: waterOutTotal }
+    : waterHistoryTotals(viewWorld);
+  const inside = displayedWorld.water.reduce((sum, amount) => sum + amount, 0);
   element('water-inside').textContent = inside.toLocaleString();
-  element('water-entered').textContent = waterInTotal.toLocaleString();
-  element('water-exited').textContent = waterOutTotal.toLocaleString();
-  element('sand-in-hand').textContent = String(lifted?.units ?? 0);
-  element('model-clock').textContent = world.tick === 0 ? '尚未走水' : '第 ' + world.tick.toLocaleString() + ' 步';
+  element('water-entered').textContent = waterTotals.entered.toLocaleString();
+  element('water-exited').textContent = waterTotals.exited.toLocaleString();
+  element('sand-in-hand').textContent = String(viewWorld === null ? lifted?.units ?? 0 : 0);
+  element('model-clock').textContent = displayedWorld.tick === 0 ? '尚未走水' : '第 ' + displayedWorld.tick.toLocaleString() + ' 步';
   element('world-origin').textContent = originText();
   element('handoff-preview').hidden = world.history.length === 0;
+  element('handoff-button').disabled = reviewing;
   const amount = Number(element('sand-amount').value);
   const selectedSoil = selectedCell === null ? 0 : world.bed[indexOf(selectedCell)];
-  element('scoop-sand').disabled = Boolean(timer) || selectedCell === null || selectedSoil < amount;
-  element('drop-sand').disabled = Boolean(timer) || lifted === null || selectedCell === null;
-  element('cancel-scoop').disabled = lifted === null;
-  element('step-water').disabled = Boolean(timer);
+  element('scoop-sand').disabled = Boolean(timer) || reviewing || selectedCell === null || selectedSoil < amount;
+  element('drop-sand').disabled = Boolean(timer) || reviewing || lifted === null || selectedCell === null;
+  element('cancel-scoop').disabled = lifted === null || Boolean(timer);
+  element('step-water').disabled = Boolean(timer) || reviewing;
   element('toggle-river').textContent = timer ? '■ 先停下河流' : '▷ 让河继续流';
+  element('toggle-river').disabled = !timer && reviewing;
   element('toggle-river').setAttribute('aria-pressed', String(Boolean(timer)));
+  element('history-position').max = String(world.history.length);
+  element('history-position').value = String(historyPosition);
+  element('history-position').disabled = world.history.length === 0;
+  element('history-replay').disabled = world.history.length === 0;
+  element('history-live').disabled = !reviewing;
+  element('history-position-label').textContent = reviewing
+    ? '回看第 ' + historyPosition + ' / ' + world.history.length + ' 个事件'
+    : '现时 · ' + world.history.length + ' 个模型事件';
   updateMap();
 }
 
@@ -133,6 +152,7 @@ function stopFlow() {
 function addWaterStep() {
   const result = stepWorld(world, { inflow: 1 });
   world = result.world;
+  viewWorld = null; historyPosition = world.history.length;
   waterInTotal += result.ledger.inflow;
   waterOutTotal += result.ledger.outflow;
   element('river-status').textContent = '第 ' + result.ledger.tick + ' 步：入口 +' + result.ledger.inflow
@@ -142,8 +162,14 @@ function addWaterStep() {
 }
 
 function selectMapCell(point, { focus = false } = {}) {
+  if (viewWorld !== null || historyPosition !== world.history.length) {
+    element('history-status').textContent = '当前显示的是河流历史，不能改动这张截图；回到最末位置后才可接手。';
+    return;
+  }
   selectedCell = { x: point.x, z: point.z };
   activeCell = { ...selectedCell };
+  element('cell-column').value = String(point.x + 1);
+  element('cell-row').value = String(point.z + 1);
   render();
   if (focus) {
     element('river-map').querySelector('[data-x="' + point.x + '"][data-z="' + point.z + '"]')?.focus({ preventScroll: true });
@@ -151,7 +177,7 @@ function selectMapCell(point, { focus = false } = {}) {
 }
 
 function handoff() {
-  if (world.history.length === 0) return;
+  if (world.history.length === 0 || viewWorld !== null || historyPosition !== world.history.length) return;
   const content = JSON.stringify(world, null, 2);
   const blob = new Blob([content], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -172,9 +198,10 @@ async function importHandoff(event) {
     totalSoil(candidate);
     totalWater(candidate);
     const carriedEvents = candidate.history.length;
+    const recovered = replayWorld(candidate);
     const ledgerTotals = waterHistoryTotals(candidate);
     stopFlow();
-    world = candidate;
+    world = recovered; viewWorld = null; historyPosition = carriedEvents;
     hasImportedWorld = true; importedEventCount = carriedEvents; lifted = null;
     waterInTotal = ledgerTotals.entered; waterOutTotal = ledgerTotals.exited;
     element('river-status').textContent = '已接住包含 ' + carriedEvents + ' 个模型事件的河。模型会核对记录连续性，但不核验编辑者身份。';
@@ -189,6 +216,16 @@ element('river-map').addEventListener('click', (event) => {
   const cell = event.target.closest('.map-cell');
   if (!cell) return;
   selectMapCell({ x: Number(cell.dataset.x), z: Number(cell.dataset.z) }, { focus: true });
+});
+
+element('select-cell').addEventListener('click', () => {
+  const x = Number(element('cell-column').value) - 1;
+  const z = Number(element('cell-row').value) - 1;
+  if (!Number.isInteger(x) || !Number.isInteger(z) || x < 0 || x >= RIVER_WIDTH || z < 0 || z >= RIVER_HEIGHT) {
+    element('river-status').textContent = '列应为 1–40 的整数，行应为 1–22 的整数；没选出格点。';
+    return;
+  }
+  selectMapCell({ x, z }, { focus: true });
 });
 
 element('river-map').addEventListener('keydown', (event) => {
@@ -217,7 +254,7 @@ element('river-map').addEventListener('keydown', (event) => {
 
 element('sand-amount').addEventListener('change', render);
 element('scoop-sand').addEventListener('click', () => {
-  if (selectedCell === null) return;
+  if (selectedCell === null || viewWorld !== null || historyPosition !== world.history.length) return;
   const amount = Math.min(Number(element('sand-amount').value), world.bed[indexOf(selectedCell)]);
   if (amount < 1) { element('river-status').textContent = '这里没有可取出的沙。选择另一格，或降低搬运量。'; return; }
   lifted = { from: { ...selectedCell }, units: amount };
@@ -226,9 +263,10 @@ element('scoop-sand').addEventListener('click', () => {
 });
 
 element('drop-sand').addEventListener('click', () => {
-  if (lifted === null || selectedCell === null) return;
+  if (lifted === null || selectedCell === null || viewWorld !== null || historyPosition !== world.history.length) return;
   try {
     world = moveSand(world, { from: lifted.from, to: selectedCell, units: lifted.units });
+    viewWorld = null; historyPosition = world.history.length;
     element('river-status').textContent = '实际挖出并移走 ' + lifted.units + ' 格沙；来自第 '
       + (lifted.from.x + 1) + ' 列，放到第 ' + (selectedCell.x + 1) + ' 列。沙床总量仍为 ' + world.soilTotal + '。';
     lifted = null;
@@ -246,6 +284,7 @@ element('cancel-scoop').addEventListener('click', () => {
 
 element('step-water').addEventListener('click', addWaterStep);
 element('toggle-river').addEventListener('click', () => {
+  if (timer === null && (viewWorld !== null || historyPosition !== world.history.length)) return;
   if (timer !== null) stopFlow();
   else timer = window.setInterval(addWaterStep, 650);
   render();
@@ -253,6 +292,36 @@ element('toggle-river').addEventListener('click', () => {
 
 element('handoff-button').addEventListener('click', handoff);
 element('world-file').addEventListener('change', importHandoff);
+element('history-position').addEventListener('input', (event) => {
+  historyPosition = Number(event.target.value);
+  element('history-position-label').textContent = '准备回看第 ' + historyPosition + ' / ' + world.history.length + ' 个事件';
+  element('history-status').textContent = '位置已选定；点击“回看这一刻”后，格点才会更新为该条记录。';
+  render();
+});
+element('history-replay').addEventListener('click', () => {
+  try {
+    if (historyPosition === world.history.length) {
+      viewWorld = null;
+      element('history-status').textContent = '回到现时；可继续改动或交接。';
+    } else {
+      viewWorld = replayWorld(world, { through: historyPosition });
+      const event = viewWorld.history.at(-1);
+      element('history-status').textContent = historyPosition === 0
+        ? '回到记录起点：还没有任何可证明的参与者改动。'
+        : event.type === 'sand-move'
+          ? '回到第 ' + historyPosition + ' 个模型事件：沙从第 ' + (event.from.x + 1) + ' 列搬到第 ' + (event.to.x + 1) + ' 列，数量 ' + event.units + '。记录不证明由谁留下。'
+          : '回到第 ' + historyPosition + ' 个模型事件：入水 ' + event.inflow + '、出水 ' + event.outflow + '，账差 ' + event.residual + '。记录不证明由谁留下。';
+    }
+    render();
+  } catch (error) {
+    element('history-status').textContent = '记录回放不完整：' + error.message + ' 当前水面仍显示原位。';
+  }
+});
+element('history-live').addEventListener('click', () => {
+  viewWorld = null; historyPosition = world.history.length;
+  element('history-status').textContent = '回到现时；现在的沙床仍是接力世界当前状态。';
+  render();
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden && timer !== null) { stopFlow(); render(); } });
 window.addEventListener('pagehide', stopFlow);
 

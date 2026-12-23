@@ -22,6 +22,13 @@ function copyHistory(history) {
   }));
 }
 
+function copyOrigin(world) {
+  return {
+    initialBed: world.initialBed === undefined ? makeRiverbed() : [...world.initialBed],
+    initialWater: world.initialWater === undefined ? new Array(CELL_COUNT).fill(0) : [...world.initialWater]
+  };
+}
+
 function sumGrid(grid, label) {
   let total = 0;
   for (const value of grid) {
@@ -52,6 +59,13 @@ function validateWorld(world) {
   const soilTotal = sumGrid(world.bed, '沙床');
   const waterTotal = sumGrid(world.water, '水');
   if (soilTotal !== world.soilTotal) throw new RangeError('沙床总量与保存的土量不一致。');
+  if ((world.initialBed === undefined) !== (world.initialWater === undefined)
+    || (world.initialBed !== undefined && (!Array.isArray(world.initialBed) || world.initialBed.length !== CELL_COUNT
+      || !Array.isArray(world.initialWater) || world.initialWater.length !== CELL_COUNT
+      || sumGrid(world.initialBed, '起始沙床') !== soilTotal))) {
+    throw new RangeError('回放所需的起始状态无效或土量不一致。');
+  }
+  if (world.initialWater !== undefined) sumGrid(world.initialWater, '起始水');
   if (!Number.isSafeInteger(world.tick) || world.tick < 0 || !Array.isArray(world.history)) {
     throw new RangeError('水步数或交接历史无效。');
   }
@@ -120,6 +134,8 @@ export function createWorld({ bed = makeRiverbed(), water = new Array(CELL_COUNT
     outlet: { ...RIVER_OUTLET },
     tick: 0,
     soilTotal,
+    initialBed: [...nextBed],
+    initialWater: [...nextWater],
     bed: nextBed,
     water: nextWater,
     history: []
@@ -157,7 +173,7 @@ export function moveSand(world, { from, to, units } = {}) {
     soilBefore: totals.soilTotal,
     soilAfter: totals.soilTotal
   });
-  return { ...world, inlet: { ...world.inlet }, outlet: { ...world.outlet }, bed, water: [...world.water], history };
+  return { ...world, ...copyOrigin(world), inlet: { ...world.inlet }, outlet: { ...world.outlet }, bed, water: [...world.water], history };
 }
 
 function downstreamCell(index, bed, water) {
@@ -180,20 +196,19 @@ function downstreamCell(index, bed, water) {
   return east?.index ?? -1;
 }
 
-export function stepWorld(world, { inflow = 1 } = {}) {
-  const totals = validateWorld(world);
-  if (!Number.isSafeInteger(inflow) || inflow < 0) throw new RangeError('入口水量必须是非负整数。');
-  if (!Number.isSafeInteger(totals.waterTotal + inflow)) throw new RangeError('入口水量使总水量超出安全整数范围。');
-  const sourceWater = [...world.water];
-  const inletIndex = cellIndex(world.inlet);
+function advanceWaterState(bed, currentWater, inlet, outlet, inflow) {
+  const storedBefore = sumGrid(currentWater, '水');
+  if (!Number.isSafeInteger(storedBefore + inflow)) throw new RangeError('入口水量使总水量超出安全整数范围。');
+  const sourceWater = [...currentWater];
+  const inletIndex = cellIndex(inlet);
   sourceWater[inletIndex] += inflow;
   if (!Number.isSafeInteger(sourceWater[inletIndex])) throw new RangeError('入口水量超出安全整数范围。');
 
   const water = [...sourceWater];
-  const outletIndex = cellIndex(world.outlet);
+  const outletIndex = cellIndex(outlet);
   for (let index = 0; index < CELL_COUNT; index += 1) {
     if (index === outletIndex) continue;
-    const nextIndex = downstreamCell(index, world.bed, sourceWater);
+    const nextIndex = downstreamCell(index, bed, sourceWater);
     if (nextIndex < 0 || sourceWater[index] === 0) continue;
     water[index] -= sourceWater[index];
     water[nextIndex] += sourceWater[index];
@@ -202,29 +217,82 @@ export function stepWorld(world, { inflow = 1 } = {}) {
   const outflow = water[outletIndex];
   water[outletIndex] = 0;
   const storedAfter = sumGrid(water, '水');
-  const storedBefore = totals.waterTotal;
   const residual = storedBefore + inflow - outflow - storedAfter;
   if (residual !== 0) throw new Error('内部水账不守恒。');
+  return { water, storedBefore, outflow, storedAfter, residual };
+}
 
+export function stepWorld(world, { inflow = 1 } = {}) {
+  validateWorld(world);
+  if (!Number.isSafeInteger(inflow) || inflow < 0) throw new RangeError('入口水量必须是非负整数。');
+  const transition = advanceWaterState(world.bed, world.water, world.inlet, world.outlet, inflow);
   const tick = world.tick + 1;
   const ledger = {
     sequence: world.history.length + 1,
     type: 'water-step',
     tick,
-    storedBefore,
+    storedBefore: transition.storedBefore,
     inflow,
-    outflow,
-    storedAfter,
-    residual
+    outflow: transition.outflow,
+    storedAfter: transition.storedAfter,
+    residual: transition.residual
   };
   const nextWorld = {
     ...world,
+    ...copyOrigin(world),
     inlet: { ...world.inlet },
     outlet: { ...world.outlet },
     tick,
     bed: [...world.bed],
-    water,
+    water: transition.water,
     history: [...copyHistory(world.history), ledger]
   };
   return { world: nextWorld, ledger: { ...ledger } };
+}
+
+export function replayWorld(world, { through = world?.history?.length } = {}) {
+  const totals = validateWorld(world);
+  if (!Number.isInteger(through) || through < 0 || through > world.history.length) {
+    throw new RangeError('回看位置必须是现有历史中的非负事件序号。');
+  }
+  const start = createWorld({
+    bed: world.initialBed ?? makeRiverbed(),
+    water: world.initialWater ?? new Array(CELL_COUNT).fill(0)
+  });
+  const bed = [...start.bed];
+  let water = [...start.water];
+  let tick = 0;
+  for (let eventIndex = 0; eventIndex < through; eventIndex += 1) {
+    const event = world.history[eventIndex];
+    if (event.type === 'sand-move') {
+      const fromIndex = cellIndex(event.from);
+      const toIndex = cellIndex(event.to);
+      if (bed[fromIndex] < event.units) throw new RangeError('历史搬沙记录要求挖走不存在的沙。');
+      bed[fromIndex] -= event.units;
+      bed[toIndex] += event.units;
+      continue;
+    }
+    const transition = advanceWaterState(bed, water, world.inlet, world.outlet, event.inflow);
+    if (transition.storedBefore !== event.storedBefore || transition.outflow !== event.outflow
+      || transition.storedAfter !== event.storedAfter || transition.residual !== event.residual) {
+      throw new RangeError('历史水账无法从前一个河流状态复算。');
+    }
+    water = transition.water;
+    tick += 1;
+  }
+  if (through === world.history.length && (tick !== world.tick
+    || bed.some((amount, index) => amount !== world.bed[index])
+    || water.some((amount, index) => amount !== world.water[index]))) {
+    throw new RangeError('当前河床与水格不能由完整历史回放得到。');
+  }
+  return {
+    ...start,
+    inlet: { ...world.inlet },
+    outlet: { ...world.outlet },
+    tick,
+    soilTotal: totals.soilTotal,
+    bed,
+    water,
+    history: copyHistory(world.history.slice(0, through))
+  };
 }
