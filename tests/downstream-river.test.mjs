@@ -5,6 +5,7 @@ import {
   RIVER_WIDTH,
   createWorld,
   moveSand,
+  replayWorld,
   stepWorld,
   totalSoil,
   totalWater
@@ -122,4 +123,47 @@ test('an empty or discontinuous water history cannot claim elapsed river steps',
     residual: 0
   });
   assert.throws(() => stepWorld(discontinuousHistory), /顺序|步数/);
+});
+
+test('history scrub returns every exact sand and water state from the carried river', () => {
+  const states = [createWorld()];
+  states.push(moveSand(states.at(-1), { from: { x: 10, z: 11 }, to: { x: 13, z: 11 }, units: 2 }));
+  states.push(stepWorld(states.at(-1), { inflow: 3 }).world);
+  states.push(moveSand(states.at(-1), { from: { x: 13, z: 11 }, to: { x: 20, z: 10 }, units: 1 }));
+  states.push(stepWorld(states.at(-1), { inflow: 0 }).world);
+  const final = states.at(-1);
+  const previous = JSON.stringify(final);
+  for (let position = 0; position < states.length; position += 1) {
+    const snapshot = replayWorld(final, { through: position });
+    assert.deepEqual(snapshot, states[position]);
+    snapshot.bed[0] += 1;
+    assert.notEqual(final.bed[0], snapshot.bed[0]);
+  }
+  assert.deepEqual(replayWorld(final), final);
+  assert.equal(JSON.stringify(final), previous);
+});
+
+test('replay preserves a custom starting bed and water before any later edit', () => {
+  const bed = new Array(RIVER_WIDTH * RIVER_HEIGHT).fill(2);
+  const water = new Array(RIVER_WIDTH * RIVER_HEIGHT).fill(0);
+  water[indexOf(0, 3)] = 4;
+  const initial = createWorld({ bed, water });
+  bed[0] = 40; water[indexOf(0, 3)] = 0;
+  const changed = stepWorld(moveSand(initial, { from: { x: 4, z: 4 }, to: { x: 5, z: 4 }, units: 1 }), { inflow: 2 }).world;
+  assert.deepEqual(replayWorld(changed), changed);
+  assert.equal(replayWorld(changed, { through: 0 }).water[indexOf(0, 3)], 4);
+});
+
+test('full replay rejects a mass-preserving bed alteration that would invent an unlogged event', () => {
+  let actual = createWorld();
+  actual = moveSand(actual, { from: { x: 10, z: 11 }, to: { x: 13, z: 11 }, units: 1 });
+  actual = stepWorld(actual).world;
+  const altered = { ...actual, bed: [...actual.bed] };
+  altered.bed[0] += 1; altered.bed[1] -= 1;
+  assert.equal(totalSoil(altered), totalSoil(actual));
+  assert.throws(() => replayWorld(altered), /当前河床与水格/);
+  assert.deepEqual(replayWorld(actual), actual);
+  for (const through of [-1, 1.25, actual.history.length + 1]) {
+    assert.throws(() => replayWorld(actual, { through }), RangeError);
+  }
 });

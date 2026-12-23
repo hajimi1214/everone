@@ -12,6 +12,8 @@ The core route uses one integer water inlet, adjacent grid-surface comparisons, 
 
 **Previous release result:** `9fe1796` is pushed to main. The hosted Downstream page and its engine now return 200; its browser run recorded a real in-memory sand transfer plus one input/ledger-checked water step, produced a two-event export, and displayed no console errors. The release’s complete suite passes `516/516`; service-shell fingerprint is `0d0cd63c69e4`. No actual cross-person handoff or user-value evidence exists; the public prototype is real, anonymous and manually carried, not a collaboration claim.
 
+**Replay deployment verified:** commit fa979b7 is pushed. The hosted page, UI module and river engine all return HTTP 200; the replay timeline, coordinate grid and replayWorld appear in live files. The live browser showed the post-sand frame (source 3 → 2; target 3 → 4), then post-water state (one entered/stored unit), disabled edits in a prior state, restored live editing, and no application console errors. The offline-aware suite passes 519/519 with fingerprint 54aff8973698. This validates a self-contained interaction, not the value of a real person handing a river file onward.
+
 ## Completed release record / 相织 · Phaseweave
 
 
