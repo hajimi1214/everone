@@ -179,11 +179,14 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const oneflashFiles = (await readdir(path.join(publicRoot, 'oneflash'), { withFileTypes: true }))
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'oneflash/' + entry.name);
-  const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles].sort();
+  const skyturnFiles = (await readdir(path.join(publicRoot, 'skyturn'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'skyturn/' + entry.name);
+  const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles].sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
   assert.deepEqual(manifestedModules, productionModules, 'manifest must cover every production module, including offline.mjs');
-  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html', 'phaseweave/index.html', 'phaseweave/styles.css', 'downstream/index.html', 'downstream/styles.css', 'hysterprint/index.html', 'hysterprint/styles.css', 'oneflash/index.html', 'oneflash/styles.css'].sort());
+  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html', 'phaseweave/index.html', 'phaseweave/styles.css', 'downstream/index.html', 'downstream/styles.css', 'hysterprint/index.html', 'hysterprint/styles.css', 'oneflash/index.html', 'oneflash/styles.css', 'skyturn/index.html', 'skyturn/styles.css'].sort());
   assert.ok(!manifestFiles.includes('sw.js'), 'the worker must not hash or cache itself');
   assert.ok(worker.ASSETS.includes('./'), 'root alias must remain available for offline navigation');
   assert.ok(manifestFiles.includes('offline.mjs'));

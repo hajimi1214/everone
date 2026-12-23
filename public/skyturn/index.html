@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#111e24" /><meta name="description" content="换天：以真实飞蛾实验的群体朝向，撤换星空、磁场与光谱。记录来自论文；没有测量的组合不由动画补写。" />
+  <link rel="icon" href="data:," /><title>换天 / Sky Turn — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" /><script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a href="../index.html" class="wordmark">EVERONE <span>独立作品 / 观测而非轨迹</span></a><a href="#source-notes">打开记录本 ↙</a></header>
+  <main>
+    <section class="hero"><div><p class="eyebrow">A DIFFERENT SKY. NOT AN INVENTED ANSWER.</p><h1>换天<span>。</span></h1><p class="subtitle">SKY TURN / 一只飞蛾如何知道方向</p></div><div class="hero-copy"><h2>拿走一条线索。<br />别替它补写答案。</h2><p>博贡蛾会随季节迁徙。研究者把它们系留在原地，让星空转向、让磁场改变。这不是一次飞行重演：你切换的是<strong>实验条件</strong>，看到的是论文报告的<strong>群体朝向</strong>。</p><p class="local-tag">本机交互 · 真实论文汇总 · 不上传任何选择</p></div></section>
+    <section class="workbench" aria-labelledby="workbench-title">
+      <div class="section-head"><div><p class="eyebrow">REMOVE A CUE / KEEP THE EVIDENCE</p><h2 id="workbench-title">让证据决定指针。</h2></div><p>先试：近零磁场下，把春季星图转过半圈。<br />朝向会变，未收录的格子不会凭空长出结果。</p></div>
+      <div class="bench-grid">
+        <div class="plate">
+          <div class="plate-head"><span>实验场 / SCHEMATIC</span><span id="record-tag"></span></div>
+          <svg id="compass" viewBox="0 0 540 500" role="img" aria-label="论文群体朝向与条件示意"></svg>
+          <div class="plate-legend"><span><i class="current-key"></i>当前群体均向</span><span><i class="pinned-key"></i>留下的参考</span></div>
+          <p class="scale-note">箭头等长，只指方向，不编码集中度、距离或显著性。星点是程序示意，不是实验星图。</p>
+          <div class="reading" aria-live="polite" aria-atomic="true"><div id="outcome"></div><p id="record-details"></p></div>
+        </div>
+        <div class="controls">
+          <label for="protocol">记录本 / 不是可互换的同一批实验</label><select id="protocol"></select>
+          <div class="control-row"><div><label for="season">迁徙季节</label><select id="season"></select></div><div><label for="spectrum">照明条件</label><select id="spectrum"></select></div></div>
+          <div class="matrix-heading"><h3>撤换哪条线索？</h3><span>行：星空 / 列：磁场</span></div>
+          <div class="matrix-scroll"><table class="matrix"><thead id="matrix-head"></thead><tbody id="matrix-body"></tbody></table></div>
+          <p class="matrix-key"><span>● 论文中收录此条件</span><span>— 此版没有该条件的记录</span></p>
+          <p id="protocol-note" class="protocol-note"></p>
+          <div class="pin-actions"><button type="button" id="pin-current">把当前留作参考 ↗</button><button type="button" id="clear-pin">清除参考</button></div>
+          <div class="comparison"><p class="eyebrow">A TRACE YOU KEPT</p><p id="pin-label"></p><strong id="difference"></strong><p id="comparison-note"></p></div>
+        </div>
+      </div>
+      <div class="presets" id="presets" aria-label="有记录可对照的实验"></div>
+      <section class="repetition" aria-labelledby="repetition-heading"><div><p class="eyebrow">DO NOT GENERALIZE ONE MISSING NEEDLE</p><h3 id="repetition-heading">去掉同样的光，不等于所有罗盘都失灵。</h3><p>2026 论文还在<strong>自然星图、近零磁场</strong>下，让同一批 56 只春季飞蛾依次经历全谱 → UV–蓝光阻断 → 全谱。三阶段都报告群体定向；不要把上面的磁场条件推广成“飞蛾不能转向”。</p></div><div id="repetition-records" class="repetition-grid"></div><p class="repetition-boundary">Chen et al. 2026 · Fig. 4b–d。三阶段分布差异检验 W = 2.561，df = 4，P = 0.634；未检出差异不是“完全相同”或等效性证明。滤光边界标签冲突见记录本。</p></section>
+      <section class="field-sweep" aria-labelledby="field-sweep-heading"><div class="section-head"><div><p class="eyebrow">DO NOT TREAT TWO MAGNETIC FLIPS AS ONE</p><h3 id="field-sweep-heading">翻转整个磁场，还是只翻磁倾角？</h3></div><p>另一实验：春季、随机星空、全谱光。保留三种确实测试过的场条件；<strong>这个三点并排是组间汇总，不是个体配对旋转。</strong></p></div><div id="field-sweep-records" class="field-sweep-grid"></div><p class="repetition-boundary">Chen et al. 2026 · Fig. 3。图中 α 直接照录，不因磁场操作而再加 180°。这里只并置三组报告均向；原图注没有为这三个条件提供可在本作品中重算的两两差异检验。</p></section>
+      <div class="takeaway"><div><h3>带走一张有出处的比较片。</h3><p>条件、数据和来源跟着箭头一起保存；空白也一起留下。没有原始飞行轨迹，没有参与者数据。</p></div><div><button type="button" id="export-svg">保存比较片 SVG ↓</button><button type="button" id="export-json">保存证据 JSON ↓</button></div></div>
+      <p id="file-status" role="status"></p>
+    </section>
+    <section class="notes" id="source-notes"><div><p class="eyebrow">WHAT THE NEEDLE CANNOT SAY</p><h2>不动的飞蛾。<br />不能填满的空白。</h2></div><div class="note-body">
+      <p>系留实验中的飞蛾能原地转向，但没有沿着屏幕上的箭头飞出一条地理路线。一个角度是一个条件下的群体汇总，不是一只“典型飞蛾”，也不是每只飞蛾都转了相同角度。春季与秋季均指澳大利亚所在的南半球。</p>
+      <p>图中不给没有明确群体定向证据的条件画方向箭头。“未检出定向”不等于证明完全随机、没有磁感或不能导航。P 值不是定向成功的概率；不同论文的统计量不能当成同一把刻度。这里不从汇总值重建个体分布，不重算检验，也不画自造的置信区间。</p>
+      <p>矩阵刻意允许选择空白。它只表示<strong>本作品收录的这份记录里没有这个条件组合</strong>，不声称全世界从未测过。跨年份、季节或照明条件的两个角度可以并置，但不能据此把差异归因给某一条线索；页面会保留这一提醒。</p>
+      <p>这些实验不提供现实地点的导航、物种监测或照明改造建议。星图的哪一部分被使用、罗盘如何整合，不能由这些箭头独自回答；尤其不能把一个滤光条件读成精确的生物波长阈值。</p>
+      <div id="source-list" class="source-list"></div>
+      <p id="wavelength-note"></p>
+      <p class="license-note">来源论文按 CC BY 4.0 开放；此处将其图注数值转录、翻译并重新设计成可操作示意，不复制星图、蛾照片或原始数据表。本站代码采用 MIT，不改变来源材料的许可。没有新导航算法或已验证学习效果的主张。</p>
+    </div></section>
+  </main>
+  <footer><span>EVERONE / 换天 · SKY TURN</span><span>观测在哪里停下，指针就在哪里停下。</span><a href="https://github.com/hajimi1214/everone">开放创造记录 ↗</a></footer>
+</body></html>

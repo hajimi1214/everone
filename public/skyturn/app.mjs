@@ -1,0 +1,355 @@
+import { bearingPoint } from './circular.mjs';
+import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_LABELS, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, PROTOCOLS, SEASON_LABELS, SKY_LABELS, SOURCES, SPECTRUM_LABELS, STAR_REPETITION } from './evidence.mjs';
+
+const element = (selector) => document.querySelector(selector);
+const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
+const gridFields = ['nulled', 'natural', 'reversed'];
+const gridSkies = ['natural', 'rotated', 'scrambled'];
+
+function html(tag, text, attributes = {}) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}
+
+function updateSelection() {
+  state.protocol = element('#protocol').value;
+  state.season = element('#season').value;
+  state.spectrum = element('#spectrum').value;
+}
+
+function renderSelectors() {
+  element('#protocol').replaceChildren(...PROTOCOLS.map(protocol => html('option', protocol.label, { value: protocol.id })));
+  const options = [
+    ['#season', SEASON_LABELS, 'spring'],
+    ['#spectrum', SPECTRUM_LABELS, 'full']
+  ];
+  for (const [selector, labels, value] of options) {
+    const control = element(selector);
+    control.replaceChildren(...Object.entries(labels).map(([key, label]) => html('option', label, { value: key })));
+    control.value = value;
+  }
+}
+
+function choiceButton(sky, field) {
+  const selection = { protocol: state.protocol, season: state.season, spectrum: state.spectrum, sky, field };
+  const record = findObservation(selection);
+  const pressed = state.sky === sky && state.field === field;
+  const button = html('button', '', {
+    type: 'button', 'data-measured': String(Boolean(record)), 'aria-pressed': String(pressed),
+    'aria-label': `${SKY_LABELS[sky]}；${FIELD_LABELS[field]}；${record ? `有论文汇总记录 n=${record.count}` : '本版没有收录该条件'}`
+  });
+  button.append(html('span', record ? '● 已测' : '— 未收录'));
+  button.append(html('span', sky === 'rotated' ? '星图旋转 180°' : sky === 'scrambled' ? '星点重排' : '实验星图'));
+  if (pressed) button.setAttribute('aria-current', 'true');
+  button.addEventListener('click', () => { state.sky = sky; state.field = field; render(); });
+  return button;
+}
+
+function renderMatrix() {
+  const restoreFocus = element('#matrix-body').contains(document.activeElement);
+  const head = document.createElement('tr');
+  head.append(html('th', '星空 ↓', { scope: 'col' }));
+  for (const field of gridFields) head.append(html('th', FIELD_LABELS[field], { scope: 'col' }));
+  element('#matrix-head').replaceChildren(head);
+  const rows = gridSkies.map(sky => {
+    const row = document.createElement('tr');
+    row.append(html('th', SKY_LABELS[sky], { scope: 'row' }));
+    for (const field of gridFields) {
+      const cell = document.createElement('td');
+      cell.append(choiceButton(sky, field));
+      row.append(cell);
+    }
+    return row;
+  });
+  element('#matrix-body').replaceChildren(...rows);
+  if (restoreFocus) element('#matrix-body').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+}
+
+function pointToSvg(cx, cy, degrees, radius) {
+  const point = bearingPoint(degrees, radius);
+  return `${cx + point.x},${cy + point.y}`;
+}
+
+function svgElement(name, attributes, label) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  if (label) node.setAttribute('aria-label', label);
+  return node;
+}
+
+function svgText(svg, x, y, text, size, fill, anchor = 'middle', tracking = 0) {
+  const node = svgElement('text', { x, y, 'font-size': size, fill, 'text-anchor': anchor, 'letter-spacing': tracking });
+  node.textContent = text;
+  svg.append(node);
+}
+
+function compassArrow(svg, record, variant) {
+  if (!record || !record.orientationSupported || record.meanDegrees === null) return;
+  const centerX = 270;
+  const centerY = 264;
+  const settings = variant === 'current'
+    ? { stroke: '#edc77e', width: 5, marker: 'arrow-gold', dash: '' }
+    : { stroke: '#8fc5b6', width: 3, marker: 'arrow-mint', dash: '7 6' };
+  const arrow = svgElement('line', { x1: centerX, y1: centerY, x2: pointToSvg(centerX, centerY, record.meanDegrees, 108).split(',')[0], y2: pointToSvg(centerX, centerY, record.meanDegrees, 108).split(',')[1], stroke: settings.stroke, 'stroke-width': settings.width, 'stroke-dasharray': settings.dash, 'stroke-linecap': 'round', 'marker-end': `url(#${settings.marker})` }, `${variant === 'current' ? '当前' : '参考'}群体均向 ${record.meanDegrees} 度`);
+  svg.append(arrow);
+  const label = bearingPoint(record.meanDegrees, 147);
+  svgText(svg, centerX + label.x, centerY + label.y + 4, `${Math.round(record.meanDegrees)}°`, 15, settings.stroke);
+}
+
+function drawCompass(current, pinned) {
+  const svg = element('#compass');
+  svg.replaceChildren();
+  svg.setAttribute('aria-label', `${current?.orientationSupported ? `群体均向 ${current.meanDegrees} 度。` : current ? '当前记录未检出群体定向。' : '当前条件没有收录记录。'}${pinned?.orientationSupported ? `留下的参考均向 ${pinned.meanDegrees} 度。` : '参考没有定向箭头。'}箭头等长，不表示集中程度。图中的星星仅为示意。`);
+
+  const defs = svgElement('defs', {});
+  const makeMarker = (id, fill) => {
+    const marker = svgElement('marker', { id, viewBox: '0 0 12 12', refX: 10, refY: 6, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+    marker.append(svgElement('path', { d: 'M 0 1 L 11 6 L 0 11 z', fill }));
+    defs.append(marker);
+  };
+  makeMarker('arrow-gold', '#edc77e');
+  makeMarker('arrow-mint', '#8fc5b6');
+  svg.append(defs);
+  svg.append(svgElement('circle', { cx: 270, cy: 264, r: 202, fill: '#14252b', stroke: '#40565a', 'stroke-width': 1 }));
+  svg.append(svgElement('circle', { cx: 270, cy: 264, r: 141, fill: 'none', stroke: '#283c42', 'stroke-dasharray': '2 9' }));
+  svg.append(svgElement('circle', { cx: 270, cy: 264, r: 79, fill: 'none', stroke: '#283c42', 'stroke-dasharray': '2 9' }));
+  svg.append(svgElement('line', { x1: 270, y1: 65, x2: 270, y2: 461, stroke: '#40565a', 'stroke-width': 1 }));
+  svg.append(svgElement('line', { x1: 70, y1: 264, x2: 470, y2: 264, stroke: '#40565a', 'stroke-width': 1 }));
+
+  const stars = svgElement('g', { transform: state.sky === 'rotated' ? 'rotate(180 270 264)' : '' });
+  let seed = state.sky === 'scrambled' ? 819 : 194;
+  const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let index = 0; index < 33; index += 1) {
+    const angle = random() * Math.PI * 2;
+    const radius = Math.sqrt(random()) * 184;
+    const x = 270 + Math.cos(angle) * radius;
+    const y = 264 + Math.sin(angle) * radius;
+    stars.append(svgElement('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: index % 7 === 0 ? 2.2 : 1.2, fill: '#d4d2c4', opacity: (0.35 + random() * 0.5).toFixed(2) }));
+  }
+  svg.append(stars);
+
+  if (state.sky === 'scrambled') {
+    svg.append(svgElement('path', { d: 'M 135 148 C 208 190, 332 192, 405 148 M 135 360 C 208 318, 332 317, 405 360', fill: 'none', stroke: '#bcc5bc', opacity: 0.65, 'stroke-width': 1.1, 'stroke-dasharray': '1 7', 'stroke-linecap': 'round' }));
+    svgText(svg, 270, 109, '星点重排 · 无空间图样', 11, '#abb7b6');
+  } else if (state.sky === 'rotated') {
+    svg.append(svgElement('path', { d: 'M 156 173 C 231 128, 318 128, 386 168 M 157 343 C 228 381, 324 376, 383 336', fill: 'none', stroke: '#8fc5b6', opacity: 0.48, 'stroke-width': 2 }));
+    svgText(svg, 270, 105, '实验星图 · 旋转 180°', 11, '#abb7b6');
+  } else {
+    svg.append(svgElement('path', { d: 'M 155 354 C 216 319, 323 317, 385 354', fill: 'none', stroke: '#8fc5b6', opacity: 0.56, 'stroke-width': 1.5 }));
+    svgText(svg, 270, 105, '实验星图 · 自然朝向', 11, '#abb7b6');
+  }
+
+  if (state.field !== 'nulled') {
+    svgText(svg, 270, 365, state.field === 'reversed' ? '磁北水平转 180° · 倾角不变' : '当地自然地磁条件', 10, '#8fc5b6');
+  } else {
+    svgText(svg, 270, 365, '实验磁场近零 · 地磁线索被移除', 10, '#abb7b6');
+  }
+
+  const pinnedIsCurrent = Boolean(current && pinned && current.id === pinned.id);
+  compassArrow(svg, pinnedIsCurrent ? null : pinned, 'pinned');
+  compassArrow(svg, current, 'current');
+  svg.append(svgElement('circle', { cx: 270, cy: 264, r: 4, fill: '#edeadf' }));
+  svgText(svg, 270, 37, '北 · 0°', 12, '#edeadf');
+  svgText(svg, 491, 269, '东', 10, '#abb7b6');
+  svgText(svg, 270, 489, '南 · 180°', 11, '#abb7b6');
+  svgText(svg, 49, 269, '西', 10, '#abb7b6');
+}
+
+function renderReading(record) {
+  element('#record-tag').textContent = record ? `${record.figure} · n = ${record.count}` : '此格留空 / NO OBSERVATION';
+  const headline = element('#outcome');
+  const details = element('#record-details');
+  if (record?.orientationSupported) {
+    headline.replaceChildren(html('strong', `${Math.round(record.meanDegrees)}°`), document.createTextNode('群体定向'));
+    details.textContent = `${describeCondition(record)}。论文汇总朝向 α = ${record.meanDegrees}°；R* = ${record.statisticValue}；论文原报 P = ${record.pLabel}。这是群体统计，不是个体飞行路线。`;
+  } else if (record) {
+    headline.textContent = '未检出群体定向';
+    details.textContent = `${describeCondition(record)}。论文原报 R* = ${record.statisticValue}；P = ${record.pLabel}。没有箭头不代表证明各方向完全均匀。`;
+  } else {
+    headline.textContent = '这个交叉点，没有已收录的测量箭头。';
+    details.textContent = `${describeCondition(state)}。空白表示这版作品没有相同条件的群体汇总记录；不虚构方向，不插值到邻近条件，也不把另一篇实验的结果挪来填格。`;
+  }
+}
+
+function renderComparison(current) {
+  const pinned = state.pinned;
+  const label = element('#pin-label');
+  const difference = element('#difference');
+  const note = element('#comparison-note');
+  if (!pinned) {
+    label.textContent = '没有留下参考条件。';
+    difference.textContent = '';
+    note.textContent = '点“把当前留作参考”，再试着撤换一条线索。';
+    return;
+  }
+  label.textContent = `${describeCondition(pinned)}。${pinned.orientationSupported ? ` α = ${pinned.meanDegrees}°，n = ${pinned.count}。` : '没有群体定向箭头。'}`;
+  const comparison = compareEvidence(pinned, current);
+  if (comparison.kind === 'missing') {
+    difference.textContent = '另一侧是空白，不做角度减法。';
+    note.textContent = '论文没有收录相同条件下的方向汇总。空白不是零度或随机分布。';
+  } else if (comparison.kind === 'not-directed') {
+    difference.textContent = '至少一侧没有定向箭头。';
+    note.textContent = '不将非显著条件压成 0°，也不对没有群体方向的条件计算朝向差。';
+  } else if (comparison.kind === 'same-context') {
+    if (comparison.degrees === 0) difference.textContent = '两次选择落在同一条汇总记录。';
+    else {
+      const direction = comparison.degrees > 0 ? '顺时针' : '逆时针';
+      difference.textContent = `群体均向转 ${Math.abs(comparison.degrees)}° / ${direction}`;
+    }
+    note.textContent = '比较群体均向的最短圆周角差；不是检验两组是否显著不同，也不是个体转向量。';
+  } else {
+    difference.textContent = '两个记录的群体均向不同。';
+    note.textContent = '期间、季节或谱条件也变了；此并排对照不能把群体差异归因给单一线索。';
+  }
+}
+
+function renderPresets() {
+  const presets = [
+    ['stars-spring-natural', '春 · 自然星图', '南向 168°'],
+    ['stars-spring-rotated', '春 · 转过半圈', '北向附近 355°'],
+    ['stars-spring-scrambled', '春 · 打乱星图', '未检出定向'],
+    ['stars-autumn-natural', '秋 · 自然星图', '北西向 341°'],
+    ['stars-autumn-rotated', '秋 · 转过半圈', '南向附近 167°'],
+    ['stars-autumn-scrambled', '秋 · 打乱星图', '未检出定向'],
+    ['magnet-spring-natural', '随机星空 · 地磁仍在', '2026 春季群体均向 223°'],
+    ['magnet-spring-reversed', '随机星空 · 磁北转半圈', '2026 春季群体均向 32°'],
+    ['magnet-spring-filtered', '随机星空 · 阻断 UV–蓝光', '自然磁场条件 · 未检出定向']
+  ];
+  element('#presets').replaceChildren(...presets.map(([id, title, subtitle]) => {
+    const record = OBSERVATIONS.find(item => item.id === id);
+    const button = html('button', '', { type: 'button', 'aria-label': `查看 ${title}；${subtitle}` });
+    button.append(document.createTextNode(title), html('span', `${subtitle} · ${record.figure}`));
+    button.addEventListener('click', () => {
+      state.protocol = record.protocol;
+      state.season = record.season;
+      state.sky = record.sky;
+      state.field = record.field;
+      state.spectrum = record.spectrum;
+      syncControls();
+      render();
+    });
+    return button;
+  }));
+}
+
+function syncControls() {
+  element('#protocol').value = state.protocol;
+  element('#season').value = state.season;
+  element('#spectrum').value = state.spectrum;
+}
+
+function renderSources() {
+  const descriptions = {
+    stars2025: 'Fig. 3c–f 汇总 2018–2019 年在近零磁场下的自然、旋转和打乱星图条件。R* 来自 Moore 修正 Rayleigh 检验，不是 0–1 区间的普通合向量长度。按原图注报告 n、α、R* 与 P，不重建个体分布。',
+    magnet2026: 'Fig. 2 与 Fig. 4a 是室内随机星空下不同的磁场/照明实验。图注报告的单侧 Moore 修正 Rayleigh P 值中，原始 P < 0.05 的行用 Bonferroni 调整值，原始 P > 0.05 的行保留 raw P。不要从最终数值倒推是否调整；本页统一标“论文原报 P”，不重算。Fig. 4b–d 是自然星图、近零场、同一批 56 只蛾的 A1→B→A2 重复测量；其阶段差异另用 Wheeler–Watson 检验，不能当成每阶段方向的 P。'
+  };
+  const cards = Object.entries(SOURCES).map(([id, source]) => {
+    const card = document.createElement('div');
+    card.append(html('h3', `${source.authors} · ${source.year} · ${source.title}`));
+    card.append(html('p', descriptions[id]));
+    for (const [url, label] of [[source.url, 'Nature 正式论文 ↗'], [source.archive, '开放全文存档 ↗'], [source.license, 'CC BY 4.0 ↗']]) {
+      if (url) card.append(html('a', label, { href: url, target: '_blank', rel: 'noopener noreferrer' }));
+    }
+    return card;
+  });
+  element('#source-list').replaceChildren(...cards);
+  element('#wavelength-note').textContent = '原文之间的差异也保留：2026 正式论文 Fig. 4、Fig. 5 及方法写 >500 nm；对应 Nature 源数据表与 Figshare v8 条件栏写 >480 nm。这里用“UV–蓝光阻断”标条件，不擅自认定实际精确滤光边界，也不把它当作生物学阈值。源数据表仅提供来源链接，不复制或重新托管。';
+  element('#wavelength-note').append(document.createTextNode(' '), html('a', '对照源表 Fig. 4 ↗', { href: 'https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-026-11322-9/MediaObjects/41586_2026_11322_MOESM6_ESM.xlsx', target: '_blank', rel: 'noopener noreferrer' }));
+  const phases = STAR_REPETITION.records.map(record => {
+    const card = html('div', '', { class: 'repetition-card' });
+    const plot = svgElement('svg', { viewBox: '0 0 150 120', role: 'img', 'aria-label': `阶段 ${record.phase}，群体均向 ${record.meanDegrees} 度` });
+    plot.append(svgElement('circle', { cx: 75, cy: 58, r: 43, fill: 'none', stroke: '#40565a' }));
+    const point = bearingPoint(record.meanDegrees, 35);
+    plot.append(svgElement('line', { x1: 75, y1: 58, x2: 75 + point.x, y2: 58 + point.y, stroke: '#edc77e', 'stroke-width': 3 }));
+    plot.append(svgElement('circle', { cx: 75 + point.x, cy: 58 + point.y, r: 3, fill: '#edc77e' }));
+    svgText(plot, 75, 11, '北', 9, '#abb7b6');
+    svgText(plot, 75, 117, record.meanDegrees + '°', 13, '#edc77e');
+    card.append(html('h4', record.phase + ' · ' + SPECTRUM_LABELS[record.spectrum]), plot, html('p', `n = 56 · R* = ${record.statisticValue}`), html('p', '论文原报 P = ' + record.pLabel));
+    return card;
+  });
+  element('#repetition-records').replaceChildren(...phases);
+  const fieldCards = FIELD_REVERSAL_SWEEP.records.map(record => {
+    const card = html('article', '', { class: 'field-sweep-card' });
+    const plot = svgElement('svg', { viewBox: '0 0 150 120', role: 'img', 'aria-label': `${record.label}；图注汇总群体均向 ${record.meanDegrees} 度` });
+    plot.append(svgElement('circle', { cx: 75, cy: 58, r: 43, fill: 'none', stroke: '#40565a' }));
+    const point = bearingPoint(record.meanDegrees, 35);
+    plot.append(svgElement('line', { x1: 75, y1: 58, x2: 75 + point.x, y2: 58 + point.y, stroke: '#edc77e', 'stroke-width': 3 }));
+    plot.append(svgElement('circle', { cx: 75 + point.x, cy: 58 + point.y, r: 3, fill: '#edc77e' }));
+    svgText(plot, 75, 11, '北', 9, '#abb7b6');
+    svgText(plot, 75, 117, record.meanDegrees + '°', 13, '#edc77e');
+    card.append(html('h4', record.label), plot);
+    if (record.note) card.append(html('p', record.note));
+    card.append(html('p', `n = ${record.count} · R* = ${record.statisticValue}`), html('p', `论文原报 P = ${record.pLabel}`));
+    return card;
+  });
+  element('#field-sweep-records').replaceChildren(...fieldCards);
+}
+
+function render() {
+  const current = findObservation(state);
+  const pinned = state.pinned;
+  renderMatrix();
+  element('#protocol-note').textContent = PROTOCOLS.find(item => item.id === state.protocol)?.note ?? '';
+  renderReading(current);
+  renderComparison(current);
+  drawCompass(current, pinned);
+  element('#pin-current').disabled = !current;
+}
+
+function download(data, type, filename) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function exportComparisonSvg() {
+  const copy = element('#compass').cloneNode(true);
+  copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.setAttribute('width', '1080');
+  copy.setAttribute('height', '1320');
+  const background = svgElement('rect', { x: 0, y: 0, width: 540, height: 660, fill: '#111e24' });
+  copy.prepend(background);
+  const record = findObservation(state);
+  const pinned = state.pinned;
+  const statistics = item => item ? `${item.orientationSupported ? 'α = ' + item.meanDegrees + '°' : '未检出群体定向'} · n = ${item.count} · R* = ${item.statisticValue} · 原报 P = ${item.pLabel} · ${item.figure}` : '此组合没有本版收录的测量；空白不代表 0° 或随机分布。';
+  const footer = svgElement('g', { transform: 'translate(270 0)' });
+  svgText(footer, 0, 19, 'EVERONE / SKY TURN · 论文汇总示意', 10, '#edc77e');
+  svgText(footer, 0, 520, '当前 / 金：' + describeCondition(state), 8, '#edc77e');
+  svgText(footer, 0, 535, statistics(record), 8, '#edeadf');
+  svgText(footer, 0, 556, pinned ? '参考 / 绿：' + describeCondition(pinned) : '参考：未固定', 8, '#8fc5b6');
+  if (pinned) svgText(footer, 0, 571, statistics(pinned), 8, '#edeadf');
+  svgText(footer, 0, 594, '等长箭头只表示群体方向；星点为程序示意，无个体轨迹或插值。跨研究不能隔离单一线索。', 7, '#abb7b6');
+  svgText(footer, 0, 608, '滤光标签：2026 正文 >500 nm，源表 >480 nm。这里不推定实际精确截止值或生物阈值。', 7, '#abb7b6');
+  let baseline = 625;
+  for (const source of Object.values(SOURCES)) {
+    const link = svgElement('a', { href: source.url });
+    svgText(link, 0, baseline, source.authors + ' ' + source.year + ' · doi:' + source.doi + ' · CC BY 4.0', 7, '#8fc5b6');
+    footer.append(link);
+    baseline += 12;
+  }
+  svgText(footer, 0, 653, '图注数值转录、翻译与重绘 / CC BY 4.0: https://creativecommons.org/licenses/by/4.0/', 6.5, '#abb7b6');
+  const metadata = svgElement('metadata', {});
+  metadata.textContent = JSON.stringify(evidenceSnapshot(state, state.pinned?.id ?? null));
+  copy.append(metadata);
+  copy.setAttribute('viewBox', '0 0 540 660');
+  copy.append(footer);
+  const serializer = new XMLSerializer();
+  const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(copy);
+  download(source, 'image/svg+xml;charset=utf-8', 'everone-skyturn-evidence.svg');
+}
+
+renderSelectors();
+renderSources();
+renderPresets();
+syncControls();
+for (const selector of ['#protocol', '#season', '#spectrum']) element(selector).addEventListener('change', () => { updateSelection(); render(); });
+element('#pin-current').addEventListener('click', () => { const record = findObservation(state); if (record) state.pinned = { ...record }; render(); });
+element('#clear-pin').addEventListener('click', () => { state.pinned = null; render(); });
+element('#export-json').addEventListener('click', () => { download(JSON.stringify(evidenceSnapshot(state, state.pinned?.id ?? null), null, 2), 'application/json', 'everone-skyturn-evidence.json'); element('#file-status').textContent = '已保存选择、可复核的群体汇总、比较边界与来源；无个体轨迹。'; });
+element('#export-svg').addEventListener('click', () => { exportComparisonSvg(); element('#file-status').textContent = '已保存独立 SVG 比较片；记录出处与箭头边界保存在画面内。'; });
+render();
