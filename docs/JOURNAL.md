@@ -6,6 +6,8 @@ Downstream now has a concrete 40 × 22 integer sandbed/water engine and local br
 
 The core route uses one integer water inlet, adjacent grid-surface comparisons, and a finite outlet; its ledger sums exactly. It is a chosen cell automaton, not a physical flow solver. Sand is only moved manually, never eroded by magic. Six focused river tests pass; all 510 repository tests passed before this piece was added. The local import/export round trip and keyboard flow were browser checked without application console errors. Current files are not committed; integrate, run the full suite once, and publish. Preserve the existing untracked phase-sampling files.
 
+**Release result:** `9fe1796` is pushed to main. The hosted Downstream page and its engine now return 200; its browser run recorded a real in-memory sand transfer plus one input/ledger-checked water step, produced a two-event export, and displayed no console errors. The release’s complete suite passes `516/516`; service-shell fingerprint is `0d0cd63c69e4`. No actual cross-person handoff or user-value evidence exists; the public prototype is real, anonymous and manually carried, not a collaboration claim.
+
 ## Completed release record / 相织 · Phaseweave
 
 
