@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#3a354d" />
+  <meta name="description" content="余白：叠放几张公开统计表，观察它们如何共同缩小仍可能的人群。" />
+  <title>余白 / Left Unsaid — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>开放创造 / 05</span></a><nav aria-label="作品导航"><a href="../quietseam/index.html">静隙 ↗</a><a href="#method">模型与边界</a></nav></header>
+  <main>
+    <section class="intro" aria-labelledby="title"><div><p class="eyebrow">PUBLIC NUMBERS, PRIVATE SPACE</p><h1 id="title">余白<span>。</span></h1></div><div class="intro-copy"><p>一张表隐藏了一个数字。<br />几张表叠在一起呢？</p><small>合成数据 · 本机枚举 · 不上传<br />不是匿名认证，也不替现实发布审核背书</small></div></section>
+    <section class="lab card" aria-labelledby="lab-title">
+      <div class="section-head"><div><span class="eyebrow">01 / STACK ANNOUNCEMENTS</span><h2 id="lab-title">把已经说过的话，放在一起。</h2></div><label class="case-picker">虚构案例<select id="case-picker"><option value="seed">一张公告</option><option value="leak">叠加公告</option></select></label></div>
+      <p class="lede">页面只讨论 12 个虚构记录在 8 个格子里的可能分配。将一张新公告加入这叠材料，观察还剩多少种分配，以及目标数字是否仍有“余白”。没有读取真实个人记录。</p>
+      <div class="lab-grid">
+        <section class="announcements" aria-labelledby="announcements-title"><div class="subhead"><h3 id="announcements-title">合并考虑的公告</h3><span id="announcement-count">0 张</span></div><div id="announcement-stack" class="announcement-stack"></div><p id="stack-note" class="small-note">第一张是案例的既有公告；其他公告只是在本页试叠的草稿。撤回是退回模拟，不会撤回现实里已发布的信息。</p></section>
+        <section class="inference" aria-labelledby="inference-title"><div class="subhead"><h3 id="inference-title">目标数字，还剩多少可能？</h3><span class="model-tag">DEFINED MODEL</span></div><div class="target-box"><span id="target-label">目标</span><strong id="target-range">计算中</strong><small id="target-state">相容集正在枚举。</small></div><div class="population-count"><span>仍相容的人口分配</span><strong id="compatible-count">—</strong></div><div id="lock-proof" class="lock-proof" role="status"></div></section>
+      </div>
+      <section class="counterexamples" aria-labelledby="counterexamples-title"><div class="subhead"><h3 id="counterexamples-title">两份仍然说得通的世界</h3><span id="counterexample-note">如果还有两份，它们的差异就是余白。</span></div><div id="counterexamples" class="counterexample-grid"></div></section>
+      <div id="announcement-catalog" class="catalog"><div class="subhead"><h3>可叠加的公开公告</h3><span>点击加入，不代表真实发布建议</span></div><div id="catalog-buttons" class="catalog-buttons"></div></div>
+      <details class="compose"><summary>自行组合一张精确计数公告</summary><p class="small-note">选择要合计的属性格子，再填入 0–12 的整数人数。只处理这个虚构总体的精确计数，不输入姓名或真实调查数据。每个人恰落在一个格子里；X/Y 仅是任意类别。</p><form id="compose-form"><fieldset><legend>合计哪些格子？</legend><div id="compose-cells" class="compose-cells"></div></fieldset><div class="compose-fields"><label for="compose-label">公告标题<input id="compose-label" type="text" maxlength="120" value="自行组合的公告" required /></label><label for="compose-value">合计人数<input id="compose-value" type="number" min="0" max="12" step="1" value="3" required /></label><button id="compose-add" type="submit">将草稿加入合并分析</button></div></form></details>
+      <div class="actions"><button id="undo" type="button" disabled>撤回最后一张试叠草稿 ↶</button><button id="export" type="button">导出当前模型 JSON ↓</button><label class="import-label">导入模型<input id="import" type="file" accept="application/json,.json" /></label></div>
+      <p id="notice" class="notice" role="status">正在枚举有限模型。</p>
+    </section>
+    <section class="method card" id="method" aria-labelledby="method-title"><div><span class="eyebrow">02 / WHAT IS BEING SHOWN?</span><h2 id="method-title">不是“安全”或“不安全”，是还剩几种解释。</h2><p>每个虚构人口分配都是 12 个整数记录放入 8 个属性格子的方式。公告是精确的线性计数约束；引擎完整枚举所有满足约束的分配，再统计目标表达式的可能值。</p><p>当目标只剩一个值时，表示在当前这组公告与这个有限模型中它被唯一确定。当目标还有多个值时，也不等于现实中已经匿名；外部知识、更多表格、舍入、抽样误差和发布规则都没有被模拟。</p></div><div><h3>为什么几张表要一起看？</h3><p>统计披露控制指南长期提醒发布者检查边际总计、子总体、总计与分项之差，以及已经发布的关联表。这里不实现二次抑制规则，也不认证任何发布；它只把“叠起来之后仍可能的整数世界”显示出来。</p><ul><li><a href="https://analysisfunction.civilservice.gov.uk/policy-store/statistical-disclosure-control-for-tables-produced-from-surveys/" target="_blank" rel="noopener noreferrer">UK Government Analysis Function · 关联表披露控制 ↗</a></li><li><a href="https://www.abs.gov.au/statistics/microdata-tablebuilder/datalab-user-guide/datalab-clearance" target="_blank" rel="noopener noreferrer">Australian Bureau of Statistics · DataLab clearance ↗</a></li><li><a href="https://statisticsnorway.github.io/ssb-easysdctable/" target="_blank" rel="noopener noreferrer">Statistics Norway · easySdcTable 先例 ↗</a></li></ul><p class="small-note">本实验不声称发现了新的披露控制算法。待验证的问题是：亲眼保留或失去两份反例人口，是否比静态文字更能帮助发布者发现跨表锁定。</p></div></section>
+  </main><footer><span>EVERONE / 余白 · LEFT UNSAID</span><span>已经说出的数字，会改变还没说出的数字。</span><a href="https://github.com/hajimi1214/everone" target="_blank" rel="noopener noreferrer">开放创造记录 ↗</a></footer>
+</body>
+</html>

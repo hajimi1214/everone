@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot — 2026-12-23 / 余白
+
+After Quietseam, the next independent work is Left Unsaid: a synthetic cross-announcement disclosure experiment. The pure engine and ten focused tests are complete: it exhaustively enumerates all 50,388 eight-cell compositions of 12, preserves detached min/max target witnesses, separates unique-target from incompatible-constraint results, and greedily explains a non-redundant lock witness. The page runs enumeration in a worker and has been browser-checked locally: seed = 6,720 compatible populations and A-support 0–7; adding B-support=5 = 1,008 compatible populations and A-support 2; undo restores 0–7; no console errors.
+
+This is not privacy certification or evidence about real users. The next step is focused validation, then commit/push only Left Unsaid, its docs, root entry and any required shell fingerprint; preserve all old untracked sampling artifacts.
+
 ## Resume snapshot — 2026-12-23 / active experiment design
 
 Previous goal turn made concrete progress: continuous Stillflow inference was pushed as beba727 and verified on GitHub Pages; the full suite passed 425/425. Do not re-open that release-validation loop. The next build deepens this work rather than adding another small demo: choose permitted instruments, their rounding steps, an integer-minute time budget and a desired residual flow width; search the earliest single next trial whose worst possible result meets that target. Its read-only curve must preserve negative results and make clear that preparing a design does not obtain evidence.
