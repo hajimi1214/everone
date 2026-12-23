@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#ecebe5" />
+  <meta name="description" content="借位：改变家具的摆放，让一条通路重新出现。本机实验、比较与导出，不上传平面。" />
+  <title>借位 / Borrowspace — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead"><a href="../index.html" class="wordmark">EVERONE<span>独立创造 / 02</span></a><nav aria-label="作品导航"><a href="../index.html">共荫 ↗</a><a href="#method">这是怎样的通路？</a></nav></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div><p class="eyebrow">BORROWSPACE / A LITTLE ROOM FOR SOMEONE</p><h1 id="title">借位<span class="title-dot">。</span><small>空间没变小，<br />有些人却过不去了。</small></h1></div>
+      <div class="intro-note"><p>有时，不需要再造一扇门。<br />只需要挪开挡在路上的东西。</p><p class="muted">画一间小屋，留出你的通行尺度。<br />让一条路，自己出现。</p><span class="local-tag"><i></i>本机计算 · 不上传平面</span></div>
+    </section>
+    <section class="workspace" aria-label="空间通行实验">
+      <div class="workspace-heading"><div><span class="section-no">01 / SPACE</span><h2 id="scene-name">两道门槛</h2></div><div class="file-actions"><button id="undo" type="button" disabled>↶ 撤销</button><button id="import" type="button">导入</button><button id="export-json" type="button">保存平面</button><input id="file" type="file" accept=".json,application/json" hidden /></div></div>
+      <div class="workspace-body">
+        <div class="drawing-column">
+          <div class="scene-tools" role="group" aria-label="编辑平面"><button id="add-item" type="button">＋ 可移物件</button><button id="add-wall" type="button">＋ 固定障碍</button><span>拖动编辑 · 方向键微调</span></div>
+          <div class="drawing-wrap"><svg id="plan" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="平面图；选择物件后可拖动或用方向键移动"></svg><div id="drawing-status" class="drawing-status" role="status">正在连接几何计算…</div></div>
+          <div class="legend"><span><i class="fixed-key"></i>固定障碍</span><span><i class="move-key"></i>可以移出</span><span><i class="route-key"></i>经逐段避障检查的路线</span><span class="scale-label">坐标、尺寸以米计</span></div>
+          <div class="playback"><button id="play" type="button" disabled aria-pressed="false">▷ 沿路线试走</button><input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="沿路线的位置" disabled /><span id="progress-label">A → B</span></div>
+          <div class="examples" role="group" aria-label="实验场景"><span>从一个问题开始</span><button id="sample-pair" class="active" type="button">两件都要挪</button><button id="sample-one" type="button">只差一件</button><button id="sample-blank" type="button">自己布置</button></div>
+        </div>
+        <aside class="inspector">
+          <section class="envelope-section" aria-labelledby="envelope-title"><span class="section-no">02 / YOUR SPACE</span><div class="measure-heading"><h3 id="envelope-title">给通行留多少？</h3><output id="diameter-output" for="diameter">85<small>cm</small></output></div><input id="diameter" aria-label="圆形通行包络直径，厘米" type="range" min="30" max="150" value="85" step="5" /><div class="range-captions"><span>30 cm</span><span>150 cm</span></div><p class="hint">圆形通行包络的直径，由你设定。它不代表任何一类人的身体，也不是规范尺寸。</p></section>
+          <section class="result-card" aria-labelledby="result-title" aria-live="polite"><span class="section-no">03 / A WAY THROUGH</span><h3 id="result-title">寻找一条路…</h3><p id="result-copy">先保留每一件物品，再尝试少动一点。</p><ul id="removal-list"></ul><div class="comparison-tabs" role="group" aria-label="查看前后方案"><button id="view-before" type="button" class="active" aria-pressed="true">现在的摆放</button><button id="view-after" type="button" aria-pressed="false" disabled>借出一点空间</button></div><button id="apply" class="primary" type="button" disabled>把建议物件移出本区域 ↗</button><dl class="metrics"><div><dt>路线长度</dt><dd id="route-length">—</dd></div><div><dt>沿路最窄包络直径</dt><dd id="route-clearance">—</dd></div></dl><p id="model-detail" class="hint">10 cm 有限网格；每条路线逐段检查圆盘与障碍的连续碰撞。</p></section>
+          <details class="edit-details" id="object-details" open><summary>精确编辑 / 不方便拖动时</summary><label for="selection">选择一个物件或端点</label><select id="selection"></select><form id="edit-form"><label>名称<input id="edit-label" maxlength="48" /></label><div class="input-pair"><label>x / 米<input id="edit-x" type="number" min="0" step="0.05" required /></label><label>y / 米<input id="edit-y" type="number" min="0" step="0.05" required /></label></div><div class="input-pair" id="size-fields"><label>宽 / 米<input id="edit-width" type="number" min="0.05" step="0.05" /></label><label>深 / 米<input id="edit-height" type="number" min="0.05" step="0.05" /></label></div><label class="check-label" id="movable-field"><input id="edit-movable" type="checkbox" />可以临时移出本区域</label><div class="edit-actions"><button type="submit">更新位置与尺寸</button><button id="delete" type="button">删除</button></div></form><p class="hint">所有物件以中心定位。方向键移动 10 cm，Shift + 方向键移动 50 cm。重叠摆放允许，但不是通行许可。</p></details>
+          <details class="edit-details room-settings"><summary>房间尺寸与名称</summary><form id="room-form"><label>这是什么地方？<input id="room-title" maxlength="80" required /></label><div class="input-pair"><label>宽 / 米<input id="room-width" type="number" min="2" max="20" step="0.1" required /></label><label>深 / 米<input id="room-height" type="number" min="2" max="20" step="0.1" required /></label></div><button type="submit">更新房间</button></form><p class="hint">不会自动缩放或裁掉物品；新边界必须容纳所有物件和端点。</p></details>
+        </aside>
+      </div>
+      <div class="workspace-footer"><p id="message" role="status">演示场景，不是真实测量。平面只在此标签页；离开前可保存。</p><button id="export-svg" type="button" disabled>带走一张通路图 ↓</button></div>
+    </section>
+    <section class="closing" id="method"><div><span class="section-no">WHY THIS EXISTS</span><h2>不是让人变窄，<br />是让空间留出余地。</h2><p>两辆小推车，各自都不大。可它们卡住了前后两道开口。<br />只移走其中一辆，不会多出一条路。借位寻找的，正是这种看不见的共同门槛。</p></div><div class="method-copy"><h3>我们实际证明了什么？</h3><p>存在的路线：每段移动都检查整个圆盘与矩形、边界是否相交，而不是只看落脚点。画出的带宽是当前设定，不是人体模型。</p><p>“最少移出”指在同一个 10 cm 搜索图上，穷举可移物件组合得到的最少件数。没有找到路线，不代表连续空间中绝对不可能；没有替物品安排新的存放位置。</p><p>不模拟转向、门扇、斜坡、地面、扶手或人流，也不作无障碍合规、应急疏散或安全判断。现实中的可达性需要当事人的体验和现场专业评估。</p><div class="offline-row"><button id="offline" type="button">准备此作品离线打开</button><span id="offline-status">仅缓存程序，不保存平面。</span></div><p class="source-note">背景：<a href="https://www.access-board.gov/ada/guides/chapter-4-accessible-routes/" target="_blank" rel="noopener noreferrer">U.S. Access Board — Accessible Routes ↗</a>。规范涉及的不止宽度，本作品不是该规范的计算器。</p></div></section>
+  </main>
+  <footer class="page-footer"><span>EVERONE / 借位 · BORROWSPACE</span><span>一间屋子，多留一种可能。</span><a href="https://github.com/hajimi1214/everone" target="_blank" rel="noopener noreferrer">开放的创造记录 ↗</a></footer>
+</body>
+</html>

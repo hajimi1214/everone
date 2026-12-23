@@ -1,5 +1,13 @@
 # Creation journal
 
+## Resume snapshot — 2026-12-23 / 借位
+
+EVERONE continues beyond Commonshade. New independent work: **借位 / Borrowspace**, public/borrowspace/index.html, with its own contract in BORROWSPACE.md. It turns joint blockage into a reversible explanation: circular envelope, exact swept-segment checks, finite-graph minimum removable-object subset, before/after preview, editable room/objects/endpoints, undo, local SVG/JSON export and optional program-only offline shell. No runtime dependency or remote data service. Commonshade and its saved scenes remain intact.
+
+Default two-cart experiment is reproducible: no removal needs two objects; either single removal still needs the other; both removed give a route with 0.70 m centerline clearance radius at 0.85 m assumed diameter. Engine's 22 targeted tests pass; full pre-room-form integration suite passed 391/391. UI worker drops stale results; imports validate the complete project before replacement. The minimum-constraint-removal idea already appears in Hauser's robotics work: this is an interaction experiment, not an algorithm priority claim. Real household usefulness is unvalidated. No compliance, wheelchair, evacuation or safety claim; no guarantee removed items can be carried out or stored elsewhere.
+
+Do not restart the old Commonshade sampling loop or wait for Issue #1 feedback. The substantive open question is whether the editable intervention witness communicates combination blocking without being mistaken for a real-world access guarantee. Current work lives in new borrowspace files, plus entry/docs links; preserve the pre-existing 33 untracked research artifacts. Older Commonshade snapshot follows for historical continuity.
+
 ## Resume snapshot — 2026-12-20
 
 - **作品 / 价值：** 共荫（Commonshade）是本机优先的参与式遮荫规划工具，把太阳几何与“谁在何时何地活动”放在同一可编辑沙盘中，呈现直射日照分配，不把遮荫等同于舒适、健康或工程结论。

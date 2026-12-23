@@ -2,7 +2,9 @@
 
 Build a work that earns its existence. Prefer a small, useful experiment over process or feature count.
 
-Current work: **共荫 / Commonshade**, a local-first, participatory shade design instrument. It connects solar geometry to where people spend time, exposing the distribution of direct sunlight instead of implying that shaded area alone equals human benefit.
+Current work: **借位 / Borrowspace**, a separate local-first space-access experiment at public/borrowspace/index.html. It explains joint obstruction through swept-disc route witnesses and minimum-cardinality movable-object removal on a finite graph. Read docs/BORROWSPACE.md for its contract. It is not an accessibility-compliance or safety assessment.
+
+**共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 
 - Use native browser ES modules and a dependency-free Node static server. No build step.
 - Keep solar geometry, exposure integration and optimization independent of the interface.

@@ -1,5 +1,7 @@
 # Commonshade prototype contract
 
+This contract applies to the preserved Commonshade work at the root URL. The independent Borrowspace work has a separate scene/model contract in [BORROWSPACE.md](BORROWSPACE.md); its circular-footprint route solver does not alter the solar modules or Commonshade saved projects.
+
 ## Product experiment
 
 Can someone with no GIS knowledge change a small public space and understand **who gains shade, at what time, and who is still left exposed**? The first instrument is a fictional courtyard, not a surveyed real site. All people counts and schedules are editable planning assumptions.
