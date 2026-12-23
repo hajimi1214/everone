@@ -61,14 +61,27 @@ function errorFor(actual, target) {
   return Math.sqrt(error / basis);
 }
 
-export function sculpt({ material = 'sand', target, iterations = 48, size = 65536 } = {}) {
-  if (!['sand', 'reed', 'glass'].includes(material)) throw new RangeError('未知声音材料。');
+export function sculpt({ material = 'sand', target, iterations = 48, size, samples, sampleRate = 48000 } = {}) {
+  if (!['sand', 'reed', 'glass', 'custom'].includes(material)) throw new RangeError('未知声音材料。');
+  size ??= material === 'custom' ? samples?.length : 65536;
   if (!Array.isArray(target) || target.length !== 16 || target.some((value) => !Number.isFinite(value) || value < 0 || value > 1)
     || !target.some((value) => value > 0)) throw new RangeError('请给出 16 个 0—1 的包络值，至少一个非零。');
   if (!Number.isInteger(iterations) || iterations < 0 || iterations > 96) throw new RangeError('迭代次数须为 0—96。');
-  if (!Number.isInteger(size) || size < 1024 || size > 65536 || (size & (size - 1)) !== 0) throw new RangeError('声音长度须是 1024—65536 的二次幂。');
-  const sampleRate = 48000;
+  if (!Number.isInteger(size) || size < 1024 || size > 131072 || (size & (size - 1)) !== 0) throw new RangeError('声音长度须是 1024—131072 的二次幂。');
+  if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) throw new RangeError('采样率须为 8000—96000 Hz。');
+  if (material === 'custom' && (!(Array.isArray(samples) || samples instanceof Float32Array || samples instanceof Float64Array)
+    || samples.length !== size || samples.some((value) => !Number.isFinite(value)))) throw new RangeError('请提供完整、有限的单声道样本。');
   const magnitude = new Float64Array(size / 2 + 1);
+  const real = new Float64Array(size); const imaginary = new Float64Array(size);
+  let fixedDc = 0; let fixedNyquist = 0;
+  if (material === 'custom') {
+    real.set(samples);
+    if (measure(real).rms === 0) throw new RangeError('所选片段是全静音，没有可重织的能量；请选择其他片段。');
+    fft(real, imaginary);
+    for (let index = 0; index < magnitude.length; index += 1) magnitude[index] = Math.hypot(real[index], imaginary[index]);
+    fixedDc = real[0]; fixedNyquist = real[size / 2];
+    real.set(samples); imaginary.fill(0);
+  } else {
   const fundamental = Math.max(1, Math.round(110 * size / sampleRate));
   if (material === 'sand') {
     for (let index = 1; index < size / 2; index += 1) {
@@ -89,7 +102,6 @@ export function sculpt({ material = 'sand', target, iterations = 48, size = 6553
   let magnitudeEnergy = 0;
   for (const value of magnitude) magnitudeEnergy += 2 * value * value;
   const normalization = 0.08 * size / Math.sqrt(magnitudeEnergy);
-  const real = new Float64Array(size); const imaginary = new Float64Array(size);
   let randomState = 987654321;
   for (let index = 1; index < size / 2; index += 1) {
     randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
@@ -100,26 +112,29 @@ export function sculpt({ material = 'sand', target, iterations = 48, size = 6553
     real[size - index] = real[index]; imaginary[size - index] = -imaginary[index];
   }
   fft(real, imaginary, true);
+  }
   const reference = Float64Array.from(real);
-  const targetScale = 0.08 / Math.sqrt(target.reduce((sum, value) => sum + value * value, 0) / 16);
+  const targetScale = measure(reference).rms / Math.sqrt(target.reduce((sum, value) => sum + value * value, 0) / 16);
   const targetEnvelope = target.map((value) => value * targetScale);
   let best = Float64Array.from(real);
   let bestError = errorFor(measure(real).envelope, targetEnvelope);
   const history = [bestError];
   let selectedIteration = 0;
+  const blockSize = size / 16;
   for (let iteration = 1; iteration <= iterations; iteration += 1) {
     const actual = measure(real).envelope;
     for (let index = 0; index < size; index += 1) {
       const block = Math.floor(index * 16 / size);
-      real[index] *= actual[block] > 1e-15 ? targetEnvelope[block] / actual[block] : 0;
+      real[index] = actual[block] > 0 ? real[index] * targetEnvelope[block] / actual[block]
+        : index % blockSize === 0 ? targetEnvelope[block] * Math.sqrt(blockSize) : 0;
       imaginary[index] = 0;
     }
     fft(real, imaginary);
-    real[0] = 0; imaginary[0] = 0; real[size / 2] = 0; imaginary[size / 2] = 0;
+    real[0] = fixedDc; imaginary[0] = 0; real[size / 2] = fixedNyquist; imaginary[size / 2] = 0;
     for (let index = 1; index < size / 2; index += 1) {
       const currentMagnitude = Math.hypot(real[index], imaginary[index]);
-      const scale = currentMagnitude > 1e-20 ? magnitude[index] / currentMagnitude : 0;
-      if (currentMagnitude <= 1e-20) { real[index] = magnitude[index]; imaginary[index] = 0; }
+      const scale = currentMagnitude > 0 ? magnitude[index] / currentMagnitude : 0;
+      if (currentMagnitude === 0) { real[index] = magnitude[index]; imaginary[index] = 0; }
       else { real[index] *= scale; imaginary[index] *= scale; }
       real[size - index] = real[index]; imaginary[size - index] = -imaginary[index];
     }
@@ -138,10 +153,12 @@ export function sculpt({ material = 'sand', target, iterations = 48, size = 6553
     referenceEnergy += referenceMagnitude[index] ** 2;
   }
   const spectrumBars = [];
-  const maxMagnitude = Math.max(...referenceMagnitude);
+  let maxMagnitude = 0;
+  for (const value of referenceMagnitude) maxMagnitude = Math.max(maxMagnitude, value);
+  const spectrumRange = [60, Math.min(8000, sampleRate / 2)];
   for (let column = 0; column < 96; column += 1) {
-    const start = Math.max(1, Math.floor(60 * (8000 / 60) ** (column / 96) * size / sampleRate));
-    const end = Math.max(start + 1, Math.floor(60 * (8000 / 60) ** ((column + 1) / 96) * size / sampleRate));
+    const start = Math.max(1, Math.floor(spectrumRange[0] * (spectrumRange[1] / spectrumRange[0]) ** (column / 96) * size / sampleRate));
+    const end = Math.max(start + 1, Math.floor(spectrumRange[0] * (spectrumRange[1] / spectrumRange[0]) ** ((column + 1) / 96) * size / sampleRate));
     let referencePower = 0; let shapedPower = 0;
     for (let index = start; index < Math.min(end, referenceMagnitude.length); index += 1) {
       referencePower = Math.max(referencePower, referenceMagnitude[index]); shapedPower = Math.max(shapedPower, shapedMagnitude[index]);
@@ -152,6 +169,6 @@ export function sculpt({ material = 'sand', target, iterations = 48, size = 6553
     target: [...target], targetEnvelope: targetEnvelope.map((value) => value * sharedGain),
     reference: referenceSamples, shaped: shapedSamples,
     referenceMetrics: measure(referenceSamples), shapedMetrics: measure(shapedSamples),
-    envelopeError: bestError, history, sharedGain, spectrumBars,
+    envelopeError: bestError, history, sharedGain, spectrumBars, spectrumRange,
     spectralError: Math.sqrt(differenceEnergy / referenceEnergy) };
 }

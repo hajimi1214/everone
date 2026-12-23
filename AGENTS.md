@@ -6,7 +6,7 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 
 **共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 
-**一格之外 / One Pixel** at public/onepixel/index.html is a fictional science-map reading experiment (docs/ONEPIXEL.md). **相织 / Phaseweave** at public/phaseweave/index.html is a local phase-only audio sculptor (docs/PHASEWEAVE.md): numerical full-period magnitude preservation is not short-time spectrum, equal perceived loudness, subjective listening evidence or a hearing-safety claim.
+**一格之外 / One Pixel** at public/onepixel/index.html is a fictional science-map reading experiment (docs/ONEPIXEL.md). **相织 / Phaseweave** at public/phaseweave/index.html locally sculpts synthetic material or a user-selected mono WAV loop (docs/PHASEWEAVE.md); PCM/float import does not resample, and numerical single-loop magnitude preservation is not full-recording preservation, short-time spectrum, equal perceived loudness, subjective listening evidence or a hearing-safety claim.
 
 - Use native browser ES modules and a dependency-free Node static server. No build step.
 - Keep solar geometry, exposure integration and optimization independent of the interface.

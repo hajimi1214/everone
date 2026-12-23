@@ -1,4 +1,5 @@
 import { encodeWav } from './wav.mjs';
+import { decodeWav, extractLoop } from './wav-reader.mjs';
 
 const element = (id) => document.getElementById(id);
 const presets = {
@@ -18,6 +19,9 @@ let context = null;
 let transport = null;
 let audioTicket = 0;
 let volume = 0.25;
+let decodedSource = null;
+let loading = false;
+let pendingSourceLabel = '';
 
 function svgNode(name, attributes = {}) {
   const node = document.createElementNS(svgNamespace, name);
@@ -27,12 +31,12 @@ function svgNode(name, attributes = {}) {
 
 function controls() {
   for (const id of ['play-reference', 'play-shaped', 'export-reference', 'export-shaped']) {
-    element(id).disabled = !result || busy || dirty;
+    element(id).disabled = !result || busy || loading || dirty;
   }
-  element('sculpt').disabled = busy;
+  element('sculpt').disabled = busy || loading;
   element('sculpt').textContent = busy ? '正在重织相位…' : '用这条包络重织 ↗';
   element('stop').disabled = !transport;
-  for (const input of document.querySelectorAll('.step-input, #material, [data-preset]')) input.disabled = busy;
+  for (const input of document.querySelectorAll('.step-input, #material, [data-preset], #wav-input, #loop-size, #loop-start')) input.disabled = busy || loading;
 }
 
 function stopAudio() {
@@ -53,6 +57,40 @@ function stopAudio() {
 function markDraft() {
   dirty = true; stopAudio();
   element('calculation-state').textContent = '包络草稿已改变；上次结果仍保留在图中。重织后才能试听或导出这份草稿。';
+}
+
+function renderSourceControls() {
+  const custom = element('material').value === 'custom';
+  element('custom-settings').hidden = !custom;
+  if (!decodedSource || !custom) return;
+  const size = Number(element('loop-size').value);
+  const start = element('loop-start');
+  start.max = String(decodedSource.frames - size);
+  start.value = String(Math.min(Number(start.value), Number(start.max)));
+  element('loop-start-label').textContent = (Number(start.value) / decodedSource.sampleRate).toFixed(4) + ' 秒';
+  element('source-summary').textContent = decodedSource.name + ' · ' + decodedSource.sampleRate + ' Hz · '
+    + decodedSource.channels + ' 声道 → 单声道均值 · 原长 ' + (decodedSource.frames / decodedSource.sampleRate).toFixed(3)
+    + ' 秒。草稿取第 ' + start.value + ' 帧起的 ' + size + ' 帧（' + (size / decodedSource.sampleRate).toFixed(4) + ' 秒），不重采样、不补零。';
+}
+
+async function importWav(event) {
+  const file = event.target.files[0];
+  if (!file || busy || loading) return;
+  stopAudio(); loading = true; controls();
+  element('import-state').textContent = '正在本地读取 WAV，不发送文件。';
+  try {
+    if (file.size > 32 * 1024 * 1024) throw new RangeError('WAV 上限是 32 MiB。');
+    const decoded = decodeWav(await file.arrayBuffer());
+    const size = Math.min(65536, 2 ** Math.floor(Math.log2(decoded.frames)));
+    decodedSource = { ...decoded, name: file.name };
+    for (const option of element('loop-size').options) option.disabled = Number(option.value) > decoded.frames;
+    element('loop-size').value = String(size); element('loop-start').value = '0';
+    element('custom-material').disabled = false; element('material').value = 'custom';
+    renderSourceControls(); markDraft();
+    element('import-state').textContent = '材料已留在本页内存中。选好片段，再点击重织；关闭页面即丢弃，不保存到浏览器。';
+  } catch (error) {
+    element('import-state').textContent = '没有替换材料：' + error.message + ' 上次材料、包络与结果仍保留。';
+  } finally { loading = false; event.target.value = ''; controls(); }
 }
 
 function renderEditor() {
@@ -93,6 +131,8 @@ function renderResult() {
   const spectralPoints = result.spectrumBars.map((entry, index) => (index * 640 / 96) + ',' + (130 - Math.sqrt(entry.shaped) * 120)).join(' ');
   spectrum.replaceChildren(...spectralNodes, svgNode('polyline', { points: spectralPoints, fill: 'none', stroke: '#a9ded1', 'stroke-width': 1.5 }));
   element('duration').textContent = result.duration.toFixed(3) + ' 秒 / 圈';
+  element('result-source').textContent = result.sourceLabel;
+  document.querySelector('.spectrum-card .time-axis span:last-child').textContent = (result.spectrumRange[1] / 1000).toFixed(1) + ' kHz';
   element('rms-reference').textContent = result.referenceMetrics.rms.toFixed(5);
   element('rms-shaped').textContent = result.shapedMetrics.rms.toFixed(5);
   element('crest-reference').textContent = result.referenceMetrics.crest.toFixed(2) + '×';
@@ -105,13 +145,25 @@ function renderResult() {
   element('gain-note').textContent = '这次两段共同乘以 ' + result.sharedGain.toFixed(4)
     + '，避免样本峰值超限；没有分别归一化。试听音量与播放器首尾淡化不属于频谱保持检验，导出为未淡化的单圈 float32 WAV。';
   element('calculation-state').textContent = result.envelopeError > 0.35
-    ? '重织完成，但目标没有接近：这种稀疏频率材料未能形成这条慢包络。换砂声或改变目标，不把残差藏掉。'
+    ? '重织完成，但目标没有接近：本次相位搜索未能形成这条包络。换片段、材料或目标，不把残差藏掉。'
     : '已生成一对整圈幅频谱相同到浮点精度的声音。试听、比较包络，或带走你塑形的循环。';
 }
 
 function calculate() {
-  if (busy) return;
+  if (busy || loading) return;
   if (!target.some((value) => value > 0)) { element('calculation-state').textContent = '全静音目标与保留非零频谱冲突。至少保留一格强度；上次结果没有被替换。'; return; }
+  const material = element('material').value;
+  const input = { material, target: [...target] };
+  if (material === 'custom') {
+    try {
+      input.samples = extractLoop(decodedSource, { startFrame: Number(element('loop-start').value), size: Number(element('loop-size').value) });
+      input.sampleRate = decodedSource.sampleRate;
+    } catch (error) { element('calculation-state').textContent = '没有替换结果：' + error.message; return; }
+  }
+  pendingSourceLabel = material === 'custom'
+    ? '结果来源：' + decodedSource.name + ' · 起始帧 ' + element('loop-start').value + ' · '
+      + input.samples.length + ' 帧 / ' + input.sampleRate + ' Hz。幅谱比较针对此单声道片段，不是整份原录音。'
+    : '结果来源：' + element('material').selectedOptions[0].textContent + ' · 本地合成。';
   stopAudio(); busy = true; controls();
   element('calculation-state').textContent = '正在 Worker 中交替投影：满足时间目标，再恢复每个频率格点的幅值。';
   try {
@@ -121,7 +173,7 @@ function calculate() {
         if (data.id !== requestId) return;
         clearTimeout(timeout); busy = false;
         if (data.error) { element('calculation-state').textContent = '未替换结果：' + data.error; }
-        else { result = data.result; dirty = false; renderResult(); }
+        else { result = data.result; result.sourceLabel = pendingSourceLabel; dirty = false; renderResult(); }
         controls();
       };
       worker.onerror = () => {
@@ -130,7 +182,7 @@ function calculate() {
       };
     }
     requestId += 1;
-    worker.postMessage({ id: requestId, input: { material: element('material').value, target: [...target] } });
+    worker.postMessage({ id: requestId, input }, input.samples ? [input.samples.buffer] : []);
     timeout = setTimeout(() => {
       if (worker) { worker.terminate(); worker = null; }
       busy = false; dirty = true; element('calculation-state').textContent = '计算超过 15 秒，已停止并保留旧结果。'; controls();
@@ -139,18 +191,19 @@ function calculate() {
 }
 
 async function play(which) {
-  if (!result || dirty || busy) return;
+  if (!result || dirty || busy || loading) return;
   stopAudio(); const ticket = audioTicket;
   try {
     if (!context) context = new AudioContext();
     if (context.state === 'suspended') await context.resume();
-    if (ticket !== audioTicket || dirty || busy) return;
+    if (ticket !== audioTicket || dirty || busy || loading) return;
     const samples = result[which];
     const buffer = context.createBuffer(1, samples.length, result.sampleRate); buffer.copyToChannel(samples, 0);
     const source = context.createBufferSource(); source.buffer = buffer; source.loop = true;
     const gain = context.createGain(); const start = context.currentTime + 0.015; const end = start + result.duration * 3;
-    gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(volume, start + 0.025);
-    gain.gain.setValueAtTime(volume, end - 0.025); gain.gain.linearRampToValueAtTime(0, end);
+    const fade = Math.min(0.025, result.duration / 2);
+    gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(volume, start + fade);
+    gain.gain.setValueAtTime(volume, end - fade); gain.gain.linearRampToValueAtTime(0, end);
     source.connect(gain); gain.connect(context.destination);
     transport = { source, gain, end };
     source.onended = () => { source.disconnect(); gain.disconnect(); if (transport?.source === source) { transport = null; element('audio-state').textContent = '试听结束 · 未播放'; controls(); } };
@@ -160,7 +213,7 @@ async function play(which) {
 }
 
 function download(which) {
-  if (!result || dirty || busy) return;
+  if (!result || dirty || busy || loading) return;
   const bytes = encodeWav(result[which], result.sampleRate);
   const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
   const link = document.createElement('a'); link.href = url; link.download = 'phaseweave-' + result.material + '-' + which + '.wav'; link.click();
@@ -171,7 +224,10 @@ function download(which) {
 for (const button of document.querySelectorAll('[data-preset]')) {
   button.addEventListener('click', () => { target = [...presets[button.dataset.preset]]; renderEditor(); markDraft(); });
 }
-element('material').addEventListener('change', markDraft);
+element('material').addEventListener('change', () => { renderSourceControls(); markDraft(); });
+element('wav-input').addEventListener('change', importWav);
+element('loop-size').addEventListener('change', () => { renderSourceControls(); markDraft(); });
+element('loop-start').addEventListener('input', () => { renderSourceControls(); markDraft(); });
 element('sculpt').addEventListener('click', calculate);
 element('play-reference').addEventListener('click', () => play('reference'));
 element('play-shaped').addEventListener('click', () => play('shaped'));
