@@ -43,7 +43,11 @@ function addRearrangementPanel() {
 }
 addRearrangementPanel();
 const target = (scene, key) => key === 'start' || key === 'goal' ? scene[key] : scene.objects.find((object) => object.id === key);
-const route = () => { const candidate = result?.[view === 'after' ? 'proposal' : 'original']; return candidate?.found ? candidate : null; };
+const route = () => {
+  const candidate = result?.[view === 'after' ? 'proposal' : 'original'];
+  if (candidate?.found) return candidate;
+  return view === 'before' && rearrangement?.status === 'rearranged' ? rearrangement.route : null;
+};
 function message(text, error = false) { element('message').textContent = text; element('message').classList.toggle('error', error); }
 function remember(previous) { history.push(clone(previous)); if (history.length > 60) history.shift(); }
 function stopPlayback() { cancelAnimationFrame(animation); animation = 0; element('play').textContent = '▷ 沿路线试走'; element('play').setAttribute('aria-pressed', 'false'); }
