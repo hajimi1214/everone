@@ -1,5 +1,6 @@
 import { hypotheses, experimentTypes, simulateObservation, predictExperiment, compatibleHypotheses } from './engine.mjs';
 import { inferFlowRange, predictFlowExperiment } from './inference.mjs';
+import { createExperimentDesigner } from './design-view.mjs';
 
 const element = (id) => document.getElementById(id);
 const allIds = hypotheses.map((hypothesis) => hypothesis.id);
@@ -22,6 +23,22 @@ let experimentId = 'watch';
 let minutes = 10;
 let precision = 0.1;
 let observations = [simulateObservation(hiddenId, 'watch', { minutes: 10 })];
+const experimentDesigner = createExperimentDesigner({
+  document,
+  getObservations: () => observations.map(measuredOnly),
+  onChoose: (design) => {
+    experimentId = design.experimentId;
+    minutes = design.minutes;
+    setPrecisionChoices();
+    precision = design.precision;
+    element('minutes').value = String(minutes);
+    element('precision').value = String(precision);
+    renderPrediction();
+    announce('已准备 ' + minutes + ' 分钟、步长 ' + precision + ' ' + experiment().unit + ' 的实验；尚未取得读数，证据链不变。');
+    element('minutes').scrollIntoView({ block: 'center' });
+    element('minutes').focus({ preventScroll: true });
+  }
+});
 
 function node(name, text, className) {
   const result = document.createElement(name);
@@ -218,6 +235,7 @@ function renderReveal() {
 
 function render() {
   renderPrediction(); renderCandidates(); renderLedger(); renderTank(); renderReveal();
+  experimentDesigner.render();
 }
 
 for (const type of experimentTypes) {
@@ -256,11 +274,12 @@ element('new-case').addEventListener('click', () => {
 });
 element('export').addEventListener('click', () => {
   const output = {
-    format: 'everone-stillflow-notebook', version: 1, caseNumber,
-    scope: '四个预设理想模型；每次实验为独立初态副本；取整误差，无概率模型；不是现实诊断。',
+    format: 'everone-stillflow-notebook', version: 2, caseNumber,
+    scope: '四个预设案例与 [0,0.16] L/min 连续流量族；每次实验为独立初态副本；确定性取整，无概率模型；不是现实诊断。',
     initialVolumeLitres: 6, tankAreaSquareMetres: 0.06,
     candidates: hypotheses.map((hypothesis) => ({ ...hypothesis })),
     observations: observations.map(measuredOnly), compatibleHypotheses: currentCandidates(),
+    compatibleFlow: inferFlowRange(observations), experimentDesign: experimentDesigner.snapshot(),
     revealedHypothesisId: revealed ? hiddenId : null
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' }));

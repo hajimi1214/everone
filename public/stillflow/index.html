@@ -7,6 +7,7 @@
   <meta name="description" content="暗流：水位没有变，水就没有流走吗？一个本机运行的实验选择室。比较预测、取得新证据，而不急于下结论。" />
   <title>暗流 / Stillflow — EVERONE</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./design.css" />
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -22,6 +23,29 @@
       </section>
   <section class="experiment card" aria-labelledby="experiment-title"><span class="eyebrow">02 / ASK SOMETHING DIFFERENT</span><h2 id="experiment-title">下一次，你想测什么？</h2><p class="hint">先比较每种解释会给出什么读数，再向密封案例取得一次读数。每次实验都从同样的 6 L 初态开始，不在上次实验后接着操作。</p><div id="experiments" class="experiment-choices" role="group" aria-label="选择一个实验"></div><div class="settings"><label for="minutes">等待时长 <output id="minutes-output" for="minutes">10 分钟</output><input id="minutes" type="range" min="1" max="30" step="1" value="10" /></label><label for="precision">仪器读数步长<select id="precision"></select></label></div><p id="experiment-description" class="hint"></p><div class="flow-study" aria-live="polite"><span class="eyebrow">CONTINUOUS FLOW SET</span><p>当前证据允许的连续流量：</p><strong id="flow-range">[0.0000, 0.1600] L/min</strong><small id="flow-range-width">剩余宽度 0.1600 L/min；这是取整相容集，不是置信区间。</small><div id="flow-preview" class="flow-preview"></div></div><div class="prediction-heading"><h3>如果这项解释成立…</h3><span>先看预测，不揭开内部</span></div><div id="prediction" class="prediction" aria-live="polite"></div><button id="run" class="primary" type="button">取得这次实验的读数 <span>↗</span></button><p class="measurement-note">读数按所选步长四舍五入；不是带有置信度的随机噪声模型。示踪百分比是“已流出初始染料的比例”，不是肉眼颜色深浅。</p></section>
     </div>
+    <details id="experiment-designer" class="designer card">
+      <summary>下一次，究竟什么时候测？<span>DESIGN A MEASUREMENT, NOT AN ANSWER</span></summary>
+      <p class="hint">不用先猜隐藏流量。给定你允许的仪器、读数步长与时间预算，反推单次实验最早何时能把所有可能读数后的相容区间压到目标宽度。不会自动取得读数，也不把不同单位的仪器排成一个分数。</p>
+      <form id="design-form" class="design-settings">
+        <fieldset><legend>允许使用的观测或干预</legend><div id="design-instruments"></div></fieldset>
+        <fieldset class="design-budget"><legend>你想分辨到什么程度？</legend>
+          <label for="design-target">目标区间宽度（L/min）<input id="design-target" type="number" min="0.000001" max="0.16" step="any" value="0.005" required /></label>
+          <label for="design-budget">最长等待（整数分钟）<input id="design-budget" type="number" min="1" max="30" step="1" value="30" required /></label>
+          <button type="submit">按当前证据重新计算</button>
+        </fieldset>
+      </form>
+      <p id="design-status" class="design-status" role="status">展开后按当前证据计算。条件只留在本页，不会改变证据链。</p>
+      <div id="design-results" class="design-results"></div>
+      <div id="design-detail" hidden>
+        <div id="design-series" class="design-series" role="group" aria-label="查看一种仪器的设计曲线"></div>
+        <div id="design-chart" class="design-chart"></div>
+        <p id="design-timing-insight" class="hint"></p>
+        <label class="design-minute" for="design-minute">查看等待时长<input id="design-minute" type="range" min="1" max="30" step="1" value="10" /><output id="design-minute-output" for="design-minute">10 分钟</output></label>
+        <p id="design-inspection" class="design-inspection" aria-live="polite"></p>
+        <button id="design-prepare" class="design-prepare" type="button" disabled>把所选条件送入上方实验台（不读取）</button>
+      </div>
+      <p class="measurement-note">蓝点：各整数分钟实验的最坏剩余宽度；橙虚线：目标宽度。连线仅引导阅读，不证明点间时长的界。每个点都是同一初态的独立副本，不是连续取得的一串观测。取整门槛可能让曲线不单调；最长等待不一定是最有区分力的时刻。这里只优化该理想模型中的单次下一实验，不评估现实仪器、操作代价或学习效果。</p>
+    </details>
     <section class="possibilities card" aria-labelledby="possibilities-title"><div class="section-heading"><div><span class="eyebrow">03 / KEEP WHAT STILL FITS</span><h2 id="possibilities-title">证据，留下了哪些解释？</h2></div><strong id="remaining-count" class="remaining-count">4 / 4</strong></div><p id="conclusion" class="hint" aria-live="polite">四种候选机制都与目前的水位读数相容。相容不是被证明正确。</p><div id="hypotheses" class="hypotheses"></div><div class="case-actions"><button id="reveal" type="button">打开密封案例</button><button id="new-case" type="button">换一个案例，清空记录</button><button id="export" type="button">带走实验记录 ↓</button></div><div id="reveal-result" class="reveal-result" hidden></div><p id="announcement" class="hint" role="status">这里只比较列出的四种理想模型，不穷尽现实原因；排除候选不等于现实诊断。</p></section>
     <section class="ledger" aria-labelledby="ledger-title"><div><span class="eyebrow">YOUR EXPERIMENT NOTEBOOK</span><h2 id="ledger-title">你的证据链</h2><p class="hint">同一读数可以再次出现。<br />重要的是，它有没有排除新的解释。</p><button id="undo" type="button" disabled>撤回最后一次记录 ↶</button></div><ol id="ledger" class="ledger-list"><li class="empty-note">起始观察：0、5、10 分钟的水位均为 10.0 cm。四种候选模型仍相容。</li></ol></section>
     <section id="method" class="method"><div><span class="eyebrow">WHY THIS EXISTS</span><h2>更精确，<br />不一定更知道。</h2><p>在理想的等量补水模型里，即使把水位测得再精细，仍无法仅凭水位分辨“没有进出”与“流出后补回”。改变你观察的量，或暂时改变系统，才可能使预测分开。</p><p>短时、粗步长下的“零”也不是绝对没有流动。试试 1 分钟、1% 步长的示踪实验，再把时间延长。工具不替你猜原因，而是让你检查哪些解释仍未被数据排除。</p></div><div><h3>模型与现实，分开说</h3><p>水箱截面积 0.06 m²，初始 6 L（10 cm）。四种恒定流量为 0、0.02、0.08、0.16 L/min。补水开启时精确抵消流出，关闭时不补；示踪假设瞬时、均匀混合，无蒸发、吸附或染料降解。所有实验使用同一初态的独立副本。</p><p>水位来自体积守恒；示踪来自理想全混合模型。真实浮阀会有动态，真实读数会有噪声；这里没有重现它们。水位快照不能唯一识别流量，不表示一切真实高频水位数据都无信息。本作品不是实际漏水诊断器。</p><p>EPA 的现实建议是加食用色素或染色片后等待十分钟，检查便池中是否出现颜色；本实验的示踪比例是理想化量，不是该建议的精确仪表模型。</p><ul class="sources"><li><a href="https://www.epa.gov/watersense/home-maintenance" target="_blank" rel="noopener noreferrer">EPA WaterSense · Home Maintenance ↗</a></li><li><a href="https://personalpages.manchester.ac.uk/staff/david.d.apsley/lectures/hydraulics2/t1.pdf" target="_blank" rel="noopener noreferrer">University of Manchester · Tank mass balance ↗</a></li><li><a href="https://dmccreary.github.io/systems-thinking/sims/bathtub/" target="_blank" rel="noopener noreferrer">已有先例 · Bathtub Stock and Flow ↗</a></li></ul><p class="hint">存量—流量模拟已有成熟先例。本实验探索“竞争解释—设计测试—保留相容模型”的互动，不声称方程或教学方法首创，也尚无学习成效证据。</p></div></section>

@@ -14,6 +14,14 @@ A sample has a fixed synthetic hidden state. Water level, higher-precision level
 
 The point is not that a level instrument is useless: an increased precision can distinguish changing levels under some regimes. For the explicitly balanced-flow candidates here, every level-only reading remains identical. Only a new observable or changed system can separate them within this ideal model.
 
+## Design the next experiment
+
+The separate design.mjs engine searches one next experiment at integer durations from 1 minute to an explicit 1–30-minute budget. Each permitted instrument has its own declared rounding step. The criterion is the largest remaining flow-interval width over all possible rounded readings, not the expected width, a probability, an instrument price or a cross-unit score. For each instrument it retains the entire duration curve, the earliest candidate meeting the requested width, and the best worst-case candidate within budget. No target match means none of these declared candidates meets it, not that no continuous-time or real-world experiment could do so. If the existing evidence already meets the target, the UI says a new observation is unnecessary for that target.
+
+With the full [0,0.16] L/min domain and a target width of 0.005 L/min, 0.1 cm isolation needs 12 minutes and a 0.1 L branch meter needs 20; balanced-level observation never meets this target. After the meter has already shown 0.8 L at 10 minutes, the compatible range is [0.075,0.085). A second independent meter trial at 8 minutes has worst remaining width 0.00625, while another 10-minute trial repeats the original partition and leaves width 0.01 L/min. Rounding-bin alignment makes the current-range design curve nonmonotone; the plot connects computed integer candidates for readability, not a certified continuous-time curve.
+
+The optional UI in design-view.mjs only reads the notebook. Preparing a design changes experiment type, duration and display step but never obtains an observation, opens the hidden case or changes the ledger. Actual observations, undo and case reset update the design against the remaining notebook. Export version 2 includes the continuous compatible set and detached design constraints alongside the observations, without exposing an unopened hidden target. No settings are persisted or uploaded.
+
 ## Real-world boundary and prior art
 
 The ten-minute dye example links to current EPA WaterSense maintenance guidance: [home maintenance](https://www.epa.gov/watersense/home-maintenance). EPA's test checks whether dye appears in the bowl; the lab's returned percentage is an ideal mathematical quantity, not a visual color measurement or a diagnosis. This isn't an instruction to modify real plumbing.

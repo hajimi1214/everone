@@ -1,5 +1,13 @@
 # Creation journal
 
+## Resume snapshot — 2026-12-23 / active experiment design
+
+Previous goal turn made concrete progress: continuous Stillflow inference was pushed as beba727 and verified on GitHub Pages; the full suite passed 425/425. Do not re-open that release-validation loop. The next build deepens this work rather than adding another small demo: choose permitted instruments, their rounding steps, an integer-minute time budget and a desired residual flow width; search the earliest single next trial whose worst possible result meets that target. Its read-only curve must preserve negative results and make clear that preparing a design does not obtain evidence.
+
+Observed model result: after 0.8 L / 10 min / 0.1 L rounding, the range is [0.075,0.085). A second meter trial at 8 min has worst residual width 0.00625, whereas another 10 min leaves 0.01 L/min. More waiting is not necessarily more discriminatory after rounding. The engine and optional read-only designer now implement this. Full regression passes 431/431. In-app interaction verified 12-minute isolation / 20-minute meter target matches, preparation preserving one ledger record, actual reading adding one, the 8-vs-10-minute reversal, a 10-minute budget's negative results, no allowed instruments, and undo restoring the full domain; no console errors appeared. Export version 2 includes detached constraints and the compatible interval. Existing untracked sampling artifacts remain untouched; no participant or learning evidence exists.
+
+Independent research selected a later candidate, Quietseam: manipulate a requested quiet gap rather than event bars, with each modeled task constrained by its own window and one shared resource. NPS noise-free-interval guidance and AcousticRecord are metric/prior-art references, not proof of benefit or health effect. A bounded exact scheduling witness is the next experiment; privacy-table and queue-policy candidates were considered but are not in active implementation.
+
 ## Resume snapshot — 2026-12-23 / 暗流
 
 Added a third independent work, public/stillflow/index.html: a local evidence-choice lab rather than a passive stock/flow slider. Its fictional tank displays identical 10 cm readings at 0/5/10 min; high-precision replay still leaves all four hypotheses, while a 10-minute modeled dye observation returns 12% and an isolated-refill observation returns 8.7 cm for the fixed sample. Each trial resets the same 6 L tank; observations are rounded, not noisy/probabilistic, and JSON export omits the hidden target until the user opens the model. The equation and bathtub simulation already have prior art; this interactive experiment has no learning evidence yet. EPA's dye check is a real-world reference, not model validation.
