@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#283d49" />
+  <meta name="description" content="候场：有限的一次额外服务，应该提前安排，还是等队列出现再启动？" />
+  <title>候场 / Queuecraft — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>开放创造 / 06</span></a><nav aria-label="作品导航"><a href="../leftunsaid/index.html">余白 ↗</a><a href="#method">模型与边界</a></nav></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">WHEN SHOULD EXTRA CAPACITY START?</p><h1>候场<span>。</span></h1></div><div class="intro-copy"><p>额外的一分钟，<br />应该提前用掉吗？</p><small>合成到达 · 本机推演 · 保留失败情景<br />不是现实排队预测或服务承诺</small></div></section>
+    <section class="lab card" aria-labelledby="title"><div class="section-head"><div><span class="eyebrow">01 / COMPARE POLICIES</span><h2 id="title">让情景来反驳策略。</h2></div><label class="picker">虚构到达族<select id="example"><option value="two-bursts">两个突发时段</option><option value="threshold-trap">阈值的反例</option></select></label></div>
+      <p class="lede">每分钟最多两人到达，服务台每分钟处理一人；你只有一次额外服务机会。固定策略预先指定分钟，阈值策略等队列达到门槛才使用。成本是每分钟服务后仍在排队的人·分，窗口结束后继续排空。</p>
+      <section class="scenarios" aria-labelledby="scenario-title"><div class="subhead"><h3 id="scenario-title">可能的到达情景</h3><span>分钟 1—8 · 每格 0—2 人</span></div><div id="scenario-list"></div></section>
+      <section class="policy-section" aria-labelledby="policy-title"><div class="subhead"><h3 id="policy-title">你愿意采用哪类规则？</h3><span>只使用当前页面的情景族</span></div><div class="policy-controls"><label>固定使用额外服务的分钟 <output id="fixed-minute-label">第 1 分钟</output><input id="fixed-minute" type="range" min="0" max="7" step="1" value="0" /></label><label>队列门槛 <select id="threshold"><option value="1">队列达到 1 人</option><option value="2" selected>队列达到 2 人</option></select></label></div><div id="policy-cards" class="policy-cards"></div></section>
+      <section class="witness" aria-labelledby="witness-title"><div class="subhead"><h3 id="witness-title">当前规则的最坏见证</h3><span id="selected-policy-label">—</span></div><div class="witness-summary"><strong id="worst-cost">—</strong><span>最坏累计等待 · 人·分</span><p id="worst-scenarios">正在计算。</p></div><div id="trace" class="trace"></div></section>
+      <div class="actions"><button id="export" type="button">导出当前情景 JSON ↓</button><label class="import-label">导入情景<input id="import" type="file" accept="application/json,.json" /></label></div><p id="notice" class="notice" role="status">策略只在这个有限情景族内比较。</p>
+    </section>
+    <section id="method" class="method card"><div><span class="eyebrow">02 / WHAT THIS CAN SHOW</span><h2>同一条规则，<br />会被不同未来击穿。</h2><p>候场把“提前启动”和“看见队列再启动”放进同一组到达情景中。它保留每分钟队列、服务能力、服务后剩余人数和最坏情景，而不是只给一个平均分。</p><p>阈值策略只看当前队列，不能预知下一分钟；固定策略则完全不适应。一个策略在当前情景族胜出，不表示它对未列出的到达更好。</p></div><div><h3>定义模型，不是现实预测</h3><p>只有一个 FIFO 服务台；每分钟基础能力 1 人；额外 token 最多用一次；到达先发生，服务后发生；服务窗口结束后继续以基础能力排空。等待成本是离散模型里的队列剩余人·分。</p><p>不模拟优先级、放弃排队、服务时长差异、多人协作、预约、真实到达概率或工作人员疲劳。结果不是运营建议，也不判断谁应获得服务。</p><p class="small-note">待证伪的问题：在给定情景族中，直接展示具体反例，是否比“平均等待”更能帮助人发现策略依赖的未来假设。</p></div></section>
+  </main><footer><span>EVERONE / 候场 · QUEUECRAFT</span><span>等待不是一个数字，而是一条路径。</span><a href="https://github.com/hajimi1214/everone" target="_blank" rel="noopener noreferrer">开放创造记录 ↗</a></footer>
+</body>
+</html>

@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot — 2026-12-23 / 候场
+
+After Left Unsaid, the next independent work is Queuecraft: one extra service token under uncertain arrivals. The pure engine and eight focused tests are complete. The local page exposes two constructed scenario families, editable arrivals, fixed-minute and threshold policies, and a full worst-scenario trace. Browser smoke checks show “two bursts” at threshold worst 1 person-minute versus fixed-first 4, and “threshold trap” at fixed-first 5 versus threshold 4, with no console errors. These are defined-model witnesses, not queue forecasts or operations advice.
+
+Next: add the root entry and boundary doc (done in this phase), run the full suite with the offline shell fingerprint, then commit/push only Queuecraft files and preserve old untracked research artifacts.
+
 ## Resume snapshot — 2026-12-23 / 余白
 
 After Quietseam, the next independent work is Left Unsaid: a synthetic cross-announcement disclosure experiment. The pure engine and ten focused tests are complete: it exhaustively enumerates all 50,388 eight-cell compositions of 12, preserves detached min/max target witnesses, separates unique-target from incompatible-constraint results, and greedily explains a non-redundant lock witness. The page runs enumeration in a worker and has been browser-checked locally: seed = 6,720 compatible populations and A-support 0–7; adding B-support=5 = 1,008 compatible populations and A-support 2; undo restores 0–7; no console errors.
