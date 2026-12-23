@@ -1,0 +1,11 @@
+# 一格之外 / One Pixel
+
+A local reading experiment about a modeled map value versus the observations it summarizes. It uses no field observations, location data, eBird API or external assets. The values are fictional and chosen only to expose a composite quantity.
+
+The example decomposes expected relative abundance as checklist occurrence probability multiplied by expected count conditional on occurrence. 0.25 × 4 and 0.50 × 2 both equal 1.0, so one modeled map value cannot by itself identify those factors. A second selectable example, 0.40 × 2.5 versus 0.20 × 5, reverses which position has the higher checklist occurrence probability while preserving the same product. Under the extra teaching assumption that comparable checklist outcomes are independent and the checklist occurrence probability stays fixed, the probability of no occurrences in n visits is (1 − p)^n. At five visits, the first pair gives 23.7% versus 3.1% for all-zero checklists; the second gives 7.8% versus 32.8%. This is not an eBird estimate or a probability that a population is absent.
+
+The official eBird Status Data Products documentation describes weekly estimates standardized as the expected value for a one-hour, two-kilometre eBird Traveling Count by an expert observer under optimal time and weather. It defines relative abundance as occurrence probability multiplied by count conditional on occurrence: https://ebird.github.io/ebirdst/articles/status.html.
+
+eBird's best practices explain that a complete checklist records all species the observer could identify or encounter. That is an explicit non-detection record for omitted species, not proof that every bird present was found. Incomplete lists do not support the same interpretation: https://support.ebird.org/en/support/solutions/articles/48000795623-birding-as-your-primary-purpose-and-complete-checklists.
+
+The interaction hypothesis is narrow and falsifiable: factor decomposition plus a repeated-checklist thought experiment helps a reader predict why equal modeled expected counts need not imply equal frequency of zero records. A reader who predicts that distinction just as well from a static map legend falsifies the value of this interaction. No user study has established an audience need or comprehension improvement.
