@@ -66,6 +66,9 @@ test('an inspection certificate is deliberately not a payload and key-only packa
   assert.throws(() => validateHandoffPacket({ ...packet, records: [packet.records[0], packet.records[0]] }), /依次为 A、B/);
   assert.throws(() => validateHandoffPacket({ ...packet, schemaVersion: 2 }), /不支持/);
   assert.throws(() => validateHandoffPacket({ ...packet, profile: 'invented' }), /不支持/);
+  const carried = createHandoffPacket({ ...source, repairMode: 'carry-original' });
+  assert.throws(() => validateHandoffPacket({ ...carried, records: [{ id: 'A', searchKey: 'godel', original: 'gödel', unapproved: 'hidden' }, carried.records[1]] }), /字段不符合/);
+  assert.throws(() => validateHandoffPacket({ ...carried, records: [{ id: 'A', searchKey: 'godel', original: 'gödel' }, { id: 'B', searchKey: 'godel' }] }), /字段不符合/);
 });
 
 test('carried sources and keys must be functionally consistent, without claiming source authenticity', () => {
