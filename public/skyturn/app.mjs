@@ -1,8 +1,8 @@
 import { bearingPoint, circularDifference } from './circular.mjs';
-import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_LABELS, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, PROTOCOLS, SEASON_LABELS, SKY_LABELS, SOURCES, SPECTRUM_LABELS, STAR_REPETITION } from './evidence.mjs';
+import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_LABELS, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, OUTDOOR_EXPERIMENTS, PROTOCOLS, SEASON_LABELS, SKY_LABELS, SOURCES, SPECTRUM_LABELS, STAR_REPETITION } from './evidence.mjs';
 
 const element = (selector) => document.querySelector(selector);
-const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', repetitionPhase: 'B', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
+const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', repetitionPhase: 'B', outdoorCondition: 'outdoor-blue500', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
 const gridFields = ['nulled', 'natural', 'reversed'];
 const gridSkies = ['natural', 'rotated', 'scrambled'];
 
@@ -249,6 +249,13 @@ function renderSources() {
     const card = document.createElement('div');
     card.append(html('h3', `${source.authors} · ${source.year} · ${source.title}`));
     card.append(html('p', descriptions[id]));
+    if (id === 'magnet2026') {
+      card.append(html('p', '户外 Fig. 5：黑盘阻断直接星空线索，周围景观仍透过透明侧壁可见，α 按地理北 gN。实验 1 与 2 分别是透明/UV 和透明/UV–蓝光场地的两阶段交换对照；Experiment 3 的中性密度减光是另一个单条件控制。'));
+      card.append(html('p', '各组的原报方向检验 P，不是组与组之间的角度差检验。相位/实验间检验见 Watson–Wheeler test；未显著不等于相同或等效。'));
+      card.append(html('a', 'Fig. 5 原图注 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9#figure-5-desc', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('a', 'Nature Source Data Fig. 5 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9#MOESM7', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('a', 'Extended Data Table 2 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9/tables/2', target: '_blank', rel: 'noopener noreferrer' }));
+    }
     for (const [url, label] of [[source.url, 'Nature 正式论文 ↗'], [source.archive, '开放全文存档 ↗'], [source.license, 'CC BY 4.0 ↗']]) {
       if (url) card.append(html('a', label, { href: url, target: '_blank', rel: 'noopener noreferrer' }));
     }
@@ -273,6 +280,7 @@ function renderSources() {
     return card;
   });
   element('#field-sweep-records').replaceChildren(...fieldCards);
+  renderOutdoor();
 }
 
 function renderRepetition() {
@@ -303,6 +311,52 @@ function renderRepetition() {
     .map(record => `${record.phase} ${formatDifference(circularDifference(record.meanDegrees, baseline.meanDegrees))}`)
     .join('；');
   element('#repetition-status').textContent = `当前显示 ${selected.phase}：组均向 α = ${selected.meanDegrees}°；相对 A1 的组均向圆周角差：${reportedOffsets}。这些是三次实验的群体汇总，不是个体路线。`;
+}
+
+function findOutdoorSelection(conditionId) {
+  for (const experiment of OUTDOOR_EXPERIMENTS) {
+    const condition = experiment.conditions.find(record => record.id === conditionId);
+    if (condition) return { experiment, condition };
+  }
+  return null;
+}
+
+function renderOutdoor() {
+  const restoreFocus = element('#outdoor-experiments').contains(document.activeElement);
+  const choices = OUTDOOR_EXPERIMENTS.map(experiment => {
+    const group = document.createElement('fieldset');
+    group.className = 'outdoor-experiment';
+    group.append(html('legend', experiment.label));
+    group.append(html('p', experiment.design, { class: 'outdoor-design-note' }));
+    const controls = document.createElement('div');
+    controls.className = 'outdoor-controls';
+    for (const condition of experiment.conditions) {
+      const selected = condition.id === state.outdoorCondition;
+      const button = html('button', '', {
+        type: 'button', class: 'outdoor-condition', 'aria-pressed': String(selected),
+        'data-oriented': String(condition.orientationSupported),
+        'aria-label': `${condition.panel}；${condition.label}；${condition.orientationSupported ? `群体均向 ${condition.meanDegrees} 度` : '未检出群体定向'}；样本数 ${condition.n}；论文原报 P ${condition.pLabel}`
+      });
+      button.append(html('span', condition.label), html('span', `${condition.panel} · n = ${condition.n} · ${condition.orientationSupported ? `α = ${condition.meanDegrees}°` : '未检出定向'}`));
+      button.addEventListener('click', () => { state.outdoorCondition = condition.id; renderOutdoor(); });
+      controls.append(button);
+    }
+    group.append(controls);
+    return group;
+  });
+  element('#outdoor-experiments').replaceChildren(...choices);
+  if (restoreFocus) {
+    const active = element('#outdoor-experiments').querySelector('[aria-pressed="true"]');
+    if (active) active.focus({ preventScroll: true });
+  }
+  const selected = findOutdoorSelection(state.outdoorCondition) ?? {
+    experiment: OUTDOOR_EXPERIMENTS[0], condition: OUTDOOR_EXPERIMENTS[0].conditions[0]
+  };
+  const { experiment, condition } = selected;
+  element('#outdoor-angle').textContent = condition.orientationSupported ? `α = ${condition.meanDegrees}°` : '未检出群体定向';
+  const figureAngleNote = condition.figureAngleDegrees === undefined ? '' : ` 论文图中还标出组均向 α = ${condition.figureAngleDegrees}°；P = ${condition.pLabel} 不支持把这支箭头解释为群体定向，因此此页不绘制方向箭头。`;
+  element('#outdoor-reading').textContent = `${experiment.label} · ${condition.panel} · ${condition.label} · n = ${condition.n} · R* = ${condition.statisticValue} · 论文原报 P = ${condition.pLabel}。${condition.orientationSupported ? '这是户外条件下的群体均向，不是从试验场到迁徙终点的路线。' : `没有证据支持把结果解读为群体定向；未显著不等于证明随机。${figureAngleNote}`}`;
+  element('#outdoor-design').textContent = experiment.design;
 }
 
 function render() {
@@ -336,7 +390,16 @@ function currentEvidenceSnapshot() {
       offsetsFromA1: STAR_REPETITION.records.map(record => ({
         phase: record.phase, degrees: circularDifference(record.meanDegrees, baseline.meanDegrees)
       }))
-    }
+    },
+    outdoorSelection: (() => {
+      const outdoor = findOutdoorSelection(state.outdoorCondition);
+      return outdoor ? {
+        experiment: outdoor.experiment.label,
+        design: outdoor.experiment.design,
+        condition: { ...outdoor.condition },
+        boundary: 'Published paper group summary under natural geomagnetic field. Not a paired individual heading change, interpolated flight path, or outdoor migrant track.'
+      } : null;
+    })()
   };
 }
 

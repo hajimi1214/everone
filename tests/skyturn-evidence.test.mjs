@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { circularDifference } from '../public/skyturn/circular.mjs';
-import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, PROTOCOLS, SOURCES, STAR_REPETITION } from '../public/skyturn/evidence.mjs';
+import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, OUTDOOR_EXPERIMENTS, PROTOCOLS, SOURCES, STAR_REPETITION } from '../public/skyturn/evidence.mjs';
 
 const selection = (season, sky, field = 'nulled') => ({ protocol: 'stars2025', season, sky, field, spectrum: 'full' });
 
@@ -61,6 +61,21 @@ test('the independent field-vector sweep preserves all three published manipulat
   assert.match(FIELD_REVERSAL_SWEEP.records[1].note, /水平与垂直分量/);
   assert.match(FIELD_REVERSAL_SWEEP.records[2].note, /只翻转垂直分量/);
   assert.match(FIELD_REVERSAL_SWEEP.axis, /不再手动旋转 180°/);
+});
+
+test('Fig. 5 outdoor records stay divided by filter experiment and intensity control', () => {
+  assert.deepEqual(OUTDOOR_EXPERIMENTS.map(experiment => experiment.id), ['outdoor-uv', 'outdoor-violet-blue', 'outdoor-intensity']);
+  assert.deepEqual(OUTDOOR_EXPERIMENTS.flatMap(experiment => experiment.conditions.map(condition => [condition.panel, condition.n, condition.meanDegrees, condition.statisticValue, condition.pLabel])), [
+    ['Fig. 5a', 105, 23, 1.841, '7.7 × 10⁻⁴'],
+    ['Fig. 5b', 91, 24, 1.868, '5.8 × 10⁻⁴'],
+    ['Fig. 5c', 122, 19, 2.197, '1.0 × 10⁻⁵'],
+    ['Fig. 5d', 112, null, 0.119, '0.959'],
+    ['Fig. 5e', 75, 11, 1.559, '0.013']
+  ]);
+  assert.equal(OUTDOOR_EXPERIMENTS[1].conditions[1].orientationSupported, false);
+  assert.equal(OUTDOOR_EXPERIMENTS[1].conditions[1].figureAngleDegrees, 296);
+  assert.match(OUTDOOR_EXPERIMENTS[0].design, /第二阶段交换/);
+  assert.match(OUTDOOR_EXPERIMENTS[2].design, /强度控制/);
 });
 
 test('the published rotated sky reversal is represented without fabricating tracks', () => {

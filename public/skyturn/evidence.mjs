@@ -87,6 +87,32 @@ export const FIELD_REVERSAL_SWEEP = {
   ]
 };
 
+export const OUTDOOR_EXPERIMENTS = [
+  {
+    id: 'outdoor-uv', label: 'Experiment 1 · UV-filter pair',
+    design: '秋季户外自然地磁场与景观。每夜约 40 只分成两组，在两台相距 8 m 的透明场地并行测试；第二阶段交换场地，控制地景标志。图注的组统计不是两批互不相关动物的配对差检验。',
+    conditions: [
+      { id: 'outdoor-clear-uv', label: '透明场地 · λ > 310 nm', panel: 'Fig. 5a', n: 105, meanDegrees: 23, statisticValue: 1.841, pLabel: '7.7 × 10⁻⁴', orientationSupported: true },
+      { id: 'outdoor-uv380', label: 'UV 阻断 · λ > 380 nm', panel: 'Fig. 5b', n: 91, meanDegrees: 24, statisticValue: 1.868, pLabel: '5.8 × 10⁻⁴', orientationSupported: true }
+    ]
+  },
+  {
+    id: 'outdoor-violet-blue', label: 'Experiment 2 · UV–blue-filter pair',
+    design: '和 Experiment 1 是不同队列的过滤实验，地磁场与遮星盘不变。每夜约 40 只分两组并行测试两台场地，再于第二阶段交换场地。Experiment 1 与 Experiment 2 的透明场地组保持分开。',
+    conditions: [
+      { id: 'outdoor-clear-blue', label: '透明场地 · λ > 310 nm', panel: 'Fig. 5c', n: 122, meanDegrees: 19, statisticValue: 2.197, pLabel: '1.0 × 10⁻⁵', orientationSupported: true },
+      { id: 'outdoor-blue500', label: 'UV–blue 阻断 · 论文写 λ > 500 nm', panel: 'Fig. 5d', n: 112, meanDegrees: null, figureAngleDegrees: 296, statisticValue: 0.119, pLabel: '0.959', orientationSupported: false }
+    ]
+  },
+  {
+    id: 'outdoor-intensity', label: 'Experiment 3 · neutral-density control',
+    design: '独立的强度控制。整片中性密度材料约降低 8 倍照明，保留透明场地光谱；不是同一场地换 UV/蓝光滤镜所得的一对组统计。',
+    conditions: [
+      { id: 'outdoor-neutral-density', label: '透明场地 · λ > 310 nm · 约暗 8 倍', panel: 'Fig. 5e', n: 75, meanDegrees: 11, statisticValue: 1.559, pLabel: '0.013', orientationSupported: true }
+    ]
+  }
+];
+
 export function findObservation(selection) {
   return OBSERVATIONS.find(record => ['protocol', 'season', 'sky', 'field', 'spectrum'].every(key => record[key] === selection[key])) ?? null;
 }
