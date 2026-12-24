@@ -21,6 +21,12 @@
 | G3 | 83.6 → 66 | 1 | 1 |
 | 合计 | — | 85 | 82 |
 
+## 地层字段也不是更细的年龄
+
+范围另外归档了 PBDB show=entname,ident,strat 查询响应 [pbdb-strat-response.json](../public/range/pbdb-strat-response.json)，并保存每个唯一 collection 的 sfm formation 映射 [stratigraphy.json](../public/range/stratigraphy.json)。访问时间为 2026-12-24 19:54:50 UTC；归档 24,647 UTF-8 bytes，SHA-256 为 c21d4caee1e9b0d6ea124c701169a7116fa91110d6d4bab4aa5175c652ec4650。这份稍后的 strat 查询逐条匹配主快照的 **85 个 occurrence ID 和年龄界限**，再映射回 **82 个 collection ID**；引擎未将 formation 当作独立样本或年龄值。
+
+已记录 **16 个 formation 名称**；有 **6 个名称**各关联多于一个 collection，共 **72 个 collection**。Hell Creek 出现在 47 个 collection 上，但其 47 条均只得到相同的宽界 72.2–66 Ma。这提供地层归属上下文，却没有在 formation 内区分 1 Ma 时间箱的依据。把共享 formation 直接强制分到同一个小时间箱会人为添加 PBDB 查询并未提供的同步年代；所以 UI 在逐集合证词旁显示 formation 及这份分配的组成，但它不参与可行箱判定、最小峰优化或下界证明。PBDB 将 sfm 定义为“集合所在的地层 formation（如已知）”，不是该集合在 formation 内的精确年代或垂向顺序，详见其 [occurrences list API field definitions](https://paleobiodb.org/data1.2/occs/list_doc.html)。
+
 ## 分箱与三种问题
 
 时间网格从 66 到 84 Ma，支持名义箱宽 0.5、1、2、5 Ma。最后一箱在 84 Ma 截止：**选择 5 Ma 时，末箱为 81–84 Ma，实际只有 3 Ma**，不能把它当成完整的 5 Ma 箱；页面显示集合计数，不按箱长折算速率。

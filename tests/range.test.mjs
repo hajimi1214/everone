@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import snapshot from '../public/range/data.json' with { type: 'json' };
 import records from '../public/range/records.json' with { type: 'json' };
+import stratigraphicResponse from '../public/range/pbdb-strat-response.json' with { type: 'json' };
+import stratigraphy from '../public/range/stratigraphy.json' with { type: 'json' };
 import { analyzeRange, compareRanges, validateRecords, validateSnapshot } from '../public/range/engine.mjs';
 
 const WIDTHS = [0.5, 1, 2, 5];
@@ -210,6 +212,51 @@ test('archived response bytes independently bind the SHA, length, request metada
     occurrenceId: record.oid, collectionId: record.cid, taxon: record.tna, identification: record.idn ?? null,
     olderMa: record.eag, youngerMa: record.lag, intervalLabel: record.oei, referenceId: record.rid, enteredBy: record.ent
   })));
+});
+
+test('archived stratigraphy maps the same 85 occurrences to 82 collections without claiming within-formation ages', async () => {
+  const bytes = await readFile(new URL('../public/range/pbdb-strat-response.json', import.meta.url));
+  assert.equal(bytes.byteLength, stratigraphy.source.responseBytesUtf8);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), stratigraphy.source.responseSha256);
+  assert.equal(stratigraphicResponse.access_time, stratigraphy.source.accessTime);
+  assert.equal(stratigraphicResponse.data_license, records.dataLicense);
+  assert.equal(stratigraphicResponse.parameters.show, 'entname,ident,strat');
+  assert.equal(stratigraphicResponse.records_returned, records.records.length);
+  const occurrenceMap = new Map(records.records.map(record => [record.occurrenceId, record]));
+  assert.deepEqual(stratigraphicResponse.records.map(record => ({
+    occurrenceId: record.oid, collectionId: record.cid, taxon: record.tna,
+    identification: record.idn ?? null, olderMa: record.eag, youngerMa: record.lag,
+    intervalLabel: record.oei, referenceId: record.rid, enteredBy: record.ent
+  })), records.records);
+  const byCollection = new Map();
+  for (const record of stratigraphicResponse.records) {
+    const primary = occurrenceMap.get(record.oid);
+    assert.equal(primary.collectionId, record.cid);
+    assert.equal(primary.olderMa, record.eag);
+    assert.equal(primary.youngerMa, record.lag);
+    assert.equal(typeof record.sfm, 'string');
+    const collection = byCollection.get(record.cid);
+    if (collection) {
+      assert.equal(collection.formationName, record.sfm, 'one collection does not map to conflicting formation labels');
+      collection.occurrenceIds.push(record.oid);
+    } else byCollection.set(record.cid, { collectionId: record.cid, formationName: record.sfm, occurrenceIds: [record.oid] });
+  }
+  assert.deepEqual([...byCollection.values()], stratigraphy.records);
+  assert.equal(byCollection.size, 82);
+  const repeated = new Map();
+  for (const collection of stratigraphy.records) {
+    const ageIntervals = [...new Set(collection.occurrenceIds.map(id => { const record = occurrenceMap.get(id); return record.olderMa + '/' + record.youngerMa; }))];
+    assert.equal(ageIntervals.length, 1);
+    const entry = repeated.get(collection.formationName) ?? { collectionIds: [], ageIntervals: new Set() };
+    entry.collectionIds.push(collection.collectionId);
+    ageIntervals.forEach(interval => entry.ageIntervals.add(interval));
+    repeated.set(collection.formationName, entry);
+  }
+  assert.equal(repeated.size, 16);
+  assert.deepEqual([...repeated.entries()].filter(([, group]) => group.collectionIds.length > 1).map(([formationName, group]) => [formationName, group.collectionIds.length, [...group.ageIntervals]]).sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0])), [
+    ['Hell Creek', 47, ['72.2/66']], ['Lance', 12, ['72.2/66']], ['Denver', 5, ['72.2/66']],
+    ['Ferris', 4, ['72.2/66']], ['Frenchman', 2, ['72.2/66']], ['Scollard', 2, ['72.2/66']]
+  ]);
 });
 
 test('raw occurrence records independently reconcile all group summaries and deduplicate to 82 collection units', () => {

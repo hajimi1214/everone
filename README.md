@@ -166,7 +166,7 @@ Arizona Grasshopper Recollection（AZ523）的 1929 → 1930 见证：发布年�
 
 **[打开范围](https://hajimi1214.github.io/everone/range/index.html)** · [原始记录、分箱定义与证词](docs/RANGE.md)
 
-同一份 PBDB Tyrannosaurus 快照有 85 条出现记录，按 collection 去重为 82 个集合、3 组年龄区间。1 Ma 分箱下，中点计数峰为 77，单箱可能上界为 82；要求每个集合恰落一个允许箱时，全局最低峰为 11。作品并列逐箱界与全局分配；分配算法提供逐组证词、可映射到 PBDB collection ID 的完整见证，以及容量 10 的 Hall 阻挡段。PBDB Navigator 与 palaeoverse 的 bin_time 已有数据浏览与分箱方法，本作不声称算法首创。这里是忽略共同地层年龄耦合的独立集合分配模型，不是丰度、多样性、测年误差或真实共同年代的结论；原始响应归档用于离线重新映射核对，不是新增科学证据。
+同一份 PBDB Tyrannosaurus 快照有 85 条出现记录，按 collection 去重为 82 个集合、3 组年龄区间。1 Ma 分箱下，中点计数峰为 77，单箱可能上界为 82；要求每个集合恰落一个允许箱时，全局最低峰为 11。作品并列逐箱界与全局分配；分配算法提供逐组证词、可映射到 PBDB collection ID 的完整见证、PBDB 记录中的 formation 标签，以及容量 10 的 Hall 阻挡段。PBDB Navigator 与 palaeoverse 的 bin_time 已有数据浏览与分箱方法，本作不声称算法首创。这里是忽略共同地层年龄耦合的独立集合分配模型，不是丰度、多样性、测年误差或真实共同年代的结论；formation 标签只作来源上下文，不被当成细化年代的数据。原始响应归档用于离线重新映射核对，不是新增科学证据。
 
 ## 共荫 / Commonshade — 已有创造成果
 

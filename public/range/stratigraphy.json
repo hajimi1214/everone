@@ -1,0 +1,590 @@
+{
+  "snapshotVersion": 1,
+  "source": {
+    "url": "https://paleobiodb.org/data1.2/occs/list.json?datainfo&rowcount&base_name=Tyrannosaurus&show=entname,ident,strat&limit=all",
+    "accessTime": "Thu 2026-12-24 19:54:50 GMT",
+    "responseSha256": "c21d4caee1e9b0d6ea124c701169a7116fa91110d6d4bab4aa5175c652ec4650",
+    "responseBytesUtf8": 24647,
+    "dataLicense": "Creative Commons CC0",
+    "apiDocumentationUrl": "https://paleobiodb.org/data1.2/occs/list_doc.html"
+  },
+  "records": [
+    {
+      "collectionId": "col:11917",
+      "formationName": "Scollard",
+      "occurrenceIds": [
+        "occ:139292"
+      ]
+    },
+    {
+      "collectionId": "col:11918",
+      "formationName": "Scollard",
+      "occurrenceIds": [
+        "occ:139293"
+      ]
+    },
+    {
+      "collectionId": "col:22657",
+      "formationName": "Dinosaur Park",
+      "occurrenceIds": [
+        "occ:220009"
+      ]
+    },
+    {
+      "collectionId": "col:26760",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:280101"
+      ]
+    },
+    {
+      "collectionId": "col:14640",
+      "formationName": "Laramie",
+      "occurrenceIds": [
+        "occ:291021"
+      ]
+    },
+    {
+      "collectionId": "col:38544",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:401751",
+        "occ:1372226"
+      ]
+    },
+    {
+      "collectionId": "col:45098",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457806"
+      ]
+    },
+    {
+      "collectionId": "col:45099",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457816"
+      ]
+    },
+    {
+      "collectionId": "col:14610",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457841"
+      ]
+    },
+    {
+      "collectionId": "col:45102",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457862"
+      ]
+    },
+    {
+      "collectionId": "col:45109",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457881"
+      ]
+    },
+    {
+      "collectionId": "col:45111",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457902"
+      ]
+    },
+    {
+      "collectionId": "col:45112",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457914"
+      ]
+    },
+    {
+      "collectionId": "col:45114",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457927"
+      ]
+    },
+    {
+      "collectionId": "col:45118",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457946"
+      ]
+    },
+    {
+      "collectionId": "col:45126",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457975"
+      ]
+    },
+    {
+      "collectionId": "col:45128",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:457986"
+      ]
+    },
+    {
+      "collectionId": "col:45136",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:458111"
+      ]
+    },
+    {
+      "collectionId": "col:45138",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:458207"
+      ]
+    },
+    {
+      "collectionId": "col:45141",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:458213"
+      ]
+    },
+    {
+      "collectionId": "col:45144",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:458258"
+      ]
+    },
+    {
+      "collectionId": "col:45145",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:458288"
+      ]
+    },
+    {
+      "collectionId": "col:45146",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:458292"
+      ]
+    },
+    {
+      "collectionId": "col:45299",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:459864"
+      ]
+    },
+    {
+      "collectionId": "col:45312",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:459975"
+      ]
+    },
+    {
+      "collectionId": "col:45381",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:460445"
+      ]
+    },
+    {
+      "collectionId": "col:45388",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:460473"
+      ]
+    },
+    {
+      "collectionId": "col:45389",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:460480"
+      ]
+    },
+    {
+      "collectionId": "col:45390",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:460503"
+      ]
+    },
+    {
+      "collectionId": "col:45878",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:464520"
+      ]
+    },
+    {
+      "collectionId": "col:48848",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:487164"
+      ]
+    },
+    {
+      "collectionId": "col:48847",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:487166"
+      ]
+    },
+    {
+      "collectionId": "col:49005",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:487593"
+      ]
+    },
+    {
+      "collectionId": "col:14585",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:488363"
+      ]
+    },
+    {
+      "collectionId": "col:49523",
+      "formationName": "Denver",
+      "occurrenceIds": [
+        "occ:490989",
+        "occ:490995"
+      ]
+    },
+    {
+      "collectionId": "col:49535",
+      "formationName": "Denver",
+      "occurrenceIds": [
+        "occ:491014"
+      ]
+    },
+    {
+      "collectionId": "col:49538",
+      "formationName": "Denver",
+      "occurrenceIds": [
+        "occ:491021"
+      ]
+    },
+    {
+      "collectionId": "col:49539",
+      "formationName": "Denver",
+      "occurrenceIds": [
+        "occ:491030"
+      ]
+    },
+    {
+      "collectionId": "col:49547",
+      "formationName": "Denver",
+      "occurrenceIds": [
+        "occ:491043"
+      ]
+    },
+    {
+      "collectionId": "col:52871",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:519729"
+      ]
+    },
+    {
+      "collectionId": "col:54105",
+      "formationName": "Frenchman",
+      "occurrenceIds": [
+        "occ:529533"
+      ]
+    },
+    {
+      "collectionId": "col:55287",
+      "formationName": "Hall Lake",
+      "occurrenceIds": [
+        "occ:534501"
+      ]
+    },
+    {
+      "collectionId": "col:14538",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:545327"
+      ]
+    },
+    {
+      "collectionId": "col:57166",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:545995"
+      ]
+    },
+    {
+      "collectionId": "col:48193",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:566954"
+      ]
+    },
+    {
+      "collectionId": "col:55353",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:572946"
+      ]
+    },
+    {
+      "collectionId": "col:60172",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:572954"
+      ]
+    },
+    {
+      "collectionId": "col:60766",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:577480",
+        "occ:577481"
+      ]
+    },
+    {
+      "collectionId": "col:69624",
+      "formationName": "Judith River",
+      "occurrenceIds": [
+        "occ:645034"
+      ]
+    },
+    {
+      "collectionId": "col:47034",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:646548"
+      ]
+    },
+    {
+      "collectionId": "col:74175",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:690124"
+      ]
+    },
+    {
+      "collectionId": "col:14674",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:692635"
+      ]
+    },
+    {
+      "collectionId": "col:75284",
+      "formationName": "Ferris",
+      "occurrenceIds": [
+        "occ:700704"
+      ]
+    },
+    {
+      "collectionId": "col:75286",
+      "formationName": "Ferris",
+      "occurrenceIds": [
+        "occ:700725"
+      ]
+    },
+    {
+      "collectionId": "col:75432",
+      "formationName": "Ferris",
+      "occurrenceIds": [
+        "occ:702708"
+      ]
+    },
+    {
+      "collectionId": "col:75446",
+      "formationName": "Ferris",
+      "occurrenceIds": [
+        "occ:702767"
+      ]
+    },
+    {
+      "collectionId": "col:88990",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:811348"
+      ]
+    },
+    {
+      "collectionId": "col:137722",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1093504"
+      ]
+    },
+    {
+      "collectionId": "col:137728",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1093548"
+      ]
+    },
+    {
+      "collectionId": "col:142325",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:1123288"
+      ]
+    },
+    {
+      "collectionId": "col:142753",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:1125679"
+      ]
+    },
+    {
+      "collectionId": "col:14526",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:1179394"
+      ]
+    },
+    {
+      "collectionId": "col:155214",
+      "formationName": "Lomas Coloradas",
+      "occurrenceIds": [
+        "occ:1199943"
+      ]
+    },
+    {
+      "collectionId": "col:157187",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1210694"
+      ]
+    },
+    {
+      "collectionId": "col:157188",
+      "formationName": "Willow Creek",
+      "occurrenceIds": [
+        "occ:1210695"
+      ]
+    },
+    {
+      "collectionId": "col:157189",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1210698"
+      ]
+    },
+    {
+      "collectionId": "col:162855",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1237023"
+      ]
+    },
+    {
+      "collectionId": "col:165887",
+      "formationName": "Harebell",
+      "occurrenceIds": [
+        "occ:1253954"
+      ]
+    },
+    {
+      "collectionId": "col:183109",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1350466"
+      ]
+    },
+    {
+      "collectionId": "col:189003",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1380744"
+      ]
+    },
+    {
+      "collectionId": "col:62533",
+      "formationName": "Fruitland/Kirtland",
+      "occurrenceIds": [
+        "occ:1391207"
+      ]
+    },
+    {
+      "collectionId": "col:14537",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1409260"
+      ]
+    },
+    {
+      "collectionId": "col:192251",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1409290"
+      ]
+    },
+    {
+      "collectionId": "col:223934",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1584409"
+      ]
+    },
+    {
+      "collectionId": "col:223935",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1584410"
+      ]
+    },
+    {
+      "collectionId": "col:224484",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1588479"
+      ]
+    },
+    {
+      "collectionId": "col:226054",
+      "formationName": "Lance",
+      "occurrenceIds": [
+        "occ:1599636"
+      ]
+    },
+    {
+      "collectionId": "col:225845",
+      "formationName": "Frenchman",
+      "occurrenceIds": [
+        "occ:1604949"
+      ]
+    },
+    {
+      "collectionId": "col:227186",
+      "formationName": "Kirtland",
+      "occurrenceIds": [
+        "occ:1625433"
+      ]
+    },
+    {
+      "collectionId": "col:231466",
+      "formationName": "Fox Hills",
+      "occurrenceIds": [
+        "occ:1633241"
+      ]
+    },
+    {
+      "collectionId": "col:239512",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:1688887"
+      ]
+    },
+    {
+      "collectionId": "col:279858",
+      "formationName": "Hell Creek",
+      "occurrenceIds": [
+        "occ:2069689"
+      ]
+    }
+  ]
+}

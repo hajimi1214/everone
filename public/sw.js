@@ -1,4 +1,4 @@
-const VERSION = 'b189b0cccedf';
+const VERSION = '844fc726d87b';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -110,7 +110,9 @@ const ASSETS = [
   './range/engine.mjs',
   './range/index.html',
   './range/pbdb-response.json',
+  './range/pbdb-strat-response.json',
   './range/records.json',
+  './range/stratigraphy.json',
   './range/styles.css',
   './range/worker.mjs',
   './coshare/app.mjs',

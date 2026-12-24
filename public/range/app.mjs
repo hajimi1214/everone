@@ -1,5 +1,6 @@
 import snapshot from './data.json' with { type: 'json' };
 import bundle from './records.json' with { type: 'json' };
+import stratigraphy from './stratigraphy.json' with { type: 'json' };
 
 const $ = id => document.getElementById(id);
 const widthButtons = [...document.querySelectorAll('[data-width]')];
@@ -28,6 +29,19 @@ function mappedRecords(raw) {
   }));
 }
 
+function mappedFormations(raw) {
+  const collections = new Map();
+  for (const row of raw.records) {
+    if (typeof row.oid !== 'string' || typeof row.cid !== 'string' || typeof row.sfm !== 'string' || !row.sfm.trim()) throw new TypeError('地层查询缺少 collection、occurrence 或 formation 标识。');
+    const existing = collections.get(row.cid);
+    if (existing) {
+      if (existing.formationName !== row.sfm) throw new Error('同一 collection 的 formation 字段不一致。');
+      existing.occurrenceIds.push(row.oid);
+    } else collections.set(row.cid, { collectionId: row.cid, formationName: row.sfm, occurrenceIds: [row.oid] });
+  }
+  return [...collections.values()];
+}
+
 async function verifySource() {
   try {
     const response = await fetch(new URL('./pbdb-response.json', import.meta.url), { cache: 'no-store' });
@@ -40,11 +54,21 @@ async function verifySource() {
     if (raw.data_license !== bundle.dataLicense || Date.parse(raw.access_time) !== Date.parse(bundle.accessTime) || raw.parameters?.base_name !== snapshot.taxon || raw.parameters?.show !== 'entname,ident' || raw.parameters?.limit !== 'all') throw new Error('API 查询、许可或访问时间不能与本机映射对应。');
     const reconstructed = mappedRecords(raw);
     if (JSON.stringify(reconstructed) !== JSON.stringify(bundle.records) || raw.records_returned !== bundle.records.length) throw new Error('逐条原始记录映射不一致；没有采用未核验数据。');
+    const stratResponse = await fetch(new URL('./pbdb-strat-response.json', import.meta.url), { cache: 'no-store' });
+    if (!stratResponse.ok) throw new Error('地层上下文归档无法读取（HTTP ' + stratResponse.status + '）。');
+    const stratBytes = await stratResponse.arrayBuffer();
+    const stratHash = hexadecimal(await crypto.subtle.digest('SHA-256', stratBytes));
+    const stratRaw = JSON.parse(new TextDecoder().decode(stratBytes));
+    if (stratHash !== stratigraphy.source.responseSha256 || stratBytes.byteLength !== stratigraphy.source.responseBytesUtf8) throw new Error('地层上下文响应的长度或 SHA-256 与来源记录不符。');
+    if (stratRaw.data_license !== bundle.dataLicense || Date.parse(stratRaw.access_time) !== Date.parse(stratigraphy.source.accessTime) || stratRaw.parameters?.base_name !== snapshot.taxon || stratRaw.parameters?.show !== 'entname,ident,strat' || stratRaw.parameters?.limit !== 'all' || stratRaw.records_returned !== raw.records_returned) throw new Error('第二份 API 查询、许可或访问时间不能与本机记录对应。');
+    if (JSON.stringify(mappedRecords(stratRaw)) !== JSON.stringify(bundle.records) || JSON.stringify(mappedFormations(stratRaw)) !== JSON.stringify(stratigraphy.records)) throw new Error('逐 collection 年龄或 occurrence→formation 映射不一致。');
     verified = true;
-    $('source-status').textContent = '原始响应 SHA-256、UTF-8 长度及 85 条逐行映射均已核对';
+    $('source-status').textContent = '两份原始响应哈希、UTF-8 长度、85 条 occurrence 映射和 82 条 collection→formation 映射均已核对';
     $('source-status').dataset.state = 'ok';
     $('source-hash').textContent = digest;
     $('source-time').textContent = raw.access_time;
+    $('strat-source-hash').textContent = stratHash;
+    $('strat-source-time').textContent = stratRaw.access_time;
     $('results').hidden = false;
     startAnalysis();
   } catch (error) { fail(error instanceof Error ? error.message : '来源校验失败。'); }
@@ -110,11 +134,16 @@ function renderSelectedBin(result) {
   section.replaceChildren();
   addText(section, 'h3', '', display(bin.start) + '–' + display(bin.end) + ' Ma：这份最低峰证词');
   addText(section, 'p', 'hint', '可行上界 ' + bin.possibleMaximum + ' 不同于这份完整分配实际放进本箱的 ' + selected.length + ' 个。选一个年龄区间后，逐个列出真实 PBDB collection；一个集合在证词里恰好出现一次。');
+  const formationCounts = new Map();
+  selected.forEach(item => { const label = stratigraphy.records.find(record => record.collectionId === item.collectionId).formationName; formationCounts.set(label, (formationCounts.get(label) ?? 0) + 1); });
+  const formationSummary = [...formationCounts.entries()].sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0])).map(([label, count]) => label + ' × ' + count).join('；') || '此箱没有集合。';
+  addText(section, 'p', 'strata-summary', '此份分配在本箱对应的 formation 名称（按 collection 计数）：' + formationSummary + '。名称是地层归属字段，不表示这些集合发生在同一个一 Ma 年代点。');
   const list = document.createElement('ul'); list.className = 'collection-list';
   selected.slice(0, 24).forEach(item => {
-    const collection = bundle.records.find(record => record.collectionId === item.collectionId);
+    const occurrences = bundle.records.filter(record => record.collectionId === item.collectionId).map(record => record.occurrenceId).join(' / ');
     const group = snapshot.groups[item.groupIndex];
-    addText(list, 'li', '', item.collectionId + ' · G' + (item.groupIndex + 1) + ' · ' + display(group.olderMa) + '–' + display(group.youngerMa) + ' Ma · occurrence ' + collection.occurrenceId);
+    const formation = stratigraphy.records.find(record => record.collectionId === item.collectionId).formationName;
+    addText(list, 'li', '', item.collectionId + ' · G' + (item.groupIndex + 1) + ' · ' + display(group.olderMa) + '–' + display(group.youngerMa) + ' Ma · ' + formation + ' · occurrence ' + occurrences);
   });
   if (selected.length > 24) addText(list, 'li', '', '另有 ' + (selected.length - 24) + ' 个；完整 ID 见导出的 JSON。');
   section.append(list);
@@ -141,7 +170,7 @@ function render() {
 function exportEvidence() {
   if (!verified || !analysis) return;
   const result = current();
-  const payload = { format: 'everone-range-evidence', schemaVersion: 2, sourceVerification: { verified: true, method: 'Web Crypto SHA-256 + exact UTF-8 byte length + complete row-to-field mapping', sha256: snapshot.source.responseSha256, bytesUtf8: snapshot.source.responseBytesUtf8 }, snapshot, records: bundle, widthMa: selectedWidth, result, scope: 'Age-interval assignment witnesses for collection-deduplicated PBDB records. Independent per-collection assignments ignore shared stratigraphic chronology and do not estimate real abundance, diversity, age probability, or geological measurement error.' };
+  const payload = { format: 'everone-range-evidence', schemaVersion: 3, sourceVerification: { verified: true, method: 'Two Web Crypto SHA-256 checks + exact UTF-8 byte lengths + exact occurrence/collection field crosswalks', sources: [{ sha256: snapshot.source.responseSha256, bytesUtf8: snapshot.source.responseBytesUtf8 }, { sha256: stratigraphy.source.responseSha256, bytesUtf8: stratigraphy.source.responseBytesUtf8 }] }, snapshot, records: bundle, stratigraphy, widthMa: selectedWidth, result, scope: 'Age-interval assignment witnesses for collection-deduplicated PBDB records, accompanied by raw recorded formation labels. Formation labels do not supply within-formation sample ages; independent collection assignments do not estimate real abundance, diversity, age probability, or geological measurement error.' };
   const link = document.createElement('a');
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
   link.href = url; link.download = 'everone-range-evidence.json'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
