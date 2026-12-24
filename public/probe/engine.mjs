@@ -3,6 +3,8 @@ export const MAX_NODES = 7;
 export const MAX_EDGES = 12;
 export const MAX_PATHS = 64;
 export const MAX_TESTS = 5;
+export const MAX_SEARCH_CANDIDATES = 250000;
+export const MAX_RETURNED_WITNESSES = 100;
 
 function exactKeys(value, expected, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== expected.length || expected.some(key => !Object.hasOwn(value, key))) throw new TypeError(label + '字段不符合定义。');
@@ -31,14 +33,22 @@ export function validateModel(source) {
   return { nodeCount, edges, source: sourceNode, sink, maxFaults };
 }
 
-function edgeIndexMap(model) { return new Map(model.edges.map((edge, index) => [edgeKey(edge), index])); }
+export function validateProject(source) {
+  exactKeys(source, ['format', 'schemaVersion', 'model'], '线路文件');
+  if (source.format !== 'everone-probe' || source.schemaVersion !== 1) throw new TypeError('不是支持的测路线路 JSON。');
+  return { format: 'everone-probe', schemaVersion: 1, model: validateModel(source.model) };
+}
+
 function enumeratePaths(model) {
   const adjacency = Array.from({ length: model.nodeCount }, () => []);
   model.edges.forEach(([first, second], edgeIndex) => { adjacency[first].push({ node: second, edgeIndex }); adjacency[second].push({ node: first, edgeIndex }); });
   const paths = [];
   function visit(node, visited, nodes, edgeIndices) {
-    if (paths.length > MAX_PATHS) throw new RangeError('可用探路数量超过有限上限。');
-    if (node === model.sink) { paths.push({ nodes: [...nodes], edges: [...edgeIndices] }); return; }
+    if (node === model.sink) {
+      if (paths.length >= MAX_PATHS) throw new RangeError('可用探路数量超过有限上限。');
+      paths.push({ nodes: [...nodes], edges: [...edgeIndices] });
+      return;
+    }
     for (const next of adjacency[node]) if (!visited.has(next.node)) { visited.add(next.node); visit(next.node, visited, [...nodes, next.node], [...edgeIndices, next.edgeIndex]); visited.delete(next.node); }
   }
   visit(model.source, new Set([model.source]), [model.source], []);
@@ -50,29 +60,109 @@ function hypotheses(model) {
   if (output.length > 512) throw new RangeError('故障假设数量超过有限上限。');
   return output;
 }
-function signature(hypothesis, path) { const faults = new Set(hypothesis.faults); return path.edges.map(edgeIndex => faults.has(edgeIndex) ? '1' : '0').join(''); }
-function partitions(items, selectedPaths) { const groups = new Map(); items.forEach(item => { const key = selectedPaths.map(path => signature(item, path)).join('|'); const group = groups.get(key) ?? []; group.push(item); groups.set(key, group); }); return [...groups].map(([key, group]) => ({ signature: key, hypotheses: group.map(item => item.id) })); }
+export function routeAnswer(hypothesis, path) {
+  return path.edges.some(edgeIndex => hypothesis.faults.includes(edgeIndex)) ? 1 : 0;
+}
+function partitions(items, selectedPaths) {
+  const groups = new Map();
+  items.forEach(item => {
+    const key = selectedPaths.map(path => routeAnswer(item, path)).join('');
+    const group = groups.get(key) ?? [];
+    group.push(item.id);
+    groups.set(key, group);
+  });
+  return [...groups].map(([signature, hypothesisIds]) => ({ signature, hypotheses: hypothesisIds }));
+}
 function selectedPathsFromIndices(paths, indices) { return indices.map(index => paths[index]); }
 
-function designMinimum(paths, items) {
-  const levels = [{ tests: 0, candidates: 1, distinguishable: partitions(items, []).every(group => group.hypotheses.length === 1) ? 1 : 0 }];
-  let searchedCandidates = 1;
-  for (let count = 1; count <= Math.min(MAX_TESTS, paths.length); count += 1) {
-    const witnesses = [];
-    combinations(paths.length, count, indices => { const selected = selectedPathsFromIndices(paths, indices); if (partitions(items, selected).every(group => group.hypotheses.length === 1)) witnesses.push(indices); });
-    const level = { tests: count, candidates: combinationsCount(paths.length, count), distinguishable: witnesses.length }; levels.push(level); searchedCandidates += level.candidates;
-    if (witnesses.length) return { status: 'found', minimumTests: count, count: witnesses.length, witnesses: witnesses.slice(0, 100).map(indices => ({ pathIndices: indices, paths: selectedPathsFromIndices(paths, indices).map(path => path.nodes) })), levels, searchedCandidates };
-    if (searchedCandidates > 250000) break;
+function designMinimum(paths, items, fullObservation) {
+  const result = {
+    status: 'not-found-within-bound', minimumTests: null, count: 0, witnesses: [],
+    levels: [], searchedCandidates: 0, maxTests: MAX_TESTS,
+    maxCandidates: MAX_SEARCH_CANDIDATES, witnessLimit: MAX_RETURNED_WITNESSES,
+    informationLowerBound: Math.ceil(Math.log2(items.length)), obstruction: null
+  };
+  if (!fullObservation.distinguishable) {
+    const group = fullObservation.groups.find(entry => entry.hypotheses.length > 1);
+    const hypothesisIds = group.hypotheses.slice(0, 2);
+    const pair = hypothesisIds.map(id => items.find(item => item.id === id));
+    result.status = 'observationally-impossible';
+    result.obstruction = {
+      hypothesisIds, signature: group.signature,
+      pathIndices: paths.map((_path, index) => index),
+      observations: paths.map((path, pathIndex) => ({ pathIndex, first: routeAnswer(pair[0], path), second: routeAnswer(pair[1], path) }))
+    };
+    return result;
   }
-  return { status: 'not-found-within-bound', minimumTests: null, count: 0, witnesses: [], levels, searchedCandidates };
+  let pairCount = 0;
+  const separations = paths.map(() => 0n);
+  for (let first = 0; first < items.length; first += 1) {
+    for (let second = first + 1; second < items.length; second += 1) {
+      const bit = 1n << BigInt(pairCount);
+      paths.forEach((path, index) => {
+        if (routeAnswer(items[first], path) !== routeAnswer(items[second], path)) separations[index] |= bit;
+      });
+      pairCount += 1;
+    }
+  }
+  const complete = (1n << BigInt(pairCount)) - 1n;
+  result.levels.push({ tests: 0, candidates: 1, distinguishable: 0 });
+  result.searchedCandidates = 1;
+  for (let count = 1; count <= Math.min(MAX_TESTS, paths.length); count += 1) {
+    const candidates = combinationsCount(paths.length, count);
+    if (result.searchedCandidates + candidates > MAX_SEARCH_CANDIDATES) {
+      result.status = 'search-limit';
+      result.nextLevel = { tests: count, candidates };
+      return result;
+    }
+    let distinguishable = 0;
+    const witnesses = [];
+    function visit(start, indices, separated) {
+      if (indices.length === count) {
+        if (separated === complete) {
+          distinguishable += 1;
+          if (witnesses.length < MAX_RETURNED_WITNESSES) witnesses.push({
+            pathIndices: [...indices], paths: indices.map(index => [...paths[index].nodes])
+          });
+        }
+        return;
+      }
+      for (let index = start; index <= paths.length - (count - indices.length); index += 1) {
+        visit(index + 1, [...indices, index], separated | separations[index]);
+      }
+    }
+    visit(0, [], 0n);
+    result.levels.push({ tests: count, candidates, distinguishable });
+    result.searchedCandidates += candidates;
+    if (distinguishable) {
+      Object.assign(result, { status: 'found', minimumTests: count, count: distinguishable, witnesses });
+      return result;
+    }
+  }
+  return result;
 }
-function combinationsCount(size, choose) { let result = 1; for (let index = 1; index <= choose; index += 1) result = result * (size - index + 1) / index; return result; }
+function combinationsCount(size, choose) { let result = 1; for (let index = 1; index <= choose; index += 1) result = result * (size - index + 1) / index; return Math.round(result); }
+
+export function analyzeSelection(source, selectedIndices = []) {
+  const model = validateModel(source); const paths = enumeratePaths(model); const items = hypotheses(model);
+  if (!Array.isArray(selectedIndices)) throw new TypeError('选中的探路必须来自完整候选且不能重复。');
+  const indices = Array.from({ length: selectedIndices.length }, (_unused, index) => selectedIndices[index]);
+  if (indices.some(index => !Number.isSafeInteger(index) || index < 0 || index >= paths.length) || new Set(indices).size !== indices.length) throw new TypeError('选中的探路必须来自完整候选且不能重复。');
+  const selectedPaths = selectedPathsFromIndices(paths, indices); const groups = partitions(items, selectedPaths);
+  const fullGroups = partitions(items, paths);
+  return {
+    model, paths, hypotheses: items,
+    selected: { pathIndices: [...indices], paths: selectedPaths.map(path => [...path.nodes]), groups, distinguishable: groups.every(group => group.hypotheses.length === 1) },
+    fullObservation: {
+      pathIndices: paths.map((_path, index) => index), paths: paths.map(path => [...path.nodes]),
+      groups: fullGroups, distinguishable: fullGroups.every(group => group.hypotheses.length === 1)
+    }
+  };
+}
 
 export function analyzeProbes(source, selectedIndices = []) {
-  const model = validateModel(source); const paths = enumeratePaths(model); const items = hypotheses(model);
-  if (!Array.isArray(selectedIndices) || selectedIndices.some(index => !Number.isSafeInteger(index) || index < 0 || index >= paths.length) || new Set(selectedIndices).size !== selectedIndices.length) throw new TypeError('选中的探路必须来自完整候选且不能重复。');
-  const selectedPaths = selectedPathsFromIndices(paths, selectedIndices); const groups = partitions(items, selectedPaths);
-  return { model, paths, hypotheses: items, selected: { pathIndices: [...selectedIndices], paths: selectedPaths.map(path => path.nodes), groups, distinguishable: groups.every(group => group.hypotheses.length === 1) }, minimum: designMinimum(paths, items) };
+  const result = analyzeSelection(source, selectedIndices);
+  return { ...result, minimum: designMinimum(result.paths, result.hypotheses, result.fullObservation) };
 }
 
 export function solveProbes(source) { const result = analyzeProbes(source, []); return result; }
