@@ -182,11 +182,14 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const skyturnFiles = (await readdir(path.join(publicRoot, 'skyturn'), { withFileTypes: true }))
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'skyturn/' + entry.name);
-  const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles].sort();
+  const apertureFiles = (await readdir(path.join(publicRoot, 'aperture'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'aperture/' + entry.name);
+  const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles, ...apertureFiles].sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
   assert.deepEqual(manifestedModules, productionModules, 'manifest must cover every production module, including offline.mjs');
-  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html', 'phaseweave/index.html', 'phaseweave/styles.css', 'downstream/index.html', 'downstream/styles.css', 'hysterprint/index.html', 'hysterprint/styles.css', 'oneflash/index.html', 'oneflash/styles.css', 'skyturn/index.html', 'skyturn/styles.css'].sort());
+  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html', 'phaseweave/index.html', 'phaseweave/styles.css', 'downstream/index.html', 'downstream/styles.css', 'hysterprint/index.html', 'hysterprint/styles.css', 'oneflash/index.html', 'oneflash/styles.css', 'skyturn/index.html', 'skyturn/styles.css', 'aperture/index.html', 'aperture/kepler8-excerpt.json', 'aperture/styles.css'].sort());
   assert.ok(!manifestFiles.includes('sw.js'), 'the worker must not hash or cache itself');
   assert.ok(worker.ASSETS.includes('./'), 'root alias must remain available for offline navigation');
   assert.ok(manifestFiles.includes('offline.mjs'));

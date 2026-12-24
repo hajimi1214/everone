@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#121923" /><meta name="description" content="拾光：在真实开普勒目标像素中改变收光孔径，看同一次下降如何改变，而不把孔径选择当成行星证明。" />
+  <link rel="icon" href="data:," /><title>拾光 / Aperture — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" /><script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a href="../index.html" class="wordmark">EVERONE <span>独立作品 / 观测证据</span></a><a href="#boundary">读限制 ↓</a></header>
+  <main>
+    <section class="hero"><div><p class="eyebrow">A LIGHT CURVE IS A CHOICE OF PIXELS</p><h1>拾光<span>。</span></h1><p class="roman">APERTURE / ONE DROP, MANY WITNESSES</p></div><div class="hero-copy"><h2>同一次下降，<br />你收哪一格光？</h2><p>这不是一条孤立的曲线。它来自一小块探测器：目标、邻星、背景、质量标记和时间缺口一起决定你看见什么。点击像素，改变孔径；页面只告诉你<strong>这个选择如何改变已记录的相对下降</strong>，不替你宣布一颗行星。</p><span class="local-tag">本机数据 · NASA Kepler / MAST 摘录 · 无上传</span></div></section>
+    <section class="instrument" aria-labelledby="instrument-heading">
+      <div class="section-head"><div><p class="eyebrow">KIC 6922244 / KEPLER-8 · QUARTER 4</p><h2 id="instrument-heading">先看像素。再看曲线。</h2></div><p>固定 BKJD 时间窗。<br />每次选孔径都使用同一批完整记录。</p></div>
+      <div class="workspace">
+        <section class="pixel-panel" aria-labelledby="pixel-heading"><div class="panel-title"><h3 id="pixel-heading">目标像素 / TARGET PIXEL FILE</h3><span id="quality-count"></span></div><div id="pixel-grid" role="group" aria-label="五乘五目标像素；点击切换是否纳入收光孔径"></div><div class="pixel-legend"><span><i class="pipeline-key"></i>官方推荐</span><span><i class="selected-key"></i>当前收光</span><span><i class="empty-key"></i>未收集</span></div><div class="pixel-actions"><button id="use-pipeline" type="button">使用官方孔径</button><button id="clear-aperture" type="button">清空孔径</button></div><p class="pixel-note">红框是 TPF 里的 pipeline aperture bit；它是处理流程提供的推荐，不是“真实信号”标签。当前文件保留原始 QUALITY 与缺测，不插值。</p></section>
+        <section class="curve-panel" aria-labelledby="curve-heading"><div class="panel-title"><h3 id="curve-heading">同一时窗 / SAME WINDOW</h3><span id="row-status"></span></div><svg id="curve" viewBox="0 0 760 330" role="img" aria-label="当前孔径的相对光变曲线；质量或缺测点在时间轴标出"></svg><div class="curve-legend"><span><i class="curve-key"></i>当前孔径相对光变</span><span><i class="event-key"></i>选定下降窗</span><span><i class="bad-key"></i>QUALITY 非零 / 缺时间</span></div><div class="metrics" aria-live="polite"><div><span>当前孔径</span><strong id="selected-pixels">—</strong></div><div><span>参考均值</span><strong id="baseline-value">—</strong></div><div><span>下降均值</span><strong id="event-value">—</strong></div><div class="accent"><span>相对下降</span><strong id="depth-value">—</strong></div></div></section>
+      </div>
+      <section class="frontier" aria-labelledby="frontier-heading"><div class="section-head"><div><p class="eyebrow">SAME NUMBER OF PIXELS / DIFFERENT EVIDENCE</p><h3 id="frontier-heading">孔径大小固定，结果仍有范围。</h3></div><p>每行列出同样纳入 k 个像素时，逐像素数据能构成的最浅/最深相对下降。它是有限数据的极值见证，不是误差条、置信区间或行星概率。</p></div><div id="frontier-table" class="frontier-table"></div></section>
+      <section class="evidence-note"><div><p class="eyebrow">A DROP IS NOT A PLANET</p><h3 id="window-heading">这个窗口为何被选中？</h3><p id="window-note"></p></div><div><p id="source-note"></p><button id="export-json" type="button">保存证据 JSON ↓</button></div></section>
+    </section>
+    <section class="notes" id="boundary"><div><p class="eyebrow">WHAT THIS WITNESS CANNOT SAY</p><h2>像素提供证据。<br />不提供结论。</h2></div><div class="note-body"><p>数据是 NASA Kepler / MAST 的 KIC 6922244（Kepler-8）第四季度目标像素文件摘录。页面保留校准 FLUX、QUALITY、时间系统、像素位置与官方 aperture bits；本机只保存了 354–358 BKJD 的连续摘录，不把原始 FITS 作为运行时依赖。参考窗和下降窗由这件作品明确写出，统计只使用两窗都完整、时间有限、QUALITY 为 0 的共同记录。</p><p>改变孔径会改变求和光变的相对下降；这显示的是收光选择的敏感性，不是发现行星。QUALITY = 0 不是真实性证明，像素热图也不能排除背景食双星或全部合场污染。页面不做去系统误差、拟合轨道、估算半径/质量、大气或宜居性，也不把 Kepler-8 论文的系统验证简化成用户凭三张图重新验证。</p><p>较粗时间采样会改变短事件的边缘形状；缺测不会被补回。像素边界与天空方向只按 TPF 数据产品坐标显示，不声称从单个像素判断源的唯一位置。</p><div class="sources"><a href="https://archive.stsci.edu/missions/kepler/target_pixel_files/0069/006922244/kplr006922244-2010078095331_lpd-targ.fits.gz" target="_blank" rel="noopener">原始 TPF 文件 ↗</a><a href="https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Products" target="_blank" rel="noopener">STScI 数据产品说明 ↗</a><a href="https://lightkurve.github.io/lightkurve/tutorials/1-getting-started/plotting-target-pixel-files.html" target="_blank" rel="noopener">Lightkurve 孔径教程 ↗</a><a href="https://iopscience.iop.org/article/10.3847/1538-3881/abac55" target="_blank" rel="noopener">Kepler-8 系统论文 ↗</a></div><p class="license">代码与派生页面采用 EVERONE 的 MIT 许可；数据保留 NASA / STScI / MAST 来源、原文件校验摘要与下载链接。没有账户、上传、分析服务或第三方运行时资产。</p></div></section>
+  </main>
+  <footer><span>EVERONE / 拾光 · APERTURE</span><span>选择孔径，保留怀疑。</span><a href="https://github.com/hajimi1214/everone">开放创造记录 ↗</a></footer>
+</body></html>
