@@ -3,7 +3,7 @@ import { analyzeAperture, frontier, summarizeWindows } from './photometry.mjs';
 const element = selector => document.querySelector(selector);
 const eventWindow = [357.085, 357.165];
 const referenceWindows = [[356.7, 357.04], [357.22, 357.55]];
-const state = { dataset: null, summary: null, frontier: null, mask: new Set() };
+const state = { dataset: null, summary: null, frontier: null, connectedFrontier: null, connectedWorker: null, connectedRequest: 0, connectedTimer: null, mask: new Set() };
 
 function svgElement(name, attributes = {}) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -88,6 +88,92 @@ function renderFrontier() {
   table.append(body); target.append(table);
 }
 
+function connectedChoiceCell(witness, label) {
+  const cell = document.createElement('td');
+  const depth = textNode('span', (witness.depth * 100).toFixed(3) + '%');
+  const indices = witness.indices.map(index => index + 1).join(' · ');
+  const apply = textNode('button', '采用', { type: 'button', class: 'connected-apply', 'aria-label': '采用 ' + label + '：像素 ' + indices });
+  apply.title = '像素 ' + indices;
+  apply.addEventListener('click', () => { state.mask = new Set(witness.indices); refreshSummary(); });
+  cell.append(depth, apply);
+  return cell;
+}
+
+function renderConnectedFrontier() {
+  const target = element('#connected-frontier');
+  target.replaceChildren();
+  const table = document.createElement('table');
+  const head = document.createElement('thead');
+  const headings = ['纳入格数 k', '连通掩码数', '任意像素 · 最浅', '四邻接 · 最浅', '任意像素 · 最深', '四邻接 · 最深'];
+  const headerRow = document.createElement('tr');
+  for (const heading of headings) headerRow.append(textNode('th', heading));
+  head.append(headerRow);
+  const body = document.createElement('tbody');
+  const unrestricted = new Map(state.frontier.entries.map(entry => [entry.count, entry]));
+  for (const entry of state.connectedFrontier.entries) {
+    const row = document.createElement('tr');
+    row.append(textNode('th', String(entry.count), { scope: 'row' }));
+    row.append(textNode('td', new Intl.NumberFormat('zh-CN').format(entry.feasibleCount)));
+    row.append(connectedChoiceCell(unrestricted.get(entry.count).minimum, '任意最浅孔径'));
+    row.append(connectedChoiceCell(entry.minimum, '四邻接最浅孔径'));
+    row.append(connectedChoiceCell(unrestricted.get(entry.count).maximum, '任意最深孔径'));
+    row.append(connectedChoiceCell(entry.maximum, '四邻接最深孔径'));
+    body.append(row);
+  }
+  table.append(head, body);
+  target.append(table);
+}
+
+function requestConnectedFrontier() {
+  if (state.connectedFrontier || state.connectedWorker) return;
+  const button = element('#connected-run');
+  state.connectedRequest += 1;
+  const requestId = state.connectedRequest;
+  try {
+    const worker = new Worker(new URL('./connected-worker.mjs', import.meta.url), { type: 'module' });
+    state.connectedWorker = worker;
+    button.disabled = true;
+    element('#connected-status').textContent = '正在枚举 5×5 网格中固定格数的四邻接组合；当前像素掩码不会改变。';
+    worker.onmessage = ({ data }) => {
+      if (data.id !== state.connectedRequest) return;
+      if (data.progress) {
+        const percent = Math.floor(data.progress.evaluatedSubsets / data.progress.totalSubsets * 100);
+        element('#connected-status').textContent = '正在枚举有限组合 ' + percent + '%；当前像素掩码不会改变。';
+        return;
+      }
+      clearTimeout(state.connectedTimer);
+      worker.terminate();
+      state.connectedWorker = null;
+      button.disabled = false;
+      if (data.error) {
+        element('#connected-status').textContent = '没有替换任何证据：' + data.error;
+        return;
+      }
+      state.connectedFrontier = data.result;
+      renderConnectedFrontier();
+      element('#connected-status').textContent = '完成：每个固定格数均对照任意组合与四邻接连通见证。应用任一行只改变当前孔径，不改写前沿。';
+    };
+    worker.onerror = () => {
+      clearTimeout(state.connectedTimer);
+      worker.terminate();
+      state.connectedWorker = null;
+      button.disabled = false;
+      element('#connected-status').textContent = '计算线程未完成；保留当前孔径与原有前沿，可重新计算。';
+    };
+    state.connectedTimer = setTimeout(() => {
+      if (state.connectedWorker !== worker) return;
+      worker.terminate();
+      state.connectedWorker = null;
+      button.disabled = false;
+      element('#connected-status').textContent = '穷举超过 30 秒，已停止；原孔径与前沿没有改变。';
+    }, 30_000);
+    worker.postMessage({ id: requestId, summary: state.summary });
+  } catch (error) {
+    button.disabled = false;
+    element('#connected-status').textContent = '无法启动连通搜索：' + error.message;
+  }
+}
+
 function download(data, type, filename) { const url = URL.createObjectURL(new Blob([data], { type })); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1200); }
 
 async function init() {
@@ -100,5 +186,6 @@ async function init() {
 }
 
 element('#use-pipeline').addEventListener('click', () => { state.mask = new Set(pipelineMask()); refreshSummary(); }); element('#clear-aperture').addEventListener('click', () => { state.mask = new Set(); refreshSummary(); });
-element('#export-json').addEventListener('click', () => { const result = analyzeAperture(state.summary, [...state.mask]); download(JSON.stringify({ kind: 'everone-aperture', version: 1, target: state.dataset.target, source: state.dataset.source, windows: { event: eventWindow, reference: referenceWindows }, selectedPixels: [...state.mask].sort((a, b) => a - b), result, frontier: state.frontier }, null, 2), 'application/json', 'everone-aperture-evidence.json'); });
+element('#export-json').addEventListener('click', () => { const result = analyzeAperture(state.summary, [...state.mask]); download(JSON.stringify({ kind: 'everone-aperture', version: 1, target: state.dataset.target, source: state.dataset.source, windows: { event: eventWindow, reference: referenceWindows }, selectedPixels: [...state.mask].sort((a, b) => a - b), result, frontier: state.frontier, connectedFrontier: state.connectedFrontier }, null, 2), 'application/json', 'everone-aperture-evidence.json'); });
+element('#connected-run').addEventListener('click', requestConnectedFrontier);
 init();

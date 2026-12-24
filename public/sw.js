@@ -1,4 +1,4 @@
-const VERSION = '9b6a4a4c7d90';
+const VERSION = 'bf96e9543962';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -36,6 +36,8 @@ const ASSETS = [
   './oneflash/score.mjs',
   './oneflash/styles.css',
   './aperture/app.mjs',
+  './aperture/connected-worker.mjs',
+  './aperture/connected.mjs',
   './aperture/index.html',
   './aperture/kepler8-excerpt.json',
   './aperture/photometry.mjs',

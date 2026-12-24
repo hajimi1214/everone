@@ -74,7 +74,7 @@
 
 **[打开拾光](https://hajimi1214.github.io/everone/aperture/index.html)** · [数据与模型边界](docs/APERTURE.md)
 
-一份真实 Kepler 目标像素摘录，不只显示一条光变曲线。点击五乘五像素中的收光格，比较同一 BKJD 下降窗在不同孔径下的相对深度；再看同样纳入 k 个像素时，有限数据能构成的最浅/最深见证。页面保留 TPF 的 QUALITY、时间系统、官方 aperture bits 和 NASA/STScI 来源，不把孔径选择、质量为零或像素稳定误写成行星证明。SVG/JSON 保留所选条件与数据摘要。
+一份真实 Kepler 目标像素摘录，不只显示一条光变曲线。点击五乘五像素中的收光格，比较同一 BKJD 下降窗在不同孔径下的相对深度；再看同样纳入 k 个像素时，任意掩码与四邻接连通掩码分别能构成的最浅/最深见证。连通是可选的几何约束，不宣称是仪器要求。页面保留 TPF 的 QUALITY、时间系统、官方 aperture bits 和 NASA/STScI 来源，不把孔径选择、质量为零或像素稳定误写成行星证明。JSON 可带上两种前沿及所选条件。
 
 ## 错峰 / Peak Offset — 同一条海岸的三个最高点
 
