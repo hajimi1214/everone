@@ -1,4 +1,4 @@
-const VERSION = '6c2ad51a9a95';
+const VERSION = '0907c23f1752';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -47,6 +47,12 @@ const ASSETS = [
   './cotide/extrema.mjs',
   './cotide/index.html',
   './cotide/styles.css',
+  './cutoff/app.mjs',
+  './cutoff/data.mjs',
+  './cutoff/engine.mjs',
+  './cutoff/index.html',
+  './cutoff/measurement.tsv',
+  './cutoff/styles.css',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',
