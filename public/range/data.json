@@ -1,0 +1,20 @@
+{
+  "snapshotVersion": 1,
+  "taxon": "Tyrannosaurus",
+  "accessedAt": "2026-12-24T19:17:10Z",
+  "totalOccurrences": 85,
+  "uniqueCollections": 82,
+  "source": {
+    "url": "https://paleobiodb.org/data1.2/occs/list.json?datainfo&rowcount&base_name=Tyrannosaurus&show=entname,ident&limit=all",
+    "responseSha256": "575aa0a298a6f99fd04b417683fee137a27799cfeea4082e1532ae0dd5feb3a8",
+    "responseBytesUtf8": 22711,
+    "dataLicense": "Creative Commons CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "apiDocumentationUrl": "https://paleobiodb.org/data1.2/occs/list_doc.html"
+  },
+  "groups": [
+    { "olderMa": 72.2, "youngerMa": 66, "occurrences": 80, "collections": 77, "referenceCount": 38, "contributors": ["E. Dunne", "J. Alroy", "K. Maguire", "M. Carrano", "P. Holroyd", "P. Mannion", "R. Benson"], "intervalLabels": ["Lancian", "Late Maastrichtian", "Maastrichtian"] },
+    { "olderMa": 83.6, "youngerMa": 72.2, "occurrences": 4, "collections": 4, "referenceCount": 4, "contributors": ["A. Behrensmeyer", "M. Carrano"], "intervalLabels": ["Late Campanian", "Middle Campanian"] },
+    { "olderMa": 83.6, "youngerMa": 66, "occurrences": 1, "collections": 1, "referenceCount": 1, "contributors": ["M. Carrano"], "intervalLabels": ["Late Campanian"] }
+  ]
+}

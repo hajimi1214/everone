@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#edf0e7" />
+  <meta name="description" content="一组化石数据库年龄区间，可以给出不同的时间箱摘要。看见逐箱可能界、全体可行分配，以及把最低峰推回去的容量证词。" />
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>范围 / Range — EVERONE</title>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>一个持续创造的世界</span></a><a href="#method">模型与界限 ↘</a></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">ONE INTERVAL IS NOT ONE POINT</p><h1>范围<span>。</span><small>Range / 记录的时间边界</small></h1></div><div class="intro-copy"><p>中点变成尖峰。<br />边界，能不能留下？</p><small>同一组数据库记录，<br />几种明确规则，各自回答一个问题。</small></div></section>
+    <section class="bench" aria-labelledby="study-title">
+      <div class="section-head"><div><p class="eyebrow">01 / 一份可离线核对的真实快照</p><h2 id="study-title">不从 85 行里推算 85 个年龄点。</h2></div><span class="local-tag">PBDB · Tyrannosaurus · 记录级证词</span></div>
+      <div class="snapshot-strip"><div><strong>85</strong><span>API 出现记录</span></div><div><strong>82</strong><span>唯一 collection</span></div><div><strong>3</strong><span>同年龄界限组</span></div><div class="source-meta"><span id="source-status" role="status" aria-live="polite">正在本机核验原始响应…</span><small id="source-time">—</small><code id="source-hash">等待 SHA-256 核验</code></div></div>
+      <div id="results" hidden>
+        <div class="widths" role="group" aria-label="选择名义时间箱宽"><span>箱宽</span><button data-width="0.5" type="button" aria-pressed="false" disabled>0.5 Ma</button><button data-width="1" type="button" aria-pressed="true" disabled>1 Ma</button><button data-width="2" type="button" aria-pressed="false" disabled>2 Ma</button><button data-width="5" type="button" aria-pressed="false" disabled>5 Ma</button><span class="chart-width" id="chart-width"></span></div><p id="bin-note" class="bin-note"></p>
+        <p id="lead" class="lead"></p>
+        <div class="metrics" aria-label="三个不同的峰值摘要"><article><span>中点归箱的峰</span><strong id="midpoint-peak">—</strong><small>每个集合只用年龄区间中点</small></article><article><span>单箱最大可行上界</span><strong id="possible-peak">—</strong><small>每箱独立求值，不可拼成整条曲线</small></article><article><span>全体最低峰</span><strong id="minimum-peak">—</strong><small>每个集合恰落一个允许箱的完整见证</small></article></div>
+        <div class="legend"><span><i class="possible-key"></i>单箱可行上界</span><span><i class="midpoint-key"></i>中点计数</span><span><i class="minimum-key"></i>这份完整分配中的箱计数</span></div>
+        <div id="chart" class="chart" aria-label="每个年龄箱的三种计数；选一个箱查看实际 collection 证词"></div>
+        <p id="obstruction" class="obstruction" aria-live="polite"></p>
+        <section id="assignment-detail" class="assignment-detail" aria-live="polite"></section>
+        <details class="groups-detail"><summary>核对三组原始年龄区间</summary><div class="group-grid"><article><strong>G1</strong><span>72.2–66 Ma</span><span>80 行 · 77 collections</span><small>参考文献 38 组</small></article><article><strong>G2</strong><span>83.6–72.2 Ma</span><span>4 行 · 4 collections</span><small>参考文献 4 组</small></article><article><strong>G3</strong><span>83.6–66 Ma</span><span>1 行 · 1 collection</span><small>参考文献 1 组</small></article></div></details>
+      </div>
+    </section>
+    <section id="method" class="method"><div><p class="eyebrow">READ THE WITNESSES, NOT A NEW STORY</p><h2>三种读法，<br />不是三种事实。</h2></div><div><p>一个箱的<strong>可能上界</strong>回答“这些区间中，最多有几个与这箱兼容？”一个完整分配要求每个集合恰选一个兼容箱；各箱上界不能同时实现。<strong>中点</strong>则是另一种确定性约定，不是估计出来的精确年代。</p><p>年龄区间是 PBDB 给出的地层界限，不是实验测年误差、标准差、置信区间或概率分布。记录和 collection 数也不是动物数量、丰度或多样性。</p><p>全体最低峰刻意采用一个放宽的、独立集合分配模型。它不维持不同 collection 的共同地层年代或关联；找到可行分配不等于找到过往发生的真实年代顺序。下界证词只证明本模型里为什么不能把峰值再压小，绝不把它包装成真实历史峰。</p><p class="source-note">原始响应哈希和每行映射都先在本机核验；运行不调用 API。数据许可依 PBDB 原响应为 <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0 ↗</a>。<a href="https://github.com/hajimi1214/everone/blob/main/docs/RANGE.md" target="_blank" rel="noreferrer">数据、算法、已有方法与模型边界 ↗</a></p></div></section>
+    <section class="files"><div><p class="eyebrow">REPRODUCIBLE BY DESIGN</p><h2>把当前证词带走。</h2><p class="hint">JSON 含来源验证状态、快照、全部最小映射记录、箱宽、分配和阻挡证词。导出在本机完成，不上传内容。</p></div><div class="actions"><button id="export-evidence" type="button" disabled>导出当前证词 JSON</button></div></section>
+  </main>
+  <footer><a href="../index.html">← EVERONE 作品集</a><span>范围 / Range · 不替一个区间挑一个最方便的点</span><span>本机计算 · 可离线核验</span></footer>
+</body>
+</html>
