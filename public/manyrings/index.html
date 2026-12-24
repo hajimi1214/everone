@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f3f0e7" />
+  <meta name="description" content="众轮：从 AZ523 的真实年轮档案，查看标准化年表上升时，许多逐条原始测量如何变窄。" />
+  <title>众轮 / Many Rings — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#instrument">跳到年份对照</a>
+  <header class="masthead">
+    <a class="wordmark" href="../index.html">EVERONE <span>独立作品 / FIELD NOTES</span></a>
+    <nav aria-label="页内导航"><a href="#records">逐条读数</a><a href="#notes">方法与来源 <span aria-hidden="true">↘</span></a></nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="work-title">
+      <div class="intro-title"><p class="eyebrow">A CHRONOLOGY IS A COLLECTIVE</p><div class="title-line"><h1 id="work-title">众轮<span>。</span></h1><div class="ring-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p class="english-title" lang="en">Many Rings</p></div>
+      <div class="intro-copy"><p class="thesis">年表向上，<br />许多年轮却<em>变窄</em>。</p><p class="subtitle">一条标准化曲线，如何与逐条测量呈现不同方向？从 <strong>1929 → 1930</strong> 这一处真实见证，重新读一份年轮档案。</p></div>
+    </section>
+    <div class="archive-strip" aria-label="档案概览"><div><span class="micro-label">ARCHIVE / AZ523</span><span>Grasshopper Recollection · 美国亚利桑那州</span></div><p><strong>26</strong> 条实测序列 <span lang="en">MEASURED SERIES</span></p></div>
+
+    <section class="instrument" id="instrument" aria-labelledby="instrument-title" tabindex="-1">
+      <div class="section-heading"><div><p class="eyebrow">01 / ONE VERIFIED YEAR-PAIR</p><h2 id="instrument-title">只看这一组相邻年份。</h2></div><p class="section-aside">本地核对摘录固定为 1929 → 1930。<br />原始宽度的均值与标准化年表是不同的估计量。</p></div>
+      <div class="year-console"><div class="year-selection"><span class="year-label">唯一对照 <span lang="en">PREVIOUS → SELECTED</span></span><output id="year-readout" aria-label="所选两年">1929 → 1930</output></div><button type="button" id="year-witness" class="witness-button" aria-label="回到原始档案唯一包含的 1929 至 1930 年度见证">回到唯一见证 <span>1929 → 1930</span></button></div>
+      <p class="control-help">当前数据只包含这一组原始测量配对和相邻两年已发布年表；不能用此对照推断本地未包含年份的读数。</p>
+      <p id="summary-lede" class="summary-lede" role="status" aria-live="polite" aria-atomic="true">正在读取本地摘录，核对这一年年表与逐条原始测量的方向。</p>
+      <div class="pair-ledger" aria-label="1929 与 1930 两年均有测量的配对序列统计"><div class="pair-total"><span>两年均有测量</span><strong><span id="pair-count">—</span><small> 条序列</small></strong></div><dl class="direction-counts"><div class="decreased"><dt><span aria-hidden="true">↘</span> 变窄</dt><dd><span id="decreased-count">—</span><small> 条</small></dd></div><div class="increased"><dt><span aria-hidden="true">↗</span> 变宽</dt><dd><span id="increased-count">—</span><small> 条</small></dd></div><div class="unchanged"><dt><span aria-hidden="true">＝</span> 不变</dt><dd><span id="unchanged-count">—</span><small> 条</small></dd></div></dl></div>
+      <dl class="metric-grid"><div class="metric metric-raw"><dt>配对原始均宽变化率</dt><dd><span id="raw-mean-change" title="同一组配对实测序列：1930 年原始宽度均值 ÷ 1929 年原始宽度均值 − 1，以百分比显示">—</span></dd><dd class="metric-description">两年配对均宽之比 − 1</dd></div><div class="metric metric-median"><dt>逐序列变化中位数</dt><dd><span id="sample-median-change" title="先分别计算每条配对实测序列的原始宽度变化百分比，再取中位数">—</span></dd><dd class="metric-description">先逐条计算百分比，再取中位数</dd></div><div class="metric metric-index"><dt>标准化年表指数变化率</dt><dd><span id="index-change">—</span></dd><dd class="metric-description">已发布的 1929 → 1930 年表指数</dd></div></dl>
+      <p class="estimand-note">均宽变化率先对同一组配对序列分别求两年均值，再计算比值；中位数先看每条序列的百分比变化。标准化年表则是另一种处理与汇总后的指数，不能把这三个量互换。</p>
+    </section>
+
+    <section class="figure-section chronology-section" aria-labelledby="chronology-title"><div class="section-heading"><div><p class="eyebrow">02 / THE INDEXED CHRONOLOGY · 2 YEARS</p><h2 id="chronology-title">年表在两个年份之间向上。</h2></div><p class="unit-label">标准化年表指数 <span>无量纲 / INDEX</span></p></div><p class="section-description">图中仅有已检查摘录中的 1929 与 1930 两个相邻年表点。其他年份可以从 NOAA 官方年表来源查阅，但不包含在此本地数据摘录中。</p><figure class="chronology-figure"><div class="chart-scroll" tabindex="0" role="region" aria-label="1929 至 1930 两个年份的标准化年表指数图；窄屏可用左右方向键横向滚动"><svg id="chronology-chart" viewBox="0 0 1100 200" role="img" aria-label="AZ523 标准化年表仅显示 1929 与 1930 两个年份的指数及相邻变化" aria-describedby="chart-status"><title>AZ523 标准化年表：1929 至 1930</title><text x="36" y="104" fill="#59645a" font-size="16">正在读取本地年表摘录…</text></svg></div><figcaption>两个年度观测、一个相邻变化。独立的指数纵轴不表示毫米宽度。</figcaption></figure><div class="chart-toolbar"><p id="chart-status" class="chart-status" role="status" aria-live="polite">本地年表含相邻的两个年份；具体指数载入后显示。</p><div class="export-actions" role="group" aria-label="导出当前年度对照"><button type="button" id="export-json">导出数据 <span lang="en">JSON ↓</span></button><button type="button" id="export-svg">导出图形 <span lang="en">SVG ↓</span></button></div></div></section>
+
+    <section class="figure-section raw-section" aria-labelledby="sample-map-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">03 / OPEN THE COLLECTIVE</p><h2 id="sample-map-title">再看每一条实测序列。</h2></div>
+        <p class="unit-label">26 条实测序列 <span>1929—1930 / RAW PAIRS</span></p>
+      </div>
+      <p class="section-description">下图只比较摘录内同一序列在这两个年份的原始宽度；图中使用档案计数单位（1 单位 = 0.01 mm），表格换算为毫米。其他时段可查官方原始来源，但不属于本地数据。</p>
+      <div class="sample-controls">
+        <label class="series-order-control" for="series-order">排列样芯
+          <select id="series-order" aria-controls="sample-map series-table-body" aria-describedby="sample-selection-help">
+            <option value="percent" selected>百分比变化</option>
+            <option value="delta">毫米变化</option>
+            <option value="id">样芯编号</option>
+          </select>
+        </label>
+        <p id="sample-selection-help" class="sample-selection-help">点击下方表格中的样芯编号，可高亮图中同一行。排序与高亮只改变阅读方式，不移除任何序列，也不重新标准化。</p>
+      </div>
+      <p id="sample-detail" class="sample-detail" role="status" aria-live="polite" aria-atomic="true">选择表格中的样芯编号，查看该序列的精确等式：1930 年原始宽度 − 1929 年原始宽度 = 变化量（mm）；变化量 ÷ 1929 年宽度 × 100% = 百分比变化。</p>
+      <figure class="sample-figure">
+        <div class="map-scroll" tabindex="0" role="region" aria-label="26 条实测序列在 1929 至 1930 两个年份之间的原始年轮宽度变化图；窄屏可用左右方向键滚动" aria-describedby="map-status map-scroll-help">
+          <svg id="sample-map" viewBox="0 0 1100 640" role="img" aria-label="26 条实测序列在 1929 与 1930 之间的配对原始年轮宽度变化" aria-describedby="map-status"><title>AZ523 逐序列原始宽度变化：1929 至 1930</title><text x="36" y="60" fill="#59645a" font-size="16">正在读取 26 条实测序列…</text></svg>
+        </div>
+        <figcaption id="map-scroll-help"><span class="scroll-hint">窄屏可在图内横向滚动；键盘聚焦图框后使用左右方向键。</span>一行代表一条测量序列，不代表一棵独立树木。</figcaption>
+      </figure>
+      <dl class="width-totals" aria-label="全部配对序列的原始宽度变化之和，单位毫米" aria-describedby="width-totals-note">
+        <div class="width-total-gain">
+          <dt>正向宽度变化总和 <span>mm</span></dt>
+          <dd><output id="gain-total" aria-label="全部配对序列中正向原始宽度变化之和，单位毫米">—</output></dd>
+          <dd class="total-description">只加总变宽的原始宽度差</dd>
+        </div>
+        <div class="width-total-loss">
+          <dt>负向宽度变化幅度总和 <span>mm</span></dt>
+          <dd><output id="loss-total" aria-label="全部配对序列中负向原始宽度变化的绝对值之和，单位毫米">—</output></dd>
+          <dd class="total-description">将变窄的原始宽度差取绝对值后加总</dd>
+        </div>
+        <div class="width-total-net">
+          <dt>带符号净变化总和 <span>mm</span></dt>
+          <dd><output id="net-total" aria-label="全部配对序列的原始宽度差带符号相加，单位毫米">—</output></dd>
+          <dd class="total-description">正向总和 − 负向幅度总和</dd>
+        </div>
+      </dl>
+      <p class="width-totals-note" id="width-totals-note">三项均为纳入的全部 26 条实测序列在 1929 → 1930 间原始配对宽度差的加总，单位为 mm；负向项报告幅度，净值保留正负号。这些宽度和不代表树木生长总量或面积。</p>
+      <p id="map-status" class="map-status" role="status" aria-live="polite">逐序列配对、方向与缺测信息将在本地摘录载入后显示。</p>
+    </section>
+
+    <section class="records-section" id="records" aria-labelledby="records-title"><div class="records-intro"><p class="eyebrow">04 / THE MEASUREMENTS</p><h2 id="records-title">把这一年，<br class="desktop-break" />逐条对上。</h2><p>回到带长度单位的原始读数，检查总括性的方向从哪里来。</p><div class="unit-note"><span class="micro-label">UNIT / mm</span><p>原始档案以 <strong>0.01 mm</strong> 为单位；这里换算为毫米显示。</p></div></div><div class="table-panel"><table aria-describedby="table-note"><caption>1929 与 1930 的逐序列原始宽度<span>缺测不能作零；百分比变化以该序列前一年为分母。</span></caption><colgroup><col class="sample-column" /><col /><col /><col /></colgroup><thead><tr><th scope="col">样本编号<span>SAMPLE ID</span></th><th scope="col">前一年<span>原始宽度 · mm</span></th><th scope="col">所选年<span>原始宽度 · mm</span></th><th scope="col">变化<span>%</span></th></tr></thead><tbody id="series-table-body"><tr class="table-pending"><td colspan="4">正在读取本地原始测量摘录…</td></tr></tbody></table><p class="table-note" id="table-note">26 是实测序列数，不是独立树木数；同一棵树可能贡献多条取芯序列。只有同一序列在两年都有读数时才计算变化。</p></div></section>
+
+    <section class="notes-section" id="notes" aria-labelledby="notes-title">
+      <div class="notes-heading">
+        <p class="eyebrow">READ THE MEASURE, KEEP THE LIMITS</p>
+        <h2 id="notes-title">曲线的方向，<br />不是每一条记录的方向。</h2>
+      </div>
+      <div class="notes-copy">
+        <p>1929 → 1930 是本页唯一展示的见证。年表指数与有毫米单位的原始年轮宽度，描述的是不同处理层次；不同汇总方式也可能给出不同方向。</p>
+        <p>其他时期的数据可从 NOAA NCEI 官方来源查阅，但没有包含在当前两年数据摘录中。页面不会为其他年份填入猜测或推算读数。</p>
+        <p>这一年对照本身不识别统计量差异的成因，也不支持气候变化、因果关系或树木整体生长状况的结论。</p>
+        <details class="source-details">
+          <summary>方法、单位与档案来源 <span lang="en">METHOD & SOURCES</span></summary>
+          <div class="details-content">
+            <h3>三个统计量，各自回答什么？</h3>
+            <p><strong>配对原始均宽变化率：</strong>对两年都有测量的同一组序列，分别求 1930 与 1929 的原始宽度均值，再计算（1930 年均宽 ÷ 1929 年均宽 − 1）× 100%。</p>
+            <p><strong>逐序列变化中位数：</strong>先计算每条配对序列的（1930 年宽度 ÷ 1929 年宽度 − 1）× 100%，再对这些百分比取中位数。</p>
+            <p><strong>标准化年表指数变化率：</strong>比较已发布年表中 1929 与 1930 的指数。指数没有毫米单位，年表的样本量也不等于原始测量的配对条数。标准化年表不能由原始宽度均值直接替代。</p>
+            <h3>数据边界、单位与出处</h3>
+            <p>档案编号 AZ523，名称 Graybill — Grasshopper Recollection — PIPO，来自 NOAA NCEI 的 International Tree-Ring Data Bank。原始 RWL 读数的存档单位为 0.01 mm；本页面以毫米显示。应用数据仅包含 1929 与 1930 两年之间的 26 条原始测量配对，以及这两个相邻年份的 2 条已发布标准化年表记录。</p>
+            <p>其他年份可从下列 NOAA NCEI 官方原件查阅；此页面不复制完整来源档案，也不包含两年之外的本地测量或年表数据。格式说明帮助解释归档记录。</p>
+            <p>档案记录提供引用说明，但页面未显示明确的数据再利用许可。项目引用 Graybill 与 NOAA NCEI，不主张拥有这些测量数据，也不对这些数据重新许可；项目代码所用的 MIT 许可不适用于年轮测量数值。</p>
+            <ul class="source-list">
+              <li><span>元数据</span><a href="https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/noaa-tree-3359/html" target="_blank" rel="noopener noreferrer">NOAA NCEI · AZ523 官方记录 ↗</a></li>
+              <li><span>原始测量</span><a href="https://www.ncei.noaa.gov/pub/data/paleo/treering/measurements/northamerica/usa/az523.rwl" target="_blank" rel="noopener noreferrer">NOAA 官方原始档案 · 其他时期可查 ↗</a></li>
+              <li><span>标准化年表</span><a href="https://www.ncei.noaa.gov/pub/data/paleo/treering/chronologies/northamerica/usa/az523-crn-noaa.txt" target="_blank" rel="noopener noreferrer">NOAA 官方年表 · 其他时期可查 ↗</a></li>
+              <li><span>格式说明</span><a href="https://www.ncei.noaa.gov/pub/data/paleo/treering/treeinfo.pdf" target="_blank" rel="noopener noreferrer">ITRDB 测量与年表文件格式 · PDF ↗</a></li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </section>
+    <noscript><p class="noscript-note">年度对照、图表与导出需要启用 JavaScript。方法和来源链接仍可直接阅读；本页只加载本地原生模块。</p></noscript>
+  </main>
+  <footer class="footer"><span>EVERONE / 众轮 · MANY RINGS</span><p>两个年份，许多条记录。</p><a href="#work-title">回到页首 <span aria-hidden="true">↑</span></a></footer>
+</body>
+</html>
