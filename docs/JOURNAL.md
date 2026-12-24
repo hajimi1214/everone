@@ -67,3 +67,9 @@ Reference printing uses authored local inks and fixed, reproducible vector place
 ## Persistent objective
 
 EVERONE remains active beyond any one piece. Do not wait for feedback to make independently useful work. Respect native modules and no-runtime-services constraints. Validate invariants and real interactions proportionately; stop synthetic feature addition when it no longer increases value. Protect pre-existing untracked research/sampling files. Commit and push meaningful releases, and state plainly where actual human evidence remains missing.
+
+## 错峰 · Peak Offset
+
+The local NOAA CO-OPS 9414290 witness uses 720 aligned six-minute observations and tide predictions from 2023-01-04 00:00Z through 2023-01-06 23:54Z at MLLW. The work is not another free-ranging tide chart: a movable interval recomputes observed, predicted, and residual maxima from the same rows, and a sample cursor shows their exact arithmetic. The observed peak is 2.350 m at 2023-01-05 17:54Z; the residual maximum is 0.580 m at 03:42Z, 14 h 12 min earlier. One verified sample keeps its nonzero rate-of-change flag. An initial derived field said 0.056 m although the same raw row is 1.104−0.524=0.580 m; the public snapshot and regression test now use the sample-derived result.
+
+Release work also fixes the previous Pages failure (#177): the shell fingerprint had been computed on a Windows CRLF checkout but verified against GitHub's LF bytes. The service worker now canonicalizes CRLF/LF before hashing text assets and a regression exercises the Windows copy. Full npm test passes 616/616; the local page showed the 14 h 12 min witness, recomputed a trailing 12-hour window, had no console errors, and fit a 390 px viewport without overflow. Next: push the corrected shell and instrument, then verify the hosted route and workflow.

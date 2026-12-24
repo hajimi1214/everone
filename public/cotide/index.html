@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#121923" />
+  <meta name="description" content="错峰：同一段真实旧金山水位记录里，高潮与观测减潮汐预测的最大残差并不同步。" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>错峰 / Peak Offset — EVERONE</title>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>独立作品 / 海岸观测</span></a><a href="#limits">读边界 ↓</a></header>
+  <main>
+    <section class="hero"><div><p class="eyebrow">ONE COAST · THREE CLOCKS</p><h1>错峰<span>。</span></h1><p class="roman">PEAK OFFSET / A WATER-LEVEL WITNESS</p></div><div class="hero-copy"><h2>海面最高时，<br />“多出来的水”也最多吗？</h2><p>把潮位尺固定在同一基准面，再逐时相减。移动真实时间窗，看看两个“最大值”何时分开、何时重合。</p><span class="local-tag">本机数据 · NOAA San Francisco 9414290 · 不连网、不预测</span></div></section>
+    <section class="instrument" aria-labelledby="instrument-title">
+      <div class="section-head"><div><p class="eyebrow">2023-01-04 → 2023-01-06 · MLLW · UTC</p><h2 id="instrument-title">同一窗口，三种峰值。</h2></div><p>实测水位 · NOAA 天文潮预测 · 相减残差<br />逐条对齐的六分钟记录。</p></div>
+      <section class="controls" aria-label="选择比较窗口"><label>窗口长度 <select id="window-hours"><option value="6">6 小时</option><option value="12">12 小时</option><option value="24">24 小时</option><option value="48">48 小时</option><option value="72" selected>完整 72 小时</option></select></label><label class="range-control">窗口起点 <input id="window-start" type="range" min="0" max="0" value="0" aria-describedby="window-start-note" /><output id="window-start-note">加载本机数据…</output></label></section>
+      <p class="window-caption" id="window-caption" role="status">加载 720 个 NOAA 样本…</p>
+      <div class="chart-frame"><svg id="chart" viewBox="0 0 900 452" role="img" aria-label="观测水位、潮汐预测与残差的同步时间图"></svg></div>
+      <div class="chart-legend"><span><i class="observed-key"></i>实测水位</span><span><i class="prediction-key"></i>天文潮预测</span><span><i class="residual-key"></i>残差 = 实测 − 预测</span><span class="marker-key">竖线 = 当前窗口内的最大值</span></div>
+      <section class="peak-cards" aria-label="窗口内各自最大值"><article class="peak-card observed-card"><span>实测水位最高</span><strong id="observed-peak">—</strong><time id="observed-time">—</time></article><article class="peak-card prediction-card"><span>天文潮预测最高</span><strong id="prediction-peak">—</strong><time id="prediction-time">—</time></article><article class="peak-card residual-card"><span>残差最高</span><strong id="residual-peak">—</strong><time id="residual-time">—</time></article></section>
+      <section class="offset-strip" aria-live="polite"><span>实测最高与残差最高相隔</span><strong id="peak-offset">—</strong><span id="peak-direction">—</span></section>
+      <section class="cursor-panel" aria-labelledby="cursor-title"><div class="cursor-heading"><h3 id="cursor-title">暂停在一个时刻</h3><time id="cursor-time">—</time></div><input id="cursor" type="range" min="0" max="0" value="0" aria-label="在当前窗口中选择一条六分钟观测" /><div class="equation"><span>实测</span><strong id="cursor-observed">—</strong><span>= 天文潮预测</span><strong id="cursor-prediction">—</strong><span>+ 残差</span><strong id="cursor-residual">—</strong></div><p id="quality-note" class="quality-note">—</p></section>
+      <div class="instrument-actions"><p>残差最大值不是海面最高值；每条峰值都只对当前选择的时间窗成立。</p><button id="export" type="button">导出这次窗口见证 JSON ↓</button></div>
+    </section>
+    <section class="limits" id="limits"><div><p class="eyebrow">SUBTRACTION IS NOT CAUSATION</p><h2>相减，<br />不等于归因。</h2></div><div class="limits-copy"><p>数据来自 NOAA CO-OPS 9414290 San Francisco 站，统一为 <strong>MLLW</strong>、米、UTC；本地保存 2023-01-04 00:00 至 2023-01-06 23:54 的 720 条对齐记录。初始窗口中，实测最高为 2.350 m（1 月 5 日 17:54 UTC），正残差最高为 0.580 m（同日 03:42 UTC），相差 14 小时 12 分。实测峰值当时预测 1.901 m，残差 0.449 m。</p><p>“实测 − 天文潮预测”是残差，不等于纯风暴潮，也不把差值归因于风、气压、径流、海湾动力或模型偏差。观测的 <code>sigma</code> 是每分钟水位由 1 秒样本计算时的标准差，不是本页残差的不确定度。质量标记全部保留；速率变化标记不会被静默删掉或解释成故障。</p><p>本作品不做洪水预警、极值外推、因果归因、潮汐预报或工程安全判断。交互只重排同一批存档观测，并重新找最大值。</p><div class="sources"><a href="https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20230104%2000%3A00&amp;end_date=20230106%2023%3A54&amp;station=9414290&amp;product=water_level&amp;datum=MLLW&amp;time_zone=gmt&amp;units=metric&amp;format=json" target="_blank" rel="noopener">NOAA 实测水位原始 API ↗</a><a href="https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20230104%2000%3A00&amp;end_date=20230106%2023%3A54&amp;station=9414290&amp;product=predictions&amp;datum=MLLW&amp;time_zone=gmt&amp;units=metric&amp;format=json&amp;interval=6" target="_blank" rel="noopener">NOAA 潮汐预测原始 API ↗</a><a href="https://tidesandcurrents.noaa.gov/api/" target="_blank" rel="noopener">CO-OPS API 文档 ↗</a><a href="https://tidesandcurrents.noaa.gov/inundationdb/" target="_blank" rel="noopener">NOAA 淹水图表 ↗</a></div><p class="license">程序采用 EVERONE 的 MIT 许可。样本保留公共 API 来源、站点、基准面与质控标记。此页不连接任何在线服务。</p></div></section>
+  </main>
+  <footer><span>EVERONE / 错峰 · PEAK OFFSET</span><span>让峰值留下时间。</span><a href="https://github.com/hajimi1214/everone">开放创造记录 ↗</a></footer>
+</body>
+</html>

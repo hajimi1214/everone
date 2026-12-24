@@ -1,4 +1,4 @@
-const VERSION = 'f6710a26a15b';
+const VERSION = 'eade557b0a1a';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -40,6 +40,11 @@ const ASSETS = [
   './aperture/kepler8-excerpt.json',
   './aperture/photometry.mjs',
   './aperture/styles.css',
+  './cotide/app.mjs',
+  './cotide/data.json',
+  './cotide/extrema.mjs',
+  './cotide/index.html',
+  './cotide/styles.css',
   './skyturn/app.mjs',
   './skyturn/circular.mjs',
   './skyturn/evidence.mjs',
@@ -85,6 +90,17 @@ const INDEX_URL = new URL('./index.html', SCOPE);
 const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();
 let repairTask = null;
 
+function canonicalShellBytes(bytes) {
+  const normalized = new Uint8Array(bytes.length);
+  let length = 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] === 13 && bytes[index + 1] === 10) continue;
+    normalized[length] = bytes[index];
+    length += 1;
+  }
+  return normalized.subarray(0, length);
+}
+
 async function cacheVerifiedShell() {
   let resources;
   try {
@@ -94,7 +110,9 @@ async function cacheVerifiedShell() {
       return { file, response, bytes: new Uint8Array(await response.clone().arrayBuffer()) };
     }));
     const encoder = new TextEncoder();
-    const parts = resources.flatMap(({ file, bytes }) => [encoder.encode(`${file}\0`), bytes, new Uint8Array(1)]);
+    const parts = resources.flatMap(({ file, bytes }) => [
+      encoder.encode(`${file}\0`), canonicalShellBytes(bytes), new Uint8Array(1)
+    ]);
     const input = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
     let offset = 0;
     for (const part of parts) {

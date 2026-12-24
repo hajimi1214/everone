@@ -146,7 +146,7 @@ async function shellDigest(worker) {
   for (const relativePath of files) {
     digest.update(relativePath);
     digest.update('\0');
-    digest.update(await readFile(path.join(publicRoot, relativePath)));
+    digest.update((await readFile(path.join(publicRoot, relativePath), 'utf8')).replaceAll('\r\n', '\n'));
     digest.update('\0');
   }
   return digest.digest('hex').slice(0, 12);
@@ -185,11 +185,14 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const apertureFiles = (await readdir(path.join(publicRoot, 'aperture'), { withFileTypes: true }))
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'aperture/' + entry.name);
-  const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles, ...apertureFiles].sort();
+  const cotideFiles = (await readdir(path.join(publicRoot, 'cotide'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'cotide/' + entry.name);
+  const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles, ...apertureFiles, ...cotideFiles].sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
   assert.deepEqual(manifestedModules, productionModules, 'manifest must cover every production module, including offline.mjs');
-  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html', 'phaseweave/index.html', 'phaseweave/styles.css', 'downstream/index.html', 'downstream/styles.css', 'hysterprint/index.html', 'hysterprint/styles.css', 'oneflash/index.html', 'oneflash/styles.css', 'skyturn/index.html', 'skyturn/styles.css', 'aperture/index.html', 'aperture/kepler8-excerpt.json', 'aperture/styles.css'].sort());
+  assert.deepEqual([...manifestFiles].sort(), [...productionModules, 'index.html', 'styles.css', 'try.html', 'phaseweave/index.html', 'phaseweave/styles.css', 'downstream/index.html', 'downstream/styles.css', 'hysterprint/index.html', 'hysterprint/styles.css', 'oneflash/index.html', 'oneflash/styles.css', 'skyturn/index.html', 'skyturn/styles.css', 'aperture/index.html', 'aperture/kepler8-excerpt.json', 'aperture/styles.css', 'cotide/data.json', 'cotide/index.html', 'cotide/styles.css'].sort());
   assert.ok(!manifestFiles.includes('sw.js'), 'the worker must not hash or cache itself');
   assert.ok(worker.ASSETS.includes('./'), 'root alias must remain available for offline navigation');
   assert.ok(manifestFiles.includes('offline.mjs'));
@@ -356,6 +359,17 @@ test('shell version equals the first 12 hex characters of its content digest', a
   const expectedVersion = await shellDigest(worker);
   assert.match(worker.VERSION, /^[a-f0-9]{12}$/, 'set VERSION to the first 12 hex characters of the shell digest');
   assert.equal(worker.VERSION, expectedVersion, `shell changed; update public/sw.js VERSION to ${expectedVersion}`);
+});
+
+test('shell verification accepts Windows CRLF copies of text assets', async () => {
+  const base = createHarness();
+  const setup = createHarness({ installedAssets: new Set(shellUrls(base.worker)), version: base.worker.VERSION });
+  const excerpt = await readFile(path.join(publicRoot, 'aperture', 'kepler8-excerpt.json'), 'utf8');
+  const windowsExcerpt = excerpt.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n');
+  setup.network.modifiedFiles.set('aperture/kepler8-excerpt.json', Buffer.from(windowsExcerpt));
+
+  await assert.doesNotReject(setup.dispatch('install'));
+  assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, setup.worker.ASSETS.length);
 });
 
 test('install caches the complete shell with reload requests', async () => {
