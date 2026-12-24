@@ -1,4 +1,4 @@
-const VERSION = '48784663fe75';
+const VERSION = '7698e9f24ce2';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -83,6 +83,12 @@ const ASSETS = [
   './rateflip/index.html',
   './rateflip/styles.css',
   './rateflip/worker.mjs',
+  './orbit/app.mjs',
+  './orbit/engine.mjs',
+  './orbit/index.html',
+  './orbit/session.mjs',
+  './orbit/styles.css',
+  './orbit/worker.mjs',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',
