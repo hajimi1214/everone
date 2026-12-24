@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f4f0e7" />
+  <meta name="description" content="对缝 / Seam Join：在本机预检两张 CSV / TSV 的连接展开，穷举保留基准匹配的最少附加字段。" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>对缝 / Seam Join — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#sources">跳到本地表格</a>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html">EVERONE<span>独立作品 / LOCAL STUDIES</span></a>
+    <nav aria-label="页面导航"><a href="#method">方法与边界</a><a href="../namepassage/index.html">留名 ↗</a></nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div class="title-block"><p class="eyebrow">TWO TABLES, ONE SEAM</p><h1 id="page-title">对<span>缝</span><i>。</i></h1><p class="english-title">Seam Join</p><p class="title-note">本地 CSV 连接预检器</p></div>
+      <div class="intro-body"><h2>表对上了，<br />行为什么变多了？</h2><p>先沿着同一个键，看清每一条记录如何展开。再问：<strong>不丢掉原本能匹配的左记录，最少还要对哪几列？</strong></p><p class="intro-limit">检查字段关系，不判断真实身份，不自动修表。</p></div>
+      <figure class="join-sketch" aria-label="合成示意：同键的两条左记录乘四条右记录，产生八条连接输出。">
+        <div class="sketch-labels"><span>左 / L</span><span>右 / R</span><span>展开 / JOIN</span></div>
+        <div class="sketch-body"><div class="sketch-stack left-stack"><span>A · 01</span><span>A · 02</span></div><b>×</b><div class="sketch-stack right-stack"><span>A · 01</span><span>A · 02</span><span>A · 03</span><span>A · 04</span></div><b>=</b><div class="sketch-grid"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+        <figcaption><span>2 × 4 = <strong>8</strong></span><small>仅作示意 / 每一对都保留</small></figcaption>
+      </figure>
+    </section>
+
+    <section id="sources" class="work-section" aria-labelledby="sources-title">
+      <div class="section-heading"><div class="section-heading-main"><span class="section-number">01</span><div><p class="eyebrow">BRING TWO TABLES</p><h2 id="sources-title">先把两边摊开。</h2></div></div><p>仅读取你选中的文件 · 不上传 · 不写浏览器存储</p></div>
+      <div class="source-grid">
+        <article class="source-card left-source" aria-labelledby="left-source-title">
+          <div class="source-heading"><h3 id="left-source-title"><span class="side-mark">L</span>左表</h3><span>要保留的这一边</span></div>
+          <label class="delimiter-field" for="left-delimiter"><span>按此分隔符读取</span><select id="left-delimiter"><option value=",">逗号 CSV（,）</option><option value="tab">制表符 TSV（Tab）</option><option value=";">分号（;）</option><option value="|">竖线（|）</option></select></label>
+          <label class="file-label" for="left-file">选择 / 替换左表文件</label><input id="left-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" aria-describedby="file-rules left-file-status" />
+          <p id="left-source-meta" class="source-meta">尚未读入左表</p><p id="left-file-status" class="file-status" role="status" aria-live="polite">也可以使用下方的合成样例。</p>
+          <details class="source-preview"><summary>查看左表原始数据预览</summary><div id="left-preview"><p class="empty-note">读入后显示前 6 条数据记录。</p></div></details>
+        </article>
+        <article class="source-card right-source" aria-labelledby="right-source-title">
+          <div class="source-heading"><h3 id="right-source-title"><span class="side-mark">R</span>右表</h3><span>逐条寻找匹配的这一边</span></div>
+          <label class="delimiter-field" for="right-delimiter"><span>按此分隔符读取</span><select id="right-delimiter"><option value=",">逗号 CSV（,）</option><option value="tab">制表符 TSV（Tab）</option><option value=";">分号（;）</option><option value="|">竖线（|）</option></select></label>
+          <label class="file-label" for="right-file">选择 / 替换右表文件</label><input id="right-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" aria-describedby="file-rules right-file-status" />
+          <p id="right-source-meta" class="source-meta">尚未读入右表</p><p id="right-file-status" class="file-status" role="status" aria-live="polite">也可以使用下方的合成样例。</p>
+          <details class="source-preview"><summary>查看右表原始数据预览</summary><div id="right-preview"><p class="empty-note">读入后显示前 6 条数据记录。</p></div></details>
+        </article>
+      </div>
+      <p id="file-rules" class="small-note file-rules">UTF-8 严格解码，每个文件最多 4 MiB。首条记录作表头；整张表通过校验后才替换。读取失败保留上次有效表和结果。数据记录号从 1 开始，不含表头，也不是物理文件行号。</p>
+      <div class="examples"><div><strong>手边没有表？</strong><span>两组明确的合成物料，不含真实人物。点击会替换两表并预检。</span></div><div class="example-buttons"><button type="button" data-example="two-fields">型号 × 尺寸 × 颜色<span>少一列都不够</span></button><button type="button" data-example="insufficient">字段不够<span>重复记录与失配陷阱</span></button></div></div>
+    </section>
+
+    <section class="work-section conditions-section" aria-labelledby="conditions-title">
+      <div class="section-heading"><div class="section-heading-main"><span class="section-number">02</span><div><p class="eyebrow">DECLARE THE SEAM</p><h2 id="conditions-title">先对哪一列，再试哪几列？</h2></div></div><span class="draft-label">这里是待应用条件</span></div>
+      <form id="preflight-form" novalidate>
+        <div class="base-fields"><label for="left-base"><span class="field-title">左表基础字段</span><select id="left-base" disabled><option value="">请先读入左表</option></select></label><span class="field-equals" aria-hidden="true">=</span><label for="right-base"><span class="field-title">右表基础字段</span><select id="right-base" disabled><option value="">请先读入右表</option></select></label><label class="normalization-field" for="normalization"><span class="field-title">文本比较规则</span><select id="normalization"><option value="exact">逐字相同 / exact</option><option value="trim-nfc">去首尾空白，再 NFC</option></select></label></div>
+        <p class="small-note">不转数字、不折叠大小写。任一键分量为空字符串即不匹配；逐字模式保留纯空白值，去空白模式会将其变为空键。原始单元格始终保留。</p>
+        <fieldset class="candidate-fieldset"><legend>声明用于穷举的附加候选 <span>同名字段 / 最多 8 对</span></legend><p id="candidate-note" class="small-note">两表就绪后列出同名字段。基础字段不进入候选。</p><div id="candidate-fields" class="candidate-fields"></div></fieldset>
+        <div class="adopted-line"><div><span class="eyebrow">最近一次已采用的附加条件</span><p id="adopted-condition">无；仅使用基础字段。</p></div><div class="adopt-actions"><button id="adopt-candidates" type="button" disabled>采用勾选候选并预检</button><button id="reset-base" type="button" disabled>恢复基础字段并预检</button></div></div>
+        <div class="run-bar"><div class="run-actions"><button id="run-preflight" class="primary-button" type="submit" disabled>运行连接预检 <span aria-hidden="true">↗</span></button><button id="cancel-preflight" type="button" hidden>取消计算</button></div><p id="draft-status" role="status" aria-live="polite">读入两张表，或选一组合成样例开始。</p></div>
+      </form>
+    </section>
+
+    <section id="results" class="work-section results-section" aria-labelledby="results-title">
+      <div class="section-heading"><div class="section-heading-main"><span class="section-number">03</span><div><p class="eyebrow">COUNT EVERY PAIR</p><h2 id="results-title">多出来的行，有迹可循。</h2></div></div><span id="result-state" class="result-state">尚未预检</span></div>
+      <div id="result-empty" class="result-empty"><span aria-hidden="true">L × R</span><p>这里会列出实际展开量，<br />以及每一组键背后的原始记录。</p></div>
+      <div id="result-content" hidden>
+        <p id="applied-caption" class="applied-caption"></p>
+        <div id="summary-metrics" class="summary-metrics"></div>
+        <p id="summary-detail" class="summary-detail"></p>
+        <details class="baseline-comparison" open><summary>当前条件，与仅基础字段的基准比较</summary><p class="small-note">使用同一份两表、同一文本规则。回放不改变基准；“匹配左记录”按左表记录计数，输出条数按每一对计数。</p><div id="comparison-table"></div></details>
+        <div class="groups-heading"><div><h3>沿一个键，核对两边。</h3><p class="small-note">列出左右非空键的并集，按展开条数排序；一对多指一条左记录匹配多条右记录。</p></div><label for="group-filter">查看<select id="group-filter"><option value="all">全部非空键组</option><option value="ambiguous">一对多键组</option><option value="left-only">仅左表有记录</option><option value="right-only">仅右表有记录</option></select></label></div>
+        <div id="groups-table"></div><div class="pagination"><span id="groups-page-note"></span><div><button id="groups-previous" type="button">上一页</button><button id="groups-next" type="button">下一页</button></div></div>
+        <div class="unmatched-line"><p id="unmatched-caption"></p><button id="inspect-unmatched" type="button">查看未匹配左记录</button></div>
+        <section id="source-inspector" class="source-inspector" aria-labelledby="inspector-title"><div class="inspector-heading"><div><p class="eyebrow">SOURCE RECORDS / 原文，不去重</p><h3 id="inspector-title" tabindex="-1">选择一个键组</h3></div><p id="group-arithmetic" class="group-arithmetic"></p></div><p id="inspector-note" class="small-note"></p><div id="raw-keys"></div><div class="inspector-grid"><section><h4>左表 / L <span id="inspector-left-count"></span></h4><div id="inspector-left"></div></section><section><h4>右表 / R <span id="inspector-right-count"></span></h4><div id="inspector-right"></div></section></div></section>
+      </div>
+    </section>
+
+    <section class="work-section refinements-section" aria-labelledby="refinements-title"><div class="section-heading"><div class="section-heading-main"><span class="section-number">04</span><div><p class="eyebrow">THE SMALLEST EXTRA CONDITION</p><h2 id="refinements-title">最少，还要对几列？</h2></div></div><span class="model-tag">有限候选内精确穷举</span></div>
+      <p class="section-intro">从<strong>基础字段</strong>重新出发，检查所有已声明候选子集。只有<strong>原本匹配的每条左记录都仍能匹配，且每条最多匹配一条右记录</strong>，才算可行。让记录失配来消除一对多，不算成功。</p>
+      <div id="refinement-empty" class="quiet-placeholder">预检后显示全部最小方案；不会自动采用其中任何一组。</div><div id="refinement-content" hidden><div id="refinement-verdict" class="refinement-verdict"></div><div id="solution-list" class="solution-list"></div><div id="refinement-witnesses" class="refinement-witnesses"></div><p id="refinement-action-note" class="small-note"></p></div>
+    </section>
+
+    <section class="work-section export-section" aria-labelledby="export-title"><div class="section-heading"><div class="section-heading-main"><span class="section-number">05</span><div><p class="eyebrow">TAKE A SEPARATE COPY</p><h2 id="export-title">核对过，再另存一份。</h2></div></div><span>原文件不会被改写</span></div>
+      <div class="export-grid"><div><label for="export-kind"><span class="field-title">输出连接方式</span><select id="export-kind"><option value="left">左连接 / left join</option><option value="inner">内连接 / inner join</option></select></label><p id="output-count" class="output-count">等待一次有效预检。</p><p class="small-note">左连接保留未匹配左记录，其右表字段与 <code>_right_record</code> 留空；内连接只输出匹配对。两种导出都保留源数据记录号，不任意挑第一条、不删除重复记录。</p></div><div class="export-controls"><label class="safe-toggle" for="spreadsheet-safe"><input id="spreadsheet-safe" type="checkbox" checked /><span><strong>CSV 表格公式防护</strong><small>默认开启 / spreadsheetSafe</small></span></label><p id="formula-explanation" class="small-note">对可能触发表格公式的单元格加前导撇号 '，因此会改变这些单元格的字面值。JSON 始终保留原始字符串。</p><p id="escaped-count" class="escaped-count">escapedCells：尚未生成 CSV</p><div class="export-buttons"><button id="export-csv" class="dark-button" type="button" disabled>另存 CSV ↓</button><button id="export-json" type="button" disabled>另存原文 JSON ↓</button></div></div></div>
+      <p id="export-status" class="export-status" role="status" aria-live="polite">只有当前输入与已预检结果一致时才能导出。每份连接表最多 50,000 条，不生成截断文件。</p>
+    </section>
+
+    <section id="method" class="method-section" aria-labelledby="method-title"><div><p class="eyebrow">A TOOL FOR RELATIONS, NOT IDENTITIES</p><h2 id="method-title">对上字段，<br />不等于认对事物。</h2><a href="https://github.com/hajimi1214/everone/blob/main/docs/SEAMJOIN.md" target="_blank" rel="noopener noreferrer">阅读方法、规则与源码说明 ↗</a></div><div class="method-copy"><p>这是两张有限文本表上的精确等值连接。每个键组有 l 条左记录、r 条右记录，就贡献 l × r 条内连接输出。即使单元格完全相同，源记录也各自保留。</p><p>“最少”只针对这次勾选的不超过 8 对同名候选字段，按字段对数计；不是在所有可能字段里找答案，也不是语义身份判断、数据清洗建议或自动修复。空键不参与连接，NFC 也不消除同形异字。</p><p>只读你主动选中的 CSV / TSV；UTF-8、表头和矩形记录必须全部有效。不同分隔符、带引号的跨行单元格会影响解析，数据记录号不能当作文件行号。本页不联网处理数据、不持久保存、不读整个文件夹；关闭或刷新页面会清空会话。</p><p>JSON 的格式标记为 <code>everone-seam-join</code>，版本 1，包含已应用条件、计数和连接表；它保留字面字符串，不是去识别化文件。导出文件由你自行保管。</p></div></section>
+  </main>
+  <footer><span>EVERONE / 对缝 · SEAM JOIN</span><p>把每一条多出来的记录，放回它的来处。</p><a href="../index.html">返回作品集 ↗</a></footer>
+  <noscript><p class="noscript-note">本页需要启用 JavaScript 才能在本机读取、预检与导出表格。</p></noscript>
+</body>
+</html>
