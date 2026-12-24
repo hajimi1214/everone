@@ -113,6 +113,31 @@ export const OUTDOOR_EXPERIMENTS = [
   }
 ];
 
+export const RF_EXPERIMENT = {
+  protocol: 'magnet2026', figure: 'Fig. 6', season: 'autumn',
+  setting: '秋季迁徙个体；室内全景场地；全谱随机星空；Helmholtz 线圈设 NMF-0° 或将磁北水平转 180°。Methods 设起始磁北为 0°；α 直接沿论文坐标，不由页面另加 180°。',
+  stimulus: '信号源 2.5 Vpp（发生器电压，不是飞蛾处 RF 场强）；论文正文说约 150 kHz–60 MHz，Extended Data Table 3 测量频带为 110–60,000 kHz。平均场强约 41 nT；平均频谱密度约 2.9 pT/√Hz。RF OFF 为发生器待机：表中背景平均场强约 0.161 nT、密度约 0.017 pT/√Hz。',
+  limit: '四项是各场条件下的群体报告；论文未给出个体配对/交叉实验，也未给 RF ON/OFF 的组间显著性检验，且 Fig. 6 没有磁场归零 + RF 组。RF 致扰符合自由基对机制的一项理论预测，但本实验没有分子/受体测量，不能单独识别 cryptochrome 或证成唯一机制。',
+  comparisons: [
+    {
+      id: 'rf-nmf0-off', field: 'NMF-0° · 磁北 0°', radio: 'RF OFF · 待机背景', panel: 'Fig. 6a',
+      count: 64, meanDegrees: 18, resultantStatistic: 1.729, pValue: 6.4e-4, pLabel: '6.4 × 10⁻⁴', orientationSupported: true
+    },
+    {
+      id: 'rf-nmf0-on', field: 'NMF-0° · 磁北 0°', radio: 'RF ON · broadband', panel: 'Fig. 6b',
+      count: 58, meanDegrees: null, plottedAngleDegrees: 116, resultantStatistic: 0.319, pValue: 0.743, pLabel: '0.743', orientationSupported: false
+    },
+    {
+      id: 'rf-nmf180-off', field: 'NMF-180° · 磁北转 180°', radio: 'RF OFF · 待机背景', panel: 'Fig. 6c',
+      count: 67, meanDegrees: 217, resultantStatistic: 2.249, pValue: 1.4e-6, pLabel: '1.4 × 10⁻⁶', orientationSupported: true
+    },
+    {
+      id: 'rf-nmf180-on', field: 'NMF-180° · 磁北转 180°', radio: 'RF ON · broadband', panel: 'Fig. 6d',
+      count: 52, meanDegrees: null, plottedAngleDegrees: 115, resultantStatistic: 0.273, pValue: 0.805, pLabel: '0.805', orientationSupported: false
+    }
+  ]
+};
+
 export function findObservation(selection) {
   return OBSERVATIONS.find(record => ['protocol', 'season', 'sky', 'field', 'spectrum'].every(key => record[key] === selection[key])) ?? null;
 }

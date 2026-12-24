@@ -1,8 +1,8 @@
 import { bearingPoint, circularDifference } from './circular.mjs';
-import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_LABELS, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, OUTDOOR_EXPERIMENTS, PROTOCOLS, SEASON_LABELS, SKY_LABELS, SOURCES, SPECTRUM_LABELS, STAR_REPETITION } from './evidence.mjs';
+import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_LABELS, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, OUTDOOR_EXPERIMENTS, PROTOCOLS, RF_EXPERIMENT, SEASON_LABELS, SKY_LABELS, SOURCES, SPECTRUM_LABELS, STAR_REPETITION } from './evidence.mjs';
 
 const element = (selector) => document.querySelector(selector);
-const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', repetitionPhase: 'B', outdoorCondition: 'outdoor-blue500', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
+const state = { protocol: 'stars2025', season: 'spring', sky: 'rotated', field: 'nulled', spectrum: 'full', repetitionPhase: 'B', outdoorCondition: 'outdoor-blue500', rfCondition: 'rf-nmf0-on', pinned: OBSERVATIONS.find(record => record.id === 'stars-spring-natural') };
 const gridFields = ['nulled', 'natural', 'reversed'];
 const gridSkies = ['natural', 'rotated', 'scrambled'];
 
@@ -243,7 +243,7 @@ function syncControls() {
 function renderSources() {
   const descriptions = {
     stars2025: 'Fig. 3c–f 汇总 2018–2019 年在近零磁场下的自然、旋转和打乱星图条件。R* 来自 Moore 修正 Rayleigh 检验，不是 0–1 区间的普通合向量长度。按原图注报告 n、α、R* 与 P，不重建个体分布。',
-    magnet2026: 'Fig. 2 与 Fig. 4a 是室内随机星空下不同的磁场/照明实验。图注报告的单侧 Moore 修正 Rayleigh P 值中，原始 P < 0.05 的行用 Bonferroni 调整值，原始 P > 0.05 的行保留 raw P。不要从最终数值倒推是否调整；本页统一标“论文原报 P”，不重算。Fig. 4b–d 是自然星图、近零场、同一批 56 只蛾的 A1→B→A2 重复测量；三阶段使用 Mardia–Watson–Wheeler 分布检验，P = 0.634 不等于证明相同。'
+    magnet2026: 'Fig. 2 与 Fig. 4a 是室内随机星空下不同的磁场/照明实验。Fig. 6 在两个磁场方位分别测 RF OFF / RF ON 群体，并报告 no-RF 方向与 RF-on 未检出定向。图注的 RF-on α 是绘图值，不足以当作显著群体均向。条件级单侧 Moore 检验 P 与组间比较不是一回事；本页不重算或把 RF 关联说成分子机制证明。Fig. 4b–d 则是在自然星图/近零场条件下同一群体的 A1→B→A2 可见罗盘复测。'
   };
   const cards = Object.entries(SOURCES).map(([id, source]) => {
     const card = document.createElement('div');
@@ -255,6 +255,12 @@ function renderSources() {
       card.append(html('a', 'Fig. 5 原图注 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9#figure-5-desc', target: '_blank', rel: 'noopener noreferrer' }));
       card.append(html('a', 'Nature Source Data Fig. 5 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9#MOESM7', target: '_blank', rel: 'noopener noreferrer' }));
       card.append(html('a', 'Extended Data Table 2 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9/tables/2', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('a', 'Fig. 6 射频扰动实验 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9#figure-6-desc', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('a', 'Nature Source Data Fig. 6 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9#MOESM8', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('a', 'Extended Data Table 3 · RF 场参数 ↗', { href: 'https://www.nature.com/articles/s41586-026-11322-9/tables/3', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('p', '低强度宽带 RF 干扰符合自由基对模型的一项预测；观察到磁罗盘定向受扰，仍不足以单独确认具体自由基或受体。评述：Lohmann, “Magnetosensation: the unsolved mystery” (2025)。'));
+      card.append(html('a', '磁感受机制评述 · Physiol Rev 2025 ↗', { href: 'https://doi.org/10.1152/physrev.00032.2025', target: '_blank', rel: 'noopener noreferrer' }));
+      card.append(html('a', 'RF 效应与经典 radical-pair 模型 · 2017 理论分析 ↗', { href: 'https://doi.org/10.1016/j.bpj.2017.07.031', target: '_blank', rel: 'noopener noreferrer' }));
     }
     for (const [url, label] of [[source.url, 'Nature 正式论文 ↗'], [source.archive, '开放全文存档 ↗'], [source.license, 'CC BY 4.0 ↗']]) {
       if (url) card.append(html('a', label, { href: url, target: '_blank', rel: 'noopener noreferrer' }));
@@ -281,6 +287,7 @@ function renderSources() {
   });
   element('#field-sweep-records').replaceChildren(...fieldCards);
   renderOutdoor();
+  renderRfStudy();
 }
 
 function renderRepetition() {
@@ -359,6 +366,51 @@ function renderOutdoor() {
   element('#outdoor-design').textContent = experiment.design;
 }
 
+function renderRfStudy() {
+  const container = element('#rf-grid');
+  const restoreFocus = container.contains(document.activeElement);
+  const radioColumns = ['RF OFF · 待机背景', 'RF ON · broadband'];
+  const magneticRows = [...new Set(RF_EXPERIMENT.comparisons.map(record => record.field))];
+  const table = document.createElement('table');
+  table.className = 'rf-matrix';
+  const head = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  headRow.append(html('th', '线圈磁场', { scope: 'col' }));
+  for (const radio of radioColumns) headRow.append(html('th', radio, { scope: 'col' }));
+  head.append(headRow);
+  const body = document.createElement('tbody');
+  for (const field of magneticRows) {
+    const row = document.createElement('tr');
+    row.append(html('th', field, { scope: 'row' }));
+    for (const radio of radioColumns) {
+      const comparison = RF_EXPERIMENT.comparisons.find(record => record.field === field && record.radio === radio);
+      const cell = document.createElement('td');
+      if (comparison) {
+        const button = html('button', '', {
+          type: 'button', class: 'rf-condition', 'aria-pressed': String(comparison.id === state.rfCondition),
+          'data-oriented': String(comparison.orientationSupported),
+          'aria-label': `${comparison.field}；${comparison.radio}；${comparison.orientationSupported ? `群体均向 ${comparison.meanDegrees} 度` : '未检出群体定向'}；n=${comparison.count}；R*=${comparison.resultantStatistic}；P=${comparison.pLabel}`
+        });
+        button.append(html('span', comparison.orientationSupported ? `● α = ${comparison.meanDegrees}°` : '— 未检出定向'), html('span', `${comparison.panel} · n = ${comparison.count}`));
+        button.addEventListener('click', () => { state.rfCondition = comparison.id; renderRfStudy(); });
+        cell.append(button);
+      }
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(head, body);
+  container.replaceChildren(table);
+  if (restoreFocus) {
+    const selected = container.querySelector('[aria-pressed="true"]');
+    if (selected) selected.focus({ preventScroll: true });
+  }
+  const record = RF_EXPERIMENT.comparisons.find(item => item.id === state.rfCondition) ?? RF_EXPERIMENT.comparisons[0];
+  element('#rf-reading').textContent = record.orientationSupported ? `群体定向 α = ${record.meanDegrees}°` : '未检出群体定向';
+  const plottedAngleNote = record.plottedAngleDegrees === undefined ? '' : `原论文圆图仍标 α=${record.plottedAngleDegrees}°；这是无显著方向组的图示角，不能当作群体均向。`;
+  element('#rf-detail').textContent = `${record.field} · ${record.radio} · ${record.panel} · n = ${record.count} · R* = ${record.resultantStatistic} · 论文原报 P = ${record.pLabel}。${plottedAngleNote} ${RF_EXPERIMENT.setting} ${RF_EXPERIMENT.stimulus}`;
+}
+
 function render() {
   const current = findObservation(state);
   const pinned = state.pinned;
@@ -399,7 +451,11 @@ function currentEvidenceSnapshot() {
         condition: { ...outdoor.condition },
         boundary: 'Published paper group summary under natural geomagnetic field. Not a paired individual heading change, interpolated flight path, or outdoor migrant track.'
       } : null;
-    })()
+    })(),
+    rfSelection: {
+      experiment: RF_EXPERIMENT,
+      selected: RF_EXPERIMENT.comparisons.find(record => record.id === state.rfCondition) ?? RF_EXPERIMENT.comparisons[0],
+    }
   };
 }
 
@@ -407,8 +463,8 @@ function exportComparisonSvg() {
   const copy = element('#compass').cloneNode(true);
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   copy.setAttribute('width', '1080');
-  copy.setAttribute('height', '1360');
-  const background = svgElement('rect', { x: 0, y: 0, width: 540, height: 680, fill: '#111e24' });
+  copy.setAttribute('height', '1380');
+  const background = svgElement('rect', { x: 0, y: 0, width: 540, height: 690, fill: '#111e24' });
   copy.prepend(background);
   const record = findObservation(state);
   const pinned = state.pinned;
@@ -429,7 +485,10 @@ function exportComparisonSvg() {
       : `no supported direction · n = ${condition.n} · R* = ${condition.statisticValue} · P = ${condition.pLabel}`;
     svgText(footer, 0, 620, `户外 / OUTDOOR · ${outdoor.experiment.label} · ${condition.panel} · ${condition.label} · ${bearing}`, 6.3, '#edc77e');
   }
-  let baseline = 642;
+  const rf = RF_EXPERIMENT.comparisons.find(record => record.id === state.rfCondition) ?? RF_EXPERIMENT.comparisons[0];
+  const rfHeading = rf.orientationSupported ? `α ${rf.meanDegrees}°` : '未检出方向';
+  svgText(footer, 0, 632, `RF / ${rf.field} · ${rf.radio} · ${rfHeading} · n ${rf.count} · R* ${rf.resultantStatistic} · P ${rf.pLabel}`, 6.3, '#8fc5b6');
+  let baseline = 648;
   for (const source of Object.values(SOURCES)) {
     const link = svgElement('a', { href: source.url });
     svgText(link, 0, baseline, source.authors + ' ' + source.year + ' · doi:' + source.doi + ' · CC BY 4.0', 7, '#8fc5b6');
@@ -440,7 +499,7 @@ function exportComparisonSvg() {
   const metadata = svgElement('metadata', {});
   metadata.textContent = JSON.stringify(currentEvidenceSnapshot());
   copy.append(metadata);
-  copy.setAttribute('viewBox', '0 0 540 680');
+  copy.setAttribute('viewBox', '0 0 540 690');
   copy.append(footer);
   const serializer = new XMLSerializer();
   const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(copy);

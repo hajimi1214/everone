@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { circularDifference } from '../public/skyturn/circular.mjs';
-import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, OUTDOOR_EXPERIMENTS, PROTOCOLS, SOURCES, STAR_REPETITION } from '../public/skyturn/evidence.mjs';
+import { compareEvidence, describeCondition, evidenceSnapshot, FIELD_REVERSAL_SWEEP, findObservation, OBSERVATIONS, OUTDOOR_EXPERIMENTS, PROTOCOLS, RF_EXPERIMENT, SOURCES, STAR_REPETITION } from '../public/skyturn/evidence.mjs';
 
 const selection = (season, sky, field = 'nulled') => ({ protocol: 'stars2025', season, sky, field, spectrum: 'full' });
 
@@ -76,6 +76,23 @@ test('Fig. 5 outdoor records stay divided by filter experiment and intensity con
   assert.equal(OUTDOOR_EXPERIMENTS[1].conditions[1].figureAngleDegrees, 296);
   assert.match(OUTDOOR_EXPERIMENTS[0].design, /第二阶段交换/);
   assert.match(OUTDOOR_EXPERIMENTS[2].design, /强度控制/);
+});
+
+test('Fig. 6 RF noise observations retain both field orientations and suppress unsupported directions', () => {
+  assert.deepEqual(RF_EXPERIMENT.comparisons.map(record => [record.panel, record.field, record.radio, record.count, record.meanDegrees, record.resultantStatistic, record.pLabel]), [
+    ['Fig. 6a', 'NMF-0° · 磁北 0°', 'RF OFF · 待机背景', 64, 18, 1.729, '6.4 × 10⁻⁴'],
+    ['Fig. 6b', 'NMF-0° · 磁北 0°', 'RF ON · broadband', 58, null, 0.319, '0.743'],
+    ['Fig. 6c', 'NMF-180° · 磁北转 180°', 'RF OFF · 待机背景', 67, 217, 2.249, '1.4 × 10⁻⁶'],
+    ['Fig. 6d', 'NMF-180° · 磁北转 180°', 'RF ON · broadband', 52, null, 0.273, '0.805']
+  ]);
+  assert.equal(RF_EXPERIMENT.comparisons.filter(record => record.orientationSupported).length, 2);
+  assert.ok(RF_EXPERIMENT.comparisons.filter(record => !record.orientationSupported).every(record => record.plottedAngleDegrees !== undefined));
+  assert.ok(RF_EXPERIMENT.stimulus.includes('2.9 pT/√Hz'));
+  assert.ok(RF_EXPERIMENT.stimulus.includes('2.5 Vpp'));
+  assert.ok(RF_EXPERIMENT.stimulus.includes('150 kHz'));
+  assert.ok(RF_EXPERIMENT.stimulus.includes('110–60,000 kHz'));
+  assert.ok(RF_EXPERIMENT.limit.includes('配对/交叉实验'));
+  assert.ok(RF_EXPERIMENT.limit.includes('不能单独识别'));
 });
 
 test('the published rotated sky reversal is represented without fabricating tracks', () => {
