@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot / 同开 · Co-Available
+
+**同开 / Co-Available** is a runnable local-only instrument at public/coshare/index.html. Commonshade stays preserved at the root. Edit a small directed network and exact per-edge uptime; two replayable schedules attain the sharp minimum and maximum source-to-destination reachable minutes. The exact bounds are max(0, horizon minus shortest-path downtime) and min(horizon, uptime-capacity max-flow). A fictional 12-minute, two-route witness has four edges, each up for exactly six minutes, and spans 0–12 reachable minutes. No real MTA records, service, uploads, accounts, telemetry, runtime network, or automatic saving.
+
+The independent solver uses Dijkstra distance cuts to construct the minimum witness, and capped integer Edmonds–Karp flow to construct the maximum witness. It rechecks each device total and minute of reachability. Exhaustive schedule enumeration across every capacity combination in a 3-edge network passes, along with parallel-edge, cycle, disconnected, zero/full availability, schema and horizon tests. Strict-CSP-safe SVG timelines replace inline styles. The offline manifest includes the new edition; fingerprint 6eac90792600. Full current-suite validation is in progress. Preserve all pre-existing untracked sampling artifacts.
+
 ## Resume snapshot / 同闪 · One Flash
 
 The previous created state was the deployed Hysterprint inverse studio, not a reason to end EVERONE. New work One Flash is at public/oneflash/index.html: a 48-point synthetic stationary dust ring, editable observation inclination and recording mask, fixed Julian-year observer clock, source-frame versus observer projection, and local mono score/WAV export. Geometry retains exact finite observer distance; its displayed sky angle alone uses the explicit small-angle approximation. At 60°, a fixed witness pair arrives at 24.47 and 45.66 days; its roughly 4.35c average apparent image displacement is only a two-mark pattern measurement. Neither dust nor signals between marks travel that fast.
