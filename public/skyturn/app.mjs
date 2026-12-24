@@ -407,8 +407,8 @@ function exportComparisonSvg() {
   const copy = element('#compass').cloneNode(true);
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   copy.setAttribute('width', '1080');
-  copy.setAttribute('height', '1320');
-  const background = svgElement('rect', { x: 0, y: 0, width: 540, height: 660, fill: '#111e24' });
+  copy.setAttribute('height', '1360');
+  const background = svgElement('rect', { x: 0, y: 0, width: 540, height: 680, fill: '#111e24' });
   copy.prepend(background);
   const record = findObservation(state);
   const pinned = state.pinned;
@@ -421,18 +421,26 @@ function exportComparisonSvg() {
   if (pinned) svgText(footer, 0, 571, statistics(pinned), 8, '#edeadf');
   svgText(footer, 0, 594, '等长箭头只表示群体方向；星点为程序示意，无个体轨迹或插值。跨研究不能隔离单一线索。', 7, '#abb7b6');
   svgText(footer, 0, 608, '滤光标签：2026 正文 >500 nm，源表 >480 nm。这里不推定实际精确截止值或生物阈值。', 7, '#abb7b6');
-  let baseline = 625;
+  const outdoor = findOutdoorSelection(state.outdoorCondition);
+  if (outdoor) {
+    const condition = outdoor.condition;
+    const bearing = condition.orientationSupported
+      ? `α = ${condition.meanDegrees}° · n = ${condition.n} · R* = ${condition.statisticValue} · P = ${condition.pLabel}`
+      : `no supported direction · n = ${condition.n} · R* = ${condition.statisticValue} · P = ${condition.pLabel}`;
+    svgText(footer, 0, 620, `户外 / OUTDOOR · ${outdoor.experiment.label} · ${condition.panel} · ${condition.label} · ${bearing}`, 6.3, '#edc77e');
+  }
+  let baseline = 642;
   for (const source of Object.values(SOURCES)) {
     const link = svgElement('a', { href: source.url });
     svgText(link, 0, baseline, source.authors + ' ' + source.year + ' · doi:' + source.doi + ' · CC BY 4.0', 7, '#8fc5b6');
     footer.append(link);
     baseline += 12;
   }
-  svgText(footer, 0, 653, '图注数值转录、翻译与重绘 / CC BY 4.0: https://creativecommons.org/licenses/by/4.0/', 6.5, '#abb7b6');
+  svgText(footer, 0, 671, '图注数值转录、翻译与重绘 / CC BY 4.0: https://creativecommons.org/licenses/by/4.0/', 6.5, '#abb7b6');
   const metadata = svgElement('metadata', {});
   metadata.textContent = JSON.stringify(currentEvidenceSnapshot());
   copy.append(metadata);
-  copy.setAttribute('viewBox', '0 0 540 660');
+  copy.setAttribute('viewBox', '0 0 540 680');
   copy.append(footer);
   const serializer = new XMLSerializer();
   const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(copy);
