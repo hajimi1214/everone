@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#eef1e9" />
+  <meta name="description" content="只检查一份官方召回公告写出的型号和日期码条件；不判断产品是否安全。" />
+  <title>照字 / Read Scope — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="../index.html">EVERONE <span>独立作品 / LOCAL NOTICE READING</span></a>
+    <a class="header-link" href="#sources">原始出处 ↘</a>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="work-title">
+      <p class="eyebrow">READ ONE CONDITION · KEEP THE UNKNOWN</p>
+      <div class="title-row"><h1 id="work-title">照字<span>。</span></h1><p class="roman">READ SCOPE<br /><small>NO SERIAL NUMBER STORED</small></p></div>
+      <p class="thesis">先对照公告写下的规则。<br /><em>不是安全认证。</em></p>
+      <p class="lede">CPSC 对一条 Segway Ninebot P100S 召回写明了型号、生产年份与序列号中的四位日期码。输入这些片段，只看它们是否符合这一份公告的字面条件。</p>
+      <div class="recalled-notice"><div><span class="notice-label">NOTICE / CPSC 25-052</span><strong>Segway Ninebot P100S</strong><p>前叉断裂风险 · 召回日 <time datetime="2024-11-21">2024-11-21</time></p></div><div class="incident-counts"><span><strong>31</strong> 破损报告</span><span><strong>6</strong> 受伤报告</span></div></div>
+    </section>
+
+    <section class="instrument" aria-labelledby="instrument-title">
+      <div class="section-header"><span class="eyebrow">01 / ENTER ONLY THE VISIBLE PREDICATES</span><h2 id="instrument-title">不需要完整序列号。</h2><p>按公告指示先在左侧找到序列号；如果确实要核对，只抄<strong>第 6–9 位</strong>四位码。表单不发送、不存储、不导出你输入的内容。</p></div>
+      <div id="scope-controls">
+        <label class="field model-field" for="model-marking"><span>铭牌上的型号写法 <small>MODEL TEXT</small></span><select id="model-marking" name="model"><option value="unknown" selected>还没核对</option><option value="cpsc-p100s">P100S · 与 CPSC 公告文字一致</option><option value="manufacturer-p100-su">P100 SU · 与厂商页面写法一致</option><option value="other">其它型号</option></select></label>
+        <label class="field code-field" for="date-code"><span>第 6–9 位 / 四位码 <small>YYWW</small></span><div class="code-input-wrap"><input id="date-code" name="dateCode" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="4" pattern="[0-9]{4}" aria-describedby="date-code-help" placeholder="例如 2308" /><span aria-hidden="true">4 位，不含其它数字</span></div><small id="date-code-help">从铭牌抄这四位；不要在这里输入完整序列号。</small></label>
+        <button class="check-button" id="check-button" type="button">按公告逐项核对 <span aria-hidden="true">→</span></button>
+      </div>
+      <fieldset class="examples"><legend>不带入任何设备资料的边界样例 <span>QUICK EXAMPLES</span></legend><div><button type="button" data-model="cpsc-p100s" data-date-code="2307">P100S · 2307</button><button type="button" data-model="cpsc-p100s" data-date-code="2308">P100S · 2308</button><button type="button" data-model="cpsc-p100s" data-date-code="2311">P100S · 2311</button><button type="button" data-model="cpsc-p100s" data-date-code="2401">P100S · 2401</button></div></fieldset>
+      <div class="decision" id="decision" data-status="cannot-determine" aria-live="polite" aria-atomic="true" role="status"><div class="decision-topline"><span class="decision-label">RESULT / 当前不能判断</span><span class="status-symbol" aria-hidden="true">?</span></div><h3 id="decision-title">先核对铭牌上的准确型号。</h3><p id="decision-detail">CPSC 公告限定 P100S。当前没有足够的型号信息；厂商页面使用的 “P100 SU” 写法也不能在本工具中自动等同。</p><dl class="predicate-grid"><div><dt>铭牌型号</dt><dd id="condition-model">未知</dd></div><div><dt>公告制造年份</dt><dd id="condition-year">待核对</dd></div><div><dt>序列日期码</dt><dd id="condition-code">待核对</dd></div></dl></div>
+    </section>
+
+    <section class="rule-section" aria-labelledby="rule-title">
+      <p class="eyebrow">02 / WHAT THE TWO NOTICES ACTUALLY SAY</p><h2 id="rule-title">门槛写在字里，范围也写在边上。</h2>
+      <div class="rule-columns"><article class="rule-card rule-cpsc"><span class="rule-source">CPSC · OFFICIAL RECALL</span><h3>年份 + 起始周码</h3><p>公告指向 <strong>P100S</strong>，称受影响产品制造于 <strong>2023 年</strong>；序列号中的日期码 <strong>2308 或以上</strong>。第 6–7 位为年份，第 8–9 位为周。</p><div class="boundary-diagram" aria-label="2023 年的码从 2308 开始；2307 位于门槛前"><span>2307</span><span class="boundary-mark" aria-hidden="true"></span><b>2308 →</b></div><p class="diagram-caption">这里只画公告写出的数值门槛，不按它推算其它年份的受影响批次。</p></article><article class="rule-card rule-maker"><span class="rule-source">SEGWAY · MANUFACTURER NOTICE</span><h3>另一处写了较窄日期范围</h3><p>厂商页面称型号为 <strong>P100 SU</strong>，标示制造日期为 <strong>2023-02-19 至 2023-03-19</strong>，并称 2308 或之后的产品“可能受影响”。</p><p class="mismatch">P100S / P100 SU 与批次表述都未在这里自行合并。跨越两份公告的边界，需要官方确认。</p></article></div>
+      <p class="scope-caveat"><strong>三种结果都不是“安全／不安全”认证。</strong>“符合文字条件”只对这份公告的明示条件成立；“未命中这份条件”不排除其它召回；“无法判断”意味着信息不足或来源写法不一致。</p>
+    </section>
+
+    <section class="action-section" aria-labelledby="action-title"><div><p class="eyebrow">IF THIS MAY BE YOUR PRODUCT</p><h2 id="action-title">把边界交回官方核实。</h2><p>CPSC 公告称，符合召回条件者应立即停止使用并联系 Segway 免费维修。疑问、型号写法不符或本工具无法判定时，直接使用官方服务入口；不要把本页结果当作放行骑行的依据。</p></div><a class="remedy-link" href="https://service.segway.com/recall" target="_blank" rel="noopener noreferrer">前往 Segway 官方召回服务 ↗</a></section>
+
+      <details id="sources" class="sources"><summary>出处、限制与隐私 / SOURCES & LIMITS</summary><div class="sources-content"><p>本页收窄到一个已发布案例，不是召回搜索器。CPSC 召回号 25052 的公开 JSON 记为 2024-11-21，并提供该型号、年份、四位码门槛、事故数量与用户联络信息。厂商页面另外写了 P100 SU 与约一个月的制造日期段；本页保留这个差异，不从 OCR 或推测扩写。</p><p>这次 CPSC 与 Segway 来源在 2026-12-24 复核。<strong>日期码输入仅在当前标签页内存中用于即时代码判断。</strong>程序没有摄像头、上传、账号、分析服务、网络查询、localStorage 或导出输入；网络只用来主动打开下列来源链接。本地代码与离线外壳缓存不含你的输入。</p><ul><li><a href="https://www.saferproducts.gov/RestWebServices/Recall?RecallNumber=25052&amp;format=json" target="_blank" rel="noopener noreferrer">CPSC · Recall 25052 原始 JSON ↗</a></li><li><a href="https://www.cpsc.gov/Recalls/CPSC-Recalls-Application-Program-Interface-API-Information" target="_blank" rel="noopener noreferrer">CPSC · Recall API 文档 ↗</a></li><li><a href="https://www.segway.com/regulation/p100-recall-news.html" target="_blank" rel="noopener noreferrer">Segway · 原厂公告 ↗</a></li><li><a href="https://service.segway.com/recall" target="_blank" rel="noopener noreferrer">Segway · 官方召回服务 ↗</a></li></ul><p class="citation">本地可核对的是按公告字段手写并测试的规则；原始通知文本与后续更新始终以来源页面为准。未复制商品照片、也不代表 CPSC 或 Segway 背书。代码使用 EVERONE MIT 许可；外部公告文本按来源政策标注。</p></div></details>
+  </main>
+  <footer><span>EVERONE / 照字 · READ SCOPE</span><a href="../index.html">返回持续创造目录 ↗</a></footer>
+</body>
+</html>

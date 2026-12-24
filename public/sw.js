@@ -1,4 +1,4 @@
-const VERSION = '6fcebbc12c1e';
+const VERSION = '6e200ed1c2b9';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -52,6 +52,11 @@ const ASSETS = [
   './manyrings/engine.mjs',
   './manyrings/index.html',
   './manyrings/styles.css',
+  './readscope/app.mjs',
+  './readscope/data.mjs',
+  './readscope/engine.mjs',
+  './readscope/index.html',
+  './readscope/styles.css',
   './skyturn/app.mjs',
   './skyturn/circular.mjs',
   './skyturn/evidence.mjs',
