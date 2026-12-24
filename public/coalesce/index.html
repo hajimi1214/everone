@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f4f0e7" />
+  <meta name="description" content="收束：从未知起点出发，寻找让有限确定自动机状态云合并的最短动作串。" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>收束 / Coalesce — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#experiment">跳到实验</a>
+  <header class="mast"><a class="mark" href="../index.html">EVERONE <span>INDEPENDENT WORKS</span></a><nav><a href="#experiment">做一次实验</a><a href="#method">方法与边界</a></nav></header>
+  <main>
+    <section class="hero" aria-labelledby="title"><div><p class="eyebrow">UNKNOWN START · ONE WORD</p><h1 id="title">收<span>束</span><i>。</i></h1><p class="subtitle">Coalesce / 有限自动机状态云</p></div><div class="hero-copy"><p class="question">不知道从哪一格开始，<br />同一串动作能让它们汇合吗？</p><p>每个状态都可能是起点。按下同一个符号，观察整朵状态云如何合并。工具不问接受态，不判语言，只问<strong>能否把未知起点压成一个状态</strong>。</p><p class="quiet">节点位置只是排版；数学只认转移表。</p></div><div class="hero-visual"><span class="orbit orbit-one">q₀</span><span class="orbit orbit-two">q₁</span><span class="orbit orbit-three">q₂</span><b>→</b><strong>q?</strong></div></section>
+
+    <section id="experiment" class="section" aria-labelledby="experiment-title"><div class="heading"><span class="number">01</span><div><p class="eyebrow">A FINITE DETERMINISTIC MACHINE</p><h2 id="experiment-title">先选一台，再让它动。</h2></div><span class="stamp">只认转移关系</span></div>
+      <div class="presets"><span>合成案例</span><button id="load-sync" type="button">可收束 · Cerný 四状态</button><button id="load-unsync" type="button">不可收束 · 留与换</button></div>
+      <div id="model-editor" class="editor"><div class="editor-panel"><div class="panel-heading"><h3>状态名称</h3><button id="add-state" type="button">增加状态</button></div><div id="state-rows"></div><p class="small-note">ID 是机器内部的数学标识；名称只用于阅读。</p></div><div class="editor-panel"><div class="panel-heading"><h3>输入符号</h3><button id="add-symbol" type="button">增加符号</button></div><div id="alphabet-rows"></div><p class="small-note">每个状态对每个符号必须恰好有一个去处。</p></div></div>
+      <div class="transition-panel"><div class="panel-heading"><div><p class="eyebrow">TRANSITION TABLE</p><h3>按一个符号，下一格去哪？</h3></div></div><div class="table-scroll" id="transition-table"></div></div>
+      <div class="run-controls"><div class="step-controls"><label for="step-symbol">施加一个符号<select id="step-symbol"><option value="a">a</option><option value="b">b</option></select></label><button id="run-step" type="button">走一步</button><button id="reset-run" type="button">回到未知起点</button></div><button id="find-word" class="primary" type="button">寻找最短收束词</button></div>
+      <div class="cloud-panel"><div class="cloud-heading"><div><p class="eyebrow">STATE CLOUD / 状态云</p><h3>现在还可能在哪些状态？</h3></div><strong>|Q·w| = <span id="cloud-count">0</span></strong></div><div id="cloud" class="cloud"></div><p>已施加：<strong id="word-display">尚未施加符号</strong></p></div>
+      <p id="status" class="status" role="status" aria-live="polite">准备载入合成案例。</p>
+    </section>
+
+    <section class="section evidence-section" aria-labelledby="evidence-title"><div class="heading"><span class="number">02</span><div><p class="eyebrow">PROOF OBJECT, NOT A TIMEOUT</p><h2 id="evidence-title">找到了，或者证明找不到。</h2></div><span class="stamp">完整有限搜索</span></div><div id="sync-result" class="verdict"><h3>等待计算</h3><p>选择或编辑一台自动机，然后运行精确搜索。</p></div><div id="proof" class="proof"><p class="empty">这里会显示逐步状态集合，或不可合并状态对的可达区域。</p></div><div class="export-bar"><button id="export-model" type="button" disabled>另存模型 JSON</button><button id="export-evidence" type="button" disabled>另存证明 JSON</button><label for="import-file">本机载入模型 JSON</label><input id="import-file" type="file" accept="application/json,.json" /><p>导出只包含当前数学模型和本次证明，不包含账号、会话或外部数据。载入先校验并复算；失败不替换当前内容。</p></div></section>
+
+    <section id="method" class="section method"><div class="method-intro"><p class="eyebrow">NO ACCEPT STATES · NO LANGUAGE CLAIM</p><h2>动作相同，<br />起点还能不同吗？</h2><p>如果所有可能起点在同一个词后落到同一状态，状态云就收束了。若存在一对状态无论施加什么词都不能合并，工具展示这对状态及其完整可达的非对角区域。</p></div><div class="method-copy"><div><h3>最短不是猜的</h3><p>从全状态集合做幂集 BFS，按声明的符号顺序逐层搜索。返回第一个单例集合及每一步的状态集合；每个起点都可以独立回放。</p></div><div><h3>不可能也有证据</h3><p>对每一对状态构造无序状态对图。若某对到不了对角线，任何词都不能把它们合并；这不是“搜到 N 步还没找到”。</p></div><div><h3>边界</h3><p>只支持 2–8 个状态、1–3 个输入符号的完整确定自动机。没有接受态、正则表达式、NFA、最小化、端口编号或现实设备含义。</p></div><div><h3>已有先例</h3><p>收束使用的是既有同步自动机与最短 reset word 理论，窄点是把状态云、最短回放和 pair obstruction 放在一个可操作证据链中，不主张算法原创。</p></div></div><p class="sources"><a href="https://www.mathnet.ru/php/archive.phtml?jrnid=rm&option_lang=eng&paperid=10005&wshow=paper">Volkov · Synchronization of finite automata ↗</a><a href="https://drops.dagstuhl.de/storage/00lipics/lipics-vol226-fun2022/LIPIcs.FUN.2022.14/LIPIcs.FUN.2022.14.pdf">FUN 2022 · pair criterion ↗</a><a href="https://github.com/marekesz/synchrowords">synchrowords · prior implementation ↗</a></p></section>
+  </main>
+  <footer><span>EVERONE / 收束 · COALESCE</span><span>同一串动作，未知起点能否汇合。</span></footer>
+  <noscript><p class="noscript">请启用 JavaScript 运行本机有限模型。</p></noscript>
+</body>
+</html>
