@@ -69,7 +69,7 @@ h1 > span { color: var(--rust); }
 .examples button { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--green); background: transparent; font-family: var(--mono); font-size: 11px; cursor: pointer; }
 .examples button:hover { background: var(--green-pale); }
 .decision { --result: var(--amber); --result-pale: var(--amber-pale); margin-top: 24px; padding: 21px 22px 17px; border: 1px solid #d9cba9; border-left: 4px solid var(--result); background: var(--result-pale); }
-.decision[data-status="matches-date-code-fragment"] { --result: var(--green); --result-pale: var(--green-pale); border-color: #b9cbbf; }
+.decision[data-status="matches-date-code-fragment"] { --result: #426171; --result-pale: #e7edef; border-color: #becdd1; }
 .decision[data-status="does-not-match-this-notice"] { --result: #59645d; --result-pale: #e8ece6; border-color: #c5cec4; }
 .decision-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .decision-label { color: var(--result); font-weight: 650; }
