@@ -1,4 +1,4 @@
-const VERSION = '1d2ef03ebd1e';
+const VERSION = 'd81080dcceec';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -99,6 +99,11 @@ const ASSETS = [
   './probe/index.html',
   './probe/styles.css',
   './probe/worker.mjs',
+  './contradict/app.mjs',
+  './contradict/engine.mjs',
+  './contradict/index.html',
+  './contradict/styles.css',
+  './contradict/worker.mjs',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',

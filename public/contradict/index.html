@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#f0e9e6" />
+  <meta name="description" content="矛盾：列出所有满足条件的有限世界；无解时，指出哪些约束一起冲突，以及撤掉哪些条件足以恢复可行。" />
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>矛盾 / Conflict — EVERONE</title>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>一个持续创造的世界</span></a><a href="#method">规则与边界 ↘</a></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">WHEN CONDITIONS CANNOT COEXIST</p><h1>矛盾<span>。</span><small>Conflict</small></h1></div><div class="intro-copy"><p>系统说“无解”，<br />究竟是哪几条撞在一起？</p><small>列出每个可能的世界。<br />把冲突与修复都摊开。</small></div></section>
+    <section class="bench"><div class="section-head"><div><p class="eyebrow">01 / 同一组可见条件</p><h2>添加或移除一条约束，重新查看全部结果。</h2></div><span class="local-tag">最多 12 个变量 · 12 条约束</span></div><div class="presets"><button data-preset="unsat" type="button">三条条件不能共存</button><button data-preset="sat" type="button">删去冲突，保留两个世界</button></div><div class="work-grid"><section class="variables"><h3>布尔变量</h3><p class="hint">“真 / 假”仅是本机有限模型；名称由你定义。</p><div id="variables" class="variable-list"></div><div class="add-variable"><input id="new-variable" name="new-variable" maxlength="50" value="新变量" aria-label="新变量名称" /><button id="add-variable" type="button">添加变量</button></div><h3 class="rules-title">已列明的约束</h3><div id="constraints" class="constraint-list"></div><div class="add-rule"><label>添加规则<select id="new-kind" name="new-kind"><option value="fixed">固定为真</option><option value="atLeast">至少 N 项为真</option><option value="atMost">至多 N 项为真</option><option value="exactly">恰好 N 项为真</option><option value="implies">如果…那么…</option><option value="notBoth">不能同时为真</option></select></label><button id="add-constraint" type="button">加入约束</button></div></section><aside class="summary"><p class="eyebrow">当前模型</p><div class="stats"><div><strong id="solution-count">—</strong><span>满足约束的世界</span></div><div><strong id="constraint-count">—</strong><span>参与检验的条件</span></div></div><p id="status" class="status" role="status" aria-live="polite">正在枚举…</p><button class="primary compute" id="compute" type="button">重新计算全部证词</button><button id="undo" type="button" disabled>撤销最近一次结构修改</button></aside></div></section>
+    <section id="results" class="results" hidden><section class="worlds" aria-labelledby="worlds-title"><div class="section-head"><div><p class="eyebrow">02 / 所有兼容的世界</p><h2 id="worlds-title">现在还有多少种可能？</h2></div><span class="stale-note">模型已改变，以下证据过期</span></div><p id="world-summary" class="lead"></p><div id="forced" class="forced-list"></div><div class="table-wrap"><table><thead id="world-head"></thead><tbody id="world-body"></tbody></table></div><p id="world-note" class="hint"></p></section><section class="conflicts" aria-labelledby="conflict-title"><div class="section-head"><div><p class="eyebrow">03 / 只有在无解时</p><h2 id="conflict-title">哪些条件最小地打架？</h2></div><span id="minimality" class="local-tag"></span></div><p id="conflict-summary" class="lead"></p><div class="proof-grid"><div><h3>包含极小的冲突核心</h3><div id="cores" class="proof-list"></div></div><div><h3>包含极小的修复集</h3><div id="repairs" class="proof-list"></div></div></div></section></section>
+    <section class="files"><div><p class="eyebrow">把条件交给下一次打开</p><h2>一份可复算的有限模型。</h2><p class="hint">没有上传、账号或自动保存。导入失败不覆盖当前条件。</p></div><div class="actions"><label class="file-button">导入模型 JSON<input id="import-file" type="file" accept=".json,application/json" /></label><button id="export-model" type="button" disabled>导出模型</button><button id="export-evidence" type="button" disabled>导出完整证词 JSON</button></div></section>
+    <section id="method" class="method"><div><p class="eyebrow">极小，不等于最小</p><h2>删任何一条，<br />冲突就会消失。</h2></div><div><p>引擎完整枚举至多 12 个布尔变量的全部 2ⁿ 个赋值。约束只包括本页明确支持的固定值、计数阈值、蕴含与互斥；“可行”严格依赖这些显式规则。</p><p>冲突核心是包含极小：核心中删掉任意一条后就不再矛盾。修复集是包含极小的撤销集合：删去它能恢复可行；加回其中任意一条又会变成无解。另行显示最小基数的核心与修复数量，二者不可混称。</p><p>全部模型枚举、MUS 与 MCS 是成熟问题；LogicNG、PySAT 等已有相应先例。本作不是 SAT 求解器、现实合同或政策判断，也不替人判定应当撤销哪条约束。所有解释保留原始条件标签，不展开内部 CNF 编码，不声称算法首创。</p><a href="https://github.com/hajimi1214/everone/blob/main/docs/CONTRADICT.md" target="_blank" rel="noreferrer">算法定义与先例 ↗</a></div></section>
+  </main>
+  <footer><a href="../index.html">← EVERONE 作品集</a><span>矛盾 / Conflict · 条件之间的冲突证词</span><span>无构建 · 无运行时外部资源</span></footer>
+</body>
+</html>
