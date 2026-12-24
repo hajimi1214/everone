@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f3f0e7" />
+  <meta name="description" content="换重：保持每层条件率不变，只重新分配整体权重，精确查看汇总结论何时反转。" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>换重 / Mixshift — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#experiment">跳到实验</a>
+  <header class="mast"><a href="../index.html" class="mark">EVERONE <span>INDEPENDENT WORKS</span></a><nav><a href="#experiment">做一次实验</a><a href="#method">方法与边界</a></nav></header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="title-mark"><p class="eyebrow">SAME STRATA · NEW WEIGHTS</p><h1 id="title">换<span>重</span><i>。</i></h1><p class="subtitle">Mixshift / 分层加权的结论反转实验</p></div>
+      <div class="hero-copy"><p class="hero-question">同一批层内比较，<br />换一种配重，方向会翻吗？</p><p>先把每层里的分子、分母钉住。给 A、B 使用<strong>同一份标准权重</strong>，再找让排名严格反向所需的最小配重变化。</p><p class="quiet">这是标准化比较的数学见证，不替任何真实群体或制度做解释。</p></div>
+      <div class="hero-witness" aria-label="合成示意：分层方向相反，改变各层权重可能改变总体方向。"><div class="witness-top"><span>层内差值不变</span><span>总量不变</span></div><div class="see-saw"><span class="tray a">A</span><b>Σ</b><span class="tray b">B</span></div><p>不是换数据，是换权重。</p></div>
+    </section>
+
+    <section id="experiment" class="section experiment" aria-labelledby="experiment-title">
+      <div class="heading"><span class="number">01</span><div><p class="eyebrow">A FINITE WEIGHT WORLD</p><h2 id="experiment-title">先固定层内，再移动分量。</h2></div><span class="stamp">合成比较率 · 不是真实案例</span></div>
+      <div class="presets"><span>先拿一组数字上手</span><button type="button" data-preset="classic">三层翻转</button><button type="button" data-preset="no-reversal">边界内不翻转</button><button type="button" data-preset="dominance">每层都同向</button></div>
+      <div class="controls">
+        <label>整数配重总量 <input id="total" inputmode="numeric" type="number" min="1" max="200" value="100" /><small>整数 1–200；不是原始样本量，A、B 共用此配重</small></label>
+        <div class="weight-lock"><strong>总重守恒</strong><span>移动滑块时自动补到相邻层。每层当前、最小、最大权重仍须是整数。</span></div>
+      </div>
+      <div class="strata-head" aria-hidden="true"><span>层</span><span>A 成功 / 总数</span><span>B 成功 / 总数</span><span>当前权重</span><span>允许范围</span></div>
+      <div id="strata" class="strata-list"></div>
+      <div class="runline"><button id="analyze" class="primary" type="button">重新精确枚举</button><button id="add-stratum" type="button">增加一层</button><p id="status" role="status" aria-live="polite">准备就绪。一次枚举只改变层权重，不改变层内条件率。</p></div>
+      <div class="export-bar"><label for="import">本机读入配重 CSV / JSON <input id="import" type="file" accept=".json,.csv,application/json,text/csv" /></label><button id="export-model" type="button" disabled>另存模型 JSON</button><button id="export-evidence" type="button" disabled>另存结果见证 JSON</button><button id="export-csv" type="button" disabled>另存配重 CSV / 模板</button><p>文件不上传、不自动保存。CSV 列为 layer,a_success,a_total,b_success,b_total,current,min,max；2–6 层。导入整体失败会保留当前输入和上次结果。</p></div>
+    </section>
+
+    <section class="section results" aria-labelledby="results-title">
+      <div class="heading"><span class="number">02</span><div><p class="eyebrow">THE SIGN, AND ITS NEAREST OPPOSITE</p><h2 id="results-title">不是趋势线：找零点另一边。</h2></div><span id="model-state" class="stamp">等待计算</span></div>
+      <div id="result-empty" class="empty">完成一次有效枚举后，这里会出现当前加权结果与最小反转见证。</div>
+      <div id="result-content" hidden>
+        <div id="headline" class="headline"></div>
+        <div class="result-grid">
+          <article class="result-card baseline-card"><p class="card-tag">CURRENT MIX / 当前层权重</p><h3>眼下的总体比较</h3><div id="baseline-numbers"></div><p id="baseline-detail" class="card-detail"></p></article>
+          <article class="result-card opposite-card"><p class="card-tag">CLOSEST STRICT OPPOSITE / 最近反向见证</p><h3>权重挪得最少的反例</h3><div id="opposite-numbers"></div><p id="opposite-detail" class="card-detail"></p></article>
+          <article class="result-card range-card"><p class="card-tag">FINITE EXTREMES / 全部允许配重</p><h3>允许边界上的方向</h3><div id="range-numbers"></div><p id="range-detail" class="card-detail"></p></article>
+        </div>
+        <div class="ledger"><div class="ledger-heading"><div><p class="eyebrow">ONE EXACT FORMULA</p><h3>把层内贡献逐项加回来。</h3></div><p>差值 = Σ 权重 ×（A 成功率 − B 成功率）<br />整体差值再除以总量；正值 A 高，负值 B 高。</p></div><div class="table-scroll"><table class="contribution-table"><thead><tr><th>层</th><th>A 层内率</th><th>B 层内率</th><th>层内差值</th><th>当前权重</th><th>当前贡献</th><th>反转见证权重</th><th>反转贡献</th></tr></thead><tbody id="contributions"></tbody></table></div></div>
+        <div id="chart" class="chart" role="img" aria-label="分层权重见证比较"></div>
+      </div>
+    </section>
+
+    <section class="section method" id="method" aria-labelledby="method-title"><div class="method-intro"><p class="eyebrow">FINITE DATA, NOT A CLAIM ABOUT PEOPLE</p><h2 id="method-title">改配重，<br />别偷换层内事实。</h2><p>调整的是共同标准的整数权重；不是修改两边的原始样本量。一次搜索中各层成功数、分母和条件率固定。权重范围由你明确给出，不自动来自抽样或代表性。</p></div><div class="method-copy"><div><h3>同一总量</h3><p>每个许可配重向量都保持总量，并遵守各层输入上下限。精确搜索最多 6 层、总量 200、1,000,000 个可行向量；每一个可行向量都被检查，不作抽样、不插值。改变整数总量会改变网格，不能把本次最优当作连续最优。</p></div><div><h3>“最近”有口径</h3><p>反转见证最小化从当前权重移出的整数个数，即所有层权重绝对变化之和的一半。相同距离的见证先取 A−B 更低者，再按层权重顺序确定。它不是现实移动成本，也不是估计误差。</p></div><div><h3>严格有理数</h3><p>每层比较使用整数分子分母与大整数有理运算，不用浮点误差判定 0 或方向。若只碰到相等，不称为严格反转；当前正好相等，则报告“当前无方向”。如果 A 在每层都不低于 B，同一非负权重就不能让 A 整体更低。</p></div><div><h3>条件不是解释</h3><p>共同标准化是成熟方法；此处不使用两边各自不同的构成，不能演绎为真实样本的辛普森反转。输入率本身有何不确定性不在模型里；不推断原因、置信区间、现实人群效果、制度评价或任何安全结论。</p></div></div><p class="sources"><a href="https://support.sas.com/documentation/cdl/en/statug/65328/HTML/default/statug_stdrate_details14.htm">SAS / Direct Standardization ↗</a> <a href="https://www.stata.com/manuals/rdstdize.pdf">Stata / Direct and indirect standardization ↗</a> <a href="https://github.com/hajimi1214/everone/blob/main/docs/MIXSHIFT.md">本作模型与先例 ↗</a></p></section>
+  </main>
+  <footer><span>EVERONE / 换重 · MIXSHIFT</span><span>方向可以翻转；层内数值保持原样。</span></footer>
+  <noscript><p class="noscript">请启用 JavaScript 运行本机有限模型。</p></noscript>
+</body>
+</html>

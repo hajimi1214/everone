@@ -1,4 +1,4 @@
-const VERSION = '199a380c66c5';
+const VERSION = 'e32e6f5ee375';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -68,6 +68,11 @@ const ASSETS = [
   './seamjoin/index.html',
   './seamjoin/styles.css',
   './seamjoin/worker.mjs',
+  './mixshift/app.mjs',
+  './mixshift/engine.mjs',
+  './mixshift/index.html',
+  './mixshift/styles.css',
+  './mixshift/worker.mjs',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',
