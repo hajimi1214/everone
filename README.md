@@ -110,7 +110,7 @@ Arizona Grasshopper Recollection（AZ523）的 1929 → 1930 见证：发布年�
 
 **[打开留名](https://hajimi1214.github.io/everone/namepassage/index.html)** · [规则、Unicode 对照与边界](docs/NAMEPASSAGE.md)
 
-编辑两个合成字符串，观察 NFD／组合标记删除、标点折叠或 NFC 控制如何逐站改变码位；比较只扩大下游接收范围，与从源另行携带原文和 search key。输入是待应用草稿，旧结果和导出会一直保持有效／禁用状态，直到成功应用。字符串碰撞不证明现实身份相同或记录已合并。
+将两个合成字符串真正装进两种文件：只交搜索键，或同时携带原文；再用[独立接收页](https://hajimi1214.github.io/everone/namepassage/receiver.html)导入，核对对方究竟能看到什么。gödel / godél 和 godel / godel 能发出逐字节相同的仅键交接包，接收页无法凭它判断原文是否相同，只能保留“未知”。两条同键记录始终分别保留；NFC 规范等价不被当作有损转换。页面另列完整审查证书，明确其中含源文本；不将证书冒充交接字段，不推断现实身份，不上传或自动保存输入。
 
 ## 共荫 / Commonshade — 已有创造成果
 

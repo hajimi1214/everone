@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f1efe9" />
+  <meta name="description" content="留名接收端：只查看主动导入的 JSON 交接文件。两条记录始终两条，不猜原名，不作真实性认证。" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>留名 · 只看收到的文件 / Name Passage Receiver — EVERONE</title>
+  <link rel="stylesheet" href="./receiver.css" />
+  <script type="module" src="./receiver.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html">EVERONE</a>
+    <nav aria-label="页面导航"><a href="../index.html">作品集</a><a href="./index.html">发送页 ↗</a></nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow">NAME PASSAGE / RECEIVER</p>
+      <h1 id="page-title">只看收到的文件<span>。</span></h1>
+      <p class="intro-copy">此页没有源文本；只有你主动导入的交接文件。原文只有随包携带时才可见，不从发送页、浏览器存储或网址补取。</p>
+      <p class="boundary"><strong>相同搜索键不代表合并记录；两条记录始终两条。</strong><br />不猜原名、不作真实性认证。</p>
+    </section>
+
+    <section class="card import-card" aria-labelledby="import-title">
+      <div class="section-heading"><span class="step">01</span><div><p class="eyebrow">ONE FILE IN</p><h2 id="import-title">选择一份交接文件</h2></div></div>
+      <label class="file-label" for="packet-file">导入 JSON 交接文件</label>
+      <input id="packet-file" type="file" accept=".json,application/json" aria-describedby="file-help packet-message" />
+      <p id="file-help" class="note">一次只读一个文件，最多 128 KiB（131,072 字节）。整包校验成功才替换结果；读取或校验失败会保留上一次成功结果。连续选择时，以最新选择为准。</p>
+      <p id="packet-message" class="message" role="status" aria-live="polite" aria-atomic="true" data-state="empty">尚未导入文件；当前没有收到任何记录。</p>
+      <noscript><p class="boundary">请启用 JavaScript 后使用本地文件选择器；当前没有接收结果。</p></noscript>
+    </section>
+
+    <section class="card receipt-card" aria-labelledby="receipt-title">
+      <div class="section-heading"><span class="step">02</span><div><p class="eyebrow">RECEIVED FIELDS</p><h2 id="receipt-title">文件里实际有什么</h2></div></div>
+      <div id="packet-summary" data-state="empty"><p class="empty-state">等待一份有效交接包。这里不会预置“已收到”的样例。</p></div>
+      <p id="records-empty" class="note">收到并校验成功后，在这里逐条显示记录 A 与 B。</p>
+      <table id="received-records" hidden>
+        <caption>当前已应用文件中的两条记录</caption>
+        <thead><tr><th scope="col">记录 ID</th><th scope="col">收到的搜索键<br /><span lang="en">searchKey</span></th><th scope="col">可用原文<br /><span lang="en">original</span></th><th scope="col">可显示字段<br /><span lang="en">displayValue</span></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <details id="packet-preview" hidden>
+        <summary>查看当前有效、已应用的交接包 JSON</summary>
+        <p class="note">仅展示校验后已应用的包；不展示失败文件，也不从发送页补齐缺失字段。</p>
+        <pre id="packet-json" tabindex="0" aria-label="当前有效交接包 JSON"></pre>
+      </details>
+    </section>
+
+    <aside class="reading-note" aria-labelledby="reading-title">
+      <h2 id="reading-title">不知道的，就留作未知。</h2>
+      <p><code>key-only</code> 只收到搜索键，原文一栏明确为“未知”。<code>carry-original</code> 同时收到两个原文，分别保留；原文是文件携带的字符串，不是经认证的真实姓名。</p>
+      <p>相同与不同只描述收到的字符串。可显示字段不会恢复已丢失的差异，也不会改变记录数量。文件结构与字段校验不是身份、出处或内容真实性认证。</p>
+    </aside>
+  </main>
+  <footer><span>留名 / NAME PASSAGE · 独立接收端</span><span>文件只留在本页内存；刷新后清空。</span></footer>
+</body>
+</html>

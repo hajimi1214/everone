@@ -37,8 +37,9 @@
           <label for="repair-mode"><span class="field-title">回执端接收方式</span><select id="repair-mode" name="repairMode"><option value="widen" selected>扩大可接受字符范围</option><option value="carry-original">携带原文与 search key</option></select></label>
         </div>
         <p id="draft-note" class="small-note">输入、样例和选项都是待应用的草稿；现有结果会保留，直到选择“应用交接”。每段输入最多 120 个 Unicode 码位。</p>
-        <div class="action-row"><button id="apply-button" class="primary-button" type="submit">应用交接</button><button id="export-button" type="button" aria-describedby="export-help">导出已应用结果 JSON ↓</button><span id="export-help" class="small-note">导出当前结果；有未应用草稿时不可导出。</span></div>
+        <div class="action-row"><button id="apply-button" class="primary-button" type="submit">应用交接</button><button id="packet-export-button" type="button" aria-describedby="export-help">仅导出交接字段 ↓</button><button id="export-button" type="button" aria-describedby="export-help">另存完整审查证书 ↓</button><span id="export-help" class="small-note">交接包只含声明字段；完整证书包含两份源文本和转换过程。两者均在有未应用草稿时禁用。</span></div>
       </form>
+      <section class="packet-note" aria-labelledby="packet-note-title"><h3 id="packet-note-title">把它交出去，让另一页只看收到的内容。</h3><p>先导出交接包，再到 <a href="./receiver.html" target="_blank" rel="noopener noreferrer">独立接收页 ↗</a> 选取文件。“扩大接收范围”只发送两个搜索键，包内不含源文本、原码位或此页审查历史；“携带原文”才把原文另行带过去。两份同键记录仍是两份，接收页不猜姓名。</p><p id="packet-mode-note" role="status" aria-live="polite"></p><details><summary>预览实际将发送的交接包</summary><pre id="packet-preview"></pre></details></section>
 
       <div class="result-heading"><div><span class="eyebrow">APPLIED RESULT</span><h3>这次交接的三站</h3></div><span class="result-tag">当前已应用：mark-strip · widen</span></div>
       <ol id="passage-strip" class="passage-strip" aria-label="当前已应用的交接路径">
