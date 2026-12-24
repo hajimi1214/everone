@@ -22,6 +22,8 @@ Subtraction leaves a residual. It does not isolate pure storm surge or identify 
 
 ## Sources
 
+Full response fields, quality, licence, prior-art, and snapshot notes: [research/cotide/RESEARCH.md](../research/cotide/RESEARCH.md).
+
 - NOAA CO-OPS observed `water_level` API, station 9414290, UTC, metric, MLLW: <https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20230104%2000%3A00&end_date=20230106%2023%3A54&station=9414290&product=water_level&datum=MLLW&time_zone=gmt&units=metric&format=json>
 - NOAA CO-OPS six-minute tide-prediction API: <https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20230104%2000%3A00&end_date=20230106%2023%3A54&station=9414290&product=predictions&datum=MLLW&time_zone=gmt&units=metric&format=json&interval=6>
 - CO-OPS API response fields and quality flags: <https://api.tidesandcurrents.noaa.gov/api/prod/responseHelp.html>

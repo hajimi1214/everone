@@ -17,6 +17,8 @@ test('verified 72-hour excerpt preserves two distinct peaks and the exact timest
   )));
   assert.ok(dataset.samples.every((sample) => sample.qc === 'v'));
   assert.equal(dataset.samples.filter((sample) => sample.flags.split(',').some((flag) => flag !== '0')).length, 1);
+  assert.equal(dataset.qualityAudit.verifiedFlagOrder[2], 'R rate-of-change tolerance');
+  assert.equal(dataset.qualityAudit.verifiedFlagOrder[3], 'T temperature-difference tolerance');
   assert.deepEqual(
     [result.observedPeak.timeUtc, result.observedPeak.valueM],
     ['2023-01-05T17:54Z', 2.35]
