@@ -26,7 +26,7 @@ export function validateNetwork(scenario) {
   demand(typeof scenario.target === 'string' && ids.has(scenario.target) && scenario.target !== scenario.source, '终点须指向另一个现有节点。');
   const edgeIds = new Set();
   for (const edge of scenario.edges) {
-    exactKeys(edge, ['id', 'fr' + 'om', 'to', 'upMinutes'], '每条设备边须且仅须有 id、from、to、upMinutes。');
+    exactKeys(edge, ['id', 'from', 'to', 'upMinutes'], '每条设备边须且仅须有 id、from、to、upMinutes。');
     demand(typeof edge.id === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(edge.id) && !edgeIds.has(edge.id), '设备边 ID 必须唯一。');
     demand(ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to, '设备边必须连接两个不同的现有节点。');
     demand(Number.isInteger(edge.upMinutes) && edge.upMinutes >= 0 && edge.upMinutes <= scenario.durationMinutes, '设备可用分钟超出共同观察窗口。');
@@ -155,13 +155,11 @@ export function analyzeNetwork(input) {
   const scenario = validateNetwork(input);
   const lowerPath = shortestDowntimePath(scenario);
   const lower = Math.max(0, scenario.durationMinutes - lowerPath.distance);
+  const cutLimit = Math.min(scenario.durationMinutes, lowerPath.distance);
   const lowerAvailability = new Map(scenario.edges.map((edge) => [edge.id, Array(scenario.durationMinutes).fill(true)]));
   for (const edge of scenario.edges) {
-    const fromDistance = lowerPath.distances.get(edge.from);
-    const toDistance = lowerPath.distances.get(edge.to);
-    if (!Number.isFinite(fromDistance) || !Number.isFinite(toDistance)) continue;
-    const start = Math.max(0, fromDistance);
-    const end = Math.min(scenario.durationMinutes, toDistance);
+    const start = Math.min(cutLimit, lowerPath.distances.get(edge.from));
+    const end = Math.min(cutLimit, lowerPath.distances.get(edge.to));
     for (let minute = start; minute < end; minute += 1) lowerAvailability.get(edge.id)[minute] = false;
   }
   for (const edge of scenario.edges) {
@@ -187,4 +185,37 @@ export function analyzeNetwork(input) {
   const lowerWitness = completeWitness(scenario, lowerAvailability, lower, '最低边界', { pathEdgeIds: lowerPath.edges.map(({ id }) => id), pathDowntimeMinutes: Number.isFinite(lowerPath.distance) ? lowerPath.distance : null });
   const upperWitness = completeWitness(scenario, upperAvailability, flow.value, '最高边界', { maximumIntegerPathFlow: flow.value, pathAllocations: flow.paths.map((path) => ({ edgeIds: path.edgeIds, minutes: path.minutes })) });
   return { scenario, result: { durationMinutes: scenario.durationMinutes, minimumReachableMinutes: lowerWitness.connectedMinutes, maximumReachableMinutes: upperWitness.connectedMinutes, minimumPercent: lowerWitness.connectedMinutes * 100 / scenario.durationMinutes, maximumPercent: upperWitness.connectedMinutes * 100 / scenario.durationMinutes, boundsAreAttainable: true, scheduleResolutionMinutes: 1 }, witnesses: { minimum: lowerWitness, maximum: upperWitness } };
+}
+
+export function replayMinute(analysis, mode, minute) {
+  demand(mode === 'minimum' || mode === 'maximum', '请选择最低或最高边界见证。');
+  const { scenario } = analysis;
+  demand(Number.isInteger(minute) && minute >= 0 && minute < scenario.durationMinutes, '回放分钟须处在共同观察窗口内。');
+  const witness = analysis.witnesses[mode];
+  const edgeStates = witness.devices.map(({ id, intervals }) => {
+    const interval = intervals.find(({ startMinute, endMinute }) => startMinute <= minute && minute < endMinute);
+    demand(interval, '见证时间线缺少这一分钟。');
+    return { id, up: interval.up };
+  });
+  const openEdges = new Set(edgeStates.filter(({ up }) => up).map(({ id }) => id));
+  const previous = new Map([[scenario.source, null]]);
+  const queue = [scenario.source];
+  for (let head = 0; head < queue.length; head += 1) {
+    for (const edge of scenario.edges) {
+      if (edge.from !== queue[head] || !openEdges.has(edge.id) || previous.has(edge.to)) continue;
+      previous.set(edge.to, edge);
+      queue.push(edge.to);
+    }
+  }
+  const reachable = previous.has(scenario.target);
+  const pathEdgeIds = [];
+  if (reachable) {
+    let node = scenario.target;
+    while (node !== scenario.source) {
+      const edge = previous.get(node);
+      pathEdgeIds.unshift(edge.id);
+      node = edge.from;
+    }
+  }
+  return { startMinute: minute, endMinute: minute + 1, reachable, edgeStates, reachableNodeIds: queue, pathEdgeIds };
 }

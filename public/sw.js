@@ -1,4 +1,4 @@
-const VERSION = '6eac90792600';
+const VERSION = '6c2ad51a9a95';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -51,6 +51,7 @@ const ASSETS = [
   './coshare/engine.mjs',
   './coshare/favicon.svg',
   './coshare/index.html',
+  './coshare/presets.mjs',
   './coshare/styles.css',
   './coshare/visuals.css',
   './manyrings/app.mjs',

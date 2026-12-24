@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeNetwork, validateNetwork } from '../public/coshare/engine.mjs';
+import { analyzeNetwork, replayMinute, validateNetwork } from '../public/coshare/engine.mjs';
+import { createPreset } from '../public/coshare/presets.mjs';
 
 function network(up = [2, 2, 2], durationMinutes = 3) {
   return { durationMinutes, source: 's', target: 't', nodes: [{ id: 's', label: '入口', x: 0, y: 50 }, { id: 'a', label: '换乘', x: 50, y: 20 }, { id: 't', label: '站台', x: 100, y: 50 }], edges: [{ id: 'direct', from: 's', to: 't', upMinutes: up[0] }, { id: 'upper', from: 's', to: 'a', upMinutes: up[1] }, { id: 'lower', from: 'a', to: 't', upMinutes: up[2] }] };
@@ -91,4 +92,55 @@ test('analysis preserves its input and returns detached scenario data', () => {
   assert.deepEqual(scenario, original);
   result.scenario.nodes[0].label = '改动输出';
   assert.equal(scenario.nodes[0].label, original.nodes[0].label);
+});
+
+test('lower witness caps unsettled tentative distances at the shortest target cut', () => {
+  const scenario = network([9, 8, 10], 10);
+  scenario.nodes.push({ id: 'b', label: '旁支', x: 65, y: 80 });
+  scenario.edges.push({ id: 'long', from: 's', to: 'b', upMinutes: 1 }, { id: 'zero', from: 'a', to: 'b', upMinutes: 10 });
+  const result = analyzeNetwork(scenario);
+  assert.equal(result.result.minimumReachableMinutes, 9);
+  for (const witness of Object.values(result.witnesses)) assert.deepEqual(witness.devices.map(({ upMinutes }) => upMinutes), [9, 8, 10, 1, 10]);
+});
+
+test('minute replay reconstructs directed reachability and a fully open witness path', () => {
+  const analysis = analyzeNetwork(network([1, 2, 1], 3));
+  for (const mode of ['minimum', 'maximum']) {
+    let connectedMinutes = 0;
+    for (let minute = 0; minute < 3; minute += 1) {
+      const replay = replayMinute(analysis, mode, minute);
+      assert.equal(replay.endMinute, minute + 1);
+      assert.equal(replay.edgeStates.length, 3);
+      if (!replay.reachable) { assert.deepEqual(replay.pathEdgeIds, []); continue; }
+      connectedMinutes += 1;
+      let node = analysis.scenario.source;
+      for (const edgeId of replay.pathEdgeIds) {
+        const edge = analysis.scenario.edges.find(({ id }) => id === edgeId);
+        assert.equal(edge.from, node);
+        assert.equal(replay.edgeStates.find(({ id }) => id === edgeId).up, true);
+        node = edge.to;
+      }
+      assert.equal(node, analysis.scenario.target);
+    }
+    assert.equal(connectedMinutes, analysis.witnesses[mode].connectedMinutes);
+  }
+  assert.throws(() => replayMinute(analysis, 'neither', 0), /最低或最高/);
+  assert.throws(() => replayMinute(analysis, 'minimum', 3), /回放分钟/);
+});
+
+test('distinct user-facing topologies preserve their exact bounds through every replay minute', () => {
+  const expectedBounds = { parallel: [0, 12], series: [6, 9], shared: [0, 6] };
+  for (const [name, bounds] of Object.entries(expectedBounds)) {
+    const scenario = createPreset(name);
+    const analysis = analyzeNetwork(scenario);
+    assert.deepEqual([analysis.result.minimumReachableMinutes, analysis.result.maximumReachableMinutes], bounds);
+    for (const [mode, expected] of [['minimum', bounds[0]], ['maximum', bounds[1]]]) {
+      const frames = Array.from({ length: scenario.durationMinutes }, (_, minute) => replayMinute(analysis, mode, minute));
+      assert.equal(frames.filter(({ reachable }) => reachable).length, expected);
+      for (const edge of scenario.edges) assert.equal(frames.filter(({ edgeStates }) => edgeStates.find(({ id }) => id === edge.id).up).length, edge.upMinutes);
+    }
+    scenario.nodes[0].label = '不要共享对象';
+    assert.notEqual(createPreset(name).nodes[0].label, scenario.nodes[0].label);
+  }
+  assert.throws(() => createPreset('unknown'), /未知/);
 });

@@ -1,3 +1,32 @@
 .range-svg{width:100%;height:12px;min-width:0;flex:1;overflow:visible}
 .finding>*{min-width:0}
 .timeline-track{display:block;width:100%;height:10px;min-width:35px;overflow:hidden}
+.network-diagram svg{display:block;width:100%;height:auto;max-height:360px}
+.network-edge>path{stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.network-diagram marker path{fill:context-stroke;stroke:none}
+.network-diagram :is(path,line,polyline).edge-open,
+.network-diagram .edge-open>:is(path,line,polyline){stroke:#b18230;stroke-width:2.5;stroke-dasharray:none}
+.network-diagram :is(path,line,polyline).edge-closed,
+.network-diagram .edge-closed>:is(path,line,polyline){stroke:#8c9690;stroke-width:1.8;stroke-dasharray:6 5}
+.network-diagram .edge-closed>rect{fill:#f1f3ee;stroke:#c5cbc2}
+.network-diagram .edge-closed>text{fill:#69736b}
+.network-diagram :is(path,line,polyline).edge-path,
+.network-diagram .edge-path>:is(path,line,polyline){stroke:var(--jade);stroke-width:4.5;stroke-dasharray:none}
+.network-diagram .edge-path>rect{fill:#edf5eb;stroke:#94ae99}
+.network-diagram .edge-path>text{fill:#214d3d;font-weight:700}
+.network-diagram circle.node-reachable,
+.network-diagram .node-reachable>circle{fill:#dcebdc;stroke:var(--jade);stroke-width:2.5;stroke-dasharray:none}
+.network-diagram .node-reachable>text{fill:#214d3d;font-weight:700}
+.network-diagram .endpoint-node.node-reachable>circle{fill:var(--jade)}
+.network-diagram .endpoint-node.node-reachable>text{fill:#fff}
+.network-diagram circle.node-unreachable,
+.network-diagram .node-unreachable>circle{fill:#f7f8f3;stroke:#8c9690;stroke-width:1.5;stroke-dasharray:3 3}
+.network-diagram .node-unreachable>text{fill:#5c685e}
+.legend-edge{display:inline-block;flex:0 0 22px;width:22px;height:0;border-top:3px solid #b18230}
+.legend-closed{border-top:2px dashed #8c9690}
+.legend-path{border-top:5px solid var(--jade)}
+.legend-node{display:inline-block;flex:0 0 12px;width:12px;height:12px;border:2px solid var(--jade);border-radius:50%;background:#dcebdc}
+.legend-unreachable{border:1px dashed #8c9690;background:var(--paper)}
+@media(max-width:720px){
+  .network-diagram svg{min-width:600px;max-height:none}
+}

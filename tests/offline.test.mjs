@@ -194,7 +194,9 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const readscopeFiles = (await readdir(path.join(publicRoot, 'readscope'), { withFileTypes: true }))
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'readscope/' + entry.name);
-  const coshareFiles = ['coshare/app.mjs', 'coshare/engine.mjs'];
+  const coshareFiles = (await readdir(path.join(publicRoot, 'coshare'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'coshare/' + entry.name);
   const productionModules = [...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles, ...apertureFiles, ...cotideFiles, ...manyringsFiles, ...readscopeFiles, ...coshareFiles].sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -209,7 +211,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   for (const relativePath of productionModules) {
     const source = await readFile(path.join(publicRoot, relativePath), 'utf8');
     const references = [
-      ...source.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g),
+      ...source.matchAll(/(?<!['"])\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g),
       ...source.matchAll(/new\s+URL\(\s*['"]([^'"]+\.mjs)['"]/g)
     ];
     for (const match of references) {

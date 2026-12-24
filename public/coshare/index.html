@@ -5,7 +5,84 @@
 <header class="masthead"><a href="../index.html">EVERONE <span>独立作品 / KEEP THE INTERVAL</span></a><span class="offline-note">LOCAL · SYNTHETIC EXAMPLE</span></header>
 <main>
 <section class="intro"><p class="eyebrow">SERIES AVAILABILITY ≠ ACCESSIBLE TIME</p><h1>同开<span>，</span><br/>还是错开？</h1><p class="lead">每件设备在观察窗口里，分别可用多少分钟，都知道。<br/><strong>可它们什么时候同时可用？没有人记录。</strong></p><p class="lede">在这张可编辑的有向网络里，不假设设备彼此独立，也不编造哪份排程更可能发生。精确计算入口到站台共同可达时间的上下界，并把两种都满足相同设备总时长的完整排程画给你看。</p><div class="equation">each uptime known <span>×</span> overlap unknown <span>⇒</span> two exact witnesses</div></section>
-<section class="workbench"><div class="section-head"><span class="number">01 — NETWORK</span><h2>同一组设备，两种真实排法</h2><p>修改场景，再重新计算。设备各自可用分钟不变，只改变它们何时可用。</p></div><div class="editor-grid"><div class="network-frame"><div id="network-diagram" class="network-diagram"></div><div class="diagram-legend"><span>从入口到站台至少一条完整路径</span><span><i class="swatch"></i>金色：设备可用</span></div></div><form id="scenario-form" class="scenario-form"><label for="scenario-json">可编辑模型 / JSON</label><textarea id="scenario-json" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><p>坐标 x/y 为 SVG 百分比；upMinutes 是每条有向设备边精确的可用总分钟。</p><div class="form-actions"><button type="submit">重新计算精确边界 <span>→</span></button><button type="button" id="reset-scenario" class="quiet-button">还原例子</button><button type="button" id="download-result" class="quiet-button" disabled>导出两份见证 ↓</button></div><p id="form-message" role="status" aria-live="polite" class="form-message"></p></form></div></section>
+<section class="workbench">
+  <div class="section-head">
+    <span class="number">01 — NETWORK</span>
+    <h2>同一组设备，两种可能排法</h2>
+    <p>先改每条设备边累计可用的分钟，再比较同一组总量允许的两种极端时序。</p>
+  </div>
+  <div class="editor-grid">
+    <form id="budget-form" class="budget-form" aria-labelledby="budget-title" aria-describedby="budget-help overlap-note">
+      <div class="control-heading">
+        <span class="number">先定总量 / MINUTES</span>
+        <h3 id="budget-title">每件设备，能用几分钟？</h3>
+        <p id="budget-help">所有设备共用一个观察窗口。填入各自的累计可用分钟，无需指定在哪一分钟开启。</p>
+      </div>
+      <div class="budget-setup">
+        <div class="duration-field">
+          <label for="duration-minutes">共同观察窗口</label>
+          <div class="minute-input">
+            <input id="duration-minutes" name="durationMinutes" type="number" min="1" max="1440" step="1" value="12" inputmode="numeric" required aria-describedby="duration-help"/>
+            <span>分钟</span>
+          </div>
+          <small id="duration-help">1–1440，取整数</small>
+        </div>
+        <fieldset class="preset-picker" aria-describedby="preset-help">
+          <legend>选择合成网络</legend>
+          <div class="preset-buttons">
+            <button type="button" data-preset="parallel" aria-pressed="true"><strong>两条独立通路</strong><span>任一条完整即可 · 默认</span></button>
+            <button type="button" data-preset="series" aria-pressed="false"><strong>必须串联</strong><span>沿途设备须同时可用</span></button>
+            <button type="button" data-preset="shared" aria-pressed="false"><strong>共享瓶颈</strong><span>两路共用一段连接</span></button>
+          </div>
+          <p id="preset-help">“独立通路”只指不共用设备，不假定设备故障彼此独立。</p>
+        </fieldset>
+      </div>
+      <div class="device-budget-heading"><strong>每条设备边的可用总量</strong><span>整数分钟 · 0 到窗口总长</span></div>
+      <div id="device-budgets" class="device-budgets"></div>
+      <aside id="overlap-note" class="overlap-note">
+        <strong>各自可用多久 ≠ 整条路共同可用多久</strong>
+        <p>例如：在 12 分钟里，串联的两台设备各可用 6 分钟，可以完全错开，也可以重叠 6 分钟。这里改的是累计时长；下面把同一组总量排成两份时序，看完整通路何时出现。</p>
+      </aside>
+      <div class="form-actions budget-actions"><button type="submit">按这些分钟重排</button><button type="button" id="download-result" class="quiet-button" disabled>导出两份见证 ↓</button><p>两份见证都保留这组设备总时长。</p></div>
+      <p id="budget-message" role="status" aria-live="polite" aria-atomic="true" class="form-message"></p>
+    </form>
+    <div class="network-frame">
+      <div class="network-heading"><span class="number">再看同时 / SAME MINUTE</span><h3>这一分钟，能接成完整通路吗？</h3><p>沿箭头从入口看向终点。节点状态表示能否从入口到达。</p></div>
+      <div id="network-diagram" class="network-diagram" tabindex="0" role="region" aria-label="有向设备网络；窄屏可在图内横向滚动"></div>
+      <p class="graph-scroll-hint">图内可横向滑动，查看完整网络 →</p>
+      <div class="diagram-legend" aria-label="当前分钟的网络状态图例">
+        <span><i class="legend-edge legend-open" aria-hidden="true"></i>设备可用</span>
+        <span><i class="legend-edge legend-closed" aria-hidden="true"></i>设备停机</span>
+        <span><i class="legend-edge legend-path" aria-hidden="true"></i>一条完整路径</span>
+        <span><i class="legend-node legend-reachable" aria-hidden="true"></i>从入口可达</span>
+        <span><i class="legend-node legend-unreachable" aria-hidden="true"></i>从入口不可达</span>
+      </div>
+      <fieldset id="replay-controls" class="replay-controls" aria-describedby="replay-help">
+        <legend>把两份时序放回同一张图</legend>
+        <p id="replay-help">切换排程，再逐分钟查看。设备总时长相同，完整通路出现的时刻可以不同。</p>
+        <div class="witness-mode-options">
+          <label class="witness-mode"><input type="radio" name="witness-mode" value="minimum" checked/><span>最少可达排程<small>下界见证 A</small></span></label>
+          <label class="witness-mode"><input type="radio" name="witness-mode" value="maximum"/><span>最多可达排程<small>上界见证 B</small></span></label>
+        </div>
+        <div class="replay-time-row"><label for="replay-minute">查看这一分钟</label><output id="replay-time" for="replay-minute">第 1 分钟 · 0–1′</output></div>
+        <input id="replay-minute" type="range" min="0" max="11" value="0" step="1" aria-describedby="replay-time"/>
+        <p id="replay-status" role="status" aria-live="polite" aria-atomic="true">选择排程并拖动时间轴，查看这一分钟入口能否到达终点。</p>
+        <p id="route-description" class="route-description">粗绿线标出本分钟的一条完整有向路径；没有完整路径时，可达节点显示连接停在了哪里。</p>
+      </fieldset>
+      <p class="model-boundary">图中均为合成设备，非真实设施；完整路径不代表无障碍适用，也不是真实乘车、个人通行或安全保证。</p>
+    </div>
+    <details class="advanced-json">
+      <summary>自定义拓扑 / 进阶 JSON <span>修改节点、有向连接与坐标</span></summary>
+      <form id="scenario-form" class="scenario-form">
+        <label for="scenario-json">可编辑模型 / JSON</label>
+        <textarea id="scenario-json" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <p>坐标 x/y 为 SVG 百分比；upMinutes 是每条有向设备边精确的可用总分钟。</p>
+        <div class="form-actions"><button type="submit">重新计算精确边界 <span>→</span></button><button type="button" id="reset-scenario" class="quiet-button">还原例子</button></div>
+        <p id="form-message" role="status" aria-live="polite" class="form-message"></p>
+      </form>
+    </details>
+  </div>
+</section>
 <section class="finding"><div class="finding-copy"><span class="number">02 — THE IDENTIFIABILITY GAP</span><h2>同一批设备时长，<br/>整条路差出多少？</h2><p>两端都不只是理论估计。下面给出完整逐设备时间线，精确保留每个可用分钟数，且分别真正达到最小与最大边界。</p></div><div class="bound-figure" aria-live="polite"><div class="bound-title"><span>可达分钟的锐利范围</span><span class="bound-exact">精确整数 · 非概率区间</span></div><div id="range-line" class="range-line" aria-label="窗口和范围"><span>0</span><svg id="range-svg" class="range-svg" viewBox="0 0 1000 12" role="img"></svg><span id="range-end">12 分钟</span></div><div class="bound-values"><strong id="minimum-value">—</strong><span>至</span><strong id="maximum-value">—</strong></div><p id="bound-explanation"></p></div></section>
 <section class="witness-section"><div class="section-head"><span class="number">03 — REPLAY THE WITNESSES</span><h2>分钟如何错开，直接看见</h2><p>金色＝可用，灰色＝停机。每行是一台设备；各行叠在同一分钟，才知道端点之间是否有完整通路。</p></div><div id="witness-grid" class="witness-grid"></div></section>
 <details class="method"><summary>为什么这两个边界是精确的？</summary><div class="method-copy"><p><strong>最低可达分钟</strong> = max(0, 观察窗口 − 以各边停机分钟为长度的最短有向路径)。路径上的每一分钟都至少要求一条路径设备停机，因此这条最短路径给出最多能切断的时长。它的逐节点距离进一步定义每分钟的分界：所有跨过分界的有向设备同时停机，确保全网断开；每条边所需停机长度不超过输入总预算。把各边其余停机时间补到未占用时刻，即可完整复现锐利下界。</p><p><strong>最高可达分钟</strong> = 将各边可用分钟作为容量的整数最大流，再截到共同窗口。每分钟的完整路径是一单位流；最大流可拆成不重叠的路径时间片，然后把剩余设备可用分钟放到其它时段。流量不足以覆盖全窗口时，最小割中的设备耗尽可用总量，无法在余下窗口再连通。</p><p>两端均实际构造并逐分钟复算，是精确界而不是置信区间。依赖固定端点、共同窗口和“一分钟内状态不变”模型，不代表故障概率或真实无障碍、乘客通行能力。</p></div></details>
