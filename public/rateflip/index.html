@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#eee9dd" />
+  <meta name="description" content="换价：把一组有时窗的任务放进两种分时价格，检查最少移动多少项会改变哪种方案更便宜。" />
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <title>换价 / Rateflip — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a href="../index.html" class="wordmark">EVERONE <span>开放创造 / 10</span></a>
+    <nav aria-label="作品导航"><a href="../queuecraft/index.html">候场 ↗</a><a href="#method">模型说明</a></nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div><p class="eyebrow">WHEN THE CLOCK HAS A PRICE</p><h1 id="title">换价<span>。</span></h1></div>
+      <div class="intro-copy"><p>同一批任务，<br />换个时刻，换个答案。</p><small>本机计算 · 不保存 · 不上传<br />比较的是明确列出的两种费率，不是你的账单。</small></div>
+    </section>
+
+    <section class="workbench" aria-labelledby="workbench-title">
+      <div class="section-head"><div><span class="eyebrow">01 / SET THE WINDOW</span><h2 id="workbench-title">先定边界，再找翻转见证。</h2></div><span class="folio">A ↔ B <i aria-hidden="true"></i> 48 × 30 MIN</span></div>
+      <p class="intro-note">选择一个虚构条件，或编辑任务与负载上限。每项任务只能在列出的半小时起点开始，运行时长连续；同一时刻的总功率不能超过上限。</p>
+
+      <div class="presets" role="group" aria-label="载入一个虚构案例">
+        <span class="label-small">虚构案例</span>
+        <button id="default-case" data-preset type="button" aria-pressed="true"><span>01</span>峰谷交错</button>
+        <button id="constrained-case" data-preset type="button" aria-pressed="false"><span>02</span>时窗挤压</button>
+        <button id="one-plan-case" data-preset type="button" aria-pressed="false"><span>03</span>唯一可行排程</button>
+      </div>
+
+      <div class="limits" aria-label="分析范围">
+        <label for="total-slots"><span>分析时段</span><strong><input id="total-slots" type="number" min="2" max="48" step="1" value="48" inputmode="numeric" /> <small>个半小时格</small></strong><small class="field-help">从 00:00 起，最多 24 小时</small></label>
+        <label for="power-cap"><span>同时负载上限</span><strong><input id="power-cap" type="number" min="1" max="100000" step="1" value="4000" inputmode="numeric" /> <small>W</small></strong><small class="field-help">任一格都不能超出</small></label>
+      </div>
+
+      <div class="tasks-heading"><div><span class="eyebrow">TARIFFS / BOTH PRICES AT EVERY SLOT</span><h3>每日固定费与逐格价格</h3></div><span class="micro-note">单位：¢ / kWh · 00:00 起</span></div>
+      <div id="rates-editor" class="table-scroll tariff-scroll" tabindex="0" aria-label="可横向滚动编辑两种费率的固定费和半小时单价"></div>
+
+      <div class="tasks-heading"><div><span class="eyebrow">TASKS / 当前可移动项</span><h3>任务与允许起点</h3></div><span class="micro-note">整项移动 · 不拆分 · 功率不变</span></div>
+      <div class="table-scroll" tabindex="0" aria-label="可横向滚动查看完整任务表">
+        <table class="task-table"><thead><tr><th scope="col">任务</th><th scope="col">功率 · W</th><th scope="col">时长 · 格</th><th scope="col">允许开始 · 格</th><th scope="col">当前开始 · 格</th></tr></thead>
+          <tbody id="tasks"><tr><td colspan="5" class="empty-row">载入案例后，这里会列出任务及可选起点。</td></tr></tbody>
+        </table>
+      </div>
+      <div class="workbench-foot"><p>1 格 = 连续 30 分钟。起点编号从 00:00 的第 0 格开始。</p><button id="analyze" class="primary" type="button">枚举可行排程 <span aria-hidden="true">↗</span></button></div>
+      <p id="status" class="status" role="status" aria-live="polite">正在载入内置合成案例并精确比较排程。</p>
+    </section>
+
+    <section class="results" aria-labelledby="results-title">
+      <div class="section-head result-head"><div><span class="eyebrow">02 / FIND THE COUNTEREXAMPLE</span><h2 id="results-title">价格差，在哪个时刻翻面？</h2></div><div class="result-actions"><button id="export-json" type="button">导出 JSON ↓</button><label class="file-button" for="import-file">导入 JSON<input id="import-file" type="file" accept="application/json,.json" /></label></div></div>
+      <div id="result" class="result-lead" aria-live="polite">等待分析。结果会区分当前安排、两种费率下的成本，以及让较便宜方案改变所需移动的任务数。</div>
+      <div id="comparison" class="comparison" aria-label="A、B 两种费率的成本比较" aria-live="polite"><div class="comparison-placeholder"><span class="rate-mark rate-a">A</span><p>分析后显示同一安排在两种费率下的成本。</p><span class="rate-mark rate-b">B</span></div></div>
+
+      <section class="witness-section" aria-labelledby="witness-title"><div class="subhead"><div><span class="eyebrow">MINIMUM MOVES</span><h3 id="witness-title">翻转见证</h3></div><span class="micro-note">只列达到最少移动数的排程</span></div><div id="move-witnesses" class="witnesses" aria-live="polite"><p class="placeholder">分析后检查：是否存在让原本较贵方案变便宜的排程，以及需要移动哪些任务。</p></div></section>
+
+      <section class="heatmap-section" aria-labelledby="heatmap-title"><div class="subhead"><div><span class="eyebrow">PRICE × LOAD / 30-MINUTE SLOTS</span><h3 id="heatmap-title">一天被切成 48 格</h3></div><div class="legend"><span><i class="rate-a" aria-hidden="true"></i>费率 A</span><span><i class="rate-b" aria-hidden="true"></i>费率 B</span></div></div><p class="hint">窄屏可在网格内横向滚动。颜色用于区分 A / B 费率轨道；请同时读取文字与数值，不以颜色单独传达结果。</p>
+        <div class="heatmap-scroll" tabindex="0" aria-label="半小时价格与用电负载图，可在此区域横向滚动"><div id="grid" class="heatmap-grid" role="group" aria-label="分析结果按半小时格展示"><p class="grid-empty">运行分析后显示当前与见证排程的分时价格和负载。</p></div><div class="time-axis" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></div>
+      </section>
+    </section>
+
+    <section id="method" class="method" aria-labelledby="method-title"><div><span class="eyebrow">WHY RATEFLIP?</span><h2 id="method-title">不改工作量，<br />只换它发生的时间。</h2><p>每项任务在一个允许起点开始，连续运行指定格数，不能拆开。求解器枚举所有不超过同时功率上限的起点组合，用同一安排分别计算 A、B 的每日固定费与分时电费，再检查需要移动多少项，才能让原先更贵的一方反超。</p></div><div><h3>有限模型，明确边界</h3><p>一天最多 48 个半小时格，最多 8 项任务。任务功率恒定；每种费率在每格有一个单价，并可含每日固定费。搜索最多保留并检查 100,000 个可行排程；超过上限会提示收窄条件，不抽样、不近似。</p><p>这里没有真实电表数据、税费、阶梯费率、需量费、设备启停代价或未列出的用电。合成案例只说明给定数字下的计算结果，不能估算真实账单，也不构成换价或用电建议。</p><p class="local-note">场景仅在当前页面内存中。导入先完整校验；导出为独立 JSON 文件。没有账号、网络请求或浏览器持久化。</p><a class="docs-link" href="https://github.com/hajimi1214/everone/blob/main/docs/RATEFLIP.md" target="_blank" rel="noopener noreferrer">RATEFLIP 模型说明 ↗</a></div></section>
+  </main>
+  <footer><span>EVERONE / 换价 · RATEFLIP</span><span>小时有价格，任务有余地。</span><a href="../index.html">回到作品集 ↗</a></footer>
+</body>
+</html>
