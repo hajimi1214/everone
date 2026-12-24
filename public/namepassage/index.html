@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f1efe9" />
+  <meta name="description" content="留名 / Name Passage：用合成字符串查看文本变换如何影响交接字段。不判断真实身份。" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>留名 / Name Passage — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./stages.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html">EVERONE <span>开放创造 / 独立实验</span></a>
+    <nav aria-label="页面导航"><a href="#handoff-form">交接实验</a><a href="#method">模型与边界</a></nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">SYNTHETIC TEXT · LOCAL EXPERIMENT</p><h1 id="page-title">留名<span>。</span></h1><p class="english-title">Name Passage</p></div>
+      <div class="intro-copy"><p>一段文字经过交接，<br />哪些差异还在？</p><strong>合成交接实验，不判断真实身份。</strong></div>
+    </section>
+
+    <section class="lab card" aria-labelledby="lab-title">
+      <div class="section-head"><div><span class="eyebrow">01 / SOURCE → FIELD → RECEIPT</span><h2 id="lab-title">看见文字在哪一站变得相同。</h2></div><span class="model-tag">本页合成样例 · 不含个人数据</span></div>
+      <p class="lede">两个可编辑的源字符串经过指定的合成变换，再交给回执端。相同字段只表示这条实验路径产生了相同值，不代表真实记录被合并。</p>
+
+      <form id="handoff-form" aria-describedby="draft-note">
+        <fieldset class="source-fields"><legend>源文本</legend>
+          <label for="record-a"><span class="record-label">记录 A</span><input id="record-a" name="recordA" type="text" value="gödel" maxlength="256" autocomplete="off" spellcheck="false" /></label>
+          <label for="record-b"><span class="record-label">记录 B</span><input id="record-b" name="recordB" type="text" value="godél" maxlength="256" autocomplete="off" spellcheck="false" /></label>
+        </fieldset>
+        <div class="quick-examples" aria-label="快速合成样例"><span>快速样例</span><button type="button" data-example="default">gödel / godél</button><button type="button" data-example="canonical">José / Jose + ◌́</button></div>
+        <div class="settings-grid">
+          <label for="profile"><span class="field-title">中转字段变换</span><select id="profile" name="profile"><option value="mark-strip" selected>NFD → 删除组合标记 → 保留其它字符</option><option value="punctuation-fold">NFD → 删组合标记 → 删 Unicode 标点 → 大写</option><option value="nfc-control">仅 NFC 规范化</option></select></label>
+          <label for="repair-mode"><span class="field-title">回执端接收方式</span><select id="repair-mode" name="repairMode"><option value="widen" selected>扩大可接受字符范围</option><option value="carry-original">携带原文与 search key</option></select></label>
+        </div>
+        <p id="draft-note" class="small-note">输入、样例和选项都是待应用的草稿；现有结果会保留，直到选择“应用交接”。每段输入最多 120 个 Unicode 码位。</p>
+        <div class="action-row"><button id="apply-button" class="primary-button" type="submit">应用交接</button><button id="export-button" type="button" aria-describedby="export-help">导出已应用结果 JSON ↓</button><span id="export-help" class="small-note">导出当前结果；有未应用草稿时不可导出。</span></div>
+      </form>
+
+      <div class="result-heading"><div><span class="eyebrow">APPLIED RESULT</span><h3>这次交接的三站</h3></div><span class="result-tag">当前已应用：mark-strip · widen</span></div>
+      <ol id="passage-strip" class="passage-strip" aria-label="当前已应用的交接路径">
+        <li class="passage-stage source-stage" data-stage="source"><span class="station-index">站 01</span><h4>源文本</h4><div class="stage-record" data-record="a"><span>A</span><code>gödel</code></div><div class="stage-record" data-record="b"><span>B</span><code>godél</code></div></li>
+        <li class="passage-stage field-stage" data-stage="transfer"><span class="station-index">站 02</span><h4>中转字段</h4><div class="stage-record" data-record="a"><span>A</span><code>godel</code></div><div class="stage-record" data-record="b"><span>B</span><code>godel</code></div><small>首次出现相同值</small></li>
+        <li class="passage-stage receipt-stage" data-stage="receipt"><span class="station-index">站 03</span><h4>回执</h4><div class="stage-record" data-record="a"><span>A</span><code>godel</code></div><div class="stage-record" data-record="b"><span>B</span><code>godel</code></div><small>接收范围变宽，已丢差异不会回来</small><small id="receipt-search-note"></small></li>
+      </ol>
+      <div class="result-notes">
+        <section id="collision-card" class="result-card collision-card" aria-labelledby="collision-title" aria-live="polite"><span class="eyebrow">FIRST MATCH</span><h3 id="collision-title">首次相同站点：中转字段</h3><p>两个不同源字符串都变成 <code>godel</code>。这是合成变换造成的字段碰撞，不是身份判断，也不表示记录合并。</p></section>
+        <section id="comparison-card" class="result-card comparison-card" aria-labelledby="comparison-title"><span class="eyebrow">REPAIR MODES</span><h3 id="comparison-title">扩大接收范围，不能补回原文</h3><div class="mode-comparison"><p><strong>widen</strong><span>只让下游接受更宽字符；这里仍是 <code>godel / godel</code>。</span></p><p><strong>carry-original</strong><span>从源重新携带原文与 search key；可分别保留 <code>gödel</code> 和 <code>godél</code>。</span></p></div></section>
+      </div>
+
+      <section id="codepoint-panel" class="codepoint-panel" aria-labelledby="codepoint-title"><div class="subhead"><div><span class="eyebrow">STRING INSPECTION</span><h3 id="codepoint-title">逐个查看当前字符</h3></div><span>U+ 表示 Unicode 码位</span></div><div class="codepoint-grid">
+        <article class="codepoint-record" data-record="a"><h4>记录 A</h4><dl><dt>当前源字符串</dt><dd><code>gödel</code></dd><dt>源字符串码位</dt><dd><code>g U+0067 · ö U+00F6 · d U+0064 · e U+0065 · l U+006C</code></dd><dt>变换后字段</dt><dd><code>godel</code></dd></dl></article>
+        <article class="codepoint-record" data-record="b"><h4>记录 B</h4><dl><dt>当前源字符串</dt><dd><code>godél</code></dd><dt>源字符串码位</dt><dd><code>g U+0067 · o U+006F · d U+0064 · é U+00E9 · l U+006C</code></dd><dt>变换后字段</dt><dd><code>godel</code></dd></dl></article>
+      </div></section>
+      <section class="stage-log" aria-labelledby="stage-log-title"><div class="subhead"><h3 id="stage-log-title">实际应用了哪些步骤？</h3><span>空值不隐藏；不会把搜索键冒充原文。</span></div><ol id="stage-log" aria-label="逐站转换记录"></ol></section>
+      <p id="message" class="message" role="status" aria-live="polite">已应用合成样例：gödel 与 godél 在中转字段变为相同值；没有真实记录参与。</p>
+    </section>
+
+    <section id="method" class="method card" aria-labelledby="method-title"><div><span class="eyebrow">02 / BOUNDARIES</span><h2 id="method-title">相同字段，是这条路径的性质。</h2><p>Unicode 规范等价允许不同码位序列表示规范等价的文本；NFC 与 NFD 可在规范组合与分解形式间转换。这里的标记删除、标点删除与大小写转换，是明确指定的合成变换，会改变可继续区分的内容。</p><p>“携带原文”模拟源端另行保留原文并附上 search key；“扩大接收范围”只改变下游接受哪些字符，不能逆转上游已经丢失的信息。</p></div><div><h3>实验边界</h3><ul><li>所有页面示例都是固定的合成字符串，不是个人数据。</li><li>碰撞只描述当前两段输入与当前规则，不判断现实身份或真实记录。</li><li>页面不报告错误率、识别能力或现实系统效果，也不声称首创。</li><li>本页在本机运行，不联网、不写入浏览器存储。</li></ul></div></section>
+  </main>
+  <footer><span>EVERONE / 留名 · NAME PASSAGE</span><span>先看字段，再看它经过了什么。</span><a href="../index.html">返回作品集 ↗</a></footer>
+</body>
+</html>
