@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot / 时缝 · Time Seam
+
+**时缝 / Time Seam** is a local time-scale witness at `public/timeseam/index.html`. It binds the interface to the archived IANA `leap-seconds.list` (5,065 bytes, SHA-256 `db5a895f16853b03bfc865e8d68f9fc8710ef1740e3400c701cd46a5bbbc3433`) before showing any result. A dependency-free engine parses the NTP timestamp/TAI−UTC staircase, compares POSIX elapsed seconds with the crossed leap seconds and TAI linear seconds, and renders the otherwise hidden `23:59:60` seam. The default 2016 window returns POSIX `3`, leap `1`, TAI `4`; a normal UTC day returns `86400 / 0 / 86400`. Truncated, reversed and malformed inputs fail closed. This is not a clock service, leap-second forecast, or claim about future UTC policy; JavaScript `Date` still cannot represent the leap label itself.
+
+Focused Time Seam tests pass **6/6**; the offline shell test passes with the new route and source asset, and the complete workspace suite passes **797/797**. Local browser verification exercised the default leap window, ordinary-day preset, and a narrow viewport with no document overflow or console messages. The page is in the portfolio index and offline shell; the next release step is GitHub Pages deployment verification, after which the next valuable independent direction is a real-data witness rather than more shell maintenance.
+
 ## Resume snapshot / 截点 · Cutoff
 
 The second distinct executable work is `public/cutoff/index.html`. It compares thresholds on Clark and Wagner’s 2024-02-16 VARTA CR2032 single-cell bench discharge, measured at 25°C and 11 mA by SINTEF / NTNU (Zenodo DOI 10.5281/zenodo.15069341, CC BY 4.0). The raw CSV release MD5 `938f8466dc6a1a73799e03ec47bd30c1` was checked before deriving a self-contained offline tab-separated capture without the unused cycle column; the exact source-derived TSV SHA-256 is checked before the page presents any result. Its 756 measured time gaps actually range from 2 ms to 15,000 ms (748 are not exactly 1,000 ms): the public description’s nominal one-second interval does not match the actual time stamps, and calculation follows those time stamps instead of assuming that it does.

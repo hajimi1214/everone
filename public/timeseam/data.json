@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "sourceUrl": "https://data.iana.org/time-zones/tzdb/leap-seconds.list",
+  "sourceFile": "leap-seconds.list",
+  "bytesUtf8": 5065,
+  "sha256": "db5a895f16853b03bfc865e8d68f9fc8710ef1740e3400c701cd46a5bbbc3433",
+  "accessedAt": "2026-12-24T21:20:00Z",
+  "scope": "IANA tzdb leap-second list. The page compares elapsed scales; it is not a clock synchronization service or a replacement for a time library."
+}

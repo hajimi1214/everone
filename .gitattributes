@@ -2,3 +2,4 @@ public/cutoff/measurement.tsv -text
 public/range/pbdb-response.json -text
 public/range/pbdb-strat-response.json -text
 public/driftline/data/*.nc -text
+public/timeseam/leap-seconds.list -text

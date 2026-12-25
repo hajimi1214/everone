@@ -1,4 +1,4 @@
-const VERSION = '230758bd043e';
+const VERSION = '952636cee261';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -131,6 +131,12 @@ const ASSETS = [
   './magnitude/index.html',
   './magnitude/styles.css',
   './magnitude/catalog.geojson',
+  './timeseam/app.mjs',
+  './timeseam/data.json',
+  './timeseam/engine.mjs',
+  './timeseam/index.html',
+  './timeseam/styles.css',
+  './timeseam/leap-seconds.list',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',
