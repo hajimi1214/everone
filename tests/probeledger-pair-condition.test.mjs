@@ -131,6 +131,17 @@ test('individually feasible default readings can be jointly infeasible under neg
   assert.equal(negative.worldMin, null);
   assert.equal(negative.worldMax, null);
   assert.equal(negative.infeasibilityCause, 'readings-outside-joint-domain');
+  assert.ok(negative.readingViolations.length > 0);
+  for (const violation of negative.readingViolations) {
+    const normal = [ratio(violation.firstCoefficient.exact), ratio(violation.secondCoefficient.exact)];
+    const limit = ratio(violation.limit.exact);
+    const readingProjection = dot(normal, negative.commonReadings.map(reading => ratio(reading.exact)));
+    const excess = subtract(readingProjection, limit);
+    assert.ok(compare(excess, rational(0n)) > 0);
+    assert.deepEqual(violation.readingProjection.exact, exact(readingProjection));
+    assert.deepEqual(violation.excess.exact, exact(excess));
+    assert.ok(negative.readingRegion.every(point => compare(dot(normal, [ratio(point.first.exact), ratio(point.second.exact)]), limit) <= 0));
+  }
 });
 
 test('a pre-existing empty factor domain is distinguished from incompatible readings', () => {
@@ -139,6 +150,7 @@ test('a pre-existing empty factor domain is distinguished from incompatible read
   const result = conditionProbePair(source, 'offset', 'slope', 1.2, 0.2, { noiseCoupling: 'negative' });
   assert.equal(result.status, 'infeasible');
   assert.equal(result.infeasibilityCause, 'base-model-infeasible');
+  assert.deepEqual(result.readingViolations, []);
   assert.deepEqual(result.readingRegion, []);
   assert.equal(result.worldMin, null);
 });

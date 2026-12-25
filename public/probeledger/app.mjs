@@ -286,6 +286,12 @@ function renderPairCondition(result) {
     node('p', result.infeasibilityCause === 'base-model-infeasible'
       ? '当前基础账本本身没有共同可行世界；这条错误不能归咎于两次读数。'
       : '当前读数不能同时来自声明的基础账本、测量方向和联合噪声假设；未生成区间或极值世界，也不能据此判断哪条假设有误。'));
+    for (const violation of result.readingViolations ?? []) {
+      summary.append(node('p', '精确分离：' + fractionText(violation.firstCoefficient.exact) + '·y₁ + '
+        + fractionText(violation.secondCoefficient.exact) + '·y₂ ≤ ' + fractionText(violation.limit.exact)
+        + '；当前左侧 ' + fractionText(violation.readingProjection.exact)
+        + '，超出 ' + fractionText(violation.excess.exact) + '。任何模型内的读数对都不能违反此界。', 'measurement-constraint'));
+    }
     element('pair-condition-result').replaceChildren(summary, readingFigure);
     return;
   }

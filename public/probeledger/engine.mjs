@@ -540,6 +540,19 @@ function pairedReadingRegion(prepared, firstCandidate, secondCandidate, noiseVer
   ]))).map(point => ({ first: scalar(point[0]), second: scalar(point[1]) }));
 }
 
+function readingRegionViolations(readingRegion, readings) {
+  if (!readingRegion.length) return [];
+  const vertices = readingRegion.map(point => [fromExact(point.first.exact), fromExact(point.second.exact)]);
+  return noiseRegionHalfPlanes(vertices).flatMap(({ normal, limit }) => {
+    const readingProjection = dot(normal, readings);
+    const excess = subtract(readingProjection, limit);
+    return excess.numerator > 0n ? [{
+      firstCoefficient: scalar(normal[0]), secondCoefficient: scalar(normal[1]),
+      limit: scalar(limit), readingProjection: scalar(readingProjection), excess: scalar(excess)
+    }] : [];
+  });
+}
+
 function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings, noiseCoupling, sharedFraction) {
   const assignments = prepared.rows.map(row => {
     const sign = row.group === 'A' ? 1 : prepared.model.target === 'difference' ? -1 : 0;
@@ -758,7 +771,7 @@ export function conditionProbePair(source, firstCandidateId, secondCandidateId, 
     status: 'infeasible', model: prepared.model, target: prepared.model.target,
     firstCandidate: candidates[0], secondCandidate: candidates[1], noiseCoupling, sharedFraction: scalar(sharedFraction),
     noiseRegion, readingRegion, commonReadings, factorRegion: [], interval: null, width: null, worldMin: null, worldMax: null,
-    infeasibilityCause: 'base-model-infeasible'
+    infeasibilityCause: 'base-model-infeasible', readingViolations: []
   };
   if (prepared.base.status !== 'ready' || !prepared.vertices.length) return result;
   const firstNormal = pairCandidateNormal(prepared, firstCandidate);
@@ -769,6 +782,7 @@ export function conditionProbePair(source, firstCandidateId, secondCandidateId, 
     vertices = coordinateClip(vertices, pulledNormal, subtract(limit, dot(normal, readings)));
     if (!vertices.length) {
       result.infeasibilityCause = 'readings-outside-joint-domain';
+      result.readingViolations = readingRegionViolations(readingRegion, readings);
       return result;
     }
   }
@@ -783,6 +797,7 @@ export function conditionProbePair(source, firstCandidateId, secondCandidateId, 
   result.interval = range;
   result.width = scalar(intervalWidth(range));
   result.infeasibilityCause = null;
+  result.readingViolations = [];
   result.worldMin = pairWorld(prepared, firstCandidate, secondCandidate, minimum, false, commonReadings, noiseCoupling, sharedFraction);
   result.worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum, true, commonReadings, noiseCoupling, sharedFraction);
   return result;
