@@ -124,6 +124,12 @@
           </div>
           <p id="pair-reading-status" class="small-note" role="status" aria-live="polite">评估 pair 后可查看具体双读数。</p>
           <div id="pair-condition-result" class="pair-condition-result"></div>
+          <section class="pair-coupling-analysis" aria-labelledby="pair-coupling-analysis-title">
+            <h4 id="pair-coupling-analysis-title">哪些共享比例与这对读数相容？</h4>
+            <p class="section-copy">分别精确筛查正向与反向共享扰动的全部 α。结果只是模型内可行范围，不是实际相关性估计，也不改变当前选用的噪声模式。</p>
+            <button id="analyze-pair-coupling-range-button" class="secondary-button" type="button" disabled>寻找所有相容 α ↗</button>
+            <div id="pair-coupling-range-result" class="pair-coupling-range-result" role="status" aria-live="polite"></div>
+          </section>
         </section>
       </section>
 

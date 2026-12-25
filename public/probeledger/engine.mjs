@@ -553,6 +553,73 @@ function readingRegionViolations(readingRegion, readings) {
   });
 }
 
+function couplingReadoutFactorRegion(prepared, firstCandidate, secondCandidate, readings) {
+  const firstNormal = pairCandidateNormal(prepared, firstCandidate);
+  const secondNormal = pairCandidateNormal(prepared, secondCandidate);
+  const firstWidth = exactError(firstCandidate);
+  const secondWidth = exactError(secondCandidate);
+  let vertices = prepared.vertices;
+  for (const [normal, reading, halfWidth] of [[firstNormal, readings[0], firstWidth], [secondNormal, readings[1], secondWidth]]) {
+    const lower = subtract(reading, halfWidth);
+    const upper = add(reading, halfWidth);
+    vertices = coordinateClip(coordinateClip(vertices, normal, upper), normal.map(negate), negate(lower));
+    if (!vertices.length) return [];
+  }
+  return vertices;
+}
+
+function sharedFractionMismatch(prepared, firstCandidate, secondCandidate, readings, noiseCoupling, factors) {
+  const sign = fraction(noiseCoupling === 'positive' ? 1n : -1n);
+  const firstNoise = subtract(readings[0], dot(pairCandidateNormal(prepared, firstCandidate), factors));
+  const secondNoise = subtract(readings[1], dot(pairCandidateNormal(prepared, secondCandidate), factors));
+  return subtract(multiply(exactError(secondCandidate), firstNoise), multiply(multiply(sign, exactError(firstCandidate)), secondNoise));
+}
+
+function summarizeCouplingFractionRange(prepared, firstCandidate, secondCandidate, readings, noiseCoupling, factors) {
+  if (!factors.length) return { status: 'infeasible', noiseCoupling, sharedFractionRange: null, witnesses: null, reason: 'no-compatible-fraction' };
+  const mismatches = factors.map(point => ({ point, value: sharedFractionMismatch(prepared, firstCandidate, secondCandidate, readings, noiseCoupling, point) }));
+  const minimum = mismatches.reduce((best, candidate) => compare(candidate.value, best.value) < 0 ? candidate : best);
+  const maximum = mismatches.reduce((best, candidate) => compare(candidate.value, best.value) > 0 ? candidate : best);
+  const containsZero = minimum.value.numerator <= 0n && maximum.value.numerator >= 0n;
+  let endpoint = minimum.value.numerator > 0n ? minimum : maximum;
+  let minimumAbsoluteMismatch = absFraction(endpoint.value);
+  if (containsZero) {
+    minimumAbsoluteMismatch = fraction(0n);
+    if (minimum.value.numerator === 0n) endpoint = minimum;
+    else if (maximum.value.numerator === 0n) endpoint = maximum;
+    else {
+      const firstNormal = pairCandidateNormal(prepared, firstCandidate);
+      const secondNormal = pairCandidateNormal(prepared, secondCandidate);
+      const sign = fraction(noiseCoupling === 'positive' ? 1n : -1n);
+      const normal = firstNormal.map((value, axis) => subtract(multiply(multiply(sign, exactError(firstCandidate)), secondNormal[axis]), multiply(exactError(secondCandidate), value)));
+      const readingOffset = subtract(multiply(exactError(secondCandidate), readings[0]), multiply(multiply(sign, exactError(firstCandidate)), readings[1]));
+      const line = coordinateClip(coordinateClip(factors, normal, negate(readingOffset)), normal.map(negate), readingOffset);
+      if (!line.length) throw new Error('共享比例零残差线未与声称可行的因子域相交。');
+      endpoint = { point: line[0], value: fraction(0n) };
+    }
+  }
+  const firstWidth = exactError(firstCandidate);
+  const secondWidth = exactError(secondCandidate);
+  let maximumFraction = fraction(1n);
+  if (firstWidth.numerator !== 0n && secondWidth.numerator !== 0n) {
+    const maximumMismatch = multiply(fraction(2n), multiply(firstWidth, secondWidth));
+    maximumFraction = subtract(fraction(1n), divide(minimumAbsoluteMismatch, maximumMismatch));
+  }
+  if (compare(maximumFraction, fraction(0n)) < 0 || compare(maximumFraction, fraction(1n)) > 0) throw new Error('相容比例端点超出 [0,1]。');
+  const witness = (factors, sharedFraction, maximize) => ({
+    sharedFraction: scalar(sharedFraction),
+    world: pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, readings.map(scalar), noiseCoupling, sharedFraction)
+  });
+  return {
+    status: 'ready', noiseCoupling,
+    sharedFractionRange: interval(fraction(0n), maximumFraction),
+    witnesses: {
+      minimum: witness(factors[0], fraction(0n), false),
+      maximum: witness(endpoint.point, maximumFraction, true)
+    }
+  };
+}
+
 function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings, noiseCoupling, sharedFraction) {
   const assignments = prepared.rows.map(row => {
     const sign = row.group === 'A' ? 1 : prepared.model.target === 'difference' ? -1 : 0;
@@ -801,4 +868,27 @@ export function conditionProbePair(source, firstCandidateId, secondCandidateId, 
   result.worldMin = pairWorld(prepared, firstCandidate, secondCandidate, minimum, false, commonReadings, noiseCoupling, sharedFraction);
   result.worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum, true, commonReadings, noiseCoupling, sharedFraction);
   return result;
+}
+
+export function analyzePairCouplingCompatibility(source, firstCandidateId, secondCandidateId, firstReading, secondReading) {
+  const { prepared, firstCandidate, secondCandidate, candidates } = prepareProbePair(source, firstCandidateId, secondCandidateId, undefined);
+  const readings = [readReading(firstReading), readReading(secondReading)];
+  const commonReadings = readings.map(scalar);
+  if (prepared.base.status !== 'ready' || !prepared.vertices.length) {
+    const impossible = noiseCoupling => ({ status: 'infeasible', noiseCoupling, sharedFractionRange: null, witnesses: null, reason: 'base-model-infeasible' });
+    return {
+      status: 'infeasible', model: prepared.model, target: prepared.model.target,
+      firstCandidate: candidates[0], secondCandidate: candidates[1], commonReadings,
+      positive: impossible('positive'), negative: impossible('negative')
+    };
+  }
+  const branch = noiseCoupling => summarizeCouplingFractionRange(
+    prepared, firstCandidate, secondCandidate, readings, noiseCoupling,
+    couplingReadoutFactorRegion(prepared, firstCandidate, secondCandidate, readings)
+  );
+  return {
+    status: 'ready', model: prepared.model, target: prepared.model.target,
+    firstCandidate: candidates[0], secondCandidate: candidates[1], commonReadings,
+    positive: branch('positive'), negative: branch('negative')
+  };
 }

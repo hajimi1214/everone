@@ -2,7 +2,7 @@
 
 ## Resume snapshot / 探针账本 · Probe Ledger
 
-双读数条件化已经落地：核心以声明的联合噪声多边形精确裁剪两条 strip，保留点/线退化，生成完整目标区间和同读数极值世界；逐条可行却联合不相容时不产生伪证词。默认 threshold 中读数 offset=`1.2`、slope=`0.2` 在独立噪声下精确得到 `[1.7,2.1]`、宽度 `0.4`；在完全反相关下不相容。**新的读数空间**直接构造 `R=projection(P)⊕N`，显示全部允许的未来双读数以及条件点在域内/外的位置；锚点和域顶点都保留有理数精确值。条件检查还能区分是原始因子域本已空，还是给定双读数落在可达域外，并以可手算核验的不等式给出精确分离证词，而不猜测哪条读数有误。本轮 Probe Ledger suites **60/60**、完整工作区 **929/929**；本地 UI 验证双图、域外读数与分离证词，无横向溢出或 console error。最新离线 shell fingerprint 为 `00fa982bdb62`。模型是声明假设而非真实测量，图面位置是可视化，不是采样或概率证据。
+双读数条件化继续保留精确目标区间、极值世界及域外读数的分离不等式。成对读数空间是 `R=projection(P)⊕N`；现在还在模型参数空间中分别精确求正向/反向共享扰动兼容哪些 α。先剪出共同边际可行因子域 `Q`，再精确最小化 `|h₂w₁−s h₁w₂|`；由于 `N(α)` 嵌套，可行比例必为空或 `[0,α_max]`。端点见证保持有理数精确。默认阈值例中 `offset=1.2,slope=0.2` 的同一对读数允许正向 `α∈[0,1]`，反向只允许 `α=0`；这不是估计相关系数。Probe Ledger suites **66/66**，完整工作区通过 **936/936**。本轮离线 shell fingerprint 为 `d60aefb60c22`。模型只证明声明范围内的兼容性，不认证真实仪器，也不证明现实中的相关性。
 
 **探针账本 / Probe Ledger** is a local ex-ante measurement-design instrument at `public/probeledger/index.html`. It takes the exact two-factor feasible polygon from Factor Ledger, projects every continuous feasible future reading and target value, adds a horizontal bounded-noise segment, and ranks a finite candidate list by the largest conditional target width over all feasible readings. The default A−B ranking is slope `1`, offset `1.8`, and reference/noisy-slope `2.8`; switching to A−9.5 makes reference `0.42` the best candidate. Conditional results include exact rational bounds and two complete same-reading worlds. Imports validate before replacement; failed imports and invalid readings preserve the last valid experiment and disable stale exports.
 

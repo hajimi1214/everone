@@ -1,4 +1,4 @@
-import { conditionProbe, conditionProbePair, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
+import { analyzePairCouplingCompatibility as analyzeCouplingRange, conditionProbe, conditionProbePair, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
 import { renderProbeEnvelope } from './exposure-view.mjs';
 import { renderNoiseRegion } from './noise-view.mjs';
 import { renderReadingRegion } from './reading-view.mjs';
@@ -23,6 +23,7 @@ let sourceNotice = '';
 let lastDirection = null;
 let lastPair = null;
 let lastPairCondition = null;
+let lastCouplingCompatibility = null;
 let pairReadingValid = true;
 let pairReadingCache = null;
 let previousPairCoupling = 'independent';
@@ -147,10 +148,13 @@ function clearDirection(message = '等待当前目标的二维方向设计。') 
 function clearPair(message = '等待完整的基础模型与候选列表。') {
   lastPair = null;
   lastPairCondition = null;
+  lastCouplingCompatibility = null;
   pairReadingValid = true;
   pairReadingCache = null;
   element('pair-conditioning').hidden = true;
   element('pair-condition-result').replaceChildren();
+  element('pair-coupling-range-result').replaceChildren();
+  element('analyze-pair-coupling-range-button').disabled = true;
   if (element('pair-result')) element('pair-result').replaceChildren(node('p', '两条 measurement strip 的交集会在这里显示；顺序不改变同一 pair 的数学结果。', 'empty-state'));
   if (element('pair-status')) element('pair-status').textContent = message;
   syncExport();
@@ -261,9 +265,58 @@ function syncExport() {
 
 function invalidatePairReading() {
   lastPairCondition = null;
+  lastCouplingCompatibility = null;
   pairReadingValid = false;
   element('pair-condition-result').replaceChildren(node('p', '双读数已编辑；重新计算前不展示旧条件区间，证词导出已禁用。', 'empty-state'));
+  element('pair-coupling-range-result').replaceChildren();
   element('pair-reading-status').textContent = '当前是未计算的双读数草稿；事前 pair 评估与单测量排名保持不变。';
+  syncExport();
+}
+
+function renderPairCouplingCompatibility(result) {
+  const output = element('pair-coupling-range-result');
+  if (result.status !== 'ready') {
+    output.replaceChildren(node('p', '基础因子域为空；在此实验中没有可供筛查的共享比例。', 'empty-state'));
+    return;
+  }
+  const sections = [];
+  for (const [mode, label] of [['positive', '正向共享扰动'], ['negative', '反向共享扰动']]) {
+    const branch = result[mode];
+    const section = node('section', undefined, 'pair-coupling-result');
+    section.append(node('h5', label));
+    if (branch.status !== 'ready') {
+      section.append(node('p', '此方向下没有任何相容的共享比例 α。'));
+    } else {
+      const range = node('p', '模型内相容范围：α ∈ [' + formatNumber(branch.sharedFractionRange.min, branch.sharedFractionRange.exact.min)
+        + ', ' + formatNumber(branch.sharedFractionRange.max, branch.sharedFractionRange.exact.max) + ']', 'claim-interval');
+      range.title = '精确端点：' + exactIntervalText(branch.sharedFractionRange);
+      const witnesses = node('div', undefined, 'pair-coupling-witnesses');
+      witnesses.append(witnessContent(branch.witnesses.minimum.world, '查看下端点的完整可行世界'),
+        witnessContent(branch.witnesses.maximum.world, '查看上端点的完整可行世界'));
+      section.append(range, witnesses);
+    }
+    sections.push(section);
+  }
+  sections.push(node('p', '区间中的每个 α 都在二维有限凸模型里允许产生这对读数；区间外的 α 都不允许。可行范围可能是宽区间或单点，数据不足时本身不会把 α 识别为唯一值。', 'direction-caveat'));
+  output.replaceChildren(...sections);
+}
+
+function analyzePairCouplingCompatibility() {
+  if (!modelValid || !lastPair) return;
+  conditionPairReading();
+  if (!pairReadingValid || !lastPairCondition) return;
+  try {
+    const result = analyzeCouplingRange(lastAnalysis.model, lastPair.firstCandidate.id, lastPair.secondCandidate.id,
+      ...lastPairCondition.commonReadings.map(reading => reading.exact));
+    lastCouplingCompatibility = result;
+    renderPairCouplingCompatibility(result);
+    element('pair-reading-status').textContent += ' 正向和反向 α 可行范围是独立模型分支，不是同一条连续曲线。';
+    setError('');
+  } catch (error) {
+    lastCouplingCompatibility = null;
+    element('pair-coupling-range-result').replaceChildren(node('p', '共享比例分析未应用：' + error.message, 'error-message'));
+    setError('双读数共享比例分析失败：' + error.message);
+  }
   syncExport();
 }
 
@@ -355,6 +408,7 @@ function resetPairReading() {
   });
   element('condition-pair-button').disabled = false;
   element('reset-pair-reading-button').disabled = false;
+  element('analyze-pair-coupling-range-button').disabled = false;
   conditionPairReading();
 }
 
@@ -505,6 +559,7 @@ function syncState() {
   for (const id of ['direction-error', 'direction-budget', 'design-direction-button']) if (element(id)) element(id).disabled = !modelValid;
   for (const id of ['pair-first', 'pair-second', 'pair-noise-coupling', 'evaluate-pair-button']) if (element(id)) element(id).disabled = !modelValid || !lastAnalysis?.model.candidates.length;
   for (const id of ['pair-reading-first', 'pair-reading-second', 'condition-pair-button', 'reset-pair-reading-button']) element(id).disabled = !modelValid || !lastPair;
+  element('analyze-pair-coupling-range-button').disabled = !modelValid || !lastPair;
   if (element('pair-shared-fraction')) syncPairCouplingControl();
   const range = selectedCandidate()?.readingRange;
   element('reading-range').disabled = !modelValid || !range || range.min === range.max;
@@ -629,6 +684,7 @@ function exportEvidence() {
       directionDesign: lastDirection,
       pairDesign: lastPair,
       pairCondition: lastPairCondition,
+      pairCouplingCompatibility: lastCouplingCompatibility,
       selectedCandidateId, selectedCandidate: { id: candidate.id, label: candidate.label },
       condition: lastCondition, readingOrigin, modelNote
     };
@@ -675,6 +731,7 @@ try {
   element('evaluate-pair-button').addEventListener('click', evaluatePair);
   element('condition-pair-button').addEventListener('click', conditionPairReading);
   element('reset-pair-reading-button').addEventListener('click', resetPairReading);
+  element('analyze-pair-coupling-range-button').addEventListener('click', analyzePairCouplingCompatibility);
   for (const [index, id] of ['pair-reading-first', 'pair-reading-second'].entries()) element(id).addEventListener('input', () => {
     if (pairReadingCache) pairReadingCache[index] = null;
     invalidatePairReading();
