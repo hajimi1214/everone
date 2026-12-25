@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultProbeLedger, evaluateProbePair } from '../public/probeledger/engine.mjs';
+import { defaultProbeLedger, designProbeDirection, evaluateProbePair } from '../public/probeledger/engine.mjs';
 
 function rational(numerator, denominator = 1n) {
   if (denominator < 0n) [numerator, denominator] = [-numerator, -denominator];
@@ -213,4 +213,50 @@ test('empty regions and unknown or malformed candidate IDs fail closed', () => {
   assert.equal(empty.status, 'infeasible');
   for (const field of ['baseWidth', 'firstOnlyWidth', 'secondOnlyWidth', 'pairWidth', 'firstReduction', 'secondReduction', 'baselineReduction', 'worldMin', 'worldMax']) assert.equal(empty[field], null);
   assert.deepEqual(empty.commonReadings, []);
+});
+
+test('a pair cannot beat the best continuous single direction under the stated noise ratios', () => {
+  const source = defaultProbeLedger();
+  const single = designProbeDirection(source, 0.1, 1);
+  const directions = [
+    { offset: 1, slope: 0 },
+    { offset: 0, slope: 1 },
+    { offset: 0.5, slope: 0.5 },
+    { offset: 0.5, slope: -0.5 }
+  ];
+
+  for (const firstDirection of directions) {
+    for (const secondDirection of directions) {
+      const pairSource = structuredClone(source);
+      pairSource.candidates = [
+        { id: 'first', label: 'first', error: 0.1, coefficients: firstDirection },
+        { id: 'second', label: 'second', error: 0.2, coefficients: secondDirection }
+      ];
+      const pair = evaluateProbePair(pairSource, 'first', 'second');
+      assert.ok(compare(ratio(pair.pairWidth.exact), ratio(single.worstCaseWidth.exact)) >= 0);
+    }
+  }
+
+  const bestSource = structuredClone(source);
+  const bestCandidate = structuredClone(single.candidate);
+  bestCandidate.id = 'best-single';
+  bestSource.candidates = [bestCandidate, {
+    id: 'other', label: 'other', error: 0.2, coefficients: { offset: 1, slope: 0 }
+  }];
+  const pair = evaluateProbePair(bestSource, 'best-single', 'other');
+  assert.deepEqual(pair.pairWidth, single.worstCaseWidth);
+
+  const tighterSecond = designProbeDirection(source, 0.05, 0.5);
+  for (const direction of directions) {
+    const pairSource = structuredClone(source);
+    const bestCandidate = structuredClone(tighterSecond.candidate);
+    bestCandidate.id = 'best-second';
+    pairSource.candidates = [{
+      id: 'first', label: 'first', error: 0.2,
+      coefficients: { offset: direction.offset, slope: direction.slope }
+    }, bestCandidate];
+    const pairResult = evaluateProbePair(pairSource, 'first', 'best-second');
+    assert.ok(compare(ratio(pairResult.pairWidth.exact), ratio(tighterSecond.worstCaseWidth.exact)) >= 0);
+    assert.deepEqual(pairResult.pairWidth, tighterSecond.worstCaseWidth);
+  }
 });
