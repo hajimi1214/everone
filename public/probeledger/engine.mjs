@@ -515,6 +515,21 @@ function pairSharedSupport(polygon, objective) {
   return polygon.map(point => dot(objective, point.coordinates)).reduce((best, value) => compare(value, best) > 0 ? value : best);
 }
 
+function couplingNoiseRegion(firstWidth, secondWidth, noiseCoupling, sharedFraction) {
+  const alpha = noiseCoupling === 'independent' ? fraction(0n) : sharedFraction;
+  const sign = noiseCoupling === 'negative' ? fraction(-1n) : fraction(1n);
+  const residual = subtract(fraction(1n), alpha);
+  const generators = [
+    [multiply(alpha, firstWidth), multiply(sign, multiply(alpha, secondWidth))],
+    [multiply(residual, firstWidth), fraction(0n)],
+    [fraction(0n), multiply(residual, secondWidth)]
+  ];
+  return coordinateHull(Array.from({ length: 8 }, (_unused, mask) => generators.reduce((point, generator, index) => {
+    const signed = mask & (1 << index) ? generator : generator.map(negate);
+    return point.map((coordinate, axis) => add(coordinate, signed[axis]));
+  }, [fraction(0n), fraction(0n)])));
+}
+
 function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings, noiseCoupling, sharedFraction) {
   const assignments = prepared.rows.map(row => {
     const sign = row.group === 'A' ? 1 : prepared.model.target === 'difference' ? -1 : 0;
@@ -585,17 +600,8 @@ function pairCoupling(polygon, firstCandidate, secondCandidate, firstNormal, sec
     if (secondWidth.numerator === 0n) return pairClip(pairClip(firstStrip, secondNormal, fraction(0n)), secondNormal.map(negate), fraction(0n));
     return firstStrip;
   }
-  const sign = noiseCoupling === 'positive' ? fraction(1n) : fraction(-1n);
-  const independentFraction = subtract(fraction(1n), sharedFraction);
-  const generators = [
-    [multiply(sharedFraction, firstWidth), multiply(sign, multiply(sharedFraction, secondWidth))],
-    [multiply(independentFraction, firstWidth), fraction(0n)],
-    [fraction(0n), multiply(independentFraction, secondWidth)]
-  ];
-  const differenceNoise = coordinateHull(Array.from({ length: 8 }, (_unused, mask) => generators.reduce((point, generator, index) => {
-    const signed = mask & (1 << index) ? generator : generator.map(negate);
-    return point.map((coordinate, axis) => add(coordinate, multiply(fraction(2n), signed[axis])));
-  }, [fraction(0n), fraction(0n)])));
+  const differenceNoise = couplingNoiseRegion(firstWidth, secondWidth, noiseCoupling, sharedFraction)
+    .map(point => point.map(coordinate => multiply(fraction(2n), coordinate)));
   let result = polygon;
   for (let index = 0; index < differenceNoise.length; index += 1) {
     const start = differenceNoise[index];
@@ -617,16 +623,7 @@ function noiseInCouplingSet(firstNoise, secondNoise, firstWidth, secondWidth, no
   if (sharedFraction.numerator === sharedFraction.denominator) {
     return compare(multiply(firstNoise, secondWidth), multiply(sign, multiply(secondNoise, firstWidth))) === 0;
   }
-  const independentFraction = subtract(fraction(1n), sharedFraction);
-  const generators = [
-    [multiply(sharedFraction, firstWidth), multiply(sign, multiply(sharedFraction, secondWidth))],
-    [multiply(independentFraction, firstWidth), fraction(0n)],
-    [fraction(0n), multiply(independentFraction, secondWidth)]
-  ];
-  const vertices = coordinateHull(Array.from({ length: 8 }, (_unused, mask) => generators.reduce((point, generator, index) => {
-    const signed = mask & (1 << index) ? generator : generator.map(negate);
-    return point.map((coordinate, axis) => add(coordinate, signed[axis]));
-  }, [fraction(0n), fraction(0n)])));
+  const vertices = couplingNoiseRegion(firstWidth, secondWidth, noiseCoupling, sharedFraction);
   return vertices.every((start, index) => {
     const end = vertices[(index + 1) % vertices.length];
     const edge = end.map((coordinate, axis) => subtract(coordinate, start[axis]));
@@ -654,12 +651,15 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId, o
   if (!secondCandidate) throw new TypeError('找不到第二次候选测量 ID。');
   if (prepared.axes.length !== 2) throw new RangeError('成对测量只支持二维因子。');
   const candidates = [firstCandidate, secondCandidate].map(candidate => ({ ...structuredClone(candidate), exactError: exact(exactError(candidate)) }));
+  const noiseRegion = couplingNoiseRegion(exactError(firstCandidate), exactError(secondCandidate), noiseCoupling, sharedFraction)
+    .map(point => ({ first: scalar(point[0]), second: scalar(point[1]) }));
   if (prepared.base.status !== 'ready' || !prepared.vertices.length) {
     const result = {
       status: 'infeasible', model: prepared.model, target: prepared.model.target, firstCandidate: candidates[0], secondCandidate: candidates[1],
       baseWidth: null, firstOnlyWidth: null, secondOnlyWidth: null, pairWidth: null, firstReduction: null, secondReduction: null, baselineReduction: null,
       commonReadings: [], worldMin: null, worldMax: null
     };
+    result.noiseRegion = noiseRegion;
     if (includeCoupling) { result.noiseCoupling = noiseCoupling; result.sharedFraction = scalar(sharedFraction); }
     return result;
   }
@@ -698,6 +698,7 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId, o
     baselineReduction: scalar(subtract(fromExact(baseWidth.exact), fromExact(pairWidth.exact))),
     commonReadings, worldMin, worldMax
   };
+  result.noiseRegion = noiseRegion;
   if (includeCoupling) { result.noiseCoupling = noiseCoupling; result.sharedFraction = scalar(sharedFraction); }
   return result;
 }

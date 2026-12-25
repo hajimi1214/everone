@@ -1,4 +1,4 @@
-const VERSION = 'f59da031792d';
+const VERSION = 'c64d9325f5b0';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -185,6 +185,7 @@ const ASSETS = [
   './probeledger/app.mjs',
   './probeledger/engine.mjs',
   './probeledger/exposure-view.mjs',
+  './probeledger/noise-view.mjs',
   './probeledger/index.html',
   './probeledger/styles.css',
   './coshare/app.mjs',

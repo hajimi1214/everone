@@ -58,6 +58,30 @@ function squareSource(firstError = 0.25, secondError = 0.25) {
   return source;
 }
 
+function exactNoiseVertices(result) {
+  return result.noiseRegion.map(point => [point.first.exact, point.second.exact]);
+}
+
+function assertNoiseMarginals(result, firstWidth, secondWidth) {
+  assert.ok(result.noiseRegion.length > 0);
+  const coordinates = result.noiseRegion.map(point => {
+    assert.deepEqual(Object.keys(point), ['first', 'second']);
+    return [ratio(point.first.exact), ratio(point.second.exact)];
+  });
+  for (const [axis, width] of [[0, firstWidth], [1, secondWidth]]) {
+    const values = coordinates.map(point => point[axis]).sort(compare);
+    assert.deepEqual(exact(values[0]), exact(rational(-width.numerator, width.denominator)));
+    assert.deepEqual(exact(values.at(-1)), exact(width));
+  }
+  assert.equal(new Set(coordinates.map(pointKey)).size, coordinates.length);
+  assert.equal(coordinates.every(point => pointCompare(coordinates[0], point) <= 0), true);
+  if (coordinates.length >= 3) {
+    for (let index = 0; index < coordinates.length; index += 1) {
+      assert.ok(cross(coordinates[index], coordinates[(index + 1) % coordinates.length], coordinates[(index + 2) % coordinates.length]).numerator > 0n);
+    }
+  }
+}
+
 function verifyCoupledWorld(result, world, sign, sharedFraction = 1) {
   assert.equal(world.readingNoises.length, 2);
   assert.deepEqual(world.noiseVector, world.readingNoises);
@@ -287,4 +311,123 @@ test('invalid coupling options reject and empty base domains remain infeasible',
     assert.equal(result.worldMin, null);
     assert.equal(result.worldMax, null);
   }
+});
+
+test('noiseRegion is the single-world rectangle, hexagon or segment with exact marginal extrema', () => {
+  const source = squareSource(0.25, 0.5);
+  const firstWidth = rational(1n, 4n);
+  const secondWidth = rational(1n, 2n);
+  const rectangle = [
+    [rational(-1n, 4n), rational(-1n, 2n)],
+    [rational(1n, 4n), rational(-1n, 2n)],
+    [rational(1n, 4n), rational(1n, 2n)],
+    [rational(-1n, 4n), rational(1n, 2n)]
+  ].map(point => point.map(exact));
+  const independent = evaluateProbePair(source, 'x', 'y');
+  assertNoiseMarginals(independent, firstWidth, secondWidth);
+  assert.deepEqual(exactNoiseVertices(independent), rectangle);
+  assert.deepEqual(evaluateProbePair(source, 'x', 'y', { noiseCoupling: 'independent' }).noiseRegion, independent.noiseRegion);
+
+  for (const noiseCoupling of ['positive', 'negative']) {
+    for (const sharedFraction of [0, 0.5, 1]) {
+      const result = evaluateProbePair(source, 'x', 'y', { noiseCoupling, sharedFraction });
+      assertNoiseMarginals(result, firstWidth, secondWidth);
+      assert.equal(result.noiseRegion.length, sharedFraction === 0 ? 4 : sharedFraction === 1 ? 2 : 6);
+      if (sharedFraction === 0) assert.deepEqual(exactNoiseVertices(result), rectangle);
+      if (sharedFraction === 1) {
+        const sign = noiseCoupling === 'positive' ? 1n : -1n;
+        assert.deepEqual(exactNoiseVertices(result), [
+          [exact(rational(-1n, 4n)), exact(rational(-sign, 2n))],
+          [exact(rational(1n, 4n)), exact(rational(sign, 2n))]
+        ]);
+      }
+    }
+  }
+
+  const positiveHalf = evaluateProbePair(source, 'x', 'y', { noiseCoupling: 'positive', sharedFraction: 0.5 });
+  assert.deepEqual(exactNoiseVertices(positiveHalf), [
+    [rational(-1n, 4n), rational(-1n, 2n)],
+    [rational(0n), rational(-1n, 2n)],
+    [rational(1n, 4n), rational(0n)],
+    [rational(1n, 4n), rational(1n, 2n)],
+    [rational(0n), rational(1n, 2n)],
+    [rational(-1n, 4n), rational(0n)]
+  ].map(point => point.map(exact)));
+});
+
+test('noiseRegion preserves exact rational half-widths and line and point degeneracies', () => {
+  for (const [firstError, secondError] of [[0, 0.5], [0.25, 0], [0, 0]]) {
+    const source = squareSource(firstError, secondError);
+    for (const noiseCoupling of ['independent', 'positive', 'negative']) {
+      for (const sharedFraction of noiseCoupling === 'independent' ? [0] : [0, 0.5, 1]) {
+        const result = evaluateProbePair(source, 'x', 'y', { noiseCoupling, sharedFraction });
+        assertNoiseMarginals(result, decimal(firstError), decimal(secondError));
+        assert.equal(result.noiseRegion.length, firstError === 0 && secondError === 0 ? 1 : 2);
+      }
+    }
+  }
+
+  const source = squareSource(1 / 3, 1 / 7);
+  source.candidates[0].exactError = exact(rational(1n, 3n));
+  source.candidates[1].exactError = exact(rational(1n, 7n));
+  const rationalRegion = evaluateProbePair(source, 'x', 'y', { noiseCoupling: 'negative', sharedFraction: 0.5 });
+  assertNoiseMarginals(rationalRegion, rational(1n, 3n), rational(1n, 7n));
+  assert.equal(rationalRegion.noiseRegion.length, 6);
+});
+
+test('noiseRegion swaps channel axes on reversal and retains subnormal exact corners', () => {
+  const source = squareSource(0.25, 0.5);
+  for (const noiseCoupling of ['independent', 'positive', 'negative']) {
+    for (const sharedFraction of noiseCoupling === 'independent' ? [0] : [0, 0.5, 1]) {
+      const xy = evaluateProbePair(source, 'x', 'y', { noiseCoupling, sharedFraction });
+      const yx = evaluateProbePair(source, 'y', 'x', { noiseCoupling, sharedFraction });
+      const swapped = new Set(xy.noiseRegion.map(point => pointKey([ratio(point.second.exact), ratio(point.first.exact)])));
+      assert.deepEqual(new Set(yx.noiseRegion.map(point => pointKey([ratio(point.first.exact), ratio(point.second.exact)]))), swapped);
+    }
+  }
+
+  const tinySource = squareSource(Number.MIN_VALUE, Number.MIN_VALUE);
+  const tiny = evaluateProbePair(tinySource, 'x', 'y', { noiseCoupling: 'positive', sharedFraction: 0.375 });
+  assertNoiseMarginals(tiny, decimal(Number.MIN_VALUE), decimal(Number.MIN_VALUE));
+  assert.equal(tiny.noiseRegion.length, 6);
+  const underflowed = tiny.noiseRegion.flatMap(point => [point.first, point.second])
+    .filter(coordinate => coordinate.value === 0 && coordinate.exact.numerator !== '0');
+  assert.ok(underflowed.length > 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(tiny)), tiny);
+});
+
+test('noiseRegion is detached JSON and remains defined for an infeasible factor domain', () => {
+  const source = squareSource();
+  const options = { noiseCoupling: 'negative', sharedFraction: 0.5 };
+  const before = structuredClone(source);
+  const result = evaluateProbePair(source, 'x', 'y', options);
+  const stable = structuredClone(result);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
+
+  const seen = new Set();
+  const visit = value => {
+    if (value && typeof value === 'object') {
+      assert.equal(seen.has(value), false);
+      seen.add(value);
+      Object.values(value).forEach(visit);
+    } else if (typeof value === 'number') {
+      assert.ok(Number.isFinite(value));
+      assert.equal(Object.is(value, -0), false);
+    }
+  };
+  visit(result.noiseRegion);
+  result.noiseRegion[0].first.exact.numerator = '999';
+  result.noiseRegion[0].second.value = 999;
+  assert.deepEqual(source, before);
+  assert.deepEqual(result.worldMin, stable.worldMin);
+  assert.deepEqual(result.firstCandidate, stable.firstCandidate);
+  assert.deepEqual(result.noiseRegion.slice(1), stable.noiseRegion.slice(1));
+  assert.deepEqual(evaluateProbePair(source, 'x', 'y', options), stable);
+
+  source.baseModel.constraints = [
+    { id: 'outside', coefficients: { offset: 1 }, min: 2, max: 2 }
+  ];
+  const infeasible = evaluateProbePair(source, 'x', 'y', options);
+  assert.equal(infeasible.status, 'infeasible');
+  assert.deepEqual(infeasible.noiseRegion, stable.noiseRegion);
 });

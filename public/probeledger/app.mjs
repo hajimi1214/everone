@@ -1,5 +1,6 @@
 import { conditionProbe, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
 import { renderProbeEnvelope } from './exposure-view.mjs';
+import { renderNoiseRegion } from './noise-view.mjs';
 
 const element = (id) => document.getElementById(id);
 const sourceStatement = '合成数据 / 用户假设，不是实际测量或传感器建议。';
@@ -203,9 +204,15 @@ function renderPairResult(result) {
     ? '独立模型只声明两个边际范围；相关结构不能从范围本身推断。'
     : '共享扰动比例给出联合 zonotope；每条边际仍保持其原半宽。这是用户明确选择的噪声假设，不是由边际范围推出或从数据估计。', 'direction-caveat'));
   summary.append(node('p', 'pair 顺序只改变书写，不改变联合交集；重复同方向不保证带来收益。', 'direction-caveat'));
+  const noiseFigure = node('figure', undefined, 'pair-noise-figure');
+  noiseFigure.append(node('h3', '相同边际，允许的组合不同。'));
+  const noiseSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  noiseSvg.id = 'pair-noise-plot';
+  renderNoiseRegion(noiseSvg, result);
+  noiseFigure.append(noiseSvg, node('figcaption', '这是单个世界的允许噪声域 N，不是差分域 2N。两轴分别除以各自半宽：形状可比较，图上面积不是概率，也不比较两条通道的实际误差大小。零半宽通道固定在 0。'));
   const worlds = node('div', undefined, 'pair-worlds');
   worlds.append(witnessContent(result.worldMin, '查看同读数下的最小目标世界'), witnessContent(result.worldMax, '查看同读数下的最大目标世界'));
-  element('pair-result').replaceChildren(summary, worlds);
+  element('pair-result').replaceChildren(summary, noiseFigure, worlds);
 }
 
 function evaluatePair() {
