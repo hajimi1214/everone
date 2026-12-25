@@ -25,7 +25,7 @@
         <div class="controls">
           <label>水位下界 H (ft)<input id="height-min" type="number" min="24.25" max="24.99" step="0.01" value="24.70" /></label>
           <label>水位上界 H (ft)<input id="height-max" type="number" min="24.25" max="24.99" step="0.01" value="24.75" /></label>
-          <label>保留相邻水位变化<select id="direction-mode"><option value="all">仅水位带</option><option value="rising">相邻值上升</option><option value="falling">相邻值下降</option><option value="unchanged">相邻值未变</option></select></label>
+          <label>保留相邻水位变化<select id="direction-mode"><option value="all">仅水位带</option><option value="first">首条报告</option><option value="rising">相邻值上升</option><option value="falling">相邻值下降</option><option value="unchanged">相邻值未变</option></select></label>
           <button id="export-json" type="button" disabled>导出 JSON 证词</button>
         </div>
         <p class="half-open">水位筛选为半开区间 [下界, 上界)；方向只描述相邻报告水位值的数值变化，不代表水动力过程或因果。</p>

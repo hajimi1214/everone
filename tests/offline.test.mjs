@@ -279,11 +279,12 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const html = await readFile(path.join(publicRoot, 'index.html'), 'utf8');
   assert.equal((html.match(/id="offline-panel"/g) ?? []).length, 1, 'offline preparation must have one discoverable control');
   assert.ok(html.indexOf('id="offline-panel"') < html.indexOf('class="model-strip"'), 'offline preparation must appear before the model canvas on first visit');
-  for (const page of ['index.html', 'try.html', 'phaseweave/index.html', 'downstream/index.html', 'hysterprint/index.html', 'oneflash/index.html']) {
+  for (const page of ['index.html', 'try.html', 'phaseweave/index.html', 'downstream/index.html', 'hysterprint/index.html', 'oneflash/index.html', 'loopback/index.html']) {
     const source = await readFile(path.join(publicRoot, page), 'utf8');
+    const pageUrl = new URL(page, scopeUrl);
     for (const match of source.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g)) {
       if (match[1].startsWith('data:')) continue;
-      assert.ok(worker.ASSET_URLS.includes(new URL(match[1], scopeUrl).href), `${page} references uncached resource ${match[1]}`);
+      assert.ok(worker.ASSET_URLS.includes(new URL(match[1], pageUrl).href), `${page} references uncached resource ${match[1]}`);
     }
   }
 });

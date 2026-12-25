@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { analyzeLoopback, loadLoopbackArchives, parseCsv } from '../public/loopback/engine.mjs';
+import { analyzeLoopback, buildSourceCheck, loadLoopbackArchives, parseCsv } from '../public/loopback/engine.mjs';
 
 const manifest = JSON.parse(await readFile(new URL('../public/loopback/data.json', import.meta.url), 'utf8'));
 const dischargeBytes = await readFile(new URL('../public/loopback/data/discharge.csv', import.meta.url));
@@ -41,6 +41,24 @@ test('strict half-open height band and neighboring-direction slices reproduce th
   assert.equal(result.groups.find(group => group.direction === 'falling').summary.count, 9);
   assert.equal(result.groups.find(group => group.direction === 'unchanged').summary.count, 3);
   assert.equal(analyzeLoopback(archive, { heightMin: 24.70, heightMax: 24.75, directionMode: 'unchanged' }).selected.summary.count, 3);
+});
+
+test('the first observation remains visible as its own direction slice when included', () => {
+  const result = analyzeLoopback(archive, { heightMin: 24, heightMax: 25 });
+  assert.equal(result.groups.find(group => group.direction === 'first').summary.count, 1);
+  assert.equal(analyzeLoopback(archive, { heightMin: 24, heightMax: 25, directionMode: 'first' }).selected.records[0].index, 0);
+  assert.equal(result.groups.reduce((sum, group) => sum + group.summary.count, 0), result.band.summary.count);
+});
+
+test('the source witness remains self-describing after the page is detached', () => {
+  const source = buildSourceCheck(manifest, archive);
+  assert.equal(source.siteId, 'USGS-05536890');
+  assert.equal(source.window.start, manifest.windowStart);
+  assert.equal(source.discharge.timeSeriesId, manifest.discharge.timeSeriesId);
+  assert.equal(source.height.parameterCode, '00065');
+  assert.equal(source.discharge.sourceUrl, manifest.discharge.sourceUrl);
+  assert.equal(source.license, manifest.license);
+  assert.equal(source.discharge.sha256, manifest.discharge.sha256);
 });
 
 test('CSV quoting, unmatched timestamps and manifest corruption fail closed', async () => {

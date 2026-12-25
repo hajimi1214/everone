@@ -1,5 +1,5 @@
 import manifest from './data.json' with { type: 'json' };
-import { loadLoopbackArchives } from './engine.mjs';
+import { buildSourceCheck, loadLoopbackArchives } from './engine.mjs';
 
 self.addEventListener('message', async ({ data }) => {
   if (data?.type !== 'LOAD_LOOPBACK') return;
@@ -20,7 +20,7 @@ self.addEventListener('message', async ({ data }) => {
       clearTimeout(timeout);
     }
     const archive = await loadLoopbackArchives(dischargeBytes, heightBytes, manifest);
-    self.postMessage({ archive, sourceCheck: { verified: true, discharge: { bytes: archive.discharge.bytes, sha256: archive.discharge.sha256 }, height: { bytes: archive.height.bytes, sha256: archive.height.sha256 } } });
+    self.postMessage({ archive, sourceCheck: buildSourceCheck(manifest, archive) });
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : 'USGS 快照解析失败。' });
   }

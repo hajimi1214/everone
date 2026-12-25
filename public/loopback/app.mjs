@@ -11,6 +11,9 @@ let selectedIndex = null;
 function appendCell(row, value) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
 function addSvg(svg, name, attrs, label = '') { const node = document.createElementNS(svgNamespace, name); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value)); node.textContent = label; svg.append(node); return node; }
 function formatNumber(value, digits = 0) { return value === null || value === undefined ? '—' : Number(value).toFixed(digits); }
+function directionLabel(direction) { return direction === 'first' ? '首条报告' : direction === 'rising' ? '水位上升' : direction === 'falling' ? '水位下降' : '水位未变'; }
+function showControlError(message) { element('error-message').hidden = false; element('error-message').textContent = '筛选无效；保留上一次有效结果。' + message; element('export-json').disabled = true; }
+function clearError() { element('error-message').hidden = true; element('error-message').textContent = ''; }
 
 function renderPlot() {
   const svg = element('plot');
@@ -64,12 +67,13 @@ function selectRecord(index) {
 }
 
 function render() {
-  analysis = analyzeLoopback(archive, {
+  const nextAnalysis = analyzeLoopback(archive, {
     heightMin: Number(element('height-min').value),
     heightMax: Number(element('height-max').value),
     exactHeight: 24.73,
     directionMode: element('direction-mode').value
   });
+  analysis = nextAnalysis;
   const summary = analysis.selected.summary;
   element('band-summary').textContent = summary.count + ' 对 · Q ' + formatNumber(summary.min, 1) + '–' + formatNumber(summary.max, 1) + ' ft³/s · 跨度 ' + formatNumber(summary.span, 1);
   element('median').textContent = formatNumber(summary.median, 1);
@@ -97,12 +101,13 @@ function render() {
   groups.replaceChildren();
   for (const group of analysis.groups) {
     const item = document.createElement('li');
-    item.textContent = (group.direction === 'rising' ? '水位上升' : group.direction === 'falling' ? '水位下降' : '水位未变') + '：' + group.summary.count + ' 对，流量中位数 ' + formatNumber(group.summary.median, 1) + ' ft³/s';
+    item.textContent = directionLabel(group.direction) + '：' + group.summary.count + ' 对，流量中位数 ' + formatNumber(group.summary.median, 1) + ' ft³/s';
     groups.append(item);
   }
   if (!analysis.selected.records.some(record => record.index === selectedIndex)) selectedIndex = analysis.selected.records[0]?.index ?? null;
   if (selectedIndex !== null) selectRecord(selectedIndex);
   else { element('selected-context').textContent = '当前模式下没有观测；可扩大水位带或切回“仅水位带”。'; renderPlot(); }
+  clearError();
   element('export-json').disabled = false;
 }
 
@@ -128,9 +133,10 @@ function fail(message) {
   element('export-json').disabled = true;
 }
 
-element('height-min').addEventListener('input', () => { if (archive) { try { render(); } catch (error) { fail(error.message); } } });
-element('height-max').addEventListener('input', () => { if (archive) { try { render(); } catch (error) { fail(error.message); } } });
-element('direction-mode').addEventListener('change', () => { if (archive) { try { render(); } catch (error) { fail(error.message); } } });
+function rerenderFromControl() { if (archive) { try { render(); } catch (error) { showControlError(error.message); } } }
+element('height-min').addEventListener('input', rerenderFromControl);
+element('height-max').addEventListener('input', rerenderFromControl);
+element('direction-mode').addEventListener('change', rerenderFromControl);
 element('export-json').addEventListener('click', exportEvidence);
 try {
   const worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });

@@ -1,4 +1,4 @@
-const VERSION = '68def29bc20b';
+const VERSION = '8de15a3187fd';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;

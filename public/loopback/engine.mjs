@@ -70,11 +70,16 @@ export async function loadLoopbackArchives(dischargeBytes, heightBytes, manifest
   return { discharge, height, pairCount: 433 };
 }
 
+export function buildSourceCheck(manifest, archive) {
+  if (!manifest?.discharge || !manifest?.height || !archive?.discharge?.verified || !archive?.height?.verified) throw new TypeError('Source description requires verified Loopback archives.');
+  return { verified: true, siteId: manifest.siteId, siteName: manifest.siteName, window: { start: manifest.windowStart, end: manifest.windowEnd }, discharge: { sourceFile: manifest.discharge.sourceFile, sourceUrl: manifest.discharge.sourceUrl, timeSeriesId: manifest.discharge.timeSeriesId, parameterCode: manifest.discharge.parameterCode, unit: manifest.discharge.unit, bytes: archive.discharge.bytes, sha256: archive.discharge.sha256 }, height: { sourceFile: manifest.height.sourceFile, sourceUrl: manifest.height.sourceUrl, timeSeriesId: manifest.height.timeSeriesId, parameterCode: manifest.height.parameterCode, unit: manifest.height.unit, bytes: archive.height.bytes, sha256: archive.height.sha256 }, accessedAt: manifest.accessedAt, attribution: manifest.attribution, license: manifest.license, scope: manifest.scope };
+}
+
 export function analyzeLoopback(archive, { heightMin = 24.70, heightMax = 24.75, exactHeight = 24.73, directionMode = 'all' } = {}) {
   if (!archive?.discharge?.verified || !archive?.height?.verified || archive.pairCount !== 433) throw new RangeError('Analyze only byte-verified Loopback archives.');
   if (archive.discharge.rows?.length !== 433 || archive.height.rows?.length !== 433) throw new RangeError('Loopback archives must each preserve all 433 paired rows.');
   if (!Number.isFinite(heightMin) || !Number.isFinite(heightMax) || heightMin >= heightMax || !Number.isFinite(exactHeight)) throw new RangeError('Height range must have finite increasing bounds.');
-  if (!['all', 'rising', 'falling', 'unchanged'].includes(directionMode)) throw new RangeError('Unknown neighboring-height direction.');
+  if (!['all', 'first', 'rising', 'falling', 'unchanged'].includes(directionMode)) throw new RangeError('Unknown neighboring-height direction.');
   const dischargeByTime = new Map(archive.discharge.rows.map(row => [row.epochMs, row]));
   const pairs = archive.height.rows.map((gage, index) => {
     const flow = dischargeByTime.get(gage.epochMs);
@@ -90,6 +95,6 @@ export function analyzeLoopback(archive, { heightMin = 24.70, heightMax = 24.75,
   const exact = pairs.filter(record => record.height === exactHeight);
   const band = pairs.filter(record => record.height >= heightMin && record.height < heightMax);
   const selected = directionMode === 'all' ? band : band.filter(record => record.direction === directionMode);
-  const groups = ['rising', 'falling', 'unchanged'].map(direction => { const records = band.filter(record => record.direction === direction); return { direction, records, summary: summarizeRecords(records) }; });
+  const groups = ['first', 'rising', 'falling', 'unchanged'].map(direction => { const records = band.filter(record => record.direction === direction); return { direction, records, summary: summarizeRecords(records) }; });
   return { pairs, pairCount: pairs.length, exactHeight, exact: { records: exact, summary: summarizeRecords(exact) }, band: { min: heightMin, maxExclusive: heightMax, records: band, summary: summarizeRecords(band) }, selected: { directionMode, records: selected, summary: summarizeRecords(selected) }, groups, heightRange: { min: Math.min(...pairs.map(record => record.height)), max: Math.max(...pairs.map(record => record.height)) }, dischargeRange: { min: Math.min(...pairs.map(record => record.discharge)), max: Math.max(...pairs.map(record => record.discharge)) } };
 }
