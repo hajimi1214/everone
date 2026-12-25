@@ -18,12 +18,17 @@ test('the frozen USGS catalog binds to its manifest and reproduces threshold wit
   assert.equal(Number(result.summaries[0].bValue.toFixed(3)), 0.550);
   assert.equal(Number(result.summaries[4].bValue.toFixed(3)), 0.747);
   assert.equal(Number(result.summaries[6].bValue.toFixed(3)), 0.965);
+  assert.ok(result.summaries[0].bootstrap.low < result.summaries[0].bValue);
+  assert.ok(result.summaries[0].bootstrap.high > result.summaries[0].bValue);
+  assert.equal(result.summaries[0].bootstrap.samples, 300);
+  assert.deepEqual(compareThresholds(result.events, [1, 1.5])[0].bootstrap, result.summaries[0].bootstrap, 'fixed seeds make the descriptive range replayable');
 });
 
 test('the estimator is explicit about small samples and rejects malformed catalogs', () => {
   const tiny = [{ id: 'a', magnitude: 5, time: 1, longitude: 0, latitude: 0, depth: 1, place: '' }];
   assert.equal(summarizeThreshold(tiny, 6).bValue, null);
   assert.equal(summarizeThreshold(tiny, 10).count, 0);
+  assert.equal(summarizeThreshold(tiny, 5).bootstrap, null);
   assert.throws(() => validateAndAnalyze({ type: 'FeatureCollection', features: [] }, manifest), /count/);
   assert.throws(() => compareThresholds(tiny, [1]), /thresholds/);
 });
