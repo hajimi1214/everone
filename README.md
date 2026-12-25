@@ -275,6 +275,12 @@ See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOUR
 
 折线复原读取一份固定的 Geofabrik Bremen OSM PBF，只追踪 way `3999478`，并把 Blob → PrimitiveBlock → `sint64` ZigZag → 有符号 delta 累加 → 节点坐标这条链摊开。正确累计得到 `20958823 → 12111197749 → 20973902`，把 delta 直接当绝对节点 ID 只命中第一个，折线随之断开。页面保留原始 varint hex、累计引用、坐标、DenseNodes 前两行反例和可导出的 JSON 见证；这不是导航地图、道路状态或通用 OSM 阅读器。档案为 21,334,636 bytes，SHA-256 为 `7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899`，署名与 ODbL 边界见文档。
 
+## 边界账本 / Boundary Ledger — 一个结论，能穿过所有误差世界吗？
+
+**[打开边界账本](https://hajimi1214.github.io/everone/boundaryledger/index.html)** · [相关误差、极值见证与限制](docs/BOUNDARYLEDGER.md)
+
+把逐项自由偏移和全账共用的校准漂移分别记入模型，计算 A−B 与 A−阈值的可达上下界，输出能同时满足全部约束的极值世界。默认组间差始终为正，绝对阈值却不能确定；若错误地让一个共享漂移在两组分别取相反值，会制造假的负差。用户可改账本并导出模型与精确分数证词；这不是传感器认证、概率置信区间或真实测量结论。
+
 ## 交错 / Interleave — 加几条顺序，才能让每条调度守恒？
 
 **[打开交错](https://hajimi1214.github.io/everone/interleave/index.html)** · [固定解释器与约束边界](docs/INTERLEAVE.md)

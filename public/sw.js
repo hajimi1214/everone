@@ -1,4 +1,4 @@
-const VERSION = '10153a55e3a8';
+const VERSION = 'f127bb818fbf';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -173,6 +173,10 @@ const ASSETS = [
   './interleave/engine.mjs',
   './interleave/index.html',
   './interleave/styles.css',
+  './boundaryledger/app.mjs',
+  './boundaryledger/engine.mjs',
+  './boundaryledger/index.html',
+  './boundaryledger/styles.css',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',

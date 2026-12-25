@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f3f0e8" />
+  <meta name="description" content="边界账本 / Boundary Ledger：把逐项自由偏移与共享校准漂移记入同一本测量账，检查差值与阈值命题，并查看极值世界。" />
+  <title>边界账本 / Boundary Ledger</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">跳到测量账本</a>
+  <header class="masthead">
+    <a class="home-link" href="../index.html" aria-label="返回 EVERONE 作品集">↖ EVERONE</a>
+    <span class="work-name">边界账本 / <span lang="en">Boundary Ledger</span></span>
+    <a class="limits-link" href="#limits">模型边界 ↓</a>
+  </header>
+
+  <main class="desk">
+    <section class="intro" aria-label="作品命题">
+      <div class="intro-copy">
+        <p class="eyebrow">边界账本 / BOUNDARY LEDGER</p>
+        <h1>一个结论，能穿过<br class="desktop-break" />所有误差世界吗？</h1>
+        <p class="standfirst">读数是一笔，误差也是一笔。把允许的偏移全部记入账本，再看同一个结论能否始终成立。</p>
+      </div>
+      <aside class="audit-mark" aria-label="本作检验所有允许世界，而非只看中心读数">
+        <span class="quantifier" aria-hidden="true">∀</span>
+        <p>从中心值走到边界<br /><strong>用极值检验结论</strong></p>
+        <span class="micro-label">ALL ADMISSIBLE WORLDS</span>
+      </aside>
+    </section>
+
+    <section class="model-sheet" aria-label="来源与固定模型">
+      <div class="section-heading">
+        <div class="section-title"><span class="section-index">01</span><h2>先把误差的关系写清楚。</h2></div>
+        <span id="source-state" class="source-state" role="status" aria-live="polite">合成初值 / 用户假设，本地有界模型</span>
+      </div>
+      <div class="model-grid">
+        <div class="model-definition">
+          <p class="equation" aria-label="每个允许值等于读数，加本行独立误差，再加共享漂移">x<sub>i</sub> = m<sub>i</sub> + ε<sub>i</sub> + <span>δ</span></p>
+          <p id="model-note">每个测量含逐项自由偏移，共享校准漂移对所有测量相同；差值中共享漂移相消，阈值比较不会。每行 ε<sub>i</sub> 可在自己的 ±r<sub>i</sub> 内分别取值，同一世界里的所有行只共用一个 δ。线性表达式的极值由端点解析求得，不枚举连续区间内的无限世界。</p>
+          <dl class="notation-key">
+            <div><dt>m<sub>i</sub></dt><dd>账面读数</dd></div>
+            <div><dt>ε<sub>i</sub></dt><dd>逐项自由偏移</dd></div>
+            <div><dt>δ</dt><dd>全账共享漂移</dd></div>
+          </dl>
+        </div>
+        <fieldset class="calibration">
+          <legend>共享校准漂移 δ</legend>
+          <p>允许整个账本一起平移。上下界均包含在内。</p>
+          <div class="interval-inputs">
+            <label for="shared-min">下界<input id="shared-min" name="shared-min" type="number" step="any" value="-2" required /></label>
+            <span class="interval-join" aria-hidden="true">至</span>
+            <label for="shared-max">上界<input id="shared-max" name="shared-max" type="number" step="any" value="2" required /></label>
+          </div>
+          <p class="calibration-note">同一个 δ，不是每行各抽一次。</p>
+        </fieldset>
+      </div>
+      <noscript><p class="error-message">JavaScript 未启用，计算尚未运行。下方四行账本、区间与极值世界均为预置的静态初值示意，不是经过本页计算核验的结果；编辑与目标切换也不会生效。</p></noscript>
+      <p id="error-message" class="error-message" role="alert" hidden></p>
+    </section>
+
+    <div id="workspace" class="workspace">
+      <div class="audit-grid">
+        <section class="ledger-sheet" aria-label="可编辑测量账本">
+          <div class="section-heading">
+            <div class="section-title"><span class="section-index">02</span><h2>测量账本</h2></div>
+            <button id="add-row" class="add-button" type="button">＋ 添一笔测量</button>
+          </div>
+          <p class="section-copy">分别计算 A、B 两组的算术均值。读数与误差使用同一任意单位；±r 是允许界限，不是标准差。</p>
+          <div class="table-wrap" role="region" aria-label="可编辑测量表，窄屏可在表内横向滚动" tabindex="0">
+            <table>
+              <caption>读数 m 与自由偏移半径 r · 共享漂移另计</caption>
+              <thead>
+                <tr><th scope="col">记录</th><th scope="col">组别</th><th scope="col">读数 m<sub>i</sub></th><th scope="col">自由偏移 ±r<sub>i</sub></th><th scope="col">操作</th></tr>
+              </thead>
+              <tbody id="rows-body">
+                <tr>
+                  <th scope="row">01</th>
+                  <td><select aria-label="第 1 笔测量的组别"><option value="A" selected>A</option><option value="B">B</option></select></td>
+                  <td><input type="number" step="any" value="10" aria-label="第 1 笔测量的读数" required /></td>
+                  <td><input type="number" min="0" step="any" value="0.2" aria-label="第 1 笔测量的自由偏移半径" required /></td>
+                  <td><button class="remove-row" type="button" aria-label="移除第 1 笔测量">移除</button></td>
+                </tr>
+                <tr>
+                  <th scope="row">02</th>
+                  <td><select aria-label="第 2 笔测量的组别"><option value="A" selected>A</option><option value="B">B</option></select></td>
+                  <td><input type="number" step="any" value="10.4" aria-label="第 2 笔测量的读数" required /></td>
+                  <td><input type="number" min="0" step="any" value="0.2" aria-label="第 2 笔测量的自由偏移半径" required /></td>
+                  <td><button class="remove-row" type="button" aria-label="移除第 2 笔测量">移除</button></td>
+                </tr>
+                <tr>
+                  <th scope="row">03</th>
+                  <td><select aria-label="第 3 笔测量的组别"><option value="A">A</option><option value="B" selected>B</option></select></td>
+                  <td><input type="number" step="any" value="9" aria-label="第 3 笔测量的读数" required /></td>
+                  <td><input type="number" min="0" step="any" value="0.2" aria-label="第 3 笔测量的自由偏移半径" required /></td>
+                  <td><button class="remove-row" type="button" aria-label="移除第 3 笔测量">移除</button></td>
+                </tr>
+                <tr>
+                  <th scope="row">04</th>
+                  <td><select aria-label="第 4 笔测量的组别"><option value="A">A</option><option value="B" selected>B</option></select></td>
+                  <td><input type="number" step="any" value="9.4" aria-label="第 4 笔测量的读数" required /></td>
+                  <td><input type="number" min="0" step="any" value="0.2" aria-label="第 4 笔测量的自由偏移半径" required /></td>
+                  <td><button class="remove-row" type="button" aria-label="移除第 4 笔测量">移除</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="ledger-footnote"><span class="ledger-glyph" aria-hidden="true">↔</span><p>逐项自由偏移可以分别走向相反端点；共享漂移始终把两组一起推移。</p></div>
+        </section>
+
+        <section class="claims-sheet" aria-label="两个待审计命题">
+          <div class="section-heading">
+            <div class="section-title"><span class="section-index">03</span><h2>同一份账，两个命题。</h2></div>
+          </div>
+          <article class="claim-card difference-card">
+            <div class="claim-heading"><span class="micro-label">CLAIM / 01</span><span class="claim-kind">相对比较</span></div>
+            <h3>A 组均值始终大于 B 组？</h3>
+            <p class="claim-formula">Ā − B̄ &gt; 0</p>
+            <div id="result-difference" class="claim-result" data-state="robust" role="status" aria-live="polite" aria-atomic="true">
+              <p class="result-label">初值示意 · 稳健成立 <span lang="en">robust</span></p>
+              <p class="result-range">[0.6, 1.4]</p>
+              <p>差值的整个允许区间都严格大于零。</p>
+            </div>
+            <p class="claim-note">δ − δ = 0。共同平移改变位置，不改变两组之差。</p>
+            <button id="claim-difference" class="witness-button" type="button" aria-pressed="false" aria-controls="witness-min witness-max">查看差值的极值世界 <span aria-hidden="true">↘</span></button>
+          </article>
+          <article class="claim-card threshold-card">
+            <div class="claim-heading"><span class="micro-label">CLAIM / 02</span><span class="claim-kind">绝对阈值</span></div>
+            <h3>A 组均值始终高于阈值？</h3>
+            <div class="threshold-line">
+              <p class="claim-formula">Ā − τ &gt; 0</p>
+              <label for="threshold">阈值 τ<input id="threshold" name="threshold" type="number" step="any" value="9.5" required /></label>
+            </div>
+            <div id="result-threshold" class="claim-result" data-state="ambiguous" role="status" aria-live="polite" aria-atomic="true">
+              <p class="result-label">初值示意 · 尚不确定 <span lang="en">ambiguous</span></p>
+              <p class="result-range">[−1.5, 2.9]</p>
+              <p>阈值余量跨过零；允许世界中既有成立，也有不成立。</p>
+            </div>
+            <p class="claim-note">阈值不随账本漂移；这里的 δ 会保留下来。</p>
+            <button id="claim-threshold" class="witness-button" type="button" aria-pressed="true" aria-controls="witness-min witness-max">查看阈值的极值世界 <span aria-hidden="true">↘</span></button>
+          </article>
+        </section>
+      </div>
+
+      <section class="worlds-sheet" aria-label="极值与反例世界">
+        <div class="section-heading">
+          <div class="section-title"><span class="section-index">04</span><h2>把边界展开成一个世界。</h2></div>
+          <button id="export-json" class="export-button" type="button" disabled>导出 JSON 证词 ↗</button>
+        </div>
+        <p class="section-copy">上方按钮切换查看目标。两端各是一套可以同时成立的完整赋值，不是拼接互不相容的逐行界限。只有让所选命题不成立的世界，才构成反例。</p>
+        <div class="worlds-grid">
+          <article class="world-card minimum-world">
+            <div class="world-heading"><h3>最小值世界</h3><span class="micro-label">MIN / LOWER WITNESS</span></div>
+            <div id="witness-min" class="world-readout" aria-live="polite" aria-atomic="true">
+              <p class="world-target">静态初值示意 · 目标：Ā − τ</p>
+              <p class="world-value">−1.5 <span>命题不成立 · 反例</span></p>
+              <dl class="world-values">
+                <div><dt>共享 δ</dt><dd>−2</dd></div>
+                <div><dt>A 两项 ε</dt><dd>−0.2 / −0.2</dd></div>
+                <div><dt>B 两项 ε</dt><dd>0 / 0</dd></div>
+                <div><dt>世界 Ā</dt><dd>8</dd></div>
+                <div><dt>世界 B̄</dt><dd>7.2</dd></div>
+                <div><dt>阈值 τ</dt><dd>9.5</dd></div>
+              </dl>
+            </div>
+          </article>
+          <article class="world-card maximum-world">
+            <div class="world-heading"><h3>最大值世界</h3><span class="micro-label">MAX / UPPER WITNESS</span></div>
+            <div id="witness-max" class="world-readout" aria-live="polite" aria-atomic="true">
+              <p class="world-target">静态初值示意 · 目标：Ā − τ</p>
+              <p class="world-value">2.9 <span>命题成立 · 极值见证</span></p>
+              <dl class="world-values">
+                <div><dt>共享 δ</dt><dd>2</dd></div>
+                <div><dt>A 两项 ε</dt><dd>0.2 / 0.2</dd></div>
+                <div><dt>B 两项 ε</dt><dd>0 / 0</dd></div>
+                <div><dt>世界 Ā</dt><dd>12.4</dd></div>
+                <div><dt>世界 B̄</dt><dd>11.2</dd></div>
+                <div><dt>阈值 τ</dt><dd>9.5</dd></div>
+              </dl>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <section id="limits" class="limits-sheet" aria-label="模型限制">
+      <div class="section-title"><span class="section-index">05</span><h2>结论止于这些边界。</h2></div>
+      <div class="limits-grid">
+        <p><strong>这是有界假设，不是概率。</strong>“逐项自由”指各行偏移可分别选取，不赋予统计独立性或分布。这里不计算置信区间，也不因增加测量次数就自动缩小误差界。</p>
+        <p><strong>共同误差只有一个。</strong>模型只包含逐行加性误差与对所有行相同的加性漂移。差值相消以两组各自归一的均值为前提；组间不同漂移、比例误差与其他相关性不在此模型内。</p>
+        <p><strong>“所有”限于写下的世界。</strong>命题使用严格大于；仅触及零也不足以称为始终成立。合成初值和用户假设不能作为真实仪器校准、测量可靠性或工程安全的证明。</p>
+      </div>
+      <p class="documentation-link"><a href="https://github.com/hajimi1214/everone/blob/main/docs/BOUNDARYLEDGER.md" target="_blank" rel="noopener noreferrer">数据来源与模型文档 ↗</a></p>
+    </section>
+  </main>
+
+  <footer class="footer"><span>EVERONE / 边界账本 · Boundary Ledger</span><p>读数有边界，结论也应有。</p><a href="../index.html">返回作品集 ↗</a></footer>
+</body>
+</html>
