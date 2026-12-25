@@ -1,4 +1,4 @@
-const VERSION = '40ece30f8a07';
+const VERSION = '7b61ee430d49';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -182,6 +182,11 @@ const ASSETS = [
   './factorledger/region-view.mjs',
   './factorledger/index.html',
   './factorledger/styles.css',
+  './probeledger/app.mjs',
+  './probeledger/engine.mjs',
+  './probeledger/exposure-view.mjs',
+  './probeledger/index.html',
+  './probeledger/styles.css',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',

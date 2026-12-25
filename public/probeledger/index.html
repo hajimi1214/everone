@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101f32" />
+  <meta name="description" content="探针账本 / Probe Ledger：在未来读数未知时，比较连续全部可行读数下的最坏目标区间宽度。" />
+  <title>探针账本 / Probe Ledger — EVERONE</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">跳到探针比较台</a>
+  <header class="masthead">
+    <a class="home-link" href="../index.html">↖ EVERONE</a>
+    <span class="edition" lang="en">A LOCAL INSTRUMENT / PROBE LEDGER</span>
+    <a href="#limits">模型边界 ↓</a>
+  </header>
+  <main class="desk">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">探针账本 <span lang="en">/ PROBE LEDGER</span></p>
+        <h1 id="page-title">读得更准，<br />不一定<span>问对了方向。</span></h1>
+        <p class="standfirst">下一条测量，真的能让结论稳健吗？读数还没得到，先看每一种测法在最坏情况下，会留下多宽的答案。</p>
+      </div>
+      <aside class="blueprint-note" aria-label="事前比较原则">
+        <span class="micro-label">DESIGN NOTE / 01</span>
+        <p class="minimax-mark" aria-hidden="true">min <span>max</span></p>
+        <p>先走遍可能的读数，<br />再比较最坏的余量。</p>
+        <p class="note-foot">更窄的区间 ≠ 必然锁定真假</p>
+      </aside>
+    </section>
+    <div class="provenance"><span class="status-dot" aria-hidden="true"></span><p id="source-state" role="status" aria-live="polite">合成模型 / 声明假设 · 等待本地分析。默认误差均非真实传感器规格。</p><span class="local-tag">仅在本机</span></div>
+    <noscript><p class="error-message">JavaScript 未启用，计算尚未运行。候选排名、条件区间与图形均不可用，不能据此认定任何命题成立。</p></noscript>
+    <p id="error-message" class="error-message" role="alert" hidden></p>
+
+    <div id="workspace" class="workspace">
+      <section class="baseline-sheet" aria-labelledby="target-title">
+        <div class="section-heading">
+          <div><p class="section-index">01 / THE QUESTION</p><h2 id="target-title">先确定，要缩小哪个答案。</h2></div>
+          <label class="target-picker" for="claim-target"><span>比较目标</span><select id="claim-target"><option value="difference">组间差 A−B / difference</option><option value="threshold">阈值差 A−阈值 / threshold</option></select></label>
+        </div>
+        <div class="baseline-grid">
+          <div class="target-copy">
+            <p id="target-summary">同一份基础账本，目标不同，有用的测量方向也会改变。候选排名比较的是新读数尚未知时，目标区间的最坏剩余宽度。</p>
+            <p class="formula" aria-label="新读数等于测量方向作用于共享因子，再加有界噪声">y = a·z + n <span>|n| ≤ error</span></p>
+            <p id="factor-note" class="small-note">z = (offset, slope)。候选只测共享因子，各条原始测量的自由偏移仍留在账本里。</p>
+          </div>
+          <div id="base-interval" class="base-interval" aria-label="测量前的基线目标区间"><p class="micro-label">BEFORE MEASURING / 基线</p><div id="baseline-result" role="status" aria-live="polite" aria-atomic="true"><p class="empty-state">等待计算当前目标的基线区间。</p></div></div>
+        </div>
+      </section>
+
+      <section class="comparison-sheet" aria-labelledby="comparison-title">
+        <div class="section-heading"><div><p class="section-index">02 / BEFORE THE READING</p><h2 id="comparison-title">结果未知，先比最坏。</h2></div><span class="section-tag" lang="en">CONTINUOUS MINIMAX</span></div>
+        <p id="ranking-note" class="ranking-note">对每个候选，取连续全部可行读数中的最大目标区间宽度，再按此宽度从小到大排序；并列按候选 ID 排列。调整假设读数只改变条件展示，不改变事前排名。排名不承诺锁定命题真假。</p>
+        <div class="comparison-grid">
+          <section class="candidates-panel card" aria-labelledby="candidates-title">
+            <div class="card-heading"><div><p class="micro-label">THE CANDIDATES</p><h3 id="candidates-title">候选测量方向</h3></div><span class="card-symbol" aria-hidden="true">↗</span></div>
+            <p class="section-copy">默认四种合成测法：slope ±0.1、offset ±0.05、reference 方向 ±0.01、slope ±2。± 表示声明的噪声半宽。</p>
+            <div id="candidate-list" class="candidate-list" role="group" aria-label="按事前最坏剩余宽度排列的固定候选" aria-describedby="ranking-note"><p class="empty-state">等待计算可行读数、最坏宽度与见证。</p></div>
+            <p class="panel-footnote">精度是噪声的界限；方向决定它能约束什么。候选列表由当前完整模型提供。</p>
+          </section>
+          <div class="exploration-stack">
+            <figure class="envelope-card card" aria-labelledby="envelope-title" aria-describedby="envelope-help">
+              <div class="card-heading"><div><p class="micro-label">ALL POSSIBLE READINGS</p><h3 id="envelope-title">每个读数，会留下什么？</h3></div><span class="axis-tag" aria-hidden="true">y ↔</span></div>
+              <p id="envelope-help" class="section-copy">横轴是测量可能读数，纵轴是条件目标差值。上下包络之间，保留该读数允许的目标区间；竖线标出当前假设与最坏读数。</p>
+              <div class="plot-scroll" role="region" tabindex="0" aria-label="连续读数与目标区间包络图，窄屏可在图内横向滚动"><svg id="goal-plot" viewBox="0 0 720 320" role="img" aria-label="测量可能读数与目标区间上下包络，等待计算" preserveAspectRatio="xMidYMid meet"><title>连续可行读数下的目标区间包络</title><desc>分析后显示上下包络、最坏读数与当前假设读数。当前尚未计算。</desc><text x="360" y="154" text-anchor="middle" class="plot-placeholder">等待连续读数分析</text><text x="360" y="181" text-anchor="middle" class="plot-placeholder-detail">图形用于展示，计算不按网格枚举</text></svg></div>
+              <figcaption class="plot-caption"><div class="plot-legend" aria-label="图例"><span><i class="legend-envelope" aria-hidden="true"></i>条件目标区间</span><span><i class="legend-current" aria-hidden="true"></i>当前假设读数</span><span><i class="legend-worst" aria-hidden="true"></i>最坏读数</span></div><p>↔ 窄屏在图内横向滑动。临界点连接连续包络；图上像素为近似，区间宽度不代表概率。</p></figcaption>
+            </figure>
+            <section class="reading-card card" aria-labelledby="reading-title">
+              <div class="card-heading"><div><p class="micro-label">A CONDITIONAL LOOK</p><h3 id="reading-title">假设未来读到……</h3></div><span class="hypothesis-tag">假设，非观测</span></div>
+              <p class="section-copy">选一个可行读数，查看它对应的条件区间。这里没有接入仪器，也没有产生新观测。</p>
+              <div class="reading-controls"><label class="number-control" for="reading-input"><span>假设读数 y</span><input id="reading-input" type="number" step="any" inputmode="decimal" required disabled aria-describedby="reading-status" /></label><button id="reset-reading-button" class="secondary-button" type="button" disabled>查看最坏读数</button></div>
+              <label class="range-label" for="reading-range">在当前候选的连续可行区间内移动</label>
+              <input id="reading-range" type="range" min="0" max="1" step="any" disabled aria-describedby="reading-status" />
+              <p id="reading-status" class="reading-status" role="status" aria-live="polite">等待候选分析后设置可行区间；尚未应用任何假设读数。</p>
+              <div id="candidate-detail" class="candidate-detail" aria-live="polite" aria-atomic="true"><p class="empty-state">当前条件结果将在这里展开；它不参与事前排名。</p></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="local-tools card" aria-labelledby="tools-title">
+        <div class="tools-copy"><p class="section-index">03 / KEEP THE LEDGER</p><h2 id="tools-title">把这一份假设，带走或换入。</h2><p id="import-help">只在本机读取和计算。JSON 可导入自定基础模型 baseModel 与最多 8 种候选；完整验证后才替换，失败保留旧实验。导出的证词包含完整模型，可再次导入，作为后续模型的种子。</p></div>
+        <div class="tool-actions"><div class="file-control"><label for="import-json">导入完整模型 / JSON 证词</label><input id="import-json" type="file" accept=".json,application/json" aria-describedby="import-help" /></div><div class="tool-buttons"><button id="export-json" class="primary-button" type="button" disabled>导出 JSON 证词 ↗</button><button id="reset-model" class="secondary-button" type="button">恢复合成默认模型</button></div><p class="small-note">恢复默认会替换当前实验；如需保留，请先导出。无上传、无账户。</p></div>
+      </section>
+    </div>
+
+    <section id="limits" class="limits-sheet" aria-labelledby="limits-title">
+      <div class="section-heading"><div><p class="section-index">04 / MODEL BOUNDARY</p><h2 id="limits-title">只回答，写进模型的那个问题。</h2></div><span class="section-tag" lang="en">BOUNDED ≠ DISCRETE</span></div>
+      <p id="model-note" class="model-note">事前读数未知：y = a·z + n，|n| ≤ error。每个候选比较全部连续可行读数下的最坏目标区间宽度，minimax 选择其中最小者，不承诺锁定命题真假。所有允许世界均在声明的有限范围内连续变化；计算不按网格枚举，图形仅为可视化。</p>
+      <div class="limits-grid"><p><strong>有限范围，连续世界。</strong>共享因子、读数与噪声均可在允许范围内连续取值。只有候选测量列表是有限的；不是从几种有利读数里挑答案。</p><p><strong>声明误差，非真实规格。</strong>默认值全部合成，没有概率分布、置信水平或观测推断。这里只比较单次标量测量，不提供真实传感器建议。</p><p><strong>最坏更窄，仍可能跨零。</strong>评价对象是区间宽度，不是真假锁定率。命题是否成立，只能在同一完整模型与所查看读数的条件下另行判断。</p></div>
+      <div class="limits-footer"><span>本地模块 · 无外部运行资源 · 文档前往 GitHub</span><a href="https://github.com/hajimi1214/everone/blob/main/docs/PROBELEDGER.md" target="_blank" rel="noopener noreferrer">模型、连续算法与数据说明 ↗</a></div>
+    </section>
+  </main>
+  <footer class="footer"><span>EVERONE / 探针账本 · Probe Ledger</span><p>测得精细之前，先问方向。</p><a href="../index.html">返回作品集 ↗</a></footer>
+</body>
+</html>

@@ -287,6 +287,12 @@ See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOUR
 
 共因把一个共享偏移扩展为两个带载荷的共享因子，并用线性校准条带裁剪矩形世界。页面同时展示 A−B 与 A−阈值的可行区间、二维共同因子多边形和完整极值赋值；空的联合区域不会被误判为“所有世界都成立”。这是精确的合成有界模型，不是校准认证或概率不确定度工具。
 
+## 探针账本 / Probe Ledger — 读得更准，不一定问对了方向
+
+**[打开探针账本](https://hajimi1214.github.io/everone/probeledger/index.html)** · [连续读数 minimax 与同读数世界](docs/PROBELEDGER.md)
+
+读数还没得到时，比较哪一个候选测量能留下最窄的最坏目标区间。它将二维联合因子域投影成读数—目标包络，用精确有理临界点覆盖全部连续可行读数，并给出同一读数允许的上下界世界。默认更精密的参考测量对 A−B 没有最坏宽度收益，较粗的斜率测量却将宽度从 2.8 降至 1；换成阈值目标，最佳方向随之改变。支持本地 JSON 导入与完整证词导出，不把假设读数当真实观测、不声称概率收益或仪器认证。
+
 ## 交错 / Interleave — 加几条顺序，才能让每条调度守恒？
 
 **[打开交错](https://hajimi1214.github.io/everone/interleave/index.html)** · [固定解释器与约束边界](docs/INTERLEAVE.md)

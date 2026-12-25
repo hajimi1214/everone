@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot / 探针账本 · Probe Ledger
+
+**探针账本 / Probe Ledger** is a local ex-ante measurement-design instrument at `public/probeledger/index.html`. It takes the exact two-factor feasible polygon from Factor Ledger, projects every continuous feasible future reading and target value, adds a horizontal bounded-noise segment, and ranks a finite candidate list by the largest conditional target width over all feasible readings. The default A−B ranking is slope `1`, offset `1.8`, and reference/noisy-slope `2.8`; switching to A−9.5 makes reference `0.42` the best candidate. Conditional results include exact rational bounds and two complete same-reading worlds. Imports validate before replacement; failed imports and invalid readings preserve the last valid experiment and disable stale exports.
+
+Focused Probe Ledger tests pass **15/15**; combined Probe + offline tests pass **35/35**. Local Chrome verifies default and threshold rankings, exact worst-readout initialization, failed-read preservation, zero console errors and no document overflow at 320px. The shell manifest now includes all five Probe Ledger assets; shell fingerprint is `7b61ee430d49`. A separate research note at `research/probeledger/minimax-direction.md` derives and tests a possible next direction: under an explicit `||a||₁ ≤ 1` budget and direction-independent noise, 32 exact primal/dual cases plus 24 seeded cases found no counterexample to the continuous-direction box formula. Commit and hosted verification remain the next release boundary.
+
 ## Resume snapshot / 交错 · Interleave
 
 **交错 / Interleave** is a local finite execution desk at public/interleave/index.html. It enumerates all 20 shuffles of two read/check/write threads starting with balance 1; 18 report two successes but finish at balance 0, violating balance + successes = 1. Replay includes each private read/check value and every before/after state. The 18 possible directed cross-thread ordering edges are all checked: exactly A.write < B.read and B.write < A.read repair every remaining trace with one edge, each retaining one safe schedule. Zero edges retain failures, proving one-edge minimality in this fixed candidate family; empty retained sets never count as a repair.
