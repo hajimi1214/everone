@@ -1,6 +1,7 @@
 import { conditionProbe, conditionProbePair, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
 import { renderProbeEnvelope } from './exposure-view.mjs';
 import { renderNoiseRegion } from './noise-view.mjs';
+import { renderReadingRegion } from './reading-view.mjs';
 
 const element = (id) => document.getElementById(id);
 const sourceStatement = '合成数据 / 用户假设，不是实际测量或传感器建议。';
@@ -219,9 +220,15 @@ function renderPairResult(result) {
   noiseSvg.id = 'pair-noise-plot';
   renderNoiseRegion(noiseSvg, result);
   noiseFigure.append(noiseSvg, node('figcaption', '这是单个世界的允许噪声域 N，不是差分域 2N。两轴分别除以各自半宽：形状可比较，图上面积不是概率，也不比较两条通道的实际误差大小。零半宽通道固定在 0。'));
+  const readingFigure = node('figure', undefined, 'pair-reading-figure');
+  readingFigure.append(node('h3', '两条测量可能读出哪些组合？'));
+  const readingSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  readingSvg.id = 'pair-reading-plot';
+  renderReadingRegion(readingSvg, result);
+  readingFigure.append(readingSvg, node('figcaption', '填充区域是整份基础模型与联合噪声允许的未来读数对，不是噪声本身、概率或抽样轨迹；环点是 minimax 世界共同允许的一对假设读数。联合模型允许的边界按精确有理数计算，绘图仅供辨认。'));
   const worlds = node('div', undefined, 'pair-worlds');
   worlds.append(witnessContent(result.worldMin, '查看同读数下的最小目标世界'), witnessContent(result.worldMax, '查看同读数下的最大目标世界'));
-  element('pair-result').replaceChildren(summary, noiseFigure, worlds);
+  element('pair-result').replaceChildren(summary, noiseFigure, readingFigure, worlds);
 }
 
 function evaluatePair() {
@@ -265,10 +272,18 @@ function renderPairCondition(result) {
   const readings = result.commonReadings.map(reading => scalarText(reading)).join('，');
   summary.append(node('h3', '当前假设双读数：(' + readings + ')'));
   summary.append(node('p', '精确读数：(' + result.commonReadings.map(reading => fractionText(reading.exact)).join('，') + ')'));
+  const readingFigure = node('figure', undefined, 'pair-reading-figure');
+  readingFigure.append(node('h3', '这对假设读数，与可达区域相对在哪？'));
+  const readingSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  readingSvg.id = 'pair-condition-reading-plot';
+  renderReadingRegion(readingSvg, result, result.commonReadings);
+  readingFigure.append(readingSvg, node('figcaption', result.status === 'ready'
+    ? '环点落在允许域内；目标区间来自完整精确交集。'
+    : '环点位于共同可达域之外。二维图只帮助看见矛盾的方向；精确联合可行性判定由线性不等式计算，不依赖图形像素。'));
   if (result.status !== 'ready') {
     summary.append(node('p', '没有共同可行世界。', 'claim-interval'),
       node('p', '当前基础账本、测量方向、联合噪声假设和这对读数不兼容；未生成区间或极值世界。不能仅凭这个结果认定哪条假设有误。'));
-    element('pair-condition-result').replaceChildren(summary);
+    element('pair-condition-result').replaceChildren(summary, readingFigure);
     return;
   }
   const range = node('p', '条件目标区间：' + intervalText(result.interval), 'claim-interval');
@@ -288,7 +303,7 @@ function renderPairCondition(result) {
   figure.append(svg, node('figcaption', '同一个单世界允许域 N，标记现在属于当前双读数的条件极值世界，不是上方事前最坏读数的证词。各轴按通道半宽归一化；面积不是概率。'));
   const worlds = node('div', undefined, 'pair-worlds');
   worlds.append(witnessContent(result.worldMin, '查看此双读数下的最小目标世界'), witnessContent(result.worldMax, '查看此双读数下的最大目标世界'));
-  element('pair-condition-result').replaceChildren(summary, figure, worlds);
+  element('pair-condition-result').replaceChildren(summary, figure, readingFigure, worlds);
 }
 
 function conditionPairReading() {

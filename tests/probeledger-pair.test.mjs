@@ -108,7 +108,7 @@ function verifyPair(source, firstId, secondId, result) {
 test('default difference slope plus offset has width 1, common readings 0 and 1, and no second gain', () => {
   const source = defaultProbeLedger();
   const result = evaluateProbePair(source, 'slope', 'offset');
-  assert.deepEqual(Object.keys(result), ['status', 'model', 'target', 'firstCandidate', 'secondCandidate', 'baseWidth', 'firstOnlyWidth', 'secondOnlyWidth', 'pairWidth', 'firstReduction', 'secondReduction', 'baselineReduction', 'commonReadings', 'worldMin', 'worldMax', 'noiseRegion']);
+  assert.deepEqual(Object.keys(result), ['status', 'model', 'target', 'firstCandidate', 'secondCandidate', 'baseWidth', 'firstOnlyWidth', 'secondOnlyWidth', 'pairWidth', 'firstReduction', 'secondReduction', 'baselineReduction', 'commonReadings', 'worldMin', 'worldMax', 'noiseRegion', 'readingRegion']);
   assert.deepEqual(result.baseWidth.exact, { numerator: '14', denominator: '5' });
   assert.deepEqual(result.firstOnlyWidth, { value: 1, exact: { numerator: '1', denominator: '1' } });
   assert.deepEqual(result.secondOnlyWidth, { value: 1.8, exact: { numerator: '9', denominator: '5' } });

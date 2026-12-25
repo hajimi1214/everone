@@ -530,6 +530,16 @@ function couplingNoiseRegion(firstWidth, secondWidth, noiseCoupling, sharedFract
   }, [fraction(0n), fraction(0n)])));
 }
 
+function pairedReadingRegion(prepared, firstCandidate, secondCandidate, noiseVertices) {
+  if (prepared.base.status !== 'ready' || !prepared.vertices.length) return [];
+  const firstNormal = pairCandidateNormal(prepared, firstCandidate);
+  const secondNormal = pairCandidateNormal(prepared, secondCandidate);
+  const projected = coordinateHull(prepared.vertices.map(vertex => [dot(firstNormal, vertex), dot(secondNormal, vertex)]));
+  return coordinateHull(projected.flatMap(readings => noiseVertices.map(noise => [
+    add(readings[0], noise[0]), add(readings[1], noise[1])
+  ]))).map(point => ({ first: scalar(point[0]), second: scalar(point[1]) }));
+}
+
 function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings, noiseCoupling, sharedFraction) {
   const assignments = prepared.rows.map(row => {
     const sign = row.group === 'A' ? 1 : prepared.model.target === 'difference' ? -1 : 0;
@@ -652,11 +662,12 @@ function prepareProbePair(source, firstCandidateId, secondCandidateId, options) 
   const candidates = [firstCandidate, secondCandidate].map(candidate => ({ ...structuredClone(candidate), exactError: exact(exactError(candidate)) }));
   const noiseVertices = couplingNoiseRegion(exactError(firstCandidate), exactError(secondCandidate), noiseCoupling, sharedFraction);
   const noiseRegion = noiseVertices.map(point => ({ first: scalar(point[0]), second: scalar(point[1]) }));
-  return { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseVertices, noiseRegion };
+  const readingRegion = pairedReadingRegion(prepared, firstCandidate, secondCandidate, noiseVertices);
+  return { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseVertices, noiseRegion, readingRegion };
 }
 
 export function evaluateProbePair(source, firstCandidateId, secondCandidateId, options = undefined) {
-  const { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseRegion } = prepareProbePair(source, firstCandidateId, secondCandidateId, options);
+  const { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseRegion, readingRegion } = prepareProbePair(source, firstCandidateId, secondCandidateId, options);
   const includeCoupling = options !== undefined;
   if (prepared.base.status !== 'ready' || !prepared.vertices.length) {
     const result = {
@@ -665,6 +676,7 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId, o
       commonReadings: [], worldMin: null, worldMax: null
     };
     result.noiseRegion = noiseRegion;
+    result.readingRegion = readingRegion;
     if (includeCoupling) { result.noiseCoupling = noiseCoupling; result.sharedFraction = scalar(sharedFraction); }
     return result;
   }
@@ -704,6 +716,7 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId, o
     commonReadings, worldMin, worldMax
   };
   result.noiseRegion = noiseRegion;
+  result.readingRegion = readingRegion;
   if (includeCoupling) { result.noiseCoupling = noiseCoupling; result.sharedFraction = scalar(sharedFraction); }
   return result;
 }
@@ -738,13 +751,13 @@ function noiseRegionHalfPlanes(vertices) {
 }
 
 export function conditionProbePair(source, firstCandidateId, secondCandidateId, firstReading, secondReading, options = undefined) {
-  const { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseVertices, noiseRegion } = prepareProbePair(source, firstCandidateId, secondCandidateId, options);
+  const { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseVertices, noiseRegion, readingRegion } = prepareProbePair(source, firstCandidateId, secondCandidateId, options);
   const readings = [readReading(firstReading), readReading(secondReading)];
   const commonReadings = readings.map(scalar);
   const result = {
     status: 'infeasible', model: prepared.model, target: prepared.model.target,
     firstCandidate: candidates[0], secondCandidate: candidates[1], noiseCoupling, sharedFraction: scalar(sharedFraction),
-    noiseRegion, commonReadings, factorRegion: [], interval: null, width: null, worldMin: null, worldMax: null
+    noiseRegion, readingRegion, commonReadings, factorRegion: [], interval: null, width: null, worldMin: null, worldMax: null
   };
   const firstNormal = pairCandidateNormal(prepared, firstCandidate);
   const secondNormal = pairCandidateNormal(prepared, secondCandidate);

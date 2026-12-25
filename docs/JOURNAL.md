@@ -2,7 +2,7 @@
 
 ## Resume snapshot / 探针账本 · Probe Ledger
 
-双读数条件化已经落地：核心以声明的联合噪声多边形精确裁剪两条 strip，保留点/线退化，生成完整目标区间和同读数极值世界；逐条可行却联合不相容时不产生伪证词。默认 threshold 中读数 offset=`1.2`、slope=`0.2` 在独立噪声下精确得到 `[1.7,2.1]`、宽度 `0.4`；在完全反相关下不相容。focused Probe Ledger 通过 **50/50**，工作区通过 **920/920**。本地 Chrome 实验覆盖 320px 和桌面、条件图形/见证及实际 JSON 证词导出，无溢出或 console error。当前 shell fingerprint 为 `ac232de52476`。该结果是合成假设的条件推演，不是现场读数。
+双读数条件化已经落地：核心以声明的联合噪声多边形精确裁剪两条 strip，保留点/线退化，生成完整目标区间和同读数极值世界；逐条可行却联合不相容时不产生伪证词。默认 threshold 中读数 offset=`1.2`、slope=`0.2` 在独立噪声下精确得到 `[1.7,2.1]`、宽度 `0.4`；在完全反相关下不相容。**新的读数空间**直接构造 `R=projection(P)⊕N`，显示全部允许的未来双读数以及条件点在域内/外的位置；锚点和域顶点都保留有理数精确值。Probe Ledger suites **58/58** 通过；全工作区 **928/928** 通过。本地 Chrome 已检查 320px 与桌面上相容域和外部读数点，无横向溢出或 console error。当前 shell fingerprint 为 `8f22f99dda8d`。模型是声明假设而非真实测量，图面位置是可视化，不是采样或概率证据。
 
 **探针账本 / Probe Ledger** is a local ex-ante measurement-design instrument at `public/probeledger/index.html`. It takes the exact two-factor feasible polygon from Factor Ledger, projects every continuous feasible future reading and target value, adds a horizontal bounded-noise segment, and ranks a finite candidate list by the largest conditional target width over all feasible readings. The default A−B ranking is slope `1`, offset `1.8`, and reference/noisy-slope `2.8`; switching to A−9.5 makes reference `0.42` the best candidate. Conditional results include exact rational bounds and two complete same-reading worlds. Imports validate before replacement; failed imports and invalid readings preserve the last valid experiment and disable stale exports.
 

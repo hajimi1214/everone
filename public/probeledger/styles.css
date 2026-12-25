@@ -279,9 +279,13 @@ input[type="file"]::file-selector-button:hover { border-color: var(--yellow); }
 .pair-worlds .conditional-witness { min-width: 0; margin: 0; padding: 0 10px; border: 1px solid var(--line); background: var(--sheet); }
 .pair-worlds summary { min-height: 44px; padding: 12px 0; }
 .pair-noise-figure { min-width: 0; margin: 0; border: 1px solid #8da1ac; background: #102235; }
+.pair-reading-figure { min-width: 0; margin: 0; border: 1px solid #8da1ac; background: #102235; }
 .pair-noise-figure h3 { margin: 16px 18px 0; color: #e8f0f3; font-size: 15px; }
+.pair-reading-figure h3 { margin: 16px 18px 0; color: #e8f0f3; font-size: 15px; }
 .pair-noise-figure svg { display: block; width: 100%; height: auto; font-family: var(--mono); }
+.pair-reading-figure svg { display: block; width: 100%; height: auto; font-family: var(--mono); }
 .pair-noise-figure figcaption { padding: 12px 16px; border-top: 1px solid #395160; color: #c4d2da; font-size: 11px; line-height: 1.85; }
+.pair-reading-figure figcaption { padding: 12px 16px; border-top: 1px solid #395160; color: #c4d2da; font-size: 11px; line-height: 1.85; }
 .pair-result > .pair-worlds { grid-column: 1 / -1; }
 .pair-conditioning { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .pair-conditioning > h3 { margin: 8px 0 12px; font-size: 22px; }

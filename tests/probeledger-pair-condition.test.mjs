@@ -91,6 +91,7 @@ test('worst ex-ante common readings reproduce pair width and both exact target e
   const condition = conditionProbePair(source, 'slope', 'offset', pair.commonReadings[0].exact, pair.commonReadings[1].exact, { noiseCoupling: 'independent' });
   assert.equal(condition.status, 'ready');
   assert.deepEqual(condition.commonReadings, pair.commonReadings);
+  assert.deepEqual(condition.readingRegion, pair.readingRegion);
   assert.deepEqual(condition.width, pair.pairWidth);
   assert.deepEqual(condition.interval.exact, {
     min: condition.worldMin.exactTargetValue,
