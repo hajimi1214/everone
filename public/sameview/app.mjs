@@ -1,9 +1,12 @@
 import { LIMITS, anchorDeviation, cloneScene, makeDemoScene, meanParallax, projectPoint, validateScene } from './engine.mjs';
+import { exportWireOBJ } from './obj.mjs';
+import { createProfileStudio } from './studio.mjs';
 
 const nodes = Object.fromEntries([
   'anchor-canvas', 'parallax-canvas', 'draw-button', 'clear-button', 'demo-button', 'flatten-button', 'camera-offset',
   'camera-value', 'depth-input', 'depth-value', 'selection-label', 'point-count', 'anchor-error', 'parallax-value',
-  'feedback', 'export-button', 'import-button', 'import-file'
+  'scene-description',
+  'feedback', 'export-button', 'obj-button', 'import-button', 'import-file'
 ].map(id => [id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()), document.getElementById(id)]));
 
 let scene = makeDemoScene();
@@ -246,12 +249,14 @@ nodes.depthInput.addEventListener('input', () => {
 nodes.clearButton.addEventListener('click', () => {
   scene.strokes = [];
   selected = { strokeIndex: -1, pointIndex: -1 };
+  nodes.sceneDescription.textContent = '两台平行相机分别显示同一组用户指定的线框。当前为空；可以重新画线，或在下方反求一条新的空间曲线。';
   nodes.feedback.textContent = '画布已清空；现在可以用画笔创建自己的投影雕塑。';
   render();
 });
 
 nodes.demoButton.addEventListener('click', () => {
   scene = makeDemoScene();
+  nodes.sceneDescription.textContent = '左边的相机固定在 x=0。右边的相机只沿 x 轴平移，光轴保持平行。默认的两笔在左边交叉；它们的深度差足够大，右边会变成两条不相交的短线。';
   selected = { strokeIndex: 0, pointIndex: 0 };
   drawing = false;
   nodes.drawButton.textContent = '画一笔';
@@ -266,17 +271,25 @@ nodes.flattenButton.addEventListener('click', () => {
   render();
 });
 
-nodes.exportButton.addEventListener('click', () => {
-  const payload = { format: 'everone-sameview', ...cloneScene(scene), limits: 'Normalized perspective rays; this is a line-wire projection sculpture, not a recovered real-world object.' };
-  const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+function downloadFile(contents, type, filename) {
+  const blob = new Blob([contents], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'everone-sameview.json';
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+nodes.exportButton.addEventListener('click', () => {
+  const payload = { format: 'everone-sameview', ...cloneScene(scene), limits: 'Normalized perspective rays; this is a line-wire projection sculpture, not a recovered real-world object.' };
+  downloadFile(JSON.stringify(payload, null, 2) + '\n', 'application/json;charset=utf-8', 'everone-sameview.json');
+});
+
+nodes.objButton.addEventListener('click', () => {
+  downloadFile(exportWireOBJ(scene), 'text/plain;charset=utf-8', 'everone-sameview.obj');
 });
 
 nodes.importButton.addEventListener('click', () => nodes.importFile.click());
@@ -289,6 +302,7 @@ nodes.importFile.addEventListener('change', async () => {
     if (decoded.format !== 'everone-sameview') throw new TypeError('文件不是同景导出的证词。');
     const candidate = validateScene(decoded);
     scene = candidate;
+    nodes.sceneDescription.textContent = '已导入 ' + candidate.strokes.length + ' 笔有界线框。两台相机保持平行；从 JSON 恢复的深度和基线都可以继续编辑。';
     selected = { strokeIndex: 0, pointIndex: 0 };
     drawing = false;
     nodes.drawButton.setAttribute('aria-pressed', 'false');
@@ -312,5 +326,18 @@ const resizeObserver = new ResizeObserver(() => {
 });
 resizeObserver.observe(nodes.anchorCanvas);
 resizeObserver.observe(nodes.parallaxCanvas);
+
+createProfileStudio(candidate => {
+  scene = candidate;
+  nodes.sceneDescription.textContent = '双图反求线已放入上方：两台相机分别对准刚才编辑的轮廓。移动相机或修改深度会改变目标侧视图。';
+  selected = { strokeIndex: 0, pointIndex: 0 };
+  drawing = false;
+  activePointer = null;
+  activeStroke = -1;
+  nodes.drawButton.setAttribute('aria-pressed', 'false');
+  nodes.drawButton.textContent = '画一笔';
+  nodes.feedback.textContent = '双图反求已放入：当前两相机分别显示两条目标折线。改变观察基线可看见它们之间的过渡；再改深度将不再保持第二目标图。';
+  render();
+});
 
 render();

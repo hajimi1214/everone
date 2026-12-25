@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#e9eee9" />
-  <meta name="description" content="在一张固定的锚定视图里改动点的深度，再平移相机看见同一幅投影背后的线框视差。" />
+  <meta name="description" content="直接编辑一幅锚定图和一幅侧移图，反求能产生它们的可行线框，并验证全段投影。" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
   <script type="module" src="./app.mjs"></script>
@@ -15,13 +15,13 @@
   <header class="topbar"><a class="brand" href="../index.html">EVERONE <span>KEEP THE IMAGE · MOVE THE DEPTH</span></a><a href="#limits">数学与边界 ↘</a></header>
   <main>
     <section class="intro" aria-labelledby="title">
-      <div><p class="eyebrow">SAME VIEW · A PROJECTION SCULPTURE</p><h1 id="title">同景<span>。</span><small>正面不动。<br />侧移时，谁躲在后面？</small></h1></div>
-      <div class="intro-copy"><p>一张透视图里，一个点只能落在一条相机射线上。你可以沿着这条射线推远或拉近它，锚定相机投影坐标不变；换到旁边的相机，深度差就变成视差。</p><p>这不是从一张图片恢复真实 3D。它是一块由你指定深度的<strong>投影雕塑</strong>：自己画线、把点放到不同深度，再亲手移动观察位置。</p></div>
+      <div><p class="eyebrow">SAME VIEW · TWO VIEWS INTO ONE LINE</p><h1 id="title">同景<span>。</span><small>两张线图，<br />能是同一条空间线吗？</small></h1></div>
+      <div class="intro-copy"><p>两幅轮廓的控制点不需要等高、也不需要一一对应。连接它们共同的所有高度断点，精确比较每段的视差，反求一个深度受限的三维折线。</p><p>这不是从一张照片恢复真实物体。它是一个<strong>双投影线框反求实验</strong>：编辑两个目标视图，判断它们能否由同一条用户指定线段组成。把线放入上方后，再改变视角确认。</p></div>
     </section>
-    <p class="startup">一张图允许许多深度摆法；先挑一个点，试着只改深度。</p>
+    <p class="startup">先从两幅想要的线图反求；深度控制保留为上方的手工空间编辑。</p>
     <section id="instrument" class="instrument" aria-labelledby="instrument-title">
-      <div class="section-head"><div><p class="eyebrow">01 / THE SAME PROJECTED POINTS</p><h2 id="instrument-title">左右两眼，看同一组线。</h2></div><span class="source-state">局部画布 · 不上传</span></div>
-      <p class="section-copy">左边的相机固定在 x=0。右边的相机只沿 x 轴平移，光轴保持平行。默认的两笔在左边交叉；它们的深度差足够大，右边会变成两条不相交的短线。</p>
+      <div class="section-head"><div><p class="eyebrow">01 / PLACE · OBSERVE · REVISE</p><h2 id="instrument-title">左右两眼，看同一组线。</h2></div><span class="source-state">局部画布 · 不上传</span></div>
+      <p class="section-copy" id="scene-description">左边的相机固定在 x=0。右边的相机只沿 x 轴平移，光轴保持平行。默认的两笔在左边交叉；它们的深度差足够大，右边会变成两条不相交的短线。</p>
       <div class="controls">
         <button id="draw-button" type="button" aria-pressed="false">画一笔</button>
         <button id="clear-button" type="button">清空线条</button>
@@ -50,16 +50,28 @@
         <label class="slider-control camera-control" for="camera-offset"><span><strong>第二相机侧移</strong><small>水平基线 / camera baseline</small></span><input id="camera-offset" type="range" min="0" max="1.45" step="0.01" value="1.3" /><b><span id="camera-value">—</span></b></label>
       </div>
       <p id="feedback" class="feedback" role="status">两条交叉线在锚定视图相遇；默认侧移后会变成两条不相交的线。点选锚定视图中的圆点，或用画笔添加自己的线。</p>
-      <div class="file-actions"><button id="export-button" type="button">导出当前投影雕塑 JSON ↗</button><button id="import-button" type="button">导入本机 JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
+      <div class="file-actions"><button id="export-button" type="button">导出当前投影雕塑 JSON ↗</button><button id="obj-button" type="button">导出空间线框 OBJ ↗</button><button id="import-button" type="button">导入本机 JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
+      <p class="view-note">OBJ 只有空间顶点与折线，不含相机、面、线径或实体；不是可直接打印的模型。JSON 保留相机和可继续编辑的场景。</p>
+    </section>
+    <section id="profile-studio" class="instrument" aria-labelledby="profile-title">
+      <div class="section-head"><div><p class="eyebrow">02 / TWO DRAWINGS · ONE SPATIAL CURVE</p><h2 id="profile-title">先画两个愿望。</h2></div><span class="source-state">反求线框 / inverse authoring</span></div>
+      <p class="section-copy">不猜深度，直接编辑两个视图里的目标折线。左右拖动控制点；点击空白处插入点。两图必须从同一高度走到同一高度，中途不能上下折返。反求将合并两图所有高度断点，不把复杂一边偷偷简化。</p>
+      <div class="view-grid">
+        <figure class="view-panel"><figcaption><span><strong>想要的锚定视图</strong><small>target A / x=0</small></span><b>拖点改变轮廓</b></figcaption><canvas id="profile-anchor" role="img" aria-label="锚定目标折线编辑器；也可通过下方数字框修改选中点的 u 和 v。"></canvas><div class="profile-tools"><label>控制点<select id="profile-anchor-select"></select></label><label>水平位置 u<input id="profile-anchor-u" type="number" min="-3" max="3" step="any" /></label><label>高度 v<input id="profile-anchor-v" type="number" min="-3" max="3" step="any" /></label><button id="profile-anchor-add" type="button">插入中点</button><button id="profile-anchor-remove" type="button">删除点</button></div></figure>
+        <figure class="view-panel"><figcaption><span><strong>想要的侧移视图</strong><small>target B / x=b</small></span><b>同高配对，不是等序号配对</b></figcaption><canvas id="profile-side" role="img" aria-label="侧移目标折线编辑器；也可通过下方数字框修改选中点的 u 和 v。"></canvas><div class="profile-tools"><label>控制点<select id="profile-side-select"></select></label><label>水平位置 u<input id="profile-side-u" type="number" min="-3" max="3" step="any" /></label><label>高度 v<input id="profile-side-v" type="number" min="-3" max="3" step="any" /></label><button id="profile-side-add" type="button">插入中点</button><button id="profile-side-remove" type="button">删除点</button></div></figure>
+      </div>
+      <div class="profile-actions"><label>设计相机基线 b<input id="profile-baseline" type="number" min="0.01" max="1.45" step="0.01" value="1.3" /></label><button id="profile-reset" type="button">恢复双图示例</button><button id="profile-adopt" type="button" disabled>将反求线框替换到上方 ↗</button></div>
+      <p id="profile-status" class="feedback" role="status"></p>
+      <p class="view-note">同一高度的视差 d = uA − uB 决定 z = b / d；这里仅允许 0.5 ≤ z ≤ 8。超出可行范围时明确拒绝，不自动修形，也不改动上方已有线框。仅放入之后才可从上方导出 JSON / OBJ。</p>
     </section>
     <section id="limits" class="limits" aria-labelledby="limits-title">
-      <p class="eyebrow">A PROJECTION IS NOT A RECONSTRUCTION</p><h2 id="limits-title">只保持了哪些东西？</h2>
+      <p class="eyebrow">A PROJECTION IS NOT A RECONSTRUCTION</p><h2 id="limits-title">两条视图仍无法告诉你什么？</h2>
       <div class="limits-grid">
-        <p><strong>它只保持锚定透视图中的点位。</strong>每个顶点保存锚定图坐标 (u,v) 和正深度 z。用焦距 f=1、相机原点 x=0 时，三维点为 (u·z, v·z, z)，投影仍严格回到 (u,v)。侧移相机 x=b 后，水平坐标变成 u−b/z。</p>
+        <p><strong>可行轮廓不等于唯一体积。</strong>同一高度的水平视差给出深度候选 z=b/(uA−uB)，但只在本页指定的两个平行针孔投影和深度范围内成立。线的高度沿线段作透视插值，不按屏幕上点号直接拼接。</p>
         <p><strong>它不是摄影测量。</strong>没有照片输入、真实相机标定、遮挡推断、面片、纹理、灯光或物体先验；线段端点被直线连接。深度由你选，不是系统从图里猜出。</p>
-        <p><strong>前视相同不等于两物体都真实。</strong>你只创造了满足投影约束的线框假设。哪一组更像真实物体、是否有物理可制造性或艺术价值，都不由本工具认证。</p>
+        <p><strong>两张线图相同也不等于真实。</strong>你只创造了满足两项投影约束的线框假设。遮挡、面片、材料、照片标定、打印与物理可制造性都没有建模。</p>
       </div>
-      <div class="source-links"><a href="https://ocw.mit.edu/courses/16-485-visual-navigation-for-autonomous-vehicles-vnav-fall-2020/4f2d6d81dcf47909969582fcdb49af0e_MIT16_485F20_lec11notes.pdf" target="_blank" rel="noopener noreferrer">MIT OCW · pinhole projection notes ↗</a><a href="https://perspective-plotter.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Perspective Plotter · Blender prior art ↗</a><a href="https://www.premation.com/use-cases/parallax-animation" target="_blank" rel="noopener noreferrer">Premation · 2.5D parallax prior art ↗</a><a href="https://github.com/hajimi1214/everone/blob/main/docs/SAMEVIEW.md">精确模型、先例与限制 ↗</a></div>
+      <div class="source-links"><a href="https://ocw.mit.edu/courses/16-485-visual-navigation-for-autonomous-vehicles-vnav-fall-2020/4f2d6d81dcf47909969582fcdb49af0e_MIT16_485F20_lec11notes.pdf" target="_blank" rel="noopener noreferrer">MIT OCW · pinhole projection notes ↗</a><a href="https://perspective-plotter.readthedocs.io/en/latest/" target="_blank" rel="noopener noreferrer">Perspective Plotter · Blender prior art ↗</a><a href="https://www.exploratorium.edu/exhibits/distorted-room" target="_blank" rel="noopener noreferrer">Exploratorium · viewpoint-dependent room illusion ↗</a><a href="https://github.com/hajimi1214/everone/blob/main/docs/SAMEVIEW.md">精确模型、先例与限制 ↗</a></div>
     </section>
   </main>
   <footer><a href="../index.html">← EVERONE</a><span>同景 / Same View · 本机矢量 · 无网络 · 导入失败不替换当前雕塑</span></footer>

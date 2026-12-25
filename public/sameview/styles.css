@@ -70,6 +70,13 @@ canvas { display: block; width: 100%; height: clamp(15rem, 31vw, 24rem); touch-a
 .feedback { min-height: 2.65rem; margin: .65rem 0; padding: .65rem .85rem; border-radius: .6rem; background: #eef1e9; color: #4f665c; font-size: .73rem; line-height: 1.55; }
 .file-actions { padding-top: .15rem; }
 .file-actions button { min-height: 2.35rem; font-size: .72rem; }
+.profile-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; padding-top: .65rem; }
+.profile-tools label, .profile-actions label { display: grid; gap: .3rem; color: var(--muted); font-size: .68rem; }
+.profile-tools input, .profile-tools select, .profile-actions input { min-width: 0; width: 100%; padding: .55rem; border: 1px solid var(--line); border-radius: .45rem; background: #fffefb; color: var(--ink); font: inherit; font-size: .78rem; }
+.profile-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; margin-top: .9rem; }
+.profile-actions label { width: 9rem; }
+.profile-actions button:last-child { background: var(--green); color: white; }
+button:disabled { cursor: not-allowed; opacity: .45; }
 .limits h2 { margin-bottom: 1rem; }
 .limits-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: .8rem 0 1.25rem; }
 .limits-grid p { margin: 0; color: var(--muted); font-size: .79rem; line-height: 1.7; }
