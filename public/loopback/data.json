@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "title": "USGS-05536890 instantaneous discharge and gage height",
+  "siteId": "USGS-05536890",
+  "siteName": "CHICAGO SANITARY AND SHIP CANAL NR LEMONT, IL",
+  "windowStart": "2013-04-01T00:00:00Z",
+  "windowEnd": "2013-04-04T00:00:00Z",
+  "discharge": {
+    "sourceFile": "data/discharge.csv",
+    "sourceUrl": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?time_series_id=780aeeffa15b4f2aa6dba896ab41ceb7&datetime=2013-04-01T00:00:00Z%2F2013-04-04T00:00:00Z&f=csv&limit=10000",
+    "timeSeriesId": "780aeeffa15b4f2aa6dba896ab41ceb7",
+    "parameterCode": "00060",
+    "unit": "ft^3/s",
+    "bytes": 76711,
+    "sha256": "448aca76b2d0310b72dde03233eada3682927c39879a519e8f423f29a3609e61"
+  },
+  "height": {
+    "sourceFile": "data/gage-height.csv",
+    "sourceUrl": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?time_series_id=99c6f76ca1bd4c1295d1e5afba4cbc00&datetime=2013-04-01T00:00:00Z%2F2013-04-04T00:00:00Z&f=csv&limit=10000",
+    "timeSeriesId": "99c6f76ca1bd4c1295d1e5afba4cbc00",
+    "parameterCode": "00065",
+    "unit": "ft",
+    "bytes": 75496,
+    "sha256": "495f4a36d420014a0ca4cf462ba8e7505df0d6c36d333b087271317b1b281d27"
+  },
+  "accessedAt": "2026-12-25T07:07:00Z",
+  "attribution": "USGS Water Data for the Nation; data attributed to U.S. Geological Survey",
+  "license": "United States Government public domain for USGS-authored data; confirm third-party components separately",
+  "scope": "Fixed archived instantaneous points; exact timestamp join only; no interpolation, rating-curve reconstruction, flood prediction, operational advice or causal hydrology inference."
+}

@@ -274,3 +274,9 @@ See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOUR
 **[打开折线复原](https://hajimi1214.github.io/everone/waytrace/index.html)** · [固定档案、解码规则与限制](docs/WAYTRACE.md)
 
 折线复原读取一份固定的 Geofabrik Bremen OSM PBF，只追踪 way `3999478`，并把 Blob → PrimitiveBlock → `sint64` ZigZag → 有符号 delta 累加 → 节点坐标这条链摊开。正确累计得到 `20958823 → 12111197749 → 20973902`，把 delta 直接当绝对节点 ID 只命中第一个，折线随之断开。页面保留原始 varint hex、累计引用、坐标、DenseNodes 前两行反例和可导出的 JSON 见证；这不是导航地图、道路状态或通用 OSM 阅读器。档案为 21,334,636 bytes，SHA-256 为 `7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899`，署名与 ODbL 边界见文档。
+
+## 回环 / Loopback — 同样水位，能推出唯一流量吗？
+
+**[打开回环](https://hajimi1214.github.io/everone/loopback/index.html)** · [固定观测档案、字段含义与界限](docs/LOOPBACK.md)
+
+回环从 USGS 测站 USGS-05536890 的三天连续点观测中精确配对 433 个水位与流量时间戳，不插值。精确报告水位 **24.73 ft** 出现 9 次，流量从 **−248 到 2850 ft³/s**，跨度 **3098 ft³/s**；默认水位带 `[24.70, 24.75)` 含 26 对记录。相邻水位的升降分组只是观测值方向，不是水动力因果。它反驳“当前水位在这个切片中决定唯一流量”，不重建评级曲线、不预测洪水，也不诊断负流量成因。两份 USGS 原始 CSV 固定长度、SHA-256 与许可边界见文档。

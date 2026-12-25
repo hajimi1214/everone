@@ -5,3 +5,4 @@ public/driftline/data/*.nc -text
 public/timeseam/leap-seconds.list -text
 public/waytrace/data/*.pbf -text
 public/reref/data/*.edf -text
+public/loopback/data/*.csv -text
