@@ -1,0 +1,51 @@
+{
+  "format": "everone-sharedhours-source-extraction",
+  "schemaVersion": 1,
+  "retrievedOn": "2026-12-26",
+  "sourceBase": "https://aqs.epa.gov/aqsweb/airdata/",
+  "listingAsOf": "2026-06-25",
+  "entries": [
+    {
+      "file": "hourly.csv",
+      "bytes": 9240,
+      "sha256": "9a771c20938e74426fc682675875480f5e2003ed990d139dfb1d232cfc05267e",
+      "archive": "hourly_44201_2025.zip",
+      "archiveUrl": "https://aqs.epa.gov/aqsweb/airdata/hourly_44201_2025.zip",
+      "archiveBytes": 67454812,
+      "archiveSha256": "2b7b9e03b43a2bf20d3c3e78fc8c98b6b349fe2c3c4778382a2997144e7b2fd7",
+      "member": "hourly_44201_2025.csv",
+      "archiveRowsRead": 8867266,
+      "selectedRows": 46,
+      "selection": {
+        "site": "01-003-0010",
+        "parameter": "44201",
+        "poc": "1",
+        "begin": "2025-07-14",
+        "end": "2025-07-15",
+        "pollutantStandard": null
+      },
+      "extraction": "Selected CSV rows reserialized with LF by Python csv.writer; not an original full archive."
+    },
+    {
+      "file": "eight-hour.csv",
+      "bytes": 3433,
+      "sha256": "001aa22c40fcfa042bad4182b0c427e27897df6bdceb54566ba46a9b040c8116",
+      "archive": "8hour_44201_2025.zip",
+      "archiveUrl": "https://aqs.epa.gov/aqsweb/airdata/8hour_44201_2025.zip",
+      "archiveBytes": 55196189,
+      "archiveSha256": "9fd1f8c1cac24596bce290fa9862616a600c231e4b890797b213e522334413a2",
+      "member": "8hour_44201_2025.csv",
+      "archiveRowsRead": 6389072,
+      "selectedRows": 17,
+      "selection": {
+        "site": "01-003-0010",
+        "parameter": "44201",
+        "poc": "1",
+        "begin": "2025-07-14",
+        "end": "2025-07-14",
+        "pollutantStandard": "Ozone 8-hour 2015"
+      },
+      "extraction": "Selected CSV rows reserialized with LF by Python csv.writer; not an original full archive."
+    }
+  ]
+}

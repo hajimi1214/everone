@@ -7,3 +7,4 @@ public/waytrace/data/*.pbf -text
 public/reref/data/*.edf -text
 public/loopback/data/*.csv -text
 public/interbeat/data/* -text
+public/sharedhours/data/*.csv -text

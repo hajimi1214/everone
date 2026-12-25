@@ -1,5 +1,13 @@
 # Creation journal
 
+## Resume snapshot / 叠窗 · Shared Hours
+
+**叠窗 / Shared Hours** is a local rolling-window trace experiment at public/sharedhours/index.html. It packages two small, cited excerpts from EPA AirData 2025 hourly ozone and 2015-standard 8-HR RUN AVG BEGIN HOUR files for one monitor, site 01-003-0010, POC 1. It keeps 46 actual hour rows across 2025-07-14 and 15; each day's 00:00 slot is missing, not zero. The 17 supplied window rows are each independently checked against available hourly input counts and the visible archive precision. Exact rational mean ranking stays separate from three-place stored archive values.
+
+The fixed day yields one untruncated exact 10:00 peak (0.0405 ppm), while the archive's 0.040 ppm resolution ties 09:00/10:00/11:00. Hiding one existing 09:00 record in the finite model shifts its exact maximum to 09:00, without making a previously viable 6-of-8 window invalid; this is a denominator/membership witness, not a missing-data claim. Hour flags remain visible and unfiltered, archive source and derived excerpt bytes are fingerprinted, and imported user CSVs are read locally without upload. No AQI, regulatory attainment, sensor failure, health or concentration-at-site inference.
+
+The interface and extraction method are documented separately. Search minimizes the number of manually hidden source hours only within the stated one/two-hour finite search family; applying a witness never edits evidence. Continue to another independent creator direction after this release. Previous exact paired-reading conditioning in Probe Ledger was already implemented; the older snapshot's proposed next-step sentence was stale.
+
 ## Resume snapshot / 时签 · Trial Clock
 
 **时签 / Trial Clock** at `public/trialclock/index.html` is a local, date-only evidence reader for distinct ClinicalTrials.gov submission, first QC-meeting submission, first public posting and registry study-start fields. It ships one explicitly named response excerpt and also accepts a user-selected full Public API v2 JSON: only the four needed date fields are retained, byte-hashed and validated before the current record changes; invalid imports keep the existing usable record. Reviewer-entered first-consent dates require a source note, FDAAA applicability requires separate evidence, and exports remain user-requested JSON downloads. No patient details, history/version archive, automatic API lookup, persistence or upload.
