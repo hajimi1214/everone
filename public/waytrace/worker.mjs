@@ -5,7 +5,17 @@ self.addEventListener('message', async ({ data }) => {
   if (data?.type !== 'LOAD_WAY') return;
   try {
     self.postMessage({ stage: '读取归档的 Bremen PBF；不请求地图瓦片。' });
-    const response = await fetch(new URL(manifest.sourceFile, import.meta.url));
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let response;
+    try {
+      response = await fetch(new URL(manifest.sourceFile, import.meta.url), { signal: controller.signal });
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error('PBF 读取超时；未显示任何解码结果。请检查浏览器是否拦截了大文件。');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!response.ok) throw new Error('PBF 读取失败：HTTP ' + response.status);
     const bytes = await response.arrayBuffer();
     const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
