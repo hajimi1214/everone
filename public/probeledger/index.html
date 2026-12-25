@@ -101,12 +101,13 @@
 
       <section class="pair-sheet card" aria-labelledby="pair-title">
         <div class="section-heading"><div><p class="section-index">04 / TWO PRESELECTED READINGS</p><h2 id="pair-title">两次测量，一起约束同一对世界。</h2></div><span class="section-tag" lang="en">PAIR INTERSECTION</span></div>
-        <p class="section-copy pair-intro">在读数出现之前，为两个候选各预留一次测量。默认噪声是独立矩形；也可明确指定完全正相关或完全反相关的联合线段。程序比较差分域里同时满足该联合噪声模型的最坏目标宽度；两套极值证词会给出相同的一对假设读数。相关结构是用户选定的边界假设，不会从两个半宽推断。重要边界：只有在独立、方向无关噪声和分离 L1 预算下，连续 pair 才受最佳单方向下界约束。本面板只比较有限候选，不代表所有连续 pair 的搜索。</p>
+        <p class="section-copy pair-intro">在读数出现之前，为两个候选各预留一次测量。默认噪声是独立矩形；也可明确选择正向或反向共享扰动，并调节共享比例 α（0 为独立矩形，1 为完全相关线段，中间值为有界 zonotope）。每种 α 都保持原边际半宽。两套极值证词会给出同一对假设读数；相关结构是用户选定的边界假设，不会从两个半宽推断。只有独立噪声与分离 L1 预算时，连续 pair 才受最佳单方向下界约束。本面板比较有限候选，不宣称全局 pair 搜索。</p>
         <div class="pair-controls">
           <label for="pair-first"><span>第一次测量</span><select id="pair-first" disabled><option>等待模型</option></select></label>
           <span class="pair-times" aria-hidden="true">＋</span>
           <label for="pair-second"><span>第二次测量</span><select id="pair-second" disabled><option>等待模型</option></select></label>
-          <label for="pair-noise-coupling"><span>两次噪声的联合模型</span><select id="pair-noise-coupling" disabled><option value="independent">独立矩形 / independent</option><option value="positive">完全正相关线段 / positive</option><option value="negative">完全反相关线段 / negative</option></select></label>
+          <label for="pair-noise-coupling"><span>两次噪声的联合模型</span><select id="pair-noise-coupling" disabled><option value="independent">独立矩形 / independent</option><option value="positive">正向共享扰动 / positive</option><option value="negative">反向共享扰动 / negative</option></select></label>
+          <label for="pair-shared-fraction"><span>共享扰动比例 α <output id="pair-shared-fraction-value">0</output></span><input id="pair-shared-fraction" type="range" min="0" max="1" step="0.01" value="0" disabled aria-describedby="pair-status" /></label>
           <button id="evaluate-pair-button" class="primary-button" type="button" disabled>评估联合最坏宽度 ↗</button>
         </div>
         <p id="pair-status" class="small-note" role="status" aria-live="polite">默认把两个边际噪声当独立区间；只有明确选择正/反相关模型时才引入耦合，不从边际半宽猜测相关性。</p>
