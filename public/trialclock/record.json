@@ -1,0 +1,42 @@
+{
+  "format": "everone-trialclock-record",
+  "schemaVersion": 1,
+  "retrievedOn": "2026-12-25",
+  "registry": "ClinicalTrials.gov",
+  "apiVersion": "2.0.5",
+  "apiDataTimestamp": "2026-12-22T10:00:05",
+  "source": {
+    "record": "https://clinicaltrials.gov/study/NCT04280705",
+    "api": "https://clinicaltrials.gov/api/v2/studies/NCT04280705",
+    "snapshotKind": "curated field extraction; not a complete registry record or historical-version archive"
+  },
+  "nctId": "NCT04280705",
+  "briefTitle": "Adaptive COVID-19 Treatment Trial (ACTT)",
+  "studyType": "INTERVENTIONAL",
+  "phase": "PHASE3",
+  "fields": {
+    "firstSubmittedDate": {
+      "value": "2020-02-20",
+      "apiField": "protocolSection.statusModule.studyFirstSubmitDate",
+      "precision": "day"
+    },
+    "firstSubmitQcDate": {
+      "value": "2020-02-20",
+      "apiField": "protocolSection.statusModule.studyFirstSubmitQcDate",
+      "precision": "day"
+    },
+    "firstPostedDate": {
+      "value": "2020-02-21",
+      "type": "ACTUAL",
+      "apiField": "protocolSection.statusModule.studyFirstPostDateStruct",
+      "precision": "day"
+    },
+    "studyStartDate": {
+      "value": "2020-02-21",
+      "type": "ACTUAL",
+      "apiField": "protocolSection.statusModule.startDateStruct",
+      "precision": "day"
+    }
+  },
+  "scope": "A single public registry record used only to contrast submitted, QC, publicly posted, and registry-reported actual start dates. The registry snapshot does not provide a first patient consent date."
+}

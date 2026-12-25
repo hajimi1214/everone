@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 时签 / Trial Clock — 注册的日期，不止一个
+
+**[打开时签](https://hajimi1214.github.io/everone/trialclock/index.html)** · [日期字段、政策与证据边界](docs/TRIALCLOCK.md)
+
+在一条冻结的 ClinicalTrials.gov 公共记录上，分开首次递交、首次提交满足 QC 标准的记录、首次公开与登记的实际研究开始。NCT04280705 的首次递交为 2020-02-20，首次公开与实际开始为 2020-02-21；同日不补造先后。ICMJE 的首次 consent 缺失时保留未知；FDAAA 的 21 个日历日边界将第 21 天计入，也不在缺少适用性依据时自动套用。还可选择本机预先保存的完整 Public API v2 JSON，只在本地保留具名日期字段并检查原始文件哈希。可补充带出处的日期前提并导出本机 JSON 证词；不核验补充事实，不下法律、伦理、诚信或临床结论。
+
 ## 借位 / Borrowspace — 给通路借一点空间
 
 **[打开借位](https://hajimi1214.github.io/everone/borrowspace/index.html)** · [模型与运行说明](docs/BORROWSPACE.md)

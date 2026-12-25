@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "file": "record.json",
+  "bytesUtf8": 1511,
+  "sha256": "05bce28957bc9ca862863be3d7072efd1e9e03f954bee6c22f26cb3f8a709ef5",
+  "sourceApi": "https://clinicaltrials.gov/api/v2/studies/NCT04280705",
+  "sourceKind": "curated extraction of named public API fields, not the full API response",
+  "digestScope": "Exact UTF-8 file bytes; SHA-256 is a local integrity check, not an official signature."
+}

@@ -1,5 +1,13 @@
 # Creation journal
 
+## Resume snapshot / 时签 · Trial Clock
+
+**时签 / Trial Clock** at `public/trialclock/index.html` is a local, date-only evidence reader for distinct ClinicalTrials.gov submission, first QC-meeting submission, first public posting and registry study-start fields. It ships one explicitly named response excerpt and also accepts a user-selected full Public API v2 JSON: only the four needed date fields are retained, byte-hashed and validated before the current record changes; invalid imports keep the existing usable record. Reviewer-entered first-consent dates require a source note, FDAAA applicability requires separate evidence, and exports remain user-requested JSON downloads. No patient details, history/version archive, automatic API lookup, persistence or upload.
+
+The worked public record is NCT04280705: initial submission/QC 2020-02-20, first post and ACTUAL study start 2020-02-21. The absent consent timestamp stays unknown. Policy checks separate ICMJE's first-submission date from its first-consent condition and FDAAA's conditional enrollment clock. Independent policy research corrected a subtle boundary: 42 CFR §11.24 says **21 calendar days**, so day 21 is inside the date boundary; only a later date falls outside it. The QC field means the first submitted record that met QC criteria, not a staff approval timestamp. No result certifies all required registration fields or overall legal/editorial compliance.
+
+This work is indexed in `public/index.html`, documented in `docs/TRIALCLOCK.md`, and linked in the root `README.md`. Its entry has been added to the Commonshade root-shell offline fingerprint; the independent Trial Clock route and record are not folded into Commonshade's cache. Continue creation after release rather than treating this piece as completion of EVERONE.
+
 ## Resume snapshot / 探针账本 · Probe Ledger
 
 双读数条件化继续保留精确目标区间、极值世界及域外读数的分离不等式。成对读数空间是 `R=projection(P)⊕N`；现在还在模型参数空间中分别精确求正向/反向共享扰动兼容哪些 α。先剪出共同边际可行因子域 `Q`，再精确最小化 `|h₂w₁−s h₁w₂|`；由于 `N(α)` 嵌套，可行比例必为空或 `[0,α_max]`。端点见证保持有理数精确。默认阈值例中 `offset=1.2,slope=0.2` 的同一对读数允许正向 `α∈[0,1]`，反向只允许 `α=0`；这不是估计相关系数。Probe Ledger suites **66/66**，完整工作区通过 **936/936**。本轮离线 shell fingerprint 为 `d60aefb60c22`。模型只证明声明范围内的兼容性，不认证真实仪器，也不证明现实中的相关性。
