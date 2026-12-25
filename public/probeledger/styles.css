@@ -260,10 +260,10 @@ input[type="file"]::file-selector-button:hover { border-color: var(--yellow); }
 }
 .pair-sheet { margin-top: 22px; border: 1px solid #c9c1ad; background: #f2eee5; }
 .pair-intro { max-width: 980px; margin-bottom: 20px; }
-.pair-controls { display: grid; grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr) minmax(210px, .8fr); gap: 12px; align-items: end; }
+.pair-controls { display: grid; grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr) minmax(190px, 1.15fr); gap: 12px; align-items: end; }
 .pair-controls label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
 .pair-times { padding-bottom: 11px; color: #76684b; font: 20px/1 var(--mono); }
-.pair-controls button { width: 100%; }
+.pair-controls button { grid-column: 1 / -1; justify-self: start; }
 .pair-result { display: grid; grid-template-columns: minmax(200px, .8fr) minmax(0, 1.2fr); gap: 12px 20px; min-height: 120px; margin-top: 16px; padding: 18px; border: 1px solid #d1c9b8; background: #fbf9f3; }
 .pair-summary { min-width: 0; }
 .pair-summary h3 { margin-bottom: 10px; font-size: 16px; }
@@ -272,5 +272,5 @@ input[type="file"]::file-selector-button:hover { border-color: var(--yellow); }
 .pair-worlds { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .pair-worlds .conditional-witness { min-width: 0; margin: 0; padding: 0 10px; border: 1px solid #ded7c8; background: #fffdfa; }
 .pair-worlds summary { min-height: 44px; padding: 12px 0; }
-@media (max-width: 1050px) { .pair-controls { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .pair-controls button { grid-column: 1 / -1; } .pair-result { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1050px) { .pair-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pair-times { display: none; } .pair-controls button { grid-column: 1 / -1; } .pair-result { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .pair-controls { grid-template-columns: minmax(0, 1fr); } .pair-times { display: none; } .pair-controls button { grid-column: auto; } .pair-worlds { grid-template-columns: minmax(0, 1fr); } .pair-result { padding: 14px; } }

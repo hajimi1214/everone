@@ -161,6 +161,7 @@ function configurePairChoices(analysis) {
   second.value = options.some(option => option.value === previousSecond) ? previousSecond : analysis.ranking[0];
   first.disabled = false;
   second.disabled = false;
+  element('pair-noise-coupling').disabled = false;
   element('evaluate-pair-button').disabled = false;
 }
 
@@ -183,7 +184,12 @@ function renderPairResult(result) {
     summary.append(row);
   }
   const reads = (result.commonReadings ?? []).map(reading => scalarText(reading)).join('，');
+  const couplingLabels = { independent: '独立矩形噪声', positive: '完全正相关线段', negative: '完全反相关线段' };
+  summary.append(node('p', '联合噪声假设：' + couplingLabels[result.noiseCoupling]));
   summary.append(node('p', '两套极值世界共同兼容的假设读数：' + (reads || '缺少读数证词') + '。不是实际观测。'));
+  summary.append(node('p', result.noiseCoupling === 'independent'
+    ? '独立模型只声明两个边际范围；相关结构不能从范围本身推断。'
+    : '这是用户明确选定的联合噪声线段假设，不是由两个边际半宽推出或从数据估计。', 'direction-caveat'));
   summary.append(node('p', 'pair 顺序只改变书写，不改变联合交集；重复同方向不保证带来收益。', 'direction-caveat'));
   const worlds = node('div', undefined, 'pair-worlds');
   worlds.append(witnessContent(result.worldMin, '查看同读数下的最小目标世界'), witnessContent(result.worldMax, '查看同读数下的最大目标世界'));
@@ -193,7 +199,9 @@ function renderPairResult(result) {
 function evaluatePair() {
   if (!modelValid || !lastAnalysis) return;
   try {
-    const result = evaluateProbePair(lastAnalysis.model, element('pair-first').value, element('pair-second').value);
+    const result = evaluateProbePair(lastAnalysis.model, element('pair-first').value, element('pair-second').value, {
+      noiseCoupling: element('pair-noise-coupling').value
+    });
     if (result.status === 'ready') {
       lastPair = result;
       renderPairResult(result);
@@ -355,7 +363,7 @@ function syncState() {
   }
   for (const id of ['reading-input', 'reset-reading-button']) element(id).disabled = !modelValid;
   for (const id of ['direction-error', 'direction-budget', 'design-direction-button']) if (element(id)) element(id).disabled = !modelValid;
-  for (const id of ['pair-first', 'pair-second', 'evaluate-pair-button']) if (element(id)) element(id).disabled = !modelValid || !lastAnalysis?.model.candidates.length;
+  for (const id of ['pair-first', 'pair-second', 'pair-noise-coupling', 'evaluate-pair-button']) if (element(id)) element(id).disabled = !modelValid || !lastAnalysis?.model.candidates.length;
   const range = selectedCandidate()?.readingRange;
   element('reading-range').disabled = !modelValid || !range || range.min === range.max;
 }
@@ -522,7 +530,7 @@ try {
   element('export-json').addEventListener('click', exportEvidence);
   element('design-direction-button').addEventListener('click', designDirection);
   element('evaluate-pair-button').addEventListener('click', evaluatePair);
-  for (const id of ['pair-first', 'pair-second']) element(id).addEventListener('change', () => clearPair('候选组合已变更；请重新评估 pair。'));
+  for (const id of ['pair-first', 'pair-second', 'pair-noise-coupling']) element(id).addEventListener('change', () => clearPair('候选组合或联合噪声假设已变更；请重新评估 pair。'));
   applyModel(defaultProbeLedger());
 } catch (error) {
   if (element('error-message')) setError('初始化未完成：' + error.message);

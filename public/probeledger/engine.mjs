@@ -515,7 +515,7 @@ function pairSharedSupport(polygon, objective) {
   return polygon.map(point => dot(objective, point.coordinates)).reduce((best, value) => compare(value, best) > 0 ? value : best);
 }
 
-function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings) {
+function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings, noiseCoupling) {
   const assignments = prepared.rows.map(row => {
     const sign = row.group === 'A' ? 1 : prepared.model.target === 'difference' ? -1 : 0;
     const error = multiply(row.radius, fraction(BigInt(sign * (maximize ? 1 : -1))));
@@ -532,7 +532,23 @@ function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize,
     if (compare(noise, negate(exactError(candidate))) < 0 || compare(noise, exactError(candidate)) > 0) throw new Error('构造的成对测量见证超出误差界。');
     return scalar(noise);
   });
-  return {
+  if (noiseCoupling === 'positive' || noiseCoupling === 'negative') {
+    const firstHalfWidth = exactError(firstCandidate);
+    const secondHalfWidth = exactError(secondCandidate);
+    const firstNoise = fromExact(readingNoises[0].exact);
+    const secondNoise = fromExact(readingNoises[1].exact);
+    if (firstHalfWidth.numerator === 0n && secondHalfWidth.numerator === 0n) {
+      if (firstNoise.numerator !== 0n || secondNoise.numerator !== 0n) throw new Error('零噪声耦合见证必须为零。');
+    } else if (firstHalfWidth.numerator === 0n) {
+      if (firstNoise.numerator !== 0n) throw new Error('零半宽通道噪声必须为零。');
+    } else if (secondHalfWidth.numerator === 0n) {
+      if (secondNoise.numerator !== 0n) throw new Error('零半宽通道噪声必须为零。');
+    } else {
+      const sign = noiseCoupling === 'positive' ? fraction(1n) : fraction(-1n);
+      if (compare(multiply(firstNoise, secondHalfWidth), multiply(sign, multiply(secondNoise, firstHalfWidth))) !== 0) throw new Error('成对见证不满足联合噪声耦合。');
+    }
+  }
+  const result = {
     factorValues: Object.fromEntries(prepared.axes.map((axis, index) => [axis, asNumber(factors[index])])),
     exactFactorValues: Object.fromEntries(prepared.axes.map((axis, index) => [axis, exact(factors[index])])),
     rows: assignments.map(({ row, error, actual }) => ({ id: row.id, group: row.group, value: row.value, error: asNumber(error), exactError: exact(error), actual: asNumber(actual), exactActual: exact(actual) })),
@@ -543,10 +559,40 @@ function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize,
     readings,
     readingNoises
   };
+  result.noiseVector = structuredClone(readingNoises);
+  return result;
 }
 
-export function evaluateProbePair(source, firstCandidateId, secondCandidateId) {
+function pairCoupling(polygon, firstCandidate, secondCandidate, firstNormal, secondNormal, noiseCoupling) {
+  if (noiseCoupling === 'independent') {
+    return pairStrip(pairStrip(polygon, firstCandidate, firstNormal), secondCandidate, secondNormal);
+  }
+  const firstWidth = exactError(firstCandidate);
+  const secondWidth = exactError(secondCandidate);
+  if (firstWidth.numerator === 0n && secondWidth.numerator === 0n) {
+    const firstEquality = pairClip(pairClip(polygon, firstNormal, fraction(0n)), firstNormal.map(negate), fraction(0n));
+    return pairClip(pairClip(firstEquality, secondNormal, fraction(0n)), secondNormal.map(negate), fraction(0n));
+  }
+  if (firstWidth.numerator === 0n) {
+    const firstEquality = pairClip(pairClip(polygon, firstNormal, fraction(0n)), firstNormal.map(negate), fraction(0n));
+    const secondLimit = multiply(fraction(2n), secondWidth);
+    return pairClip(pairClip(firstEquality, secondNormal, secondLimit), secondNormal.map(negate), secondLimit);
+  }
+  const sign = noiseCoupling === 'positive' ? fraction(1n) : fraction(-1n);
+  const equalityNormal = firstNormal.map((coefficient, axis) => subtract(multiply(secondWidth, coefficient), multiply(multiply(sign, firstWidth), secondNormal[axis])));
+  const equality = pairClip(pairClip(polygon, equalityNormal, fraction(0n)), equalityNormal.map(negate), fraction(0n));
+  const firstStrip = pairClip(pairClip(equality, firstNormal, multiply(fraction(2n), firstWidth)), firstNormal.map(negate), multiply(fraction(2n), firstWidth));
+  if (secondWidth.numerator === 0n) return pairClip(pairClip(firstStrip, secondNormal, fraction(0n)), secondNormal.map(negate), fraction(0n));
+  return firstStrip;
+}
+
+export function evaluateProbePair(source, firstCandidateId, secondCandidateId, options = undefined) {
   const prepared = prepare(source);
+  const includeCoupling = options !== undefined;
+  const normalizedOptions = options === undefined ? {} : options;
+  recordKeys(normalizedOptions, [], ['noiseCoupling'], '成对测量选项');
+  const noiseCoupling = Object.hasOwn(normalizedOptions, 'noiseCoupling') ? normalizedOptions.noiseCoupling : 'independent';
+  if (!['independent', 'positive', 'negative'].includes(noiseCoupling)) throw new TypeError('noiseCoupling 只能为 independent、positive 或 negative。');
   const firstId = textInput(firstCandidateId, '第一次候选 ID');
   const secondId = textInput(secondCandidateId, '第二次候选 ID');
   const firstCandidate = prepared.model.candidates.find(candidate => candidate.id === firstId);
@@ -556,18 +602,20 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId) {
   if (prepared.axes.length !== 2) throw new RangeError('成对测量只支持二维因子。');
   const candidates = [firstCandidate, secondCandidate].map(candidate => ({ ...structuredClone(candidate), exactError: exact(exactError(candidate)) }));
   if (prepared.base.status !== 'ready' || !prepared.vertices.length) {
-    return {
+    const result = {
       status: 'infeasible', model: prepared.model, target: prepared.model.target, firstCandidate: candidates[0], secondCandidate: candidates[1],
       baseWidth: null, firstOnlyWidth: null, secondOnlyWidth: null, pairWidth: null, firstReduction: null, secondReduction: null, baselineReduction: null,
       commonReadings: [], worldMin: null, worldMax: null
     };
+    if (includeCoupling) result.noiseCoupling = noiseCoupling;
+    return result;
   }
   const difference = pairDifferencePolygon(prepared.vertices);
   const firstNormal = pairCandidateNormal(prepared, firstCandidate);
   const secondNormal = pairCandidateNormal(prepared, secondCandidate);
   const firstOnly = pairStrip(difference, firstCandidate, firstNormal);
   const secondOnly = pairStrip(difference, secondCandidate, secondNormal);
-  const pair = pairStrip(firstOnly, secondCandidate, secondNormal);
+  const pair = pairCoupling(difference, firstCandidate, secondCandidate, firstNormal, secondNormal, noiseCoupling);
   const baseShared = pairSharedSupport(difference, prepared.objective);
   const firstShared = pairSharedSupport(firstOnly, prepared.objective);
   const secondShared = pairSharedSupport(secondOnly, prepared.objective);
@@ -584,12 +632,12 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId) {
     const secondProjection = dot(normal, maximum.secondFactors);
     return scalar(divide(add(firstProjection, secondProjection), fraction(2n)));
   });
-  const worldMin = pairWorld(prepared, firstCandidate, secondCandidate, maximum.secondFactors, false, commonReadings);
-  const worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum.firstFactors, true, commonReadings);
+  const worldMin = pairWorld(prepared, firstCandidate, secondCandidate, maximum.secondFactors, false, commonReadings, noiseCoupling);
+  const worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum.firstFactors, true, commonReadings, noiseCoupling);
   const expectedMin = subtract(add(prepared.constant, dot(prepared.objective, maximum.secondFactors)), prepared.radius);
   const expectedMax = add(add(prepared.constant, dot(prepared.objective, maximum.firstFactors)), prepared.radius);
   if (compare(fromExact(worldMin.exactTargetValue), expectedMin) !== 0 || compare(fromExact(worldMax.exactTargetValue), expectedMax) !== 0) throw new Error('成对见证未达到精确目标区间端点：' + JSON.stringify({ actualMin: worldMin.exactTargetValue, expectedMin: exact(expectedMin), actualMax: worldMax.exactTargetValue, expectedMax: exact(expectedMax), worldMinFactors: worldMin.exactFactorValues, worldMaxFactors: worldMax.exactFactorValues, objective: prepared.objective.map(exact), shared: exact(pairShared), constant: exact(prepared.constant), radius: exact(prepared.radius) }));
-  return {
+  const result = {
     status: 'ready', model: prepared.model, target: prepared.model.target, firstCandidate: candidates[0], secondCandidate: candidates[1],
     baseWidth, firstOnlyWidth, secondOnlyWidth, pairWidth,
     firstReduction: scalar(subtract(fromExact(firstOnlyWidth.exact), fromExact(pairWidth.exact))),
@@ -597,4 +645,6 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId) {
     baselineReduction: scalar(subtract(fromExact(baseWidth.exact), fromExact(pairWidth.exact))),
     commonReadings, worldMin, worldMax
   };
+  if (includeCoupling) result.noiseCoupling = noiseCoupling;
+  return result;
 }
