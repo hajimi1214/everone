@@ -29,6 +29,10 @@ function assertCandidateAnalysis(result) {
   assert.ok(result.worstCaseInterval);
   assert.equal(result.criticalReadings.some(entry => entry.width.exact.numerator === result.worstCaseWidth.exact.numerator
     && entry.width.exact.denominator === result.worstCaseWidth.exact.denominator), true);
+  assert.deepEqual(result.worstCaseWitnessMin.reading, result.worstCaseReading);
+  assert.deepEqual(result.worstCaseWitnessMax.reading, result.worstCaseReading);
+  assert.deepEqual(result.worstCaseWitnessMin.exactValue, result.worstCaseInterval.exact.min);
+  assert.deepEqual(result.worstCaseWitnessMax.exactValue, result.worstCaseInterval.exact.max);
 }
 
 function assertMatchesExistingAnalysis(source, result) {

@@ -389,12 +389,16 @@ export function designProbeDirection(source, error, coefficientBudget = 1) {
   };
   const region = observationRegionExact(prepared, design.coefficients.reduce((result, value, index) => ({ ...result, [prepared.axes[index]]: value }), {}), errorExact);
   const analysis = analyzeCandidate(prepared, candidate, baseWidth, region);
+  const worstSlice = sliceRegion(region, fromExact(analysis.worstCaseReading.exact));
+  const worstCaseWitnessMin = witness(prepared, worstSlice.min, false);
+  const worstCaseWitnessMax = witness(prepared, worstSlice.max, true);
   return {
     status: 'ready', model, base, target: model.target, candidate: structuredClone(candidate), ...analysis,
     exactCoefficients, exactError: exact(errorExact), coefficientBudget: scalar(budgetExact),
     boxHalfWidth: scalar(boxHalfWidth), boxInactive: compare(boxSupport, unconstrainedSupport) === 0,
     method: design.method, dualPoint: Object.fromEntries(prepared.axes.map((axis, index) => [axis, exact(design.dualPoint[index])])),
-    boxSupport: scalar(boxSupport), dualObjective: scalar(dualProbeObjective(difference, target, boxHalfWidth, design.dualPoint))
+    boxSupport: scalar(boxSupport), dualObjective: scalar(dualProbeObjective(difference, target, boxHalfWidth, design.dualPoint)),
+    worstCaseWitnessMin, worstCaseWitnessMax
   };
 }
 

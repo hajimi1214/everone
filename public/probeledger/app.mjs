@@ -153,7 +153,9 @@ function renderDirectionResult(result, analysis) {
   exactCoefficients.title = '系数精确值：' + analysis.model.baseModel.factors.map(factor => factor.id + ' = ' + fractionText(result.exactCoefficients[factor.id])).join('，');
   const box = node('p', '共享差分域与 ‖d‖∞ ≤ ' + scalarText(result.boxHalfWidth) + ' 的目标支撑：' + scalarText(result.boxSupport), 'direction-caveat');
   const method = node('p', (result.boxInactive ? '该盒约束未收紧目标；' : '该盒约束收紧了目标；') + '方向由二维分段线性对偶构造：' + result.method + '。', 'direction-caveat');
-  element('direction-result').replaceChildren(node('h3', '连续 minimax 方向'), exactCoefficients, width, reduction, range, box, method);
+  const minimumWorld = witnessContent(result.worstCaseWitnessMin, '查看最坏读数下的最小目标世界');
+  const maximumWorld = witnessContent(result.worstCaseWitnessMax, '查看最坏读数下的最大目标世界');
+  element('direction-result').replaceChildren(node('h3', '连续 minimax 方向'), exactCoefficients, width, reduction, range, box, method, minimumWorld, maximumWorld);
   renderProbeEnvelope(element('direction-plot'), result);
 }
 
