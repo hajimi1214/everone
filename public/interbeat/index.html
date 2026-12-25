@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#eef0e8" />
+  <meta name="description" content="间拍：观察同一段心电中，事件筛选规则如何改变 RR 统计。" />
+  <title>间拍 / Interbeat — EVERONE</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header><a class="wordmark" href="../index.html">EVERONE <span>真实数据切片</span></a><a href="#limits">限制与来源 ↓</a></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">MIT-BIH ARRHYTHMIA · EVENT-CONDITIONED RR</p><h1>间拍<span>。</span></h1><p class="subtitle">同一段记录，<br />什么才算一个<strong>间隔</strong>？</p></div><p class="premise">同一条心电<br />同一批标注<br />统计会不会变？</p></section>
+    <section class="panel source-panel"><div class="panel-heading"><div><p class="eyebrow">01 / VERIFY THE RECORD</p><h2>先核验一份固定的二进制档案。</h2></div><span id="source-state" data-state="loading" role="status" aria-live="polite">正在读取本地 PhysioNet 快照…</span></div><p class="site-line">MIT-BIH Arrhythmia Database 1.0.0 · record 100 · 2-channel / 360 Hz · 300 秒分析窗口</p><p id="error-message" role="alert" hidden></p></section>
+    <section id="workspace" hidden>
+      <section class="panel witness-panel"><div class="panel-heading"><div><p class="eyebrow">02 / THE WITNESS</p><h2 id="witness-heading">事件标注不是装饰，它决定统计对象。</h2></div><span id="window-note">—</span></div><p id="witness-copy" class="witness-copy">—</p><div class="metrics"><article><span>搏动标注</span><strong id="beat-count">—</strong><small>5 分钟窗口</small></article><article><span>正常 N</span><strong id="normal-count">—</strong><small>参考标注</small></article><article><span>房性早搏 A</span><strong id="atrial-count">—</strong><small>参考标注</small></article><article><span>被接触的间隔</span><strong id="excluded-count">—</strong><small>A 两侧</small></article></div></section>
+      <section class="panel controls-panel"><div class="panel-heading"><div><p class="eyebrow">03 / CHOOSE A RULE</p><h2>同一批事件，三种纳入口径。</h2></div><button id="export-json" type="button" disabled>导出 JSON 证词</button></div><div id="mode-cards" class="mode-cards" role="group" aria-label="RR 统计规则"></div><p id="mode-explanation" class="mode-explanation" aria-live="polite">—</p><p id="formula-note" class="formula-note">—</p><div class="overview-wrap"><svg id="overview" viewBox="0 0 1000 185" role="group" aria-label="前300秒 RR 间隔总览，四个 A 按钮打开局部"></svg></div><p class="signal-key">浅点：原始相邻 RR；深点：当前口径；紫色长间隔：删除 A 后的桥接。选 A1—A4 查看原始信号。</p></section>
+      <section class="panel plot-panel"><div class="panel-heading"><div><p class="eyebrow">04 / SIGNAL AND MARKS</p><h2>别把“删除一个点”当作“什么都没变”。</h2></div><div class="view-nav"><button id="prev-event" type="button">← 前一 A</button><button id="next-event" type="button">后一 A →</button></div></div><p id="local-caption" class="local-caption">—</p><div class="plot-wrap" tabindex="0" role="region" aria-label="局部心电和间隔连线，可横向滚动"><svg id="plot" viewBox="0 0 1000 620" role="img" aria-label="选中 A 标注周围7秒的原始 MLII/V5 信号与全部、严格NN、桥接三种间隔连线"></svg></div><p id="selected-context" class="selected-context" aria-live="polite">点击一个 A 标记查看前后 RR 间隔。</p></section>
+      <section class="panel event-panel"><div class="panel-heading"><div><p class="eyebrow">05 / EVENT CONTEXT</p><h2>A 标注周围发生了什么？</h2></div><span>参考标注，不是诊断</span></div><div class="table-wrap"><table><thead><tr><th>时间</th><th>前一间隔</th><th>后一间隔</th><th>删除 A 后桥接</th><th>操作</th></tr></thead><tbody id="events-body"></tbody></table></div></section>
+      <section class="limits" id="limits"><div><p class="eyebrow">WHAT THIS WITNESS DOES NOT CLAIM</p><h2>一个统计反例，不是临床判断。</h2></div><div><p>record 100 的前 300 秒包含 367 个 N 与 4 个 A 标注。把 A 两侧的间隔纳入、排除，或删除 A 后重新桥接，会得到不同的 RR 汇总；这里展示的是统计对象随事件语义改变，不是给出一个“正确心率变异性”。严格 N→N 的 RMSSD 保留缺口，357 对差分不跨越被剔除的间隔。</p><p>这不是心律诊断、健康风险判断、临床决策工具或患者个体结论。A 是参考注释中的房性早搏标记，不是页面检测结果。本作不提供去伪迹、插值或临床 HRV 分析建议。</p><p>Contains information from the <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noopener noreferrer">MIT-BIH Arrhythmia Database</a>, which is made available under the <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noopener noreferrer">ODC Attribution License</a>. 数据归属 George B. Moody、Roger G. Mark / PhysioNet。两份原始信号/注释与移除无关评论后的三行派生头分别按字节数和 SHA-256 核验；指纹验证文件身份，不独立证明标注真实性。</p><p class="source-links"><a href="https://physionet.org/content/mitdb/view-license/1.0.0/" target="_blank" rel="noopener noreferrer">PhysioNet 数据许可 ↗</a><a href="https://github.com/hajimi1214/everone/blob/main/docs/INTERBEAT.md" target="_blank" rel="noopener noreferrer">数据与方法文档 ↗</a></p></div></section>
+    </section>
+  </main>
+  <footer><a href="../index.html">EVERONE / 间拍</a><span>PhysioNet MIT-BIH Arrhythmia Database · 标注会改变统计对象</span></footer>
+</body>
+</html>

@@ -275,6 +275,12 @@ See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOUR
 
 折线复原读取一份固定的 Geofabrik Bremen OSM PBF，只追踪 way `3999478`，并把 Blob → PrimitiveBlock → `sint64` ZigZag → 有符号 delta 累加 → 节点坐标这条链摊开。正确累计得到 `20958823 → 12111197749 → 20973902`，把 delta 直接当绝对节点 ID 只命中第一个，折线随之断开。页面保留原始 varint hex、累计引用、坐标、DenseNodes 前两行反例和可导出的 JSON 见证；这不是导航地图、道路状态或通用 OSM 阅读器。档案为 21,334,636 bytes，SHA-256 为 `7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899`，署名与 ODbL 边界见文档。
 
+## 间拍 / Interbeat — 同一条心电，什么才算一个间隔？
+
+**[打开间拍](https://hajimi1214.github.io/everone/interbeat/index.html)** · [固定档案、口径与限制](docs/INTERBEAT.md)
+
+间拍读取 PhysioNet MIT-BIH record 100 的同一段 5 分钟信号与参考标注。所有相邻搏动、严格连续 N→N、删除 A 后桥接三种规则得到的 RMSSD 分别是 **55.716 / 25.899 / 111.203 ms**。四个 A 标记均可回看逐采样点双导联波形、两侧 RR 和桥接连线；JSON 证词携带数据身份与纳入规则。它展示统计对象如何改变，不做诊断或临床 HRV 方法推荐。
+
 ## 回环 / Loopback — 同样水位，能推出唯一流量吗？
 
 **[打开回环](https://hajimi1214.github.io/everone/loopback/index.html)** · [固定观测档案、字段含义与界限](docs/LOOPBACK.md)

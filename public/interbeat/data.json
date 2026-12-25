@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "title": "MIT-BIH Arrhythmia Database record 100",
+  "dataset": "MIT-BIH Arrhythmia Database",
+  "version": "1.0.0",
+  "recordId": "100",
+  "sourcePage": "https://www.physionet.org/content/mitdb/1.0.0/",
+  "sourceRoot": "https://physionet.org/files/mitdb/1.0.0/100",
+  "files": {
+    "header": { "file": "data/100.hea", "sourceFile": "100.hea", "bytes": 102, "sha256": "88a364a880dfc4b531385148d066227063e9a88abde44e23631d0b5ba2bd8834", "sourceBytes": 143, "sourceSha256": "60ebc904c7bf3e04d142638d3fd5c903e8dc9f10f1ea3264e07926aa089ee75e", "transform": "Exact first three technical lines of the official 100.hea, retaining CRLF; omit the 41-byte trailing comment." },
+    "signal": { "file": "data/100.dat", "sourceFile": "100.dat", "bytes": 1950000, "sha256": "b2ea3c250e56e48f4b7b90697832b8ecd1afa1e0bb31f2dcfea4ed6e1075a639" },
+    "annotations": { "file": "data/100.atr", "sourceFile": "100.atr", "bytes": 4558, "sha256": "8d8a5349fb16638ebbf649f1779d12e96d91b736b2aafe59db43719ae583d471" }
+  },
+  "annotationSource": "atr reference annotations; record 100 first 300 seconds are analyzed",
+  "analysis": {
+    "seconds": 300,
+    "sampleRate": 360,
+    "channels": ["MLII", "V5"],
+    "beatCodes": { "N": 1, "A": 8 },
+    "modes": ["all", "strictNN", "bridge"]
+  },
+  "accessedAt": "2026-12-25T10:09:29Z",
+  "attribution": "George B. Moody and Roger G. Mark; MIT-BIH Arrhythmia Database v1.0.0, PhysioNet (2005).",
+  "license": "Open Data Commons Attribution License v1.0",
+  "licenseUrl": "https://physionet.org/content/mitdb/view-license/1.0.0/",
+  "licenseTextUrl": "https://opendatacommons.org/licenses/by/1-0/",
+  "producedWorkNotice": "Contains information from the MIT-BIH Arrhythmia Database (https://physionet.org/content/mitdb/1.0.0/), made available under the ODC Attribution License (https://opendatacommons.org/licenses/by/1-0/).",
+  "citations": [
+    "Moody, G., & Mark, R. (2005). MIT-BIH Arrhythmia Database (version 1.0.0). PhysioNet. RRID:SCR_007345. https://doi.org/10.13026/C2F305",
+    "Moody, G. B., & Mark, R. G. (2001). The impact of the MIT-BIH Arrhythmia Database. IEEE Engineering in Medicine and Biology Magazine, 20(3), 45–50. https://doi.org/10.1109/51.932724",
+    "Pollard, T., Moody, B. E., Lehman, L., Gow, B., Fernandes, C., Xie, C., Johnson, A., Mark, R. G., & Heldt, T. (2026). PhysioNet as a global platform for biomedical research. Nature Health. https://doi.org/10.1038/s44360-026-00096-z"
+  ],
+  "scope": "Record 100 reference annotations and signal samples in [0,300) seconds; descriptive RR/RMSSD under three explicit event-inclusion rules only. Not a general WFDB reader or a diagnostic, clinical, or HRV interpretation."
+}
