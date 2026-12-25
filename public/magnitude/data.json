@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "title": "USGS Ridgecrest earthquake catalog slice",
+  "accessedAt": "2026-12-24T21:00:00Z",
+  "url": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=2019-07-04T17:00:00&endtime=2019-07-06T00:00:00&latitude=35.77&longitude=-117.60&maxradiuskm=40&minmagnitude=1&orderby=time-asc&limit=20000",
+  "file": "catalog.geojson",
+  "bytesUtf8": 1847236,
+  "sha256": "dec65bbb4506d307a9127ffbfb4d04b76f9a32edb98f605959674b7863f21468",
+  "eventCount": 2546,
+  "scope": "A finite USGS ComCat catalog slice around the 2019 Ridgecrest sequence. Threshold summaries are estimator sensitivity witnesses, not a completeness determination, aftershock forecast, hazard assessment, or regional seismicity rate."
+}

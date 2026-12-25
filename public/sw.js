@@ -1,4 +1,4 @@
-const VERSION = '33a74fcfc742';
+const VERSION = '2a6b1c841bf6';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -125,6 +125,12 @@ const ASSETS = [
   './driftline/data/D3901907_010.nc',
   './driftline/data/D3901907_050.nc',
   './driftline/data/D3901907_120.nc',
+  './magnitude/app.mjs',
+  './magnitude/data.json',
+  './magnitude/engine.mjs',
+  './magnitude/index.html',
+  './magnitude/styles.css',
+  './magnitude/catalog.geojson',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',
