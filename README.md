@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 同瓶 / Same Bottle — 一瓶海水，三种标记看见什么？
+
+[打开同瓶](https://hajimi1214.github.io/everone/samebottle/index.html) · [原始数据、交集与先例](docs/SAMEBOTTLE.md)
+
+把同一个 NOAA EX2301 水样的 12S、18S 与 COI 分类标签并排，只比较同一分类层级和原样名称。默认样本的 101 个种级标签中，4 个在两个标记输出中同名、没有一个同名贯穿三者；收起 18S，视图就少 87 个标签。它们是分类输出字符串的集合关系，不是海洋物种存在/缺席判断，也不拿 reads 作为丰度排名。归档版本、同瓶键、标记事件 ID 和计算边界见单独说明。
+
 ## 叠窗 / Shared Hours — 一个小时，能改动几个八小时？
 
 **[打开叠窗](https://hajimi1214.github.io/everone/sharedhours/index.html)** · [数据、复算和模型边界](docs/SHAREDHOURS.md)

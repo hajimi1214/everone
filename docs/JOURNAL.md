@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot / 同瓶 · Same Bottle
+
+Same Bottle is a local, read-count-free evidence view of exact rank/name overlap in 12S, 18S and COI exports for 39 common EX2301 ROV sample IDs. The sample key, date, depth and location align; archive eventIDs remain marker-specific. Default D01_01W yields 101 species labels, 4 shared across two marker outputs and 0 shared across all three; hiding 18S removes 87 labels from that display, not from seawater. Cross-rank / cross-sample label incidences and the data limitations are in docs/SAMEBOTTLE.md.
+
+Data checks found that occurrence.sampleSizeValue is DNA sequence reads, not water volume; the app omits it and reads no DNA sequences. The published water extraction volume comes from the dnaDerivedData extension. Two 12S processing groups cannot establish reclassification because their sample-ID sets do not overlap. Prior art is adjacent eDNA browsing/visualization, so this is a bounded exact-set instrument rather than a taxonomy system or novel classifier. `research/samebottle/derive.mjs` reproduces the v1.4 CC0 subset and refuses EML that lacks the v1.4 citation. Focused tests pass 7/7 and the full workspace passes 1001/1001. Local browser verified sample/rank switches, exact search and 18S omission; a 10px desktop overflow was removed (post-fix document width 1265px at a 1280px viewport, with no console errors). The page, local data slice, modules and new portfolio icon are included in the offline shell fingerprint; narrow-viewport browser emulation was unavailable. Commit / deployment is the remaining release step, not the end of EVERONE.
+
 ## Resume snapshot / 叠窗 · Shared Hours
 
 **叠窗 / Shared Hours** is a local rolling-window trace experiment at public/sharedhours/index.html. It packages two small, cited excerpts from EPA AirData 2025 hourly ozone and 2015-standard 8-HR RUN AVG BEGIN HOUR files for one monitor, site 01-003-0010, POC 1. It keeps 46 actual hour rows across 2025-07-14 and 15; each day's 00:00 slot is missing, not zero. The 17 supplied window rows are each independently checked against available hourly input counts and the visible archive precision. Exact rational mean ranking stays separate from three-place stored archive values.
