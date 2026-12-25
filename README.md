@@ -281,6 +281,12 @@ See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOUR
 
 把逐项自由偏移和全账共用的校准漂移分别记入模型，计算 A−B 与 A−阈值的可达上下界，输出能同时满足全部约束的极值世界。默认组间差始终为正，绝对阈值却不能确定；若错误地让一个共享漂移在两组分别取相反值，会制造假的负差。用户可改账本并导出模型与精确分数证词；这不是传感器认证、概率置信区间或真实测量结论。
 
+## 共因 / Factor Ledger — 共享因子并不总是相消
+
+**[打开共因](https://hajimi1214.github.io/everone/factorledger/index.html)** · [二维联合校准模型与边界](docs/FACTORLEDGER.md)
+
+共因把一个共享偏移扩展为两个带载荷的共享因子，并用线性校准条带裁剪矩形世界。页面同时展示 A−B 与 A−阈值的可行区间、二维共同因子多边形和完整极值赋值；空的联合区域不会被误判为“所有世界都成立”。这是精确的合成有界模型，不是校准认证或概率不确定度工具。
+
 ## 交错 / Interleave — 加几条顺序，才能让每条调度守恒？
 
 **[打开交错](https://hajimi1214.github.io/everone/interleave/index.html)** · [固定解释器与约束边界](docs/INTERLEAVE.md)

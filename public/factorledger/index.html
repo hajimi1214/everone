@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f4f3ef" />
+  <meta name="description" content="共因 / Factor Ledger：在二维共享因子与联合校准条带内，审计组间差值和绝对阈值。" />
+  <title>共因 / Factor Ledger — EVERONE</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">跳到联合校准审计台</a>
+  <header class="masthead">
+    <a class="home-link" href="../index.html">↖ EVERONE</a>
+    <span class="edition">局部实验 / LOCAL INSTRUMENT</span>
+    <a href="#limits">模型边界 ↓</a>
+  </header>
+
+  <main class="desk">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">共因 <span lang="en">/ FACTOR LEDGER</span></p>
+        <h1 id="page-title">共享因子，<br />并不总是<span>相消。</span></h1>
+        <p class="standfirst">同一个偏移，两种载荷。校准约束改变的是一整片可能的世界；结论能否站住，要看你沿哪个方向问。</p>
+      </div>
+      <aside class="intro-note" aria-label="本作的三个要点">
+        <span class="note-index">f₁ × f₂</span>
+        <p>两个共享因子<br />一套联合约束<br /><strong>两个方向的极值</strong></p>
+        <span class="micro-label">SAME WORLD, DIFFERENT QUESTIONS</span>
+      </aside>
+    </section>
+
+    <div id="workspace" class="workspace">
+      <section class="input-section" aria-labelledby="inputs-title">
+        <div class="section-heading">
+          <div class="section-title"><span class="section-index">01 / DEFINE</span><h2 id="inputs-title">先写下，什么可以一起变化。</h2></div>
+          <span id="source-state" class="source-state" role="status" aria-live="polite">合成初值 / 用户假设 · 等待计算</span>
+        </div>
+        <div class="model-strip">
+          <p class="equation" aria-label="实际值等于报告值加逐项自由偏移加两个共享因子的载荷和">x<sub>i</sub> = m<sub>i</sub> + ε<sub>i</sub> + ℓ<sub>i1</sub>f<sub>1</sub> + ℓ<sub>i2</sub>f<sub>2</sub></p>
+          <p id="model-note">每行 ε 可在自己的 ±u 内分别取值；所有行共用同一对因子。载荷 ℓ 决定因子如何进入每条测量；两组平均载荷相同的因子，才会在均值之差中相消。</p>
+        </div>
+        <noscript><p class="error-message">JavaScript 未启用。表格仅显示可编辑初值；预设、增删、图形与计算尚未运行，不能据此认定命题成立。</p></noscript>
+        <p id="error-message" class="error-message" role="alert" hidden></p>
+
+        <div class="inputs-grid">
+          <section class="panel measurement-panel" aria-labelledby="measurements-title">
+            <div class="panel-heading"><div><p class="micro-label">MEASUREMENTS</p><h3 id="measurements-title">测量表</h3></div><button id="add-row" type="button" class="quiet-button">＋ 添加测量</button></div>
+            <p class="section-copy">A、B 分别取算术均值。u 是自由偏移的半宽；载荷按共享因子 ID 填写，可正、可负、可为零。</p>
+            <div class="table-wrap" role="region" tabindex="0" aria-label="可编辑测量表，窄屏在表内横向滚动">
+              <table class="data-table measurement-table">
+                <caption>报告值与载荷 · 数值均为同一任意单位下的假设</caption>
+                <thead><tr><th scope="col">记录</th><th scope="col">组别<span>group</span></th><th scope="col">报告值<span>value</span></th><th scope="col">自由偏移 ±u<span>uncertainty</span></th><th scope="col">因子载荷<span>loadings</span></th><th scope="col">操作</th></tr></thead>
+                <tbody id="rows-body">
+                  <tr data-row-id="a-1"><th scope="row">a-1</th><td><select data-field="group" aria-label="测量 a-1 的组别"><option value="A" selected>A</option><option value="B">B</option></select></td><td><input data-field="value" type="number" step="any" value="10" required aria-label="测量 a-1 的报告值" /></td><td><input data-field="uncertainty" type="number" min="0" step="any" value="0.2" required aria-label="测量 a-1 的自由偏移半宽" /></td><td><input data-field="loadings" type="text" value="{&quot;offset&quot;:1,&quot;slope&quot;:0}" spellcheck="false" required aria-label="测量 a-1 的因子载荷 JSON" /></td><td><button class="remove-row" type="button" aria-label="移除测量 a-1">移除</button></td></tr>
+                  <tr data-row-id="a-2"><th scope="row">a-2</th><td><select data-field="group" aria-label="测量 a-2 的组别"><option value="A" selected>A</option><option value="B">B</option></select></td><td><input data-field="value" type="number" step="any" value="10.4" required aria-label="测量 a-2 的报告值" /></td><td><input data-field="uncertainty" type="number" min="0" step="any" value="0.2" required aria-label="测量 a-2 的自由偏移半宽" /></td><td><input data-field="loadings" type="text" value="{&quot;offset&quot;:1,&quot;slope&quot;:1}" spellcheck="false" required aria-label="测量 a-2 的因子载荷 JSON" /></td><td><button class="remove-row" type="button" aria-label="移除测量 a-2">移除</button></td></tr>
+                  <tr data-row-id="b-1"><th scope="row">b-1</th><td><select data-field="group" aria-label="测量 b-1 的组别"><option value="A">A</option><option value="B" selected>B</option></select></td><td><input data-field="value" type="number" step="any" value="9" required aria-label="测量 b-1 的报告值" /></td><td><input data-field="uncertainty" type="number" min="0" step="any" value="0.2" required aria-label="测量 b-1 的自由偏移半宽" /></td><td><input data-field="loadings" type="text" value="{&quot;offset&quot;:1,&quot;slope&quot;:0}" spellcheck="false" required aria-label="测量 b-1 的因子载荷 JSON" /></td><td><button class="remove-row" type="button" aria-label="移除测量 b-1">移除</button></td></tr>
+                  <tr data-row-id="b-2"><th scope="row">b-2</th><td><select data-field="group" aria-label="测量 b-2 的组别"><option value="A">A</option><option value="B" selected>B</option></select></td><td><input data-field="value" type="number" step="any" value="9.4" required aria-label="测量 b-2 的报告值" /></td><td><input data-field="uncertainty" type="number" min="0" step="any" value="0.2" required aria-label="测量 b-2 的自由偏移半宽" /></td><td><input data-field="loadings" type="text" value="{&quot;offset&quot;:1,&quot;slope&quot;:-1}" spellcheck="false" required aria-label="测量 b-2 的因子载荷 JSON" /></td><td><button class="remove-row" type="button" aria-label="移除测量 b-2">移除</button></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="table-hint">↔ 窄屏可横向滑动表格；页面其余部分保持在屏幕内。</p>
+            <div class="loading-note"><span aria-hidden="true">ℓ̄</span><p>初值中，A 组报告均值为 10.2、平均载荷为 (1, 0.5)；B 组为 9.2、(1, −0.5)。offset 在差值中相消，slope 留下。</p></div>
+          </section>
+
+          <div class="calibration-stack">
+            <section class="panel factor-panel" aria-labelledby="factors-title">
+              <div class="panel-heading"><div><p class="micro-label">FACTOR BOX / 2D</p><h3 id="factors-title">共享因子表</h3></div><span class="count-tag">恰好 2 个</span></div>
+              <p class="section-copy">两个区间先围成矩形。因子 ID 与测量载荷、条带系数中的键对应。</p>
+              <div class="table-wrap" role="region" tabindex="0" aria-label="共享因子表，窄屏在表内横向滚动">
+                <table class="data-table factor-table"><caption>因子原始范围 · 上下界均包含</caption><thead><tr><th scope="col">因子 ID<span>id</span></th><th scope="col">下界<span>min</span></th><th scope="col">上界<span>max</span></th></tr></thead><tbody id="factors-body">
+                  <tr data-factor-id="offset"><td><input data-field="id" type="text" value="offset" required spellcheck="false" aria-label="第一个共享因子的 ID" /></td><td><input data-field="min" type="number" step="any" value="-2" required aria-label="offset 的下界" /></td><td><input data-field="max" type="number" step="any" value="2" required aria-label="offset 的上界" /></td></tr>
+                  <tr data-factor-id="slope"><td><input data-field="id" type="text" value="slope" required spellcheck="false" aria-label="第二个共享因子的 ID" /></td><td><input data-field="min" type="number" step="any" value="-1" required aria-label="slope 的下界" /></td><td><input data-field="max" type="number" step="any" value="1" required aria-label="slope 的上界" /></td></tr>
+                </tbody></table>
+              </div>
+            </section>
+
+            <section class="panel constraint-panel" aria-labelledby="constraints-title">
+              <div class="panel-heading"><div><p class="micro-label">JOINT CALIBRATION</p><h3 id="constraints-title">校准条带</h3></div><button id="add-constraint" type="button" class="quiet-button">＋ 添加条带</button></div>
+              <p class="section-copy">min ≤ c₁f₁ + c₂f₂ ≤ max，最多 8 条。所有条带同时成立；它们裁出共同可行的因子多边形。</p>
+              <div class="preset-picker" role="group" aria-label="校准条带预设">
+                <button id="calibration-off" type="button" aria-pressed="false" aria-controls="constraints-body factor-plot result-difference result-threshold"><span class="preset-mark" aria-hidden="true">□</span><span><strong>无条带</strong><small>只保留因子矩形</small></span></button>
+                <button id="calibration-on" type="button" aria-pressed="true" aria-controls="constraints-body factor-plot result-difference result-threshold"><span class="preset-mark" aria-hidden="true">▱</span><span><strong>一条 reference</strong><small>加入联合校准</small></span></button>
+              </div>
+              <div class="table-wrap" role="region" tabindex="0" aria-label="可编辑校准条带表，窄屏在表内横向滚动">
+                <table class="data-table constraint-table"><caption>联合约束 · 系数键与两个因子 ID 对应</caption><thead><tr><th scope="col">条带 ID<span>id</span></th><th scope="col">系数<span>coefficients</span></th><th scope="col">下界<span>min</span></th><th scope="col">上界<span>max</span></th><th scope="col">操作</th></tr></thead><tbody id="constraints-body">
+                  <tr data-constraint-id="reference"><td><input data-field="id" type="text" value="reference" required spellcheck="false" aria-label="校准条带的 ID" /></td><td><input data-field="coefficients" type="text" value="{&quot;offset&quot;:1,&quot;slope&quot;:0.5}" required spellcheck="false" aria-label="reference 的因子系数 JSON" /></td><td><input data-field="min" type="number" step="any" value="0.8" required aria-label="reference 的下界" /></td><td><input data-field="max" type="number" step="any" value="1.2" required aria-label="reference 的上界" /></td><td><button class="remove-constraint" type="button" aria-label="移除校准条带 reference">移除</button></td></tr>
+                </tbody></table>
+              </div>
+              <p class="reference-note">初值 reference：0.8 ≤ offset + 0.5 slope ≤ 1.2。它约束的是因子的组合，不是分别缩小两条坐标轴。</p>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="audit-section" aria-labelledby="audit-title">
+        <div class="section-heading"><div class="section-title"><span class="section-index">02 / INTERSECT</span><h2 id="audit-title">同一套联合约束，两个方向的极值。</h2></div><span class="micro-label">ONE FEASIBLE SET · TWO OBJECTIVES</span></div>
+        <div class="audit-grid">
+          <figure class="factor-figure" aria-labelledby="plot-title" aria-describedby="plot-help plot-status">
+            <div class="plot-heading"><div><p class="micro-label">THE COMMON GROUND</p><h3 id="plot-title">可行因子面</h3></div><span class="axis-tag">f₁ / f₂</span></div>
+            <p id="plot-help">矩形给出各因子原始界限；与所有条带相交后，留下能被全体测量共用的因子对。两个命题都在这一片世界里寻找边界。</p>
+            <div class="plot-scroll" role="region" tabindex="0" aria-label="二维可行因子面，窄屏可在图内横向滚动查看坐标与极值"><svg id="factor-plot" viewBox="0 0 720 480" role="img" aria-label="二维共享因子的联合可行域与所选命题极值，等待计算" preserveAspectRatio="xMidYMid meet"><title>二维共享因子可行域</title><desc>计算后显示因子矩形、联合条带交集及目标方向的极值见证。当前尚未绘制结果。</desc><text x="360" y="235" text-anchor="middle" class="plot-placeholder">等待联合约束分析</text><text x="360" y="266" text-anchor="middle" class="plot-placeholder-detail">此处展示同一对共享因子，不是两份独立区间</text></svg></div>
+            <div class="plot-legend" aria-label="可行域图例"><span><i class="legend-box" aria-hidden="true"></i>原始因子矩形</span><span><i class="legend-feasible" aria-hidden="true"></i>联合可行域</span><span><i class="legend-extreme" aria-hidden="true"></i>所选目标极值</span></div>
+            <figcaption id="plot-status" role="status" aria-live="polite">尚未计算。若约束没有共同解，应显示“无可行世界”，两张结果卡均不能判为稳健成立。</figcaption>
+          </figure>
+
+          <section class="claims-sheet" aria-label="两个审计结果">
+            <article class="claim-card difference-card"><div class="claim-heading"><span class="micro-label">DIRECTION / 01</span><span class="claim-kind">相对比较</span></div><h3>A 组均值始终大于 B 组？</h3><p class="claim-formula">D = Ā − B̄ &gt; 0</p><div id="result-difference" class="claim-result" data-status="pending" role="status" aria-live="polite" aria-atomic="true"><p class="result-range">—</p><p class="claim-status">等待分析当前完整输入</p></div><p class="claim-note">初值中 offset 相消，但 slope 的系数为 1。共用一个因子，不等于对它有相同响应。</p><button id="claim-difference" class="witness-button" type="button" disabled aria-pressed="true" aria-controls="factor-plot witness-min witness-max">展开差值极值 <span aria-hidden="true">↗</span></button></article>
+            <article class="claim-card threshold-card"><div class="claim-heading"><span class="micro-label">DIRECTION / 02</span><span class="claim-kind">绝对阈值</span></div><h3>A 组均值始终高于阈值？</h3><div class="threshold-line"><p class="claim-formula">T = Ā − τ &gt; 0</p><label for="threshold">阈值 τ<input id="threshold" name="threshold" type="number" step="any" value="9.5" required /></label></div><div id="result-threshold" class="claim-result" data-status="pending" role="status" aria-live="polite" aria-atomic="true"><p class="result-range">—</p><p class="claim-status">等待分析当前完整输入</p></div><p class="claim-note">初值中，阈值方向保留 offset + 0.5 slope；reference 恰好约束这个组合。</p><button id="claim-threshold" class="witness-button" type="button" disabled aria-pressed="false" aria-controls="factor-plot witness-min witness-max">展开阈值极值 <span aria-hidden="true">↗</span></button></article>
+          </section>
+        </div>
+        <details class="example-check"><summary>用这组初值，校准究竟改变了什么？</summary><div class="example-copy"><p><strong>无条带：</strong>D ∈ [−0.4, 2.4]，T ∈ [−2, 3.4]，两个命题都尚不确定（ambiguous）。</p><p><strong>加入 reference：</strong>D 仍为 [−0.4, 2.4]，尚不确定；T 收到 [1.3, 2.1]，严格为正，稳健成立（robust）。</p><p>原因是条带收紧了 offset + 0.5 slope，却仍允许 slope 遍历 [−1, 1]。这些是固定初值的参照，不是编辑后当前草稿的结果。</p></div></details>
+      </section>
+
+      <section class="worlds-sheet" aria-labelledby="worlds-title">
+        <div class="section-heading"><div class="section-title"><span class="section-index">03 / WITNESS</span><h2 id="worlds-title">边界，要有一个世界来作证。</h2></div><button id="export-json" class="export-button" type="button" disabled>导出 JSON 证词 ↗</button></div>
+        <p class="section-copy">选择上方任一命题，查看让它达到两端的完整赋值。每份见证中的所有行使用同一对共享因子，并同时满足所有条带；逐项自由偏移另行列出。最小值世界使严格大于命题不成立时，才是反例。</p>
+        <div class="worlds-grid"><article class="world-card minimum-world"><div class="world-heading"><span class="world-symbol" aria-hidden="true">↙</span><h3>最小值世界</h3><span class="micro-label">LOWER WITNESS</span></div><div id="witness-min" class="world-readout table-wrap" role="region" tabindex="0" aria-label="最小值完整见证，表格可横向滚动" aria-live="polite" aria-atomic="true"><p class="empty-readout">等待计算因子赋值、逐行偏移与组均值。</p></div></article><article class="world-card maximum-world"><div class="world-heading"><span class="world-symbol" aria-hidden="true">↗</span><h3>最大值世界</h3><span class="micro-label">UPPER WITNESS</span></div><div id="witness-max" class="world-readout table-wrap" role="region" tabindex="0" aria-label="最大值完整见证，表格可横向滚动" aria-live="polite" aria-atomic="true"><p class="empty-readout">等待计算因子赋值、逐行偏移与组均值。</p></div></article></div>
+      </section>
+    </div>
+
+    <section id="limits" class="limits-sheet" aria-labelledby="limits-title"><div class="section-title"><span class="section-index">04 / LIMITS</span><h2 id="limits-title">共同的，是约束，不是结论。</h2></div><div class="limits-grid"><p><strong>有界世界，不是概率。</strong>自由偏移与因子范围都是用户假设；没有分布、置信水平或统计独立性。重复测量不会自动缩小声明的误差界。</p><p><strong>无解，不算稳健。</strong>恰好两个共享因子、最多 8 条线性条带；交集也可能退化成线段、点或空集。空可行域表示假设彼此冲突，不给出 robust 结论或极值见证。</p><p><strong>相消，要看平均载荷。</strong>严格大于不包含等于零。极值只对写下的加性线性模型成立；合成数据与几何见证不构成真实测量认证、仪器校准或工程安全证明。</p></div><div class="limits-footer"><p>本地计算 · 无外部运行依赖 · 文档链接会前往 GitHub</p><a href="https://github.com/hajimi1214/everone/blob/main/docs/FACTORLEDGER.md" target="_blank" rel="noopener noreferrer">模型与数据说明 ↗</a></div></section>
+  </main>
+  <footer class="footer"><span>EVERONE / 共因 · Factor Ledger</span><p>一片可能，两个方向。</p><a href="../index.html">返回作品集 ↗</a></footer>
+</body>
+</html>

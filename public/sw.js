@@ -1,4 +1,4 @@
-const VERSION = 'f127bb818fbf';
+const VERSION = '40ece30f8a07';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -177,6 +177,11 @@ const ASSETS = [
   './boundaryledger/engine.mjs',
   './boundaryledger/index.html',
   './boundaryledger/styles.css',
+  './factorledger/app.mjs',
+  './factorledger/engine.mjs',
+  './factorledger/region-view.mjs',
+  './factorledger/index.html',
+  './factorledger/styles.css',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',
