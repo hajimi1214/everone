@@ -99,16 +99,29 @@
         </div>
       </section>
 
+      <section class="pair-sheet card" aria-labelledby="pair-title">
+        <div class="section-heading"><div><p class="section-index">04 / TWO PRESELECTED READINGS</p><h2 id="pair-title">两次测量，一起约束同一对世界。</h2></div><span class="section-tag" lang="en">PAIR INTERSECTION</span></div>
+        <p class="section-copy pair-intro">在读数出现之前，为两个候选各预留一次测量。程序比较差分域里同时满足两条噪声带的最坏目标宽度；两套极值证词会给出相同的一对假设读数。这里只评估你选择的 pair，不宣称它是所有连续双方向中的全局最优。</p>
+        <div class="pair-controls">
+          <label for="pair-first"><span>第一次测量</span><select id="pair-first" disabled><option>等待模型</option></select></label>
+          <span class="pair-times" aria-hidden="true">＋</span>
+          <label for="pair-second"><span>第二次测量</span><select id="pair-second" disabled><option>等待模型</option></select></label>
+          <button id="evaluate-pair-button" class="primary-button" type="button" disabled>评估联合最坏宽度 ↗</button>
+        </div>
+        <p id="pair-status" class="small-note" role="status" aria-live="polite">等待完整的基础模型与候选列表。</p>
+        <div id="pair-result" class="pair-result"><p class="empty-state">两条 measurement strip 的交集会在这里显示；顺序不改变同一 pair 的数学结果。</p></div>
+      </section>
+
       <section class="local-tools card" aria-labelledby="tools-title">
-        <div class="tools-copy"><p class="section-index">04 / KEEP THE LEDGER</p><h2 id="tools-title">把这一份假设，带走或换入。</h2><p id="import-help">只在本机读取和计算。JSON 可导入自定基础模型 baseModel 与最多 8 种候选；完整验证后才替换，失败保留旧实验。导出的证词包含完整模型，可再次导入，作为后续模型的种子。</p></div>
+        <div class="tools-copy"><p class="section-index">05 / KEEP THE LEDGER</p><h2 id="tools-title">把这一份假设，带走或换入。</h2><p id="import-help">只在本机读取和计算。JSON 可导入自定基础模型 baseModel 与最多 8 种候选；完整验证后才替换，失败保留旧实验。导出的证词包含完整模型，可再次导入，作为后续模型的种子。</p></div>
         <div class="tool-actions"><div class="file-control"><label for="import-json">导入完整模型 / JSON 证词</label><input id="import-json" type="file" accept=".json,application/json" aria-describedby="import-help" /></div><div class="tool-buttons"><button id="export-json" class="primary-button" type="button" disabled>导出 JSON 证词 ↗</button><button id="reset-model" class="secondary-button" type="button">恢复合成默认模型</button></div><p class="small-note">恢复默认会替换当前实验；如需保留，请先导出。无上传、无账户。</p></div>
       </section>
     </div>
 
     <section id="limits" class="limits-sheet" aria-labelledby="limits-title">
-      <div class="section-heading"><div><p class="section-index">05 / MODEL BOUNDARY</p><h2 id="limits-title">只回答，写进模型的那个问题。</h2></div><span class="section-tag" lang="en">BOUNDED ≠ DISCRETE</span></div>
+      <div class="section-heading"><div><p class="section-index">06 / MODEL BOUNDARY</p><h2 id="limits-title">只回答，写进模型的那个问题。</h2></div><span class="section-tag" lang="en">BOUNDED ≠ DISCRETE</span></div>
       <p id="model-note" class="model-note">事前读数未知：y = a·z + n，|n| ≤ error。每个候选比较全部连续可行读数下的最坏目标区间宽度，minimax 选择其中最小者，不承诺锁定命题真假。所有允许世界均在声明的有限范围内连续变化；计算不按网格枚举，图形仅为可视化。</p>
-      <div class="limits-grid"><p><strong>有限范围，连续世界。</strong>共享因子、读数与噪声均可在允许范围内连续取值。只有候选测量列表是有限的；不是从几种有利读数里挑答案。</p><p><strong>声明误差，非真实规格。</strong>默认值全部合成，没有概率分布、置信水平或观测推断。这里只比较单次标量测量，不提供真实传感器建议。</p><p><strong>最坏更窄，仍可能跨零。</strong>评价对象是区间宽度，不是真假锁定率。命题是否成立，只能在同一完整模型与所查看读数的条件下另行判断。</p></div>
+      <div class="limits-grid"><p><strong>有限范围，连续世界。</strong>共享因子、读数与噪声均可在允许范围内连续取值。候选排名只比较有限候选；方向设计按明确系数预算处理连续方向，不是从几种有利读数里挑答案。</p><p><strong>声明误差，非真实规格。</strong>默认值全部合成，没有概率分布、置信水平或观测推断。单向设计和预选双测量 pair 都不提供真实传感器建议或所有 pair 的全局最优结论。</p><p><strong>最坏更窄，仍可能跨零。</strong>评价对象是区间宽度，不是真假锁定率。命题是否成立，只能在同一完整模型与所查看读数的条件下另行判断。</p></div>
       <div class="limits-footer"><span>本地模块 · 无外部运行资源 · 文档前往 GitHub</span><a href="https://github.com/hajimi1214/everone/blob/main/docs/PROBELEDGER.md" target="_blank" rel="noopener noreferrer">模型、连续算法与数据说明 ↗</a></div>
     </section>
   </main>

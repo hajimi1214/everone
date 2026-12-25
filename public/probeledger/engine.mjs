@@ -58,11 +58,16 @@ export function normalizeProbeLedger(source) {
     const normalized = { id, label, coefficients, error };
     if (Object.hasOwn(candidate, 'exactCoefficients')) {
       recordKeys(candidate.exactCoefficients, [], axes, '精确测量系数');
-      normalized.exactCoefficients = Object.fromEntries(axes.filter(axis => Object.hasOwn(candidate.exactCoefficients, axis)).map(axis => [axis, exact(exactField(candidate.exactCoefficients[axis], '精确测量系数'))]));
+      normalized.exactCoefficients = Object.fromEntries(axes.filter(axis => Object.hasOwn(candidate.exactCoefficients, axis)).map(axis => {
+        const exactValue = exactField(candidate.exactCoefficients[axis], '精确测量系数');
+        if (asNumber(exactValue) !== (Object.hasOwn(coefficients, axis) ? coefficients[axis] : 0)) throw new RangeError('精确测量系数与 Number 系数不一致。');
+        return [axis, exact(exactValue)];
+      }));
     }
     if (Object.hasOwn(candidate, 'exactError')) {
       const exactValue = exactField(candidate.exactError, '精确测量误差');
       if (exactValue.n < 0n) throw new RangeError('精确测量误差不能为负。');
+      if (asNumber(exactValue) !== error) throw new RangeError('精确测量误差与 Number 误差不一致。');
       normalized.exactError = exact(exactValue);
     }
     return normalized;
@@ -443,4 +448,153 @@ export function conditionProbe(source, candidateId, sourceReading) {
   if (!slice) return { status: 'infeasible', reading: scalar(reading), interval: null, width: null };
   const range = sliceInterval(prepared, slice);
   return { status: 'ready', reading: scalar(reading), interval: range, width: scalar(intervalWidth(range)), witnessMin: witness(prepared, slice.min, false), witnessMax: witness(prepared, slice.max, true) };
+}
+
+function pairHull(points) {
+  const sorted = [...new Map(points.map(point => [coordinateKey(point.coordinates), point])).values()]
+    .sort((first, second) => coordinateCompare(first.coordinates, second.coordinates));
+  if (sorted.length <= 2) return sorted;
+  const chain = entries => {
+    const result = [];
+    for (const point of entries) {
+      while (result.length >= 2 && coordinateCross(result[result.length - 2].coordinates, result[result.length - 1].coordinates, point.coordinates).numerator <= 0n) result.pop();
+      result.push(point);
+    }
+    return result.slice(0, -1);
+  };
+  return [...chain(sorted), ...chain([...sorted].reverse())];
+}
+
+function pairInterpolate(first, second, ratio) {
+  const interpolate = (left, right) => add(left, multiply(ratio, subtract(right, left)));
+  return {
+    coordinates: first.coordinates.map((value, axis) => interpolate(value, second.coordinates[axis])),
+    firstFactors: first.firstFactors.map((value, axis) => interpolate(value, second.firstFactors[axis])),
+    secondFactors: first.secondFactors.map((value, axis) => interpolate(value, second.secondFactors[axis]))
+  };
+}
+
+function pairClip(polygon, normal, limit) {
+  if (!polygon.length) return [];
+  const clipped = [];
+  for (let index = 0; index < polygon.length; index += 1) {
+    const previous = polygon[(index + polygon.length - 1) % polygon.length];
+    const current = polygon[index];
+    const previousDistance = subtract(dot(normal, previous.coordinates), limit);
+    const currentDistance = subtract(dot(normal, current.coordinates), limit);
+    const previousInside = previousDistance.numerator <= 0n;
+    const currentInside = currentDistance.numerator <= 0n;
+    if (previousInside !== currentInside) {
+      const ratio = divide(previousDistance, subtract(previousDistance, currentDistance));
+      clipped.push(pairInterpolate(previous, current, ratio));
+    }
+    if (currentInside) clipped.push(current);
+  }
+  return pairHull(clipped);
+}
+
+function pairDifferencePolygon(vertices) {
+  return pairHull(vertices.flatMap(firstFactors => vertices.map(secondFactors => ({
+    coordinates: firstFactors.map((coordinate, axis) => subtract(coordinate, secondFactors[axis])),
+    firstFactors, secondFactors
+  }))));
+}
+
+function pairCandidateNormal(prepared, candidate) {
+  return prepared.axes.map(axis => exactCoefficient(candidate, axis));
+}
+
+function pairStrip(polygon, candidate, normal) {
+  const halfWidth = exactError(candidate);
+  const limit = multiply(fraction(2n), halfWidth);
+  return pairClip(pairClip(polygon, normal, limit), normal.map(negate), limit);
+}
+
+function pairSharedSupport(polygon, objective) {
+  if (!polygon.length) return null;
+  return polygon.map(point => dot(objective, point.coordinates)).reduce((best, value) => compare(value, best) > 0 ? value : best);
+}
+
+function pairWorld(prepared, firstCandidate, secondCandidate, factors, maximize, commonReadings) {
+  const assignments = prepared.rows.map(row => {
+    const sign = row.group === 'A' ? 1 : prepared.model.target === 'difference' ? -1 : 0;
+    const error = multiply(row.radius, fraction(BigInt(sign * (maximize ? 1 : -1))));
+    return { row, error, actual: add(add(row.reported, error), dot(row.loadingValues, factors)) };
+  });
+  const mean = group => average(assignments.filter(entry => entry.row.group === group).map(entry => entry.actual));
+  const meanA = mean('A');
+  const meanB = mean('B');
+  const targetValue = subtract(meanA, prepared.model.target === 'difference' ? meanB : decimal(prepared.model.baseModel.threshold));
+  const readings = commonReadings.map(reading => structuredClone(reading));
+  const readingNoises = [firstCandidate, secondCandidate].map((candidate, index) => {
+    const projection = dot(pairCandidateNormal(prepared, candidate), factors);
+    const noise = subtract(fromExact(commonReadings[index].exact), projection);
+    if (compare(noise, negate(exactError(candidate))) < 0 || compare(noise, exactError(candidate)) > 0) throw new Error('构造的成对测量见证超出误差界。');
+    return scalar(noise);
+  });
+  return {
+    factorValues: Object.fromEntries(prepared.axes.map((axis, index) => [axis, asNumber(factors[index])])),
+    exactFactorValues: Object.fromEntries(prepared.axes.map((axis, index) => [axis, exact(factors[index])])),
+    rows: assignments.map(({ row, error, actual }) => ({ id: row.id, group: row.group, value: row.value, error: asNumber(error), exactError: exact(error), actual: asNumber(actual), exactActual: exact(actual) })),
+    groupMeans: { A: asNumber(meanA), B: asNumber(meanB) },
+    exactGroupMeans: { A: exact(meanA), B: exact(meanB) },
+    targetValue: asNumber(targetValue),
+    exactTargetValue: exact(targetValue),
+    readings,
+    readingNoises
+  };
+}
+
+export function evaluateProbePair(source, firstCandidateId, secondCandidateId) {
+  const prepared = prepare(source);
+  const firstId = textInput(firstCandidateId, '第一次候选 ID');
+  const secondId = textInput(secondCandidateId, '第二次候选 ID');
+  const firstCandidate = prepared.model.candidates.find(candidate => candidate.id === firstId);
+  const secondCandidate = prepared.model.candidates.find(candidate => candidate.id === secondId);
+  if (!firstCandidate) throw new TypeError('找不到第一次候选测量 ID。');
+  if (!secondCandidate) throw new TypeError('找不到第二次候选测量 ID。');
+  if (prepared.axes.length !== 2) throw new RangeError('成对测量只支持二维因子。');
+  const candidates = [firstCandidate, secondCandidate].map(candidate => ({ ...structuredClone(candidate), exactError: exact(exactError(candidate)) }));
+  if (prepared.base.status !== 'ready' || !prepared.vertices.length) {
+    return {
+      status: 'infeasible', model: prepared.model, target: prepared.model.target, firstCandidate: candidates[0], secondCandidate: candidates[1],
+      baseWidth: null, firstOnlyWidth: null, secondOnlyWidth: null, pairWidth: null, firstReduction: null, secondReduction: null, baselineReduction: null,
+      commonReadings: [], worldMin: null, worldMax: null
+    };
+  }
+  const difference = pairDifferencePolygon(prepared.vertices);
+  const firstNormal = pairCandidateNormal(prepared, firstCandidate);
+  const secondNormal = pairCandidateNormal(prepared, secondCandidate);
+  const firstOnly = pairStrip(difference, firstCandidate, firstNormal);
+  const secondOnly = pairStrip(difference, secondCandidate, secondNormal);
+  const pair = pairStrip(firstOnly, secondCandidate, secondNormal);
+  const baseShared = pairSharedSupport(difference, prepared.objective);
+  const firstShared = pairSharedSupport(firstOnly, prepared.objective);
+  const secondShared = pairSharedSupport(secondOnly, prepared.objective);
+  const pairShared = pairSharedSupport(pair, prepared.objective);
+  const totalWidth = shared => scalar(add(multiply(fraction(2n), prepared.radius), shared));
+  const baseWidth = totalWidth(baseShared);
+  const firstOnlyWidth = totalWidth(firstShared);
+  const secondOnlyWidth = totalWidth(secondShared);
+  const pairWidth = totalWidth(pairShared);
+  const maximum = pair.reduce((best, point) => compare(dot(prepared.objective, point.coordinates), dot(prepared.objective, best.coordinates)) > 0 ? point : best);
+  const commonReadings = [firstCandidate, secondCandidate].map((candidate, index) => {
+    const normal = index === 0 ? firstNormal : secondNormal;
+    const firstProjection = dot(normal, maximum.firstFactors);
+    const secondProjection = dot(normal, maximum.secondFactors);
+    return scalar(divide(add(firstProjection, secondProjection), fraction(2n)));
+  });
+  const worldMin = pairWorld(prepared, firstCandidate, secondCandidate, maximum.secondFactors, false, commonReadings);
+  const worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum.firstFactors, true, commonReadings);
+  const expectedMin = subtract(add(prepared.constant, dot(prepared.objective, maximum.secondFactors)), prepared.radius);
+  const expectedMax = add(add(prepared.constant, dot(prepared.objective, maximum.firstFactors)), prepared.radius);
+  if (compare(fromExact(worldMin.exactTargetValue), expectedMin) !== 0 || compare(fromExact(worldMax.exactTargetValue), expectedMax) !== 0) throw new Error('成对见证未达到精确目标区间端点：' + JSON.stringify({ actualMin: worldMin.exactTargetValue, expectedMin: exact(expectedMin), actualMax: worldMax.exactTargetValue, expectedMax: exact(expectedMax), worldMinFactors: worldMin.exactFactorValues, worldMaxFactors: worldMax.exactFactorValues, objective: prepared.objective.map(exact), shared: exact(pairShared), constant: exact(prepared.constant), radius: exact(prepared.radius) }));
+  return {
+    status: 'ready', model: prepared.model, target: prepared.model.target, firstCandidate: candidates[0], secondCandidate: candidates[1],
+    baseWidth, firstOnlyWidth, secondOnlyWidth, pairWidth,
+    firstReduction: scalar(subtract(fromExact(firstOnlyWidth.exact), fromExact(pairWidth.exact))),
+    secondReduction: scalar(subtract(fromExact(secondOnlyWidth.exact), fromExact(pairWidth.exact))),
+    baselineReduction: scalar(subtract(fromExact(baseWidth.exact), fromExact(pairWidth.exact))),
+    commonReadings, worldMin, worldMax
+  };
 }

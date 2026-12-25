@@ -1,4 +1,4 @@
-import { conditionProbe, defaultProbeLedger, designProbeDirection, evaluateProbe } from './engine.mjs';
+import { conditionProbe, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
 import { renderProbeEnvelope } from './exposure-view.mjs';
 
 const element = (id) => document.getElementById(id);
@@ -19,6 +19,7 @@ let readingInputSnapshot = '';
 let readingOrigin = 'worst';
 let sourceNotice = '';
 let lastDirection = null;
+let lastPair = null;
 let importSequence = 0;
 const maximumImportBytes = 256 * 1024;
 
@@ -135,6 +136,78 @@ function clearDirection(message = '等待当前目标的二维方向设计。') 
   if (element('direction-result')) element('direction-result').replaceChildren(node('p', '方向设计结果将在这里显示；它独立于有限候选排名。', 'empty-state'));
   if (element('direction-status')) element('direction-status').textContent = message;
   if (element('direction-plot')) renderProbeEnvelope(element('direction-plot'), null);
+}
+
+function clearPair(message = '等待完整的基础模型与候选列表。') {
+  lastPair = null;
+  if (element('pair-result')) element('pair-result').replaceChildren(node('p', '两条 measurement strip 的交集会在这里显示；顺序不改变同一 pair 的数学结果。', 'empty-state'));
+  if (element('pair-status')) element('pair-status').textContent = message;
+}
+
+function configurePairChoices(analysis) {
+  const first = element('pair-first');
+  const second = element('pair-second');
+  const previousFirst = first.value;
+  const previousSecond = second.value;
+  const options = analysis.model.candidates.map(candidate => {
+    const option = node('option', candidate.label + ' · |n|≤' + formatNumber(candidate.error));
+    option.value = candidate.id;
+    return option;
+  });
+  const createOptions = () => options.map(option => option.cloneNode(true));
+  first.replaceChildren(...createOptions());
+  second.replaceChildren(...createOptions());
+  first.value = options.some(option => option.value === previousFirst) ? previousFirst : analysis.ranking.at(-1);
+  second.value = options.some(option => option.value === previousSecond) ? previousSecond : analysis.ranking[0];
+  first.disabled = false;
+  second.disabled = false;
+  element('evaluate-pair-button').disabled = false;
+}
+
+function renderPairResult(result) {
+  if (result.status !== 'ready') {
+    element('pair-result').replaceChildren(node('p', '基础因子域为空或无共同可行世界；未生成虚构的 pair 宽度或证词。', 'empty-state'));
+    return;
+  }
+  const summary = node('div', undefined, 'pair-summary');
+  summary.append(node('h3', '同时满足两条测量带的最坏区间'));
+  for (const [label, value] of [
+    ['基线宽度', result.baseWidth],
+    [result.firstCandidate.label + ' 单独', result.firstOnlyWidth],
+    [result.secondCandidate.label + ' 单独', result.secondOnlyWidth],
+    ['两测量联合', result.pairWidth]
+  ]) {
+    if (!value) continue;
+    const row = node('p', undefined, 'pair-width-row');
+    row.append(node('span', label), node('strong', scalarText(value)));
+    summary.append(row);
+  }
+  const reads = (result.commonReadings ?? []).map(reading => scalarText(reading)).join('，');
+  summary.append(node('p', '两套极值世界共同兼容的假设读数：' + (reads || '缺少读数证词') + '。不是实际观测。'));
+  summary.append(node('p', 'pair 顺序只改变书写，不改变联合交集；重复同方向不保证带来收益。', 'direction-caveat'));
+  const worlds = node('div', undefined, 'pair-worlds');
+  worlds.append(witnessContent(result.worldMin, '查看同读数下的最小目标世界'), witnessContent(result.worldMax, '查看同读数下的最大目标世界'));
+  element('pair-result').replaceChildren(summary, worlds);
+}
+
+function evaluatePair() {
+  if (!modelValid || !lastAnalysis) return;
+  try {
+    const result = evaluateProbePair(lastAnalysis.model, element('pair-first').value, element('pair-second').value);
+    if (result.status === 'ready') {
+      lastPair = result;
+      renderPairResult(result);
+      element('pair-status').textContent = '当前精确 pair 已评估；选择或导入新模型会清除这份结果。';
+      setError('');
+    } else {
+      lastPair = null;
+      renderPairResult(result);
+      element('pair-status').textContent = '基础因子域不可行；没有产生双测量见证。';
+    }
+  } catch (error) {
+    clearPair('pair 无效；原候选排名与单测量结果仍保持独立。');
+    setError('双测量未应用：' + error.message);
+  }
 }
 
 function renderDirectionResult(result, analysis) {
@@ -282,6 +355,7 @@ function syncState() {
   }
   for (const id of ['reading-input', 'reset-reading-button']) element(id).disabled = !modelValid;
   for (const id of ['direction-error', 'direction-budget', 'design-direction-button']) if (element(id)) element(id).disabled = !modelValid;
+  for (const id of ['pair-first', 'pair-second', 'evaluate-pair-button']) if (element(id)) element(id).disabled = !modelValid || !lastAnalysis?.model.candidates.length;
   const range = selectedCandidate()?.readingRange;
   element('reading-range').disabled = !modelValid || !range || range.min === range.max;
 }
@@ -325,12 +399,14 @@ function applyModel(source) {
   const prepared = prepareCondition(analysis, candidate, candidate.worstCaseReading.exact);
   lastAnalysis = analysis;
   clearDirection();
+  clearPair();
   modelValid = true;
   sourceNotice = '';
   element('claim-target').value = analysis.model.target;
   element('factor-note').textContent = 'z = (' + analysis.model.baseModel.factors.map(factor => factor.id).join(', ') + ')。候选只测共享因子，各条原始测量的自由偏移仍留在账本里。';
   element('baseline-result').replaceChildren(...baseline);
   element('candidate-list').replaceChildren(...cards);
+  configurePairChoices(analysis);
   commitCondition(candidate, prepared, 'worst');
   element('workspace').hidden = false;
 }
@@ -401,6 +477,7 @@ function exportEvidence() {
       format: 'everone-probeledger-evidence', schemaVersion: 1, source: sourceStatement,
       model: lastAnalysis.model, analysis: lastAnalysis,
       directionDesign: lastDirection,
+      pairDesign: lastPair,
       selectedCandidateId, selectedCandidate: { id: candidate.id, label: candidate.label },
       condition: lastCondition, readingOrigin, modelNote
     };
@@ -444,6 +521,8 @@ try {
   });
   element('export-json').addEventListener('click', exportEvidence);
   element('design-direction-button').addEventListener('click', designDirection);
+  element('evaluate-pair-button').addEventListener('click', evaluatePair);
+  for (const id of ['pair-first', 'pair-second']) element(id).addEventListener('change', () => clearPair('候选组合已变更；请重新评估 pair。'));
   applyModel(defaultProbeLedger());
 } catch (error) {
   if (element('error-message')) setError('初始化未完成：' + error.message);
