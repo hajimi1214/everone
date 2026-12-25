@@ -1,4 +1,4 @@
-import { conditionProbe, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
+import { conditionProbe, conditionProbePair, defaultProbeLedger, designProbeDirection, evaluateProbe, evaluateProbePair } from './engine.mjs';
 import { renderProbeEnvelope } from './exposure-view.mjs';
 import { renderNoiseRegion } from './noise-view.mjs';
 
@@ -21,6 +21,9 @@ let readingOrigin = 'worst';
 let sourceNotice = '';
 let lastDirection = null;
 let lastPair = null;
+let lastPairCondition = null;
+let pairReadingValid = true;
+let pairReadingCache = null;
 let previousPairCoupling = 'independent';
 let importSequence = 0;
 const maximumImportBytes = 256 * 1024;
@@ -142,8 +145,14 @@ function clearDirection(message = '等待当前目标的二维方向设计。') 
 
 function clearPair(message = '等待完整的基础模型与候选列表。') {
   lastPair = null;
+  lastPairCondition = null;
+  pairReadingValid = true;
+  pairReadingCache = null;
+  element('pair-conditioning').hidden = true;
+  element('pair-condition-result').replaceChildren();
   if (element('pair-result')) element('pair-result').replaceChildren(node('p', '两条 measurement strip 的交集会在这里显示；顺序不改变同一 pair 的数学结果。', 'empty-state'));
   if (element('pair-status')) element('pair-status').textContent = message;
+  syncExport();
 }
 
 function configurePairChoices(analysis) {
@@ -225,6 +234,7 @@ function evaluatePair() {
     if (result.status === 'ready') {
       lastPair = result;
       renderPairResult(result);
+      resetPairReading();
       element('pair-status').textContent = '当前精确 pair 已评估；选择或导入新模型会清除这份结果。';
       setError('');
     } else {
@@ -236,6 +246,92 @@ function evaluatePair() {
     clearPair('pair 无效；原候选排名与单测量结果仍保持独立。');
     setError('双测量未应用：' + error.message);
   }
+}
+
+function syncExport() {
+  element('export-json').disabled = !modelValid || !readingValid || !lastCondition || !pairReadingValid;
+}
+
+function invalidatePairReading() {
+  lastPairCondition = null;
+  pairReadingValid = false;
+  element('pair-condition-result').replaceChildren(node('p', '双读数已编辑；重新计算前不展示旧条件区间，证词导出已禁用。', 'empty-state'));
+  element('pair-reading-status').textContent = '当前是未计算的双读数草稿；事前 pair 评估与单测量排名保持不变。';
+  syncExport();
+}
+
+function renderPairCondition(result) {
+  const summary = node('div', undefined, 'pair-summary');
+  const readings = result.commonReadings.map(reading => scalarText(reading)).join('，');
+  summary.append(node('h3', '当前假设双读数：(' + readings + ')'));
+  summary.append(node('p', '精确读数：(' + result.commonReadings.map(reading => fractionText(reading.exact)).join('，') + ')'));
+  if (result.status !== 'ready') {
+    summary.append(node('p', '没有共同可行世界。', 'claim-interval'),
+      node('p', '当前基础账本、测量方向、联合噪声假设和这对读数不兼容；未生成区间或极值世界。不能仅凭这个结果认定哪条假设有误。'));
+    element('pair-condition-result').replaceChildren(summary);
+    return;
+  }
+  const range = node('p', '条件目标区间：' + intervalText(result.interval), 'claim-interval');
+  range.title = '精确端点：' + exactIntervalText(result.interval);
+  const status = BigInt(result.interval.exact.min.numerator) > 0n ? 'robust'
+    : BigInt(result.interval.exact.max.numerator) <= 0n ? 'contradicted' : 'ambiguous';
+  summary.append(range, node('p', '此双读数的剩余宽度：' + scalarText(result.width)),
+    node('p', '目标 > 0：' + statusLabels[status]),
+    node('p', '事前最坏宽度仍为 ' + scalarText(lastPair.pairWidth) + '；当前条件宽度不参与候选排名。', 'direction-caveat'));
+  const region = witnessContent(result.factorRegion, '查看当前兼容因子域的精确顶点');
+  summary.append(region);
+  const figure = node('figure', undefined, 'pair-noise-figure');
+  figure.append(node('h3', '此双读数下，极值世界的噪声位置'));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'pair-condition-noise-plot';
+  renderNoiseRegion(svg, result);
+  figure.append(svg, node('figcaption', '同一个单世界允许域 N，标记现在属于当前双读数的条件极值世界，不是上方事前最坏读数的证词。各轴按通道半宽归一化；面积不是概率。'));
+  const worlds = node('div', undefined, 'pair-worlds');
+  worlds.append(witnessContent(result.worldMin, '查看此双读数下的最小目标世界'), witnessContent(result.worldMax, '查看此双读数下的最大目标世界'));
+  element('pair-condition-result').replaceChildren(summary, figure, worlds);
+}
+
+function conditionPairReading() {
+  if (!modelValid || !lastPair) return;
+  try {
+    const readings = ['pair-reading-first', 'pair-reading-second'].map((id, index) => {
+      const control = element(id);
+      const value = readNumber(control, index === 0 ? '第一次假设读数' : '第二次假设读数');
+      return pairReadingCache?.[index]?.text === control.value ? pairReadingCache[index].exact : value;
+    });
+    const result = conditionProbePair(lastAnalysis.model, lastPair.firstCandidate.id, lastPair.secondCandidate.id, ...readings, {
+      noiseCoupling: lastPair.noiseCoupling, sharedFraction: lastPair.sharedFraction.value
+    });
+    renderPairCondition(result);
+    lastPairCondition = result;
+    pairReadingValid = true;
+    element('pair-reading-status').textContent = result.status === 'ready'
+      ? '当前双读数已有精确兼容区间和两套极值世界，可随完整证词导出。没有接入仪器。'
+      : '当前双读数在声明模型内无解；可导出这个不兼容结果，不会附上虚构区间或世界。';
+    if (pairReadingCache?.some(reading => reading !== null)) element('pair-reading-status').textContent += ' 未编辑的最坏读数保留引擎精确分数，输入框仅显示 Number 近似。';
+    setError('');
+  } catch (error) {
+    invalidatePairReading();
+    element('pair-reading-status').textContent = '双读数未应用：' + error.message;
+  }
+  syncExport();
+}
+
+function resetPairReading() {
+  if (!lastPair) return;
+  element('pair-conditioning').hidden = false;
+  pairReadingCache = lastPair.commonReadings.map((reading, index) => {
+    const control = element(index === 0 ? 'pair-reading-first' : 'pair-reading-second');
+    control.disabled = false;
+    control.value = String(reading.value);
+    control.removeAttribute('aria-invalid');
+    element(index === 0 ? 'pair-reading-first-label' : 'pair-reading-second-label').textContent = (index === 0 ? 'y₁ · ' : 'y₂ · ')
+      + (index === 0 ? lastPair.firstCandidate.label : lastPair.secondCandidate.label);
+    return { text: control.value, exact: reading.exact };
+  });
+  element('condition-pair-button').disabled = false;
+  element('reset-pair-reading-button').disabled = false;
+  conditionPairReading();
 }
 
 function renderDirectionResult(result, analysis) {
@@ -367,7 +463,7 @@ function prepareCondition(analysis, candidate, reading) {
 }
 
 function syncState() {
-  element('export-json').disabled = !modelValid || !readingValid || !lastCondition;
+  syncExport();
   element('workspace').dataset.stale = String(!modelValid);
   element('source-state').dataset.state = modelValid ? 'ready' : 'invalid';
   element('source-state').textContent = sourceStatement + (modelValid
@@ -384,6 +480,7 @@ function syncState() {
   for (const id of ['reading-input', 'reset-reading-button']) element(id).disabled = !modelValid;
   for (const id of ['direction-error', 'direction-budget', 'design-direction-button']) if (element(id)) element(id).disabled = !modelValid;
   for (const id of ['pair-first', 'pair-second', 'pair-noise-coupling', 'evaluate-pair-button']) if (element(id)) element(id).disabled = !modelValid || !lastAnalysis?.model.candidates.length;
+  for (const id of ['pair-reading-first', 'pair-reading-second', 'condition-pair-button', 'reset-pair-reading-button']) element(id).disabled = !modelValid || !lastPair;
   if (element('pair-shared-fraction')) syncPairCouplingControl();
   const range = selectedCandidate()?.readingRange;
   element('reading-range').disabled = !modelValid || !range || range.min === range.max;
@@ -498,7 +595,7 @@ async function importModel(file) {
 }
 
 function exportEvidence() {
-  if (!modelValid || !readingValid || !lastCondition) return;
+  if (!modelValid || !readingValid || !lastCondition || !pairReadingValid) return;
   if (element('reading-input').value !== readingInputSnapshot && !updateReading(element('reading-input'))) return;
   try {
     const candidate = selectedCandidate();
@@ -507,6 +604,7 @@ function exportEvidence() {
       model: lastAnalysis.model, analysis: lastAnalysis,
       directionDesign: lastDirection,
       pairDesign: lastPair,
+      pairCondition: lastPairCondition,
       selectedCandidateId, selectedCandidate: { id: candidate.id, label: candidate.label },
       condition: lastCondition, readingOrigin, modelNote
     };
@@ -551,6 +649,12 @@ try {
   element('export-json').addEventListener('click', exportEvidence);
   element('design-direction-button').addEventListener('click', designDirection);
   element('evaluate-pair-button').addEventListener('click', evaluatePair);
+  element('condition-pair-button').addEventListener('click', conditionPairReading);
+  element('reset-pair-reading-button').addEventListener('click', resetPairReading);
+  for (const [index, id] of ['pair-reading-first', 'pair-reading-second'].entries()) element(id).addEventListener('input', () => {
+    if (pairReadingCache) pairReadingCache[index] = null;
+    invalidatePairReading();
+  });
   for (const id of ['pair-first', 'pair-second']) element(id).addEventListener('change', () => clearPair('候选组合已变更；请重新评估 pair。'));
   element('pair-noise-coupling').addEventListener('change', () => {
     const coupling = element('pair-noise-coupling').value;

@@ -112,6 +112,19 @@
         </div>
         <p id="pair-status" class="small-note" role="status" aria-live="polite">默认把两个边际噪声当独立区间；只有明确选择正/反相关模型时才引入耦合，不从边际半宽猜测相关性。</p>
         <div id="pair-result" class="pair-result"><p class="empty-state">两条 measurement strip 的交集会在这里显示；顺序不改变同一 pair 的数学结果。</p></div>
+        <section id="pair-conditioning" class="pair-conditioning" aria-labelledby="pair-conditioning-title" hidden>
+          <p class="micro-label">AFTER A HYPOTHETICAL PAIR</p>
+          <h3 id="pair-conditioning-title">如果两次分别读到……</h3>
+          <p class="section-copy">事前最坏宽度不变。这里单独查看指定双读数允许的目标区间；各自可行的两个读数，也可能在同一联合模型里互不兼容。无解不表示现实仪器故障，只表示这些假设不能同时成立。</p>
+          <div class="pair-reading-controls">
+            <label for="pair-reading-first"><span id="pair-reading-first-label">第一次假设读数 y₁</span><input id="pair-reading-first" type="number" step="any" inputmode="decimal" required disabled aria-describedby="pair-reading-status" /></label>
+            <label for="pair-reading-second"><span id="pair-reading-second-label">第二次假设读数 y₂</span><input id="pair-reading-second" type="number" step="any" inputmode="decimal" required disabled aria-describedby="pair-reading-status" /></label>
+            <button id="condition-pair-button" class="primary-button" type="button" disabled>查看此双读数 ↗</button>
+            <button id="reset-pair-reading-button" class="secondary-button" type="button" disabled>回到事前最坏读数</button>
+          </div>
+          <p id="pair-reading-status" class="small-note" role="status" aria-live="polite">评估 pair 后可查看具体双读数。</p>
+          <div id="pair-condition-result" class="pair-condition-result"></div>
+        </section>
       </section>
 
       <section class="local-tools card" aria-labelledby="tools-title">

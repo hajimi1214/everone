@@ -632,9 +632,8 @@ function noiseInCouplingSet(firstNoise, secondNoise, firstWidth, secondWidth, no
   });
 }
 
-export function evaluateProbePair(source, firstCandidateId, secondCandidateId, options = undefined) {
+function prepareProbePair(source, firstCandidateId, secondCandidateId, options) {
   const prepared = prepare(source);
-  const includeCoupling = options !== undefined;
   const normalizedOptions = options === undefined ? {} : options;
   recordKeys(normalizedOptions, [], ['noiseCoupling', 'sharedFraction'], '成对测量选项');
   const noiseCoupling = Object.hasOwn(normalizedOptions, 'noiseCoupling') ? normalizedOptions.noiseCoupling : 'independent';
@@ -651,8 +650,14 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId, o
   if (!secondCandidate) throw new TypeError('找不到第二次候选测量 ID。');
   if (prepared.axes.length !== 2) throw new RangeError('成对测量只支持二维因子。');
   const candidates = [firstCandidate, secondCandidate].map(candidate => ({ ...structuredClone(candidate), exactError: exact(exactError(candidate)) }));
-  const noiseRegion = couplingNoiseRegion(exactError(firstCandidate), exactError(secondCandidate), noiseCoupling, sharedFraction)
-    .map(point => ({ first: scalar(point[0]), second: scalar(point[1]) }));
+  const noiseVertices = couplingNoiseRegion(exactError(firstCandidate), exactError(secondCandidate), noiseCoupling, sharedFraction);
+  const noiseRegion = noiseVertices.map(point => ({ first: scalar(point[0]), second: scalar(point[1]) }));
+  return { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseVertices, noiseRegion };
+}
+
+export function evaluateProbePair(source, firstCandidateId, secondCandidateId, options = undefined) {
+  const { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseRegion } = prepareProbePair(source, firstCandidateId, secondCandidateId, options);
+  const includeCoupling = options !== undefined;
   if (prepared.base.status !== 'ready' || !prepared.vertices.length) {
     const result = {
       status: 'infeasible', model: prepared.model, target: prepared.model.target, firstCandidate: candidates[0], secondCandidate: candidates[1],
@@ -700,5 +705,66 @@ export function evaluateProbePair(source, firstCandidateId, secondCandidateId, o
   };
   result.noiseRegion = noiseRegion;
   if (includeCoupling) { result.noiseCoupling = noiseCoupling; result.sharedFraction = scalar(sharedFraction); }
+  return result;
+}
+
+function noiseRegionHalfPlanes(vertices) {
+  if (vertices.length === 1) {
+    return [
+      { normal: [fraction(1n), fraction(0n)], limit: vertices[0][0] },
+      { normal: [fraction(-1n), fraction(0n)], limit: negate(vertices[0][0]) },
+      { normal: [fraction(0n), fraction(1n)], limit: vertices[0][1] },
+      { normal: [fraction(0n), fraction(-1n)], limit: negate(vertices[0][1]) }
+    ];
+  }
+  if (vertices.length === 2) {
+    const [start, end] = vertices;
+    const edge = end.map((coordinate, axis) => subtract(coordinate, start[axis]));
+    const normal = [edge[1], negate(edge[0])];
+    const lineLimit = dot(normal, start);
+    return [
+      { normal, limit: lineLimit },
+      { normal: normal.map(negate), limit: negate(lineLimit) },
+      { normal: edge, limit: dot(edge, end) },
+      { normal: edge.map(negate), limit: negate(dot(edge, start)) }
+    ];
+  }
+  return vertices.map((start, index) => {
+    const end = vertices[(index + 1) % vertices.length];
+    const edge = end.map((coordinate, axis) => subtract(coordinate, start[axis]));
+    const normal = [edge[1], negate(edge[0])];
+    return { normal, limit: dot(normal, start) };
+  });
+}
+
+export function conditionProbePair(source, firstCandidateId, secondCandidateId, firstReading, secondReading, options = undefined) {
+  const { prepared, firstCandidate, secondCandidate, noiseCoupling, sharedFraction, candidates, noiseVertices, noiseRegion } = prepareProbePair(source, firstCandidateId, secondCandidateId, options);
+  const readings = [readReading(firstReading), readReading(secondReading)];
+  const commonReadings = readings.map(scalar);
+  const result = {
+    status: 'infeasible', model: prepared.model, target: prepared.model.target,
+    firstCandidate: candidates[0], secondCandidate: candidates[1], noiseCoupling, sharedFraction: scalar(sharedFraction),
+    noiseRegion, commonReadings, factorRegion: [], interval: null, width: null, worldMin: null, worldMax: null
+  };
+  const firstNormal = pairCandidateNormal(prepared, firstCandidate);
+  const secondNormal = pairCandidateNormal(prepared, secondCandidate);
+  let vertices = prepared.vertices;
+  for (const { normal, limit } of noiseRegionHalfPlanes(noiseVertices)) {
+    const pulledNormal = firstNormal.map((coefficient, axis) => negate(add(multiply(normal[0], coefficient), multiply(normal[1], secondNormal[axis]))));
+    vertices = coordinateClip(vertices, pulledNormal, subtract(limit, dot(normal, readings)));
+    if (!vertices.length) return result;
+  }
+  const minimum = vertices.reduce((best, vertex) => compare(dot(prepared.objective, vertex), dot(prepared.objective, best)) < 0 ? vertex : best);
+  const maximum = vertices.reduce((best, vertex) => compare(dot(prepared.objective, vertex), dot(prepared.objective, best)) > 0 ? vertex : best);
+  const range = sliceInterval(prepared, { min: { target: dot(prepared.objective, minimum) }, max: { target: dot(prepared.objective, maximum) } });
+  result.status = 'ready';
+  result.factorRegion = vertices.map(vertex => ({
+    values: Object.fromEntries(prepared.axes.map((axis, index) => [axis, asNumber(vertex[index])])),
+    exactValues: Object.fromEntries(prepared.axes.map((axis, index) => [axis, exact(vertex[index])]))
+  }));
+  result.interval = range;
+  result.width = scalar(intervalWidth(range));
+  result.worldMin = pairWorld(prepared, firstCandidate, secondCandidate, minimum, false, commonReadings, noiseCoupling, sharedFraction);
+  result.worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum, true, commonReadings, noiseCoupling, sharedFraction);
   return result;
 }
