@@ -275,6 +275,12 @@ See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOUR
 
 折线复原读取一份固定的 Geofabrik Bremen OSM PBF，只追踪 way `3999478`，并把 Blob → PrimitiveBlock → `sint64` ZigZag → 有符号 delta 累加 → 节点坐标这条链摊开。正确累计得到 `20958823 → 12111197749 → 20973902`，把 delta 直接当绝对节点 ID 只命中第一个，折线随之断开。页面保留原始 varint hex、累计引用、坐标、DenseNodes 前两行反例和可导出的 JSON 见证；这不是导航地图、道路状态或通用 OSM 阅读器。档案为 21,334,636 bytes，SHA-256 为 `7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899`，署名与 ODbL 边界见文档。
 
+## 交错 / Interleave — 加几条顺序，才能让每条调度守恒？
+
+**[打开交错](https://hajimi1214.github.io/everone/interleave/index.html)** · [固定解释器与约束边界](docs/INTERLEAVE.md)
+
+两个逻辑线程按 read/check/write 扣减同一个初值为 1 的余额。20 种合法交错中 18 种会同时报告两次成功，却只留下余额 0。页面逐事件回放私有读取值和共享状态，并穷尽 18 条跨线程先后关系：最少 1 条可消除所有失败，完整见证是 A.write < B.read 与其反向，各保留 1 条可执行轨迹。互斥区段和原子 CAS 是两种明示的对照语义，不是真实线程测试或通用并发验证器。
+
 ## 间拍 / Interbeat — 同一条心电，什么才算一个间隔？
 
 **[打开间拍](https://hajimi1214.github.io/everone/interbeat/index.html)** · [固定档案、口径与限制](docs/INTERBEAT.md)

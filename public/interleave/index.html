@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#e9e5dc" />
+  <meta name="description" content="交错：翻阅两个线程的 20 条余额操作调度，寻找能排除全部失败轨迹、又保留合法执行的最少跨线程顺序约束。" />
+  <title>交错 / Interleave — EVERONE</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#trace-desk">跳到并发追踪台</a>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html">EVERONE <span>独立作品 / 交错</span></a>
+    <a class="header-link" href="#model-limits">模型与边界 <span aria-hidden="true">↘</span></a>
+  </header>
+
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div class="intro-title">
+        <p class="eyebrow">有限调度实验 / FINITE EXECUTIONS</p>
+        <h1 id="page-title">交错<span class="title-mark" aria-hidden="true">⌁</span></h1>
+        <p class="english-title" lang="en">Interleave</p>
+      </div>
+      <div class="intro-copy">
+        <h2>都看过余额，<br />就都能扣减吗？</h2>
+        <p>两个线程，各自读取、判断、写入。同样六个事件，保留各自的内部顺序，就有 <strong>20 条交错调度</strong>。</p>
+        <p>翻到一条失败轨迹，再问一步：<strong>最少增加几条跨线程的先后约束，才能排除全部失败？</strong></p>
+        <p class="goal-note"><span>修复目标</span>至少保留一条完整合法调度，并让所有保留下来的调度都通过目标检查。<small lang="en">NONVACUOUS · 有执行留下，且全部达标</small></p>
+      </div>
+      <div class="source-ticket" aria-label="固定源场景">
+        <div class="ticket-heading"><span>源场景 / 固定</span><span aria-hidden="true">A ∥ B</span></div>
+        <p class="ticket-number">20<span>条合法交错</span></p>
+        <div class="ticket-thread thread-a"><b>A</b><span>read <i>→</i> check <i>→</i> write</span></div>
+        <div class="ticket-thread thread-b"><b>B</b><span>read <i>→</i> check <i>→</i> write</span></div>
+        <p class="ticket-foot">2 个线程 · 各 3 个事件<br />C(6, 3) = 20 · 保持线程内顺序</p>
+      </div>
+    </section>
+
+    <section class="trace-desk" id="trace-desk" aria-labelledby="desk-heading">
+      <div class="desk-topbar">
+        <div class="desk-name"><span class="desk-symbol" aria-hidden="true">Ⅱ</span><h2 id="desk-heading">并发追踪台</h2><span class="desk-caption">LOCAL TRACE DESK</span></div>
+        <p id="engine-status" class="engine-status" role="status" aria-live="polite" data-state="loading">等待本地解释器载入</p>
+      </div>
+
+      <section class="semantics" aria-labelledby="semantics-heading">
+        <div class="section-label"><span class="section-number">01</span><h3 id="semantics-heading">选择执行语义</h3><span>同一余额任务，三种规则</span></div>
+        <div id="mode-buttons" class="mode-buttons" role="group" aria-labelledby="semantics-heading">
+          <button type="button" data-mode="race" aria-pressed="true"><span class="mode-index">R</span><span><strong>自由交错</strong><small lang="en">race / 20 schedules</small></span></button>
+          <button type="button" data-mode="mutex" aria-pressed="false"><span class="mode-index">M</span><span><strong>互斥临界区</strong><small lang="en">mutex / 整段持锁</small></span></button>
+          <button type="button" data-mode="atomic" aria-pressed="false"><span class="mode-index">A</span><span><strong>原子条件扣减</strong><small lang="en">atomic / 检查并更新</small></span></button>
+        </div>
+        <p class="semantics-note">自由交错允许两个线程的 read / check / write 相互穿插；互斥保护完整流程；原子语义将条件检查与扣减更新作为不可分割的操作。</p>
+      </section>
+
+      <div class="desk-body">
+        <section class="witness" aria-labelledby="witness-heading">
+          <div class="section-label"><span class="section-number">02</span><h3 id="witness-heading">翻阅调度见证</h3><span lang="en">SCHEDULE WITNESS</span></div>
+          <p id="schedule-summary" class="schedule-summary" role="status" aria-live="polite">源场景固定 20 条调度，等待枚举结果。</p>
+          <div id="trace-controls" class="trace-controls" role="group" aria-label="选择一条完整调度"><p class="empty-copy">调度索引将在本地枚举完成后列出。</p></div>
+          <p id="schedule-note" class="schedule-note">选择一条调度，再逐步查看哪个线程读到了什么、做了什么判断、写回了什么。</p>
+
+          <figure class="trace-sheet">
+            <figcaption class="sheet-heading"><span>执行纸带</span><span class="lane-key"><span class="thread-a">● A 线程</span><span class="thread-b">◆ B 线程</span></span></figcaption>
+            <div class="schedule-viewport" tabindex="0" role="region" aria-label="双线程执行纸带，可横向滚动">
+              <svg id="schedule-svg" viewBox="0 0 900 300" role="img" aria-labelledby="schedule-title schedule-description">
+                <title id="schedule-title">两个线程各自的读取、判断、写入顺序</title>
+                <desc id="schedule-description">这是尚未执行的线程内顺序示意。载入解释器后，这里显示所选调度的双轨见证。</desc>
+                <g class="preview-grid" aria-hidden="true">
+                  <path d="M170 62V250 M280 62V250 M390 62V250 M500 62V250 M610 62V250 M720 62V250 M830 62V250" />
+                </g>
+                <text class="preview-caption" x="32" y="36">线程内顺序示意 / 等待执行</text>
+                <g class="preview-lane lane-a">
+                  <text class="preview-lane-label" x="32" y="114">线程 A</text>
+                  <path class="preview-rail" d="M145 108H840" />
+                  <rect x="190" y="83" width="144" height="50" rx="3" />
+                  <rect x="430" y="83" width="144" height="50" rx="3" />
+                  <rect x="670" y="83" width="144" height="50" rx="3" />
+                  <text x="262" y="114" text-anchor="middle">读取 read</text>
+                  <text x="502" y="114" text-anchor="middle">判断 check</text>
+                  <text x="742" y="114" text-anchor="middle">写入 write</text>
+                </g>
+                <g class="preview-lane lane-b">
+                  <text class="preview-lane-label" x="32" y="214">线程 B</text>
+                  <path class="preview-rail" d="M145 208H840" />
+                  <rect x="190" y="183" width="144" height="50" rx="3" />
+                  <rect x="430" y="183" width="144" height="50" rx="3" />
+                  <rect x="670" y="183" width="144" height="50" rx="3" />
+                  <text x="262" y="214" text-anchor="middle">读取 read</text>
+                  <text x="502" y="214" text-anchor="middle">判断 check</text>
+                  <text x="742" y="214" text-anchor="middle">写入 write</text>
+                </g>
+                <text class="preview-caption" x="32" y="278">每条轨道保序；跨轨道的先后关系决定实际调度。</text>
+              </svg>
+            </div>
+            <div class="trace-transport" role="group" aria-label="逐步翻阅当前调度">
+              <button id="trace-reset" class="reset-button" type="button" aria-label="将当前调度回到起点">↺ <span>回到起点</span></button>
+              <output id="trace-position" class="trace-position" aria-live="polite" aria-atomic="true">等待轨迹</output>
+              <div class="step-buttons"><button id="trace-prev" type="button">← 上一步</button><button id="trace-next" type="button">下一步 →</button></div>
+            </div>
+          </figure>
+          <p class="witness-footnote">纸带位置是事件次序，不是实际耗时。完整见证与逐步日志共同说明一次执行。</p>
+        </section>
+
+        <aside class="state-column" aria-label="当前执行的状态与日志">
+          <section class="invariant-panel" aria-labelledby="invariant-heading">
+            <p class="eyebrow">CHECK / 目标核对</p>
+            <h3 id="invariant-heading">写回以后，账还对吗？</h3>
+            <p id="invariant-state" class="invariant-state" role="status" aria-live="polite">等待轨迹</p>
+            <p id="invariant-equation" class="invariant-equation">由解释器列出余额与成功扣减的目标检查。</p>
+            <p class="invariant-caption">局部判断通过，仍须核对整条执行。</p>
+          </section>
+          <section class="event-panel" aria-labelledby="event-heading">
+            <div class="event-heading"><h3 id="event-heading">逐步记录</h3><span lang="en">EVENT LOG</span></div>
+            <ol id="event-log" class="event-log" aria-label="所选调度的事件与局部状态"><li class="empty-copy">尚未执行事件。调度载入后，从起点逐步翻阅。</li></ol>
+          </section>
+        </aside>
+      </div>
+
+      <section class="repair-panel" aria-labelledby="repair-heading">
+        <div class="repair-intro">
+          <div class="section-label"><span class="section-number">03</span><h3 id="repair-heading">最小顺序约束见证</h3></div>
+          <h4>少加一道顺序，<br />会漏掉哪条失败？</h4>
+          <p>从源场景的 20 条调度出发，精确枚举允许添加的跨线程先后边。寻找能排除每条失败轨迹、又保留完整合法执行的最小边集。</p>
+          <p class="edge-example"><code>A.write → B.read</code><span>先完成 A 的写入，才允许 B 读取。<br />这里只解释边的含义，不预判最小解。</span></p>
+        </div>
+        <div class="repair-results">
+          <div class="repair-results-heading"><span>候选约束 / 应用并复核</span><span class="nonvacuous-tag">保留执行 ≥ 1</span></div>
+          <div id="repair-options" class="repair-options" role="group" aria-labelledby="repair-heading" aria-describedby="repair-note">
+            <div class="repair-placeholder"><span class="repair-placeholder-mark" aria-hidden="true">↗</span><p>等待最小边集枚举</p><span>计算完成后，在这里应用候选，核对剩余调度与失败轨迹。</span><button type="button" class="repair-apply" disabled>等待候选后应用</button></div>
+          </div>
+          <p id="repair-note" class="repair-note">候选须保留至少一条完整合法调度，且剩余失败数为零；最小性以添加的边数计，只针对固定源场景与允许的候选边。</p>
+        </div>
+      </section>
+
+      <div class="desk-bottom-bar"><p>把规则、见证与修复约束带出追踪台。</p><button id="export-json" type="button" disabled>导出 JSON 见证 <span aria-hidden="true">↗</span></button></div>
+    </section>
+
+    <section class="model-limits" id="model-limits" aria-labelledby="limits-heading">
+      <div><p class="eyebrow">MODEL / SCOPE</p><h2 id="limits-heading">有限的交错，<br />明确的边界。</h2></div>
+      <div><p id="limit-note">本作使用独立的本地解释器，枚举固定源场景中两个线程各 read / check / write 的 20 条保序交错；页面没有实际启动并发线程。互斥、原子与附加先后约束都是解释器中的显式规则。</p><p>枚举条数不代表运行概率，纸带横轴不代表时间。最小修复仅针对当前有限场景、目标检查与允许添加的跨线程先后边；不能据此证明任意程序或真实锁实现正确，也不涵盖硬件内存模型、编译器重排、调度公平性或性能。</p></div>
+    </section>
+    <noscript><p class="noscript-note">此页需要 JavaScript 才能运行本地解释器、翻阅调度和应用候选约束。以上纸带仅为未执行的线程内顺序示意。</p></noscript>
+  </main>
+
+  <footer class="site-footer"><a href="../index.html">← 返回 EVERONE</a><span>交错 / Interleave</span><span>同样的事件，不同的先后。</span></footer>
+</body>
+</html>
