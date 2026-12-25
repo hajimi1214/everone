@@ -1,4 +1,4 @@
-const VERSION = '5bcb5a8fa4eb';
+const VERSION = '1a8093f20e0d';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -144,6 +144,14 @@ const ASSETS = [
   './waytrace/index.html',
   './waytrace/styles.css',
   './waytrace/data/bremen-latest.osm.pbf',
+  './reref/app.mjs',
+  './reref/analysis.mjs',
+  './reref/edf.mjs',
+  './reref/worker.mjs',
+  './reref/data.json',
+  './reref/index.html',
+  './reref/styles.css',
+  './reref/data/S001R04.edf',
   './coshare/app.mjs',
   './coshare/engine.mjs',
   './coshare/favicon.svg',

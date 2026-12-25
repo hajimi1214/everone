@@ -263,6 +263,12 @@ Physical context and method: [NOAA calculation details](https://gml.noaa.gov/gra
 
 See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOURNAL.md) to resume development. License: MIT.
 
+## 换参 / Re-reference — 参考变了，什么没变？
+
+**[打开换参](https://hajimi1214.github.io/everone/reref/index.html)** · [固定档案、公式与限制](docs/REREFERENCE.md)
+
+换参读取 PhysioNet EEGMMIDB 的固定 `S001R04.edf`，将 64 路 EEG 的等权共同平均作为参考，比较原始 C3/C4、减去共同参考后的 C3/C4，以及 C3−C4 双极差分。默认汇总所有 T0 休息事件的中央窗口：C3 SD 从 **50.449** 降到 **20.063 µV**，C4 从 **43.511** 降到 **20.094 µV**；但双极差分 SD 保持 **29.049 µV**，7,680 个采样点逐点最大误差为 `0`。这是共同参考抵消的代数见证，不是去噪、脑活动、意图识别或医学诊断结论。原始 EDF 为 2,596,896 bytes，SHA-256 为 `3d161f88e1c00632585287d2ce584c2bc0f08862438eb255ea8723e00fac693d`，数据许可和引用见文档。
+
 ## 折线复原 / Waytrace — 同一组字节，道路为什么会断掉
 
 **[打开折线复原](https://hajimi1214.github.io/everone/waytrace/index.html)** · [固定档案、解码规则与限制](docs/WAYTRACE.md)

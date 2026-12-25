@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f3f1e9" />
+  <meta name="description" content="换参：在同一段脑电记录里改变共同参考，核对 C3 的标准差变化与双极差分的不变性。" />
+  <title>换参 / Re-reference — EVERONE</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">跳到波形工作区</a>
+  <header class="masthead">
+    <a class="wordmark" href="../index.html">EVERONE <span>独立作品</span></a>
+    <a class="quiet-link" href="#limits">方法与限制 ↘</a>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div class="intro-copy">
+        <p class="eyebrow">换参 <span aria-hidden="true">/</span> RE-REFERENCE</p>
+        <h1 id="page-title">参考变了，<br />什么<span>没变？</span></h1>
+        <p class="lede">同一段脑电记录，减去同一条参考信号。<br class="desktop-break" />先看单通道的变化，再核对两个通道之差。</p>
+      </div>
+      <aside class="reference-note" aria-label="共同参考下的差分恒等式">
+        <p class="eyebrow">换的是共同参照</p>
+        <div class="reference-equations">
+          <p><span>A′</span><span>=</span><span>A <em>− r</em></span></p>
+          <p><span>B′</span><span>=</span><span>B <em>− r</em></span></p>
+        </div>
+        <div class="difference-equation"><strong>A′ − B′ = A − B</strong><span>每个采样点，都可以核对。</span></div>
+      </aside>
+    </section>
+
+    <section class="instrument" aria-labelledby="instrument-title">
+      <div class="instrument-heading">
+        <div><p class="eyebrow">ONE RECORD · SAME SAMPLES</p><h2 id="instrument-title">同一事件，同一时间轴。</h2></div>
+        <p id="source-state" class="source-state" role="status" aria-live="polite">等待核验本地来源与事件注释。</p>
+      </div>
+      <div class="source-strip">
+        <span><a href="https://physionet.org/content/eegmmidb/1.0.0/" target="_blank" rel="noopener noreferrer">PhysioNet · EEGMMIDB ↗</a><span class="record-name">S001R04.edf · 64 个 EEG 通道</span></span>
+        <a href="https://github.com/hajimi1214/everone/blob/main/docs/REREFERENCE.md" target="_blank" rel="noopener noreferrer">Docs / REREFERENCE ↗</a>
+      </div>
+
+      <div id="workspace" class="workspace">
+        <div class="toolbar">
+          <label class="event-field" for="event-list"><span>选择记录内事件 <small>EVENT</small></span><select id="event-list" aria-describedby="event-help"><option value="" selected>等待事件注释载入</option></select></label>
+          <p id="event-help" class="control-note">切换事件，三幅波形与下方证据一起更新。注释是记录中的任务标记。</p>
+          <button id="export-json" type="button" disabled>导出核对 JSON <span aria-hidden="true">↗</span></button>
+        </div>
+        <p id="error-message" class="error-message" role="alert" aria-atomic="true"></p>
+
+        <div class="metrics" aria-label="同一事件窗口的标准差比较">
+          <article class="metric-pair channel-metrics" aria-labelledby="channel-metric-title">
+            <h3 id="channel-metric-title"><span class="legend-line original-line" aria-hidden="true"></span>C3 · 单通道 SD <small>µV</small></h3>
+            <dl><div><dt>原始参考</dt><dd id="channel-original">—</dd></div><div><dt>重参考</dt><dd id="channel-reref">—</dd></div></dl>
+          </article>
+          <article class="metric-pair bipolar-metrics" aria-labelledby="bipolar-metric-title">
+            <h3 id="bipolar-metric-title"><span class="legend-line reref-line" aria-hidden="true"></span>双极差分 SD <small>µV</small></h3>
+            <dl><div><dt>原始参考</dt><dd id="bipolar-original">—</dd></div><div><dt>重参考</dt><dd id="bipolar-reref">—</dd></div></dl>
+          </article>
+        </div>
+
+        <div class="waveforms" aria-label="三组同步波形" aria-describedby="waveform-note">
+          <figure class="waveform-panel original-panel">
+            <figcaption><span><span class="plot-number">01</span><strong>原始参考</strong></span><span class="plot-key"><span class="legend-line original-line" aria-hidden="true"></span>原始信号</span></figcaption>
+            <svg id="waveform-original" viewBox="0 0 960 170" role="img" aria-label="所选事件窗口中原始参考下的脑电波形"></svg>
+          </figure>
+          <figure class="waveform-panel reref-panel">
+            <figcaption><span><span class="plot-number">02</span><strong>重参考</strong></span><span class="plot-key"><span class="legend-line reref-line" aria-hidden="true"></span>减去共同参考</span></figcaption>
+            <svg id="waveform-reref" viewBox="0 0 960 170" role="img" aria-label="同一事件窗口中减去共同参考后的脑电波形"></svg>
+          </figure>
+          <figure class="waveform-panel bipolar-panel">
+            <figcaption><span><span class="plot-number">03</span><strong>双极差分</strong></span><span class="plot-legend"><span class="plot-key"><span class="legend-line original-line" aria-hidden="true"></span>原始</span><span class="plot-key"><span class="legend-line reref-line dashed-line" aria-hidden="true"></span>重参考</span></span></figcaption>
+            <svg id="waveform-bipolar" viewBox="0 0 960 170" role="img" aria-label="同一通道对在原始参考与重参考下的双极差分叠加波形"></svg>
+          </figure>
+        </div>
+        <div class="waveform-notes">
+          <p id="waveform-note">三图对应同一批采样点。空白表示尚未载入波形，不代表信号为零。</p>
+          <p class="invariant-readout"><span>差分逐点数值误差</span><strong id="invariant" role="status" aria-live="polite">等待核对</strong></p>
+        </div>
+
+        <div class="evidence">
+          <table>
+            <caption><span>变了 / 不变</span> 同一窗口的标准差证据</caption>
+            <thead><tr><th scope="col">信号</th><th scope="col">原始SD(µV)</th><th scope="col">重参考SD(µV)</th><th scope="col">变化</th></tr></thead>
+            <tbody id="stats-body"><tr><td class="empty-cell" colspan="4">核验来源并载入事件后，这里显示实际样本的计算结果。</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="scope-note">参考决定单通道电位的表达方式；幅度变小不等于去除了噪声，也不等于脑活动变弱。</p>
+    </section>
+
+    <details id="limits" class="methods">
+      <summary>方法、限制与数据署名 <span>METHOD & CREDITS</span></summary>
+      <div class="method-content">
+        <div><h2>不变量有前提。</h2><p>只要在同一时刻，从 A、B 两个通道减去同一条参考 r，就有 (A − r) − (B − r) = A − B。页面分别报告标准差（SD）与逐点数值误差；差分的 SD 相近，本身不能证明每个采样点都相同。</p><p>这一恒等式针对相同采样点与同一共同参考。独立缩放、滤波、丢弃采样点或通道各用不同参考，都不在此恒等式的前提内。有限精度运算可能留下微小数值误差。</p></div>
+        <div><h2>一段记录，不是诊断。</h2><p>材料来自 PhysioNet 的 EEG Motor Movement/Imagery Database 1.0.0，本地文件为 S001R04.edf。事件标签用于定位记录中的任务窗口，不代表页面识别出了某种想法、动作或病理。重参考与双极差分是已有方法；本页不声称算法首创，不提供临床解释。</p><p>数据署名：Schalk, G.，EEG Motor Movement/Imagery Dataset；采集平台见 Schalk 等人的 BCI2000（2004）。PhysioNet 平台引用见 Goldberger 等（2000）。数据许可与完整引用以原始资料页为准。</p><p class="source-links"><a href="https://physionet.org/content/eegmmidb/1.0.0/" target="_blank" rel="noopener noreferrer">PhysioNet 数据、许可与引用 ↗</a><a href="https://doi.org/10.1109/TBME.2004.827072" target="_blank" rel="noopener noreferrer">BCI2000 论文 ↗</a><a href="https://doi.org/10.1161/01.CIR.101.23.e215" target="_blank" rel="noopener noreferrer">PhysioNet 论文 ↗</a></p></div>
+      </div>
+    </details>
+    <noscript><p class="noscript">请启用 JavaScript 核验本地记录、切换事件并绘制波形。此时没有计算结果。</p></noscript>
+  </main>
+  <footer><a href="../index.html">EVERONE / 换参</a><span>数据：<a href="https://physionet.org/content/eegmmidb/1.0.0/" target="_blank" rel="noopener noreferrer">PhysioNet · EEGMMIDB ↗</a></span><span>换一个参考，留一份核对。</span></footer>
+</body>
+</html>

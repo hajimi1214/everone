@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot / 换参 · Re-reference
+
+**换参 / Re-reference** is a local EEG reference-transform witness at `public/reref/index.html`. It binds PhysioNet EEGMMIDB `S001R04.edf` (2,596,896 bytes, SHA-256 `3d161f88e1c00632585287d2ce584c2bc0f08862438eb255ea8723e00fac693d`) before rendering. The dependency-free EDF+C parser reads 64 calibrated EEG channels plus the annotation channel, recovers 30 T0/T1/T2 events at 160 Hz over 125 seconds, computes the 64-channel mean reference, and retains the original C3−C4 trace beside its rereferenced counterpart.
+
+The default pooled T0 central windows (0.5 seconds removed from each event edge) contain 7,680 samples: C3 SD is **50.449 → 20.063 µV**, C4 is **43.511 → 20.094 µV**, while C3−C4 remains **29.049 µV** with maximum pointwise error `0`. The page displays original/referenced/bipolar waveforms, event switching, evidence rows and a local JSON export. Focused Re-reference tests pass **6/6**; the complete workspace suite passes **819/819**. Local browser verification is source-clean, 390px overflow-free and console-clean. This is an algebraic signal transform witness, not a diagnostic, denoising claim or evidence about the participant.
+
 ## Resume snapshot / 时缝 · Time Seam
 
 **时缝 / Time Seam** is a local time-scale witness at `public/timeseam/index.html`. It binds the interface to the archived IANA `leap-seconds.list` (5,065 bytes, SHA-256 `db5a895f16853b03bfc865e8d68f9fc8710ef1740e3400c701cd46a5bbbc3433`) before showing any result. A dependency-free engine parses the NTP timestamp/TAI−UTC staircase, compares POSIX elapsed seconds with the crossed leap seconds and TAI linear seconds, and renders the otherwise hidden `23:59:60` seam. The default 2016 window returns POSIX `3`, leap `1`, TAI `4`; a normal UTC day returns `86400 / 0 / 86400`. Truncated, reversed and malformed inputs fail closed. This is not a clock service, leap-second forecast, or claim about future UTC policy; JavaScript `Date` still cannot represent the leap label itself.
