@@ -46,7 +46,7 @@ export function normalizeProbeLedger(source) {
   const axes = baseModel.factors.map(factor => factor.id);
   const ids = new Set();
   const candidates = denseCandidates(source.candidates).map(candidate => {
-    recordKeys(candidate, ['id', 'label', 'coefficients', 'error'], [], '候选测量');
+    recordKeys(candidate, ['id', 'label', 'coefficients', 'error'], ['exactCoefficients', 'exactError'], '候选测量');
     const id = textInput(candidate.id, '候选 ID');
     if (ids.has(id)) throw new TypeError('候选 ID 不能重复。');
     ids.add(id);
@@ -55,7 +55,17 @@ export function normalizeProbeLedger(source) {
     const coefficients = Object.fromEntries(axes.filter(axis => Object.hasOwn(candidate.coefficients, axis)).map(axis => [axis, finiteInput(candidate.coefficients[axis], '测量系数')]));
     const error = finiteInput(candidate.error, '测量误差半宽');
     if (error < 0) throw new RangeError('测量误差半宽不能为负。');
-    return { id, label, coefficients, error };
+    const normalized = { id, label, coefficients, error };
+    if (Object.hasOwn(candidate, 'exactCoefficients')) {
+      recordKeys(candidate.exactCoefficients, [], axes, '精确测量系数');
+      normalized.exactCoefficients = Object.fromEntries(axes.filter(axis => Object.hasOwn(candidate.exactCoefficients, axis)).map(axis => [axis, exact(exactField(candidate.exactCoefficients[axis], '精确测量系数'))]));
+    }
+    if (Object.hasOwn(candidate, 'exactError')) {
+      const exactValue = exactField(candidate.exactError, '精确测量误差');
+      if (exactValue.n < 0n) throw new RangeError('精确测量误差不能为负。');
+      normalized.exactError = exact(exactValue);
+    }
+    return normalized;
   });
   return { schemaVersion: 1, baseModel, target: source.target, candidates };
 }
@@ -103,6 +113,15 @@ function dot(first, second) { return sum(first.map((value, index) => multiply(va
 function exact(value) { return { numerator: String(value.numerator), denominator: String(value.denominator) }; }
 function fromExact(value) { return fraction(BigInt(value.numerator), BigInt(value.denominator)); }
 
+function exactField(source, label) {
+  recordKeys(source, ['numerator', 'denominator'], [], label);
+  if (typeof source.numerator !== 'string' || typeof source.denominator !== 'string' || source.numerator.length > 4096 || source.denominator.length > 4096
+    || !/^-?(0|[1-9]\d*)$/.test(source.numerator) || !/^[1-9]\d*$/.test(source.denominator)) throw new TypeError(label + '必须使用整数字符串和正分母。');
+  const value = fromExact(source);
+  if (Math.abs(asNumber(value)) > MAX_ABSOLUTE_INPUT || !Number.isFinite(asNumber(value))) throw new RangeError(label + '超出有限输入范围。');
+  return value;
+}
+
 function asNumber(value) {
   if (value.numerator === 0n) return 0;
   const negative = value.numerator < 0n;
@@ -123,6 +142,15 @@ function asNumber(value) {
 function scalar(value) { return { value: asNumber(value), exact: exact(value) }; }
 function interval(min, max) { return { min: asNumber(min), max: asNumber(max), exact: { min: exact(min), max: exact(max) } }; }
 function coefficient(source, axis) { return decimal(Object.hasOwn(source, axis) ? source[axis] : 0); }
+
+function exactCoefficient(source, axis) {
+  if (Object.hasOwn(source, 'exactCoefficients') && Object.hasOwn(source.exactCoefficients, axis)) return fromExact(source.exactCoefficients[axis]);
+  return coefficient(source.coefficients, axis);
+}
+
+function exactError(source) {
+  return Object.hasOwn(source, 'exactError') ? fromExact(source.exactError) : decimal(source.error);
+}
 
 function readReading(source) {
   if (typeof source === 'number') {
@@ -171,12 +199,16 @@ function convexHull(points) {
   return [...chain(sorted), ...chain([...sorted].reverse())];
 }
 
-function observationRegion(prepared, candidate) {
-  const normal = prepared.axes.map(axis => coefficient(candidate.coefficients, axis));
-  const error = decimal(candidate.error);
+function observationRegionExact(prepared, exactCoefficients, error) {
+  const normal = prepared.axes.map(axis => Object.hasOwn(exactCoefficients, axis) ? exactCoefficients[axis] : fraction(0n));
   return convexHull(prepared.vertices.flatMap(factors => [negate(error), error].map(noise => ({
     reading: add(dot(normal, factors), noise), target: dot(prepared.objective, factors), factors, noise
   }))));
+}
+
+function observationRegion(prepared, candidate) {
+  const exactCoefficients = Object.fromEntries(prepared.axes.map(axis => [axis, exactCoefficient(candidate, axis)]));
+  return observationRegionExact(prepared, exactCoefficients, exactError(candidate));
 }
 
 function sliceRegion(region, reading) {
@@ -203,28 +235,174 @@ function sliceInterval(prepared, slice) {
 
 function intervalWidth(range) { return subtract(fromExact(range.exact.max), fromExact(range.exact.min)); }
 
+function analyzeCandidate(prepared, candidate, baseWidth, region = observationRegion(prepared, candidate)) {
+  const readings = region.map(point => point.reading).sort(compare).filter((value, index, entries) => index === 0 || compare(value, entries[index - 1]) !== 0);
+  const criticalReadings = readings.map(reading => {
+    const range = sliceInterval(prepared, sliceRegion(region, reading));
+    return { reading: asNumber(reading), exactReading: exact(reading), interval: range, width: scalar(intervalWidth(range)) };
+  });
+  const worst = criticalReadings.reduce((best, entry) => !best || compare(fromExact(entry.width.exact), fromExact(best.width.exact)) > 0 ? entry : best, null);
+  return {
+    ...structuredClone(candidate),
+    readingRange: readings.length ? interval(readings[0], readings[readings.length - 1]) : null,
+    criticalReadings,
+    worstCaseWidth: worst ? structuredClone(worst.width) : null,
+    widthReduction: worst && baseWidth ? scalar(subtract(baseWidth, fromExact(worst.width.exact))) : null,
+    worstCaseReading: worst ? scalar(fromExact(worst.exactReading)) : null,
+    worstCaseInterval: worst ? structuredClone(worst.interval) : null
+  };
+}
+
+function coordinateCompare(first, second) { return compare(first[0], second[0]) || compare(first[1], second[1]); }
+function coordinateCross(first, second, third) {
+  return subtract(multiply(subtract(second[0], first[0]), subtract(third[1], first[1])), multiply(subtract(second[1], first[1]), subtract(third[0], first[0])));
+}
+function coordinateKey(point) { return point.map(value => exact(value).numerator + '/' + exact(value).denominator).join('|'); }
+
+function coordinateHull(points) {
+  const sorted = [...new Map(points.map(point => [coordinateKey(point), point])).values()].sort(coordinateCompare);
+  if (sorted.length <= 2) return sorted;
+  const chain = entries => {
+    const result = [];
+    for (const point of entries) {
+      while (result.length >= 2 && coordinateCross(result[result.length - 2], result[result.length - 1], point).numerator <= 0n) result.pop();
+      result.push(point);
+    }
+    return result.slice(0, -1);
+  };
+  return [...chain(sorted), ...chain([...sorted].reverse())];
+}
+
+function coordinateClip(polygon, normal, limit) {
+  if (!polygon.length) return [];
+  const clipped = [];
+  for (let index = 0; index < polygon.length; index += 1) {
+    const previous = polygon[(index + polygon.length - 1) % polygon.length];
+    const current = polygon[index];
+    const previousDistance = subtract(dot(normal, previous), limit);
+    const currentDistance = subtract(dot(normal, current), limit);
+    const previousInside = previousDistance.numerator <= 0n;
+    const currentInside = currentDistance.numerator <= 0n;
+    if (previousInside !== currentInside) {
+      const ratio = divide(previousDistance, subtract(previousDistance, currentDistance));
+      clipped.push(previous.map((coordinate, axis) => add(coordinate, multiply(ratio, subtract(current[axis], coordinate)))));
+    }
+    if (currentInside) clipped.push(current);
+  }
+  return coordinateHull(clipped);
+}
+
+function coordinateSupport(polygon, direction) {
+  if (!polygon.length) return null;
+  return polygon.map(vertex => dot(direction, vertex)).reduce((best, value) => compare(value, best) > 0 ? value : best);
+}
+
+function differencePolygon(vertices) {
+  return coordinateHull(vertices.flatMap(left => vertices.map(right => left.map((coordinate, axis) => subtract(coordinate, right[axis])))));
+}
+
+function lineIntersection(first, second) {
+  const determinant = subtract(multiply(first.normal[0], second.normal[1]), multiply(first.normal[1], second.normal[0]));
+  if (determinant.numerator === 0n) return null;
+  return [
+    divide(subtract(multiply(first.limit, second.normal[1]), multiply(first.normal[1], second.limit)), determinant),
+    divide(subtract(multiply(first.normal[0], second.limit), multiply(first.limit, second.normal[0])), determinant)
+  ];
+}
+
+function l1Norm(point) { return add(absFraction(point[0]), absFraction(point[1])); }
+function absFraction(value) { return value.numerator < 0n ? negate(value) : value; }
+
+function dualProbeObjective(vertices, target, boxHalfWidth, dualPoint) {
+  return add(coordinateSupport(vertices, target.map((coordinate, axis) => subtract(coordinate, dualPoint[axis]))), multiply(boxHalfWidth, l1Norm(dualPoint)));
+}
+
+function exactDesignedDirection(vertices, target, boxHalfWidth, coefficientBudget) {
+  if (boxHalfWidth.numerator === 0n) {
+    const targetNorm = l1Norm(target);
+    const coefficients = targetNorm.numerator === 0n
+      ? [fraction(0n), fraction(0n)]
+      : target.map(coordinate => multiply(fraction(coefficientBudget.numerator, coefficientBudget.denominator), divide(coordinate, targetNorm)));
+    return { dualPoint: target, coefficients, method: 'h-zero-target-aligned' };
+  }
+  const arrangement = [
+    { normal: [fraction(1n), fraction(0n)], limit: fraction(0n) },
+    { normal: [fraction(0n), fraction(1n)], limit: fraction(0n) }
+  ];
+  for (let first = 0; first < vertices.length; first += 1) {
+    for (let second = first + 1; second < vertices.length; second += 1) {
+      const normal = vertices[first].map((coordinate, axis) => subtract(coordinate, vertices[second][axis]));
+      if (!normal.every(coordinate => coordinate.numerator === 0n)) arrangement.push({ normal, limit: dot(target, normal) });
+    }
+  }
+  const candidates = [[fraction(0n), fraction(0n)], target];
+  for (let first = 0; first < arrangement.length; first += 1) {
+    for (let second = first + 1; second < arrangement.length; second += 1) {
+      const intersection = lineIntersection(arrangement[first], arrangement[second]);
+      if (intersection) candidates.push(intersection);
+    }
+  }
+  const best = [...new Map(candidates.map(candidate => [coordinateKey(candidate), candidate])).values()]
+    .map(dualPoint => ({ dualPoint, value: dualProbeObjective(vertices, target, boxHalfWidth, dualPoint) }))
+    .reduce((bestValue, candidate) => !bestValue || compare(candidate.value, bestValue.value) < 0 ? candidate : bestValue, null);
+  const norm = l1Norm(best.dualPoint);
+  const coefficients = norm.numerator === 0n
+    ? [fraction(0n), fraction(0n)]
+    : best.dualPoint.map(coordinate => multiply(fraction(coefficientBudget.numerator, coefficientBudget.denominator), divide(coordinate, norm)));
+  return { dualPoint: best.dualPoint, coefficients, method: 'dual-arrangement' };
+}
+
+export function designProbeDirection(source, error, coefficientBudget = 1) {
+  const normalizedError = finiteInput(error, '连续方向测量误差半宽');
+  if (normalizedError < 0) throw new RangeError('连续方向测量误差半宽不能为负。');
+  const normalizedBudget = finiteInput(coefficientBudget, '系数预算');
+  if (normalizedBudget <= 0) throw new RangeError('系数预算必须为正。');
+  const prepared = prepare(source);
+  if (prepared.axes.length !== 2) throw new RangeError('连续方向设计只支持二维因子。');
+  const { model, base } = prepared;
+  const baseWidth = base.status === 'ready' ? intervalWidth(base.claims[model.target].interval) : null;
+  if (base.status !== 'ready' || !prepared.vertices.length) {
+    const emptyCandidate = {
+      id: 'designed-direction', label: '连续 minimax 方向', coefficients: Object.fromEntries(prepared.axes.map(axis => [axis, 0])), error: normalizedError,
+      exactCoefficients: Object.fromEntries(prepared.axes.map(axis => [axis, exact(fraction(0n))])), exactError: exact(decimal(normalizedError))
+    };
+    return {
+      status: 'infeasible', model, base, target: model.target, candidate: emptyCandidate, ...analyzeCandidate(prepared, emptyCandidate, baseWidth),
+      exactCoefficients: emptyCandidate.exactCoefficients, exactError: emptyCandidate.exactError, coefficientBudget: scalar(decimal(normalizedBudget)),
+      boxHalfWidth: null, boxInactive: false, method: 'infeasible-base'
+    };
+  }
+  const difference = differencePolygon(prepared.vertices);
+  const target = prepared.objective;
+  const budgetExact = decimal(normalizedBudget);
+  const errorExact = decimal(normalizedError);
+  const boxHalfWidth = divide(multiply(fraction(2n), errorExact), budgetExact);
+  const design = exactDesignedDirection(difference, target, boxHalfWidth, budgetExact);
+  const box = coordinateClip(coordinateClip(coordinateClip(coordinateClip(difference, [fraction(1n), fraction(0n)], boxHalfWidth), [fraction(-1n), fraction(0n)], boxHalfWidth), [fraction(0n), fraction(1n)], boxHalfWidth), [fraction(0n), fraction(-1n)], boxHalfWidth);
+  const boxSupport = coordinateSupport(box, target);
+  const unconstrainedSupport = coordinateSupport(difference, target);
+  const exactCoefficients = Object.fromEntries(prepared.axes.map((axis, index) => [axis, exact(design.coefficients[index])]));
+  const numericCoefficients = Object.fromEntries(prepared.axes.map((axis, index) => [axis, asNumber(design.coefficients[index])]));
+  const candidate = {
+    id: 'designed-direction', label: '连续 minimax 方向', coefficients: numericCoefficients, error: normalizedError,
+    exactCoefficients, exactError: exact(errorExact)
+  };
+  const region = observationRegionExact(prepared, design.coefficients.reduce((result, value, index) => ({ ...result, [prepared.axes[index]]: value }), {}), errorExact);
+  const analysis = analyzeCandidate(prepared, candidate, baseWidth, region);
+  return {
+    status: 'ready', model, base, target: model.target, candidate: structuredClone(candidate), ...analysis,
+    exactCoefficients, exactError: exact(errorExact), coefficientBudget: scalar(budgetExact),
+    boxHalfWidth: scalar(boxHalfWidth), boxInactive: compare(boxSupport, unconstrainedSupport) === 0,
+    method: design.method, dualPoint: Object.fromEntries(prepared.axes.map((axis, index) => [axis, exact(design.dualPoint[index])])),
+    boxSupport: scalar(boxSupport), dualObjective: scalar(dualProbeObjective(difference, target, boxHalfWidth, design.dualPoint))
+  };
+}
+
 export function evaluateProbe(source) {
   const prepared = prepare(source);
   const { model, base } = prepared;
   const baseWidth = base.status === 'ready' ? intervalWidth(base.claims[model.target].interval) : null;
-  const candidates = model.candidates.map(candidate => {
-    const region = observationRegion(prepared, candidate);
-    const readings = region.map(point => point.reading).sort(compare).filter((value, index, entries) => index === 0 || compare(value, entries[index - 1]) !== 0);
-    const criticalReadings = readings.map(reading => {
-      const range = sliceInterval(prepared, sliceRegion(region, reading));
-      return { reading: asNumber(reading), exactReading: exact(reading), interval: range, width: scalar(intervalWidth(range)) };
-    });
-    const worst = criticalReadings.reduce((best, entry) => !best || compare(fromExact(entry.width.exact), fromExact(best.width.exact)) > 0 ? entry : best, null);
-    return {
-      ...structuredClone(candidate),
-      readingRange: readings.length ? interval(readings[0], readings[readings.length - 1]) : null,
-      criticalReadings,
-      worstCaseWidth: worst ? structuredClone(worst.width) : null,
-      widthReduction: worst ? scalar(subtract(baseWidth, fromExact(worst.width.exact))) : null,
-      worstCaseReading: worst ? scalar(fromExact(worst.exactReading)) : null,
-      worstCaseInterval: worst ? structuredClone(worst.interval) : null
-    };
-  });
+  const candidates = model.candidates.map(candidate => analyzeCandidate(prepared, candidate, baseWidth));
   const ranking = base.status === 'ready' ? [...candidates].sort((first, second) => compare(fromExact(first.worstCaseWidth.exact), fromExact(second.worstCaseWidth.exact)) || (first.id < second.id ? -1 : first.id > second.id ? 1 : 0)).map(candidate => candidate.id) : [];
   return { status: base.status, model, base, target: model.target, candidates, ranking, irreducibleWidth: scalar(multiply(fraction(2n), prepared.radius)) };
 }

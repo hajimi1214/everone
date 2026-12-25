@@ -1,4 +1,4 @@
-import { conditionProbe, defaultProbeLedger, evaluateProbe } from './engine.mjs';
+import { conditionProbe, defaultProbeLedger, designProbeDirection, evaluateProbe } from './engine.mjs';
 import { renderProbeEnvelope } from './exposure-view.mjs';
 
 const element = (id) => document.getElementById(id);
@@ -18,6 +18,7 @@ let readingValid = false;
 let readingInputSnapshot = '';
 let readingOrigin = 'worst';
 let sourceNotice = '';
+let lastDirection = null;
 let importSequence = 0;
 const maximumImportBytes = 256 * 1024;
 
@@ -119,6 +120,59 @@ function offsetFraction(exact, offset) {
 function measurementText(candidate, analysis) {
   return analysis.model.baseModel.factors.map((factor) =>
     formatNumber(candidate.coefficients[factor.id] ?? 0) + ' × ' + factor.id).join(' + ');
+}
+
+function directionText(direction, analysis) {
+  return analysis.model.baseModel.factors.map((factor) => {
+    const exactValue = direction.exactCoefficients?.[factor.id];
+    const value = direction.coefficients?.[factor.id] ?? 0;
+    return formatNumber(value, exactValue) + ' × ' + factor.id;
+  }).join(' + ');
+}
+
+function clearDirection(message = '等待当前目标的二维方向设计。') {
+  lastDirection = null;
+  if (element('direction-result')) element('direction-result').replaceChildren(node('p', '方向设计结果将在这里显示；它独立于有限候选排名。', 'empty-state'));
+  if (element('direction-status')) element('direction-status').textContent = message;
+  if (element('direction-plot')) renderProbeEnvelope(element('direction-plot'), null);
+}
+
+function renderDirectionResult(result, analysis) {
+  if (result.status !== 'ready') {
+    element('direction-result').replaceChildren(node('h3', '当前模型不可设计'), node('p', '基础因子区域为空，未生成方向、读数范围或宽度。原有有限候选结果不会被替换。'), node('p', '方法：' + result.method, 'direction-caveat'));
+    renderProbeEnvelope(element('direction-plot'), null);
+    return;
+  }
+  const width = node('div', undefined, 'direction-metric');
+  width.append(node('span', '最坏剩余宽度'), node('strong', scalarText(result.worstCaseWidth)));
+  const reduction = node('div', undefined, 'direction-metric');
+  reduction.append(node('span', '相对基线减少'), node('strong', scalarText(result.widthReduction)));
+  const range = node('div', undefined, 'direction-metric');
+  range.append(node('span', '全部可行读数'), node('strong', intervalText(result.readingRange)));
+  const exactCoefficients = node('p', 'a = ' + directionText(result, analysis), 'direction-coefficients');
+  exactCoefficients.title = '系数精确值：' + analysis.model.baseModel.factors.map(factor => factor.id + ' = ' + fractionText(result.exactCoefficients[factor.id])).join('，');
+  const box = node('p', '共享差分域与 ‖d‖∞ ≤ ' + scalarText(result.boxHalfWidth) + ' 的目标支撑：' + scalarText(result.boxSupport), 'direction-caveat');
+  const method = node('p', (result.boxInactive ? '该盒约束未收紧目标；' : '该盒约束收紧了目标；') + '方向由二维分段线性对偶构造：' + result.method + '。', 'direction-caveat');
+  element('direction-result').replaceChildren(node('h3', '连续 minimax 方向'), exactCoefficients, width, reduction, range, box, method);
+  renderProbeEnvelope(element('direction-plot'), result);
+}
+
+function designDirection() {
+  if (!modelValid || !lastAnalysis) return;
+  try {
+    const error = readNumber(element('direction-error'), '方向测量噪声半宽');
+    const budget = readNumber(element('direction-budget'), '系数预算');
+    const result = designProbeDirection(lastAnalysis.model, error, budget);
+    lastDirection = result.status === 'ready' ? result : null;
+    renderDirectionResult(result, lastAnalysis);
+    element('direction-status').textContent = result.status === 'ready'
+      ? '已按当前目标、当前二维因子域计算；改变模型或目标后结果会清除。'
+      : '当前模型没有可行基础区域，方向设计未应用。';
+    setError('');
+  } catch (error) {
+    clearDirection('输入无效；没有覆盖上一次有限候选分析。');
+    setError('连续方向未应用：' + error.message);
+  }
 }
 
 function selectedCandidate() {
@@ -225,6 +279,7 @@ function syncState() {
     card.disabled = !modelValid;
   }
   for (const id of ['reading-input', 'reset-reading-button']) element(id).disabled = !modelValid;
+  for (const id of ['direction-error', 'direction-budget', 'design-direction-button']) if (element(id)) element(id).disabled = !modelValid;
   const range = selectedCandidate()?.readingRange;
   element('reading-range').disabled = !modelValid || !range || range.min === range.max;
 }
@@ -267,6 +322,7 @@ function applyModel(source) {
   const cards = candidateCards(analysis);
   const prepared = prepareCondition(analysis, candidate, candidate.worstCaseReading.exact);
   lastAnalysis = analysis;
+  clearDirection();
   modelValid = true;
   sourceNotice = '';
   element('claim-target').value = analysis.model.target;
@@ -342,6 +398,7 @@ function exportEvidence() {
     const testimony = {
       format: 'everone-probeledger-evidence', schemaVersion: 1, source: sourceStatement,
       model: lastAnalysis.model, analysis: lastAnalysis,
+      directionDesign: lastDirection,
       selectedCandidateId, selectedCandidate: { id: candidate.id, label: candidate.label },
       condition: lastCondition, readingOrigin, modelNote
     };
@@ -384,6 +441,7 @@ try {
     catch (error) { setError('默认模型未应用：' + error.message); }
   });
   element('export-json').addEventListener('click', exportEvidence);
+  element('design-direction-button').addEventListener('click', designDirection);
   applyModel(defaultProbeLedger());
 } catch (error) {
   if (element('error-message')) setError('初始化未完成：' + error.message);
