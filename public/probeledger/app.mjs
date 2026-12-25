@@ -281,8 +281,11 @@ function renderPairCondition(result) {
     ? '环点落在允许域内；目标区间来自完整精确交集。'
     : '环点位于共同可达域之外。二维图只帮助看见矛盾的方向；精确联合可行性判定由线性不等式计算，不依赖图形像素。'));
   if (result.status !== 'ready') {
-    summary.append(node('p', '没有共同可行世界。', 'claim-interval'),
-      node('p', '当前基础账本、测量方向、联合噪声假设和这对读数不兼容；未生成区间或极值世界。不能仅凭这个结果认定哪条假设有误。'));
+    summary.append(node('p', result.infeasibilityCause === 'base-model-infeasible'
+      ? '基础因子可行域为空。' : '这对读数位于联合可达域之外。', 'claim-interval'),
+    node('p', result.infeasibilityCause === 'base-model-infeasible'
+      ? '当前基础账本本身没有共同可行世界；这条错误不能归咎于两次读数。'
+      : '当前读数不能同时来自声明的基础账本、测量方向和联合噪声假设；未生成区间或极值世界，也不能据此判断哪条假设有误。'));
     element('pair-condition-result').replaceChildren(summary, readingFigure);
     return;
   }

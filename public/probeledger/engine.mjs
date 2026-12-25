@@ -757,15 +757,20 @@ export function conditionProbePair(source, firstCandidateId, secondCandidateId, 
   const result = {
     status: 'infeasible', model: prepared.model, target: prepared.model.target,
     firstCandidate: candidates[0], secondCandidate: candidates[1], noiseCoupling, sharedFraction: scalar(sharedFraction),
-    noiseRegion, readingRegion, commonReadings, factorRegion: [], interval: null, width: null, worldMin: null, worldMax: null
+    noiseRegion, readingRegion, commonReadings, factorRegion: [], interval: null, width: null, worldMin: null, worldMax: null,
+    infeasibilityCause: 'base-model-infeasible'
   };
+  if (prepared.base.status !== 'ready' || !prepared.vertices.length) return result;
   const firstNormal = pairCandidateNormal(prepared, firstCandidate);
   const secondNormal = pairCandidateNormal(prepared, secondCandidate);
   let vertices = prepared.vertices;
   for (const { normal, limit } of noiseRegionHalfPlanes(noiseVertices)) {
     const pulledNormal = firstNormal.map((coefficient, axis) => negate(add(multiply(normal[0], coefficient), multiply(normal[1], secondNormal[axis]))));
     vertices = coordinateClip(vertices, pulledNormal, subtract(limit, dot(normal, readings)));
-    if (!vertices.length) return result;
+    if (!vertices.length) {
+      result.infeasibilityCause = 'readings-outside-joint-domain';
+      return result;
+    }
   }
   const minimum = vertices.reduce((best, vertex) => compare(dot(prepared.objective, vertex), dot(prepared.objective, best)) < 0 ? vertex : best);
   const maximum = vertices.reduce((best, vertex) => compare(dot(prepared.objective, vertex), dot(prepared.objective, best)) > 0 ? vertex : best);
@@ -777,6 +782,7 @@ export function conditionProbePair(source, firstCandidateId, secondCandidateId, 
   }));
   result.interval = range;
   result.width = scalar(intervalWidth(range));
+  result.infeasibilityCause = null;
   result.worldMin = pairWorld(prepared, firstCandidate, secondCandidate, minimum, false, commonReadings, noiseCoupling, sharedFraction);
   result.worldMax = pairWorld(prepared, firstCandidate, secondCandidate, maximum, true, commonReadings, noiseCoupling, sharedFraction);
   return result;

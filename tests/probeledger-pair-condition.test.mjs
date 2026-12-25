@@ -130,6 +130,17 @@ test('individually feasible default readings can be jointly infeasible under neg
   assert.equal(negative.width, null);
   assert.equal(negative.worldMin, null);
   assert.equal(negative.worldMax, null);
+  assert.equal(negative.infeasibilityCause, 'readings-outside-joint-domain');
+});
+
+test('a pre-existing empty factor domain is distinguished from incompatible readings', () => {
+  const source = { ...defaultProbeLedger(), target: 'threshold' };
+  source.baseModel.constraints.push({ id: 'excluded-offset', coefficients: { offset: 1 }, min: 5, max: 6 });
+  const result = conditionProbePair(source, 'offset', 'slope', 1.2, 0.2, { noiseCoupling: 'negative' });
+  assert.equal(result.status, 'infeasible');
+  assert.equal(result.infeasibilityCause, 'base-model-infeasible');
+  assert.deepEqual(result.readingRegion, []);
+  assert.equal(result.worldMin, null);
 });
 
 test('zero-width point and line noise regions preserve exact factor-domain degeneracy', () => {
