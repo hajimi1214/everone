@@ -262,3 +262,9 @@ node --test tests/*.test.mjs
 Physical context and method: [NOAA calculation details](https://gml.noaa.gov/grad/solcalc/calcdetails.html), [EPA trees and vegetation](https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands). Prior art includes the [Region of Waterloo Shade Audit Guide](https://www.regionofwaterloo.ca/en/health-and-wellness/resources/Documents/ShadeAudit_GuideTool.pdf#page=23), which already links activity zones, users and use periods to shade priorities, and [CanopyCast Pro](https://www.health.qld.gov.au/public-health/industry-environment/environment-land-water/healthy-places-healthy-people/canopycast-pro), which analyzes shade by date and time range. Commonshade does not claim those connections are new. Its narrower, unvalidated hypothesis is that an offline local-site tool can expose schedule-weighted, per-group direct-sun person-hours and priority tradeoffs without inferring thermal comfort or UV.
 
 See [the experiment contract](docs/CONTRACT.md) and [creation journal](docs/JOURNAL.md) to resume development. License: MIT.
+
+## 折线复原 / Waytrace — 同一组字节，道路为什么会断掉
+
+**[打开折线复原](https://hajimi1214.github.io/everone/waytrace/index.html)** · [固定档案、解码规则与限制](docs/WAYTRACE.md)
+
+折线复原读取一份固定的 Geofabrik Bremen OSM PBF，只追踪 way `3999478`，并把 Blob → PrimitiveBlock → `sint64` ZigZag → 有符号 delta 累加 → 节点坐标这条链摊开。正确累计得到 `20958823 → 12111197749 → 20973902`，把 delta 直接当绝对节点 ID 只命中第一个，折线随之断开。页面保留原始 varint hex、累计引用、坐标、DenseNodes 前两行反例和可导出的 JSON 见证；这不是导航地图、道路状态或通用 OSM 阅读器。档案为 21,334,636 bytes，SHA-256 为 `7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899`，署名与 ODbL 边界见文档。

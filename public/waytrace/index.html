@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#edf0e8" />
+  <meta name="description" content="Waytrace：在本地归档中追踪一条 OSM way 的增量引用、累计节点与坐标证据。" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <title>折线复原 / Waytrace — EVERONE</title>
+  <link rel="icon" type="image/svg+xml" href="../coshare/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#evidence">跳到节点引用证据</a>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html">EVERONE <span>本地数据实验</span></a>
+    <nav aria-label="页面导航">
+      <a href="#limits">限制</a>
+      <a href="#attribution">署名</a>
+    </nav>
+  </header>
+
+  <main id="app" data-state="loading" data-app="waytrace">
+    <section class="intro" aria-labelledby="page-title">
+      <div class="intro-title">
+        <p class="eyebrow">OSM BINARY · ONE WAY · LOCAL WITNESS</p>
+        <h1 id="page-title">折线复原<span>。</span></h1>
+        <p class="english-title">Waytrace</p>
+      </div>
+      <div class="intro-copy">
+        <h2>同一条 way，<br />为什么中间节点会走失？</h2>
+        <p>把原始有符号增量逐项累加，再把结果与节点坐标对上。错误示范把增量直接当作绝对引用，缺失点会让折线自己断开。</p>
+        <p class="intro-note">只展示归档中的一个选定对象；不是导航地图，也不是实时路况。</p>
+      </div>
+    </section>
+
+    <section class="source-panel" aria-labelledby="source-title">
+      <div class="section-heading source-heading">
+        <div>
+          <p class="eyebrow">01 / VERIFY THE ARCHIVE</p>
+          <h2 id="source-title">先确认来源，再开始解码。</h2>
+        </div>
+        <span id="source-status" class="status-pill" role="status" data-state="loading">
+          <span id="source-state" data-state="loading">正在读取本地归档…</span>
+        </span>
+      </div>
+      <div class="load-box" data-state="loading">
+        <div class="load-line">
+          <strong id="progress-label">准备核验 21.3 MB PBF</strong>
+          <output id="progress-value" for="load-progress">0%</output>
+        </div>
+        <progress id="load-progress" max="100" value="0" aria-label="PBF 归档读取与核验进度"></progress>
+        <p class="load-help">归档字节会先完成 SHA-256 核验；核验失败时不显示任何解码结果。</p>
+      </div>
+      <dl class="source-facts">
+        <div><dt>归档文件</dt><dd id="source-file">data/bremen-latest.osm.pbf</dd></div>
+        <div><dt>字节数</dt><dd id="source-bytes">21,334,636 B · 21.3 MB</dd></div>
+        <div><dt>SHA-256</dt><dd id="source-hash" class="hash">7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899</dd></div>
+        <div><dt>选定 way</dt><dd><code id="way-id">3999478</code></dd></div>
+      </dl>
+      <p id="error-message" class="error-message" role="alert" hidden></p>
+    </section>
+
+    <section class="steps-panel" aria-labelledby="steps-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">02 / THE DECODING CHAIN</p>
+          <h2 id="steps-title">每一步都留下可以回看的位置。</h2>
+        </div>
+        <span id="decoded-count" class="count-label">等待归档核验</span>
+      </div>
+      <ol id="step-chain" class="step-chain" aria-label="Waytrace 解码步骤">
+        <li data-stage="archive" data-state="pending"><span class="step-dot">01</span><span><strong>归档</strong><small>长度与 SHA-256</small></span></li>
+        <li data-stage="decode" data-state="pending"><span class="step-dot">02</span><span><strong>解压</strong><small>Blob / PrimitiveBlock</small></span></li>
+        <li data-stage="accumulate" data-state="pending"><span class="step-dot">03</span><span><strong>累加</strong><small>signed delta → ref</small></span></li>
+        <li data-stage="resolve" data-state="pending"><span class="step-dot">04</span><span><strong>定位</strong><small>ref → 节点坐标</small></span></li>
+        <li data-stage="draw" data-state="pending"><span class="step-dot">05</span><span><strong>绘图</strong><small>正确 / 错误对照</small></span></li>
+      </ol>
+    </section>
+
+    <section id="workspace" class="workspace" aria-labelledby="workspace-title" hidden>
+      <div class="workspace-heading">
+        <div>
+          <p class="eyebrow">03 / SELECTED WAY</p>
+          <h2 id="workspace-title">把一条引用链摊开。</h2>
+        </div>
+        <p id="way-summary" class="way-summary">way 3999478 · 等待节点引用</p>
+      </div>
+      <div class="way-meta">
+        <label for="way-select">当前对象
+          <select id="way-select" data-field="way-id" disabled>
+            <option value="3999478">3999478 · Lilienthaler Heerstraße</option>
+          </select>
+        </label>
+        <span class="tag-chip" data-field="way-tag">highway · secondary</span>
+        <span id="witness-state" class="witness-state" role="status">尚未回放</span>
+      </div>
+
+      <section class="replay-panel" aria-labelledby="replay-title">
+        <div class="replay-heading">
+          <div><p class="eyebrow">04 / STEPWISE REPLAY</p><h3 id="replay-title">逐步展开引用。</h3></div>
+          <output id="step-value" for="step-range">1 / 3</output>
+        </div>
+        <p id="replay-status" class="replay-status" role="status">第 1 步：显示第一条原始增量与累计引用。</p>
+        <label class="range-label" for="step-range">
+          <span>回放步数</span>
+          <span class="range-endpoints"><b>1</b><b>3</b></span>
+          <input id="step-range" name="step-range" type="range" min="1" max="3" step="1" value="1" disabled data-action="replay-step" />
+        </label>
+        <div class="replay-actions" role="group" aria-label="回放控制">
+          <button id="step-prev" type="button" data-action="step-previous" disabled>← 上一步</button>
+          <button id="play-toggle" type="button" aria-pressed="false" data-action="toggle-play" disabled>播放</button>
+          <button id="step-next" type="button" data-action="step-next" disabled>下一步 →</button>
+          <button id="replay-reset" class="quiet-button" type="button" data-action="reset-replay" disabled>回到第 1 步</button>
+        </div>
+      </section>
+
+      <section class="maps-section" aria-labelledby="maps-title">
+        <div class="section-heading compact">
+          <div><p class="eyebrow">05 / SAME INPUT, TWO READINGS</p><h3 id="maps-title">正确的累计，与错误的绝对引用。</h3></div>
+          <p class="small-note">两图使用同一坐标范围</p>
+        </div>
+        <div class="map-grid">
+          <article class="map-card correct-card">
+            <div class="map-card-heading"><div><span class="map-kicker">CORRECT</span><h4>累计引用 → 坐标</h4></div><span class="legend-dot correct-dot">连续</span></div>
+            <div class="svg-frame">
+              <svg id="correct-svg" viewBox="0 0 600 300" role="img" aria-labelledby="correct-svg-title correct-caption"><title id="correct-svg-title">正确累计引用形成的连续节点折线</title></svg>
+              <p id="correct-empty" class="svg-empty">完成来源核验后显示节点折线。</p>
+            </div>
+            <p id="correct-caption" class="map-caption">每个 ref 由前一项累计得到；缺失坐标不会被悄悄跳过后连线。</p>
+          </article>
+          <article class="map-card wrong-card">
+            <div class="map-card-heading"><div><span class="map-kicker">WRONG</span><h4>把 delta 当绝对 ref</h4></div><span class="legend-dot wrong-dot">断开</span></div>
+            <div class="svg-frame">
+              <svg id="wrong-svg" viewBox="0 0 600 300" role="img" aria-labelledby="wrong-svg-title wrong-caption"><title id="wrong-svg-title">错误绝对引用产生缺失节点的折线</title></svg>
+              <p id="wrong-empty" class="svg-empty">等待错误引用对照。</p>
+            </div>
+            <p id="wrong-caption" class="map-caption"><span id="wrong-summary">错误引用未命中时，折线在缺失点处断开。</span></p>
+          </article>
+        </div>
+      </section>
+
+      <section id="evidence" class="evidence-section" aria-labelledby="evidence-title">
+        <div class="section-heading compact">
+          <div><p class="eyebrow">06 / NODE REFERENCE EVIDENCE</p><h3 id="evidence-title">节点引用不是坐标：逐行保留来路。</h3></div>
+          <p class="small-note">当前行随回放高亮</p>
+        </div>
+        <div class="current-evidence" aria-live="polite">
+          <div><span>前一累计引用</span><strong id="current-previous-ref">—</strong></div>
+          <div><span>原始增量 Δref</span><strong id="current-delta">—</strong></div>
+          <div><span>当前累计 ref</span><strong id="current-ref">—</strong></div>
+          <div><span>解析坐标</span><strong id="current-coordinate">—</strong></div>
+        </div>
+        <p id="blob-evidence" class="table-note"></p>
+        <div class="table-wrap">
+          <table id="evidence-table" class="evidence-table">
+            <caption>Way.refs：原始 varint → 有符号增量 → 累计引用 → 坐标</caption>
+            <thead><tr><th scope="col">序号</th><th scope="col">varint hex</th><th scope="col">前一累计 ref</th><th scope="col">Δref</th><th scope="col">累计 ref</th><th scope="col">纬度 / 经度</th><th scope="col">错误直接查找</th></tr></thead>
+            <tbody id="evidence-body"></tbody>
+          </table>
+        </div>
+        <p class="table-note">引用 ID 与原始整数保留为十进制字符串；本表不把节点 ID 当作距离，也不对负 delta 取绝对值。</p>
+
+        <div class="dense-section">
+          <div class="dense-heading"><div><span class="map-kicker">DENSE NODES</span><h4>前两行增量对照</h4></div><p id="dense-note">等待 DenseNodes 示例；三条增量流各自在消息内归零。</p></div>
+          <div class="table-wrap dense-wrap">
+            <table id="dense-evidence-table" class="dense-table">
+              <caption>DenseNodes 前两行的解码摘要</caption>
+              <thead><tr><th scope="col">序号</th><th scope="col">Δid</th><th scope="col">id</th><th scope="col">Δlat</th><th scope="col">lat 累计整数</th><th scope="col">Δlon</th><th scope="col">lon 累计整数</th><th scope="col">纬度 / 经度</th></tr></thead>
+              <tbody id="dense-evidence-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <div class="export-row">
+        <div><strong>保留这次证据</strong><p>导出包含来源核验、当前回放步数与解析结果；不上传文件。</p></div>
+        <button id="export-json" type="button" data-action="export-json" disabled>导出 JSON 见证</button>
+      </div>
+    </section>
+
+    <section id="limits" class="limits-section" aria-labelledby="limits-title">
+      <div class="limits-title"><p class="eyebrow">WHAT THIS WITNESS DOES NOT CLAIM</p><h2 id="limits-title">这是一次可复核的解码切片。</h2></div>
+      <div class="limits-copy">
+        <p>页面只追踪归档 Bremen PBF 中的 way <code>3999478</code>。它支持本归档所需的 Blob、zlib、PrimitiveBlock、普通 Node 与 DenseNodes 解码路径；不承诺读取任意 PBF、全部压缩格式、relations、转向限制或其他历史版本。</p>
+        <p>正确折线说明这些已定位节点按归档顺序相连；错误折线只展示“把增量当绝对引用”这一固定反例。它不是道路连通性、通行许可、导航建议、现场路况或安全判断。</p>
+        <p>“归档已核验”指文件长度与 SHA-256 与清单一致；<code>accessedAt</code> 是读取校验时间，不是每个节点的观测时间。数据可见性来自静态归档，不代表当前 OSM 状态。</p>
+        <p class="source-links">规则与复现：<a href="https://github.com/hajimi1214/everone/blob/main/docs/WAYTRACE.md">docs/WAYTRACE.md ↗</a> · PBF 字段：<a href="https://github.com/openstreetmap/OSM-binary/blob/master/osmpbf/osmformat.proto" target="_blank" rel="noreferrer">OSM-binary proto ↗</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="attribution" class="site-footer">
+    <span>EVERONE / 折线复原 · WAYTRACE</span>
+    <span class="attribution-line">地图数据：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · 区域提取：Geofabrik · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL 1.0</a></span>
+  </footer>
+</body>
+</html>

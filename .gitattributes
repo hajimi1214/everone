@@ -3,3 +3,4 @@ public/range/pbdb-response.json -text
 public/range/pbdb-strat-response.json -text
 public/driftline/data/*.nc -text
 public/timeseam/leap-seconds.list -text
+public/waytrace/data/*.pbf -text

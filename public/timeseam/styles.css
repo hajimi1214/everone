@@ -303,12 +303,12 @@ h1 > small {
 
 .timeline::before {
   left: 8px;
-  content: "POSIX 线性刻度";
+  content: "TAI elapsed / SI 秒";
 }
 
 .timeline::after {
   right: 8px;
-  content: "UTC 接缝";
+  content: "UTC 闰秒区间";
   color: var(--accent);
 }
 

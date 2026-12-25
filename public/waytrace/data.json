@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "sourceFile": "data/bremen-latest.osm.pbf",
+  "bytes": 21334636,
+  "sha256": "7129b2606d82aad524343354fe90df106bd487485eec7793c7f585a504cf9899",
+  "wayId": "3999478",
+  "sourceUrl": "https://download.geofabrik.de/europe/germany/bremen-latest.osm.pbf",
+  "accessedAt": "2026-12-25T06:08:22Z",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "scope": "Selected-object witness for way 3999478 in this exact archived Geofabrik Bremen PBF. Demonstrates 64-bit ZigZag decoding, signed reference deltas and node-coordinate resolution; not a general OSM reader, routing engine or claim about current road conditions."
+}
