@@ -1,5 +1,11 @@
 # Creation journal
 
+## Resume snapshot / 同景 · Same View
+
+同景 is a deliberate move from another data viewer to a drawing experience: user-created line vertices store an anchor projection plus depth; any depth edit keeps the origin-pinhole projection fixed, while a translated parallel camera reveals inverse-depth parallax. The simple model is exact for its declared pinhole geometry and the default cross overlaps at anchor camera x=0 and separates at baseline 1.3. It is not image-based 3D reconstruction, a calibrated camera, surface modeling, or physical evidence. Existing Perspective Plotter / Blender and layered 2.5D parallax tools are strong neighboring precedents; no novelty claim. A separate root-monodromy direction was rejected after finding the existing Root Loops browser app and Bertini Monodromy Loom. The line-sculpture implementation is local in public/sameview; focused proof and validation tests are in tests/sameview.test.mjs. Product value remains a hypothesis; use browser playback to judge whether pointwise depth locking creates an actually surprising “same image / different space” experience before expanding.
+
+Focused Same View tests pass **6/6**, the offline shell passes **20/20**, and the complete workspace suite passes **1007/1007**. Local browser confirms zero anchor error, zero parallax at baseline 0, average parallax 1.409 at baseline 1.45, no console errors and no document overflow at the available 1280px viewport. Narrow-viewport emulation was unavailable. The route, engine, app and CSS are in the offline shell. Broader EVERONE remains active; the next worthwhile challenge is direct inverse authoring from a second view rather than adding unrelated presets.
+
 ## Resume snapshot / 同瓶 · Same Bottle
 
 Same Bottle is a local, read-count-free evidence view of exact rank/name overlap in 12S, 18S and COI exports for 39 common EX2301 ROV sample IDs. The sample key, date, depth and location align; archive eventIDs remain marker-specific. Default D01_01W yields 101 species labels, 4 shared across two marker outputs and 0 shared across all three; hiding 18S removes 87 labels from that display, not from seawater. Cross-rank / cross-sample label incidences and the data limitations are in docs/SAMEBOTTLE.md.

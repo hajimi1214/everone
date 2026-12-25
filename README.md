@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 同景 / Same View — 正面不动，侧移时谁躲在后面？
+
+[打开同景](https://hajimi1214.github.io/everone/sameview/index.html) · [投影模型、先例与边界](docs/SAMEVIEW.md)
+
+画一条线，把每个点沿锚定相机的同一条射线推远或拉近；前视投影必须保持不动。再拖动平行相机，看近点和远点分别产生多少视差。它是一个本机线框投影雕塑，不从照片推断 3D，也不判断哪种深度摆法更真实。
+
 ## 同瓶 / Same Bottle — 一瓶海水，三种标记看见什么？
 
 [打开同瓶](https://hajimi1214.github.io/everone/samebottle/index.html) · [原始数据、交集与先例](docs/SAMEBOTTLE.md)
