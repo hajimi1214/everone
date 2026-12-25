@@ -168,6 +168,14 @@ Arizona Grasshopper Recollection（AZ523）的 1929 → 1930 见证：发布年�
 
 同一份 PBDB Tyrannosaurus 快照有 85 条出现记录，按 collection 去重为 82 个集合、3 组年龄区间。1 Ma 分箱下，中点计数峰为 77，单箱可能上界为 82；要求每个集合恰落一个允许箱时，全局最低峰为 11。作品并列逐箱界与全局分配；分配算法提供逐组证词、可映射到 PBDB collection ID 的完整见证、PBDB 记录中的 formation 标签，以及容量 10 的 Hall 阻挡段。PBDB Navigator 与 palaeoverse 的 bin_time 已有数据浏览与分箱方法，本作不声称算法首创。这里是忽略共同地层年龄耦合的独立集合分配模型，不是丰度、多样性、测年误差或真实共同年代的结论；formation 标签只作来源上下文，不被当成细化年代的数据。原始响应归档用于离线重新映射核对，不是新增科学证据。
 
+## 盐漂 / Driftline — 同一剖面的盐度，谁替它改了数？
+
+**[打开盐漂](https://hajimi1214.github.io/everone/driftline/index.html)** · [固定档案、字段语义与限制](docs/DRIFTLINE.md)
+
+盐漂只读取一只 Argo 浮标 WMO 3901907 的三个固定 GDAC profile：cycle 010、050、120。页面逐层并排显示 PSAL、PSAL_ADJUSTED、压力、QC 与 PSAL_ADJUSTED_ERROR，并把 PSAL_ADJUSTED − PSAL 的变化点回指到同一个层位。延迟模式 D、压力至少 600 dbar 且 PSAL_ADJUSTED_QC=1 的 010/050 子集各有 62 层，中位修正分别为 −0.000523 与 −0.003330 PSU；120 的 63 个深层值均为 QC 4，因此不输出伪造的有效中位数。三份 NetCDF 均随作品离线归档并核对 SHA-256。
+
+这不是海洋趋势、浮标故障诊断、独立真值、置信区间或全球盐度结论；PSAL_ADJUSTED 是处理字段，不是第二台仪器。数据模式、QC 和误差字段按 Argo 官方文档解释；Wong 等人的 CTD 参考偏差与本页的字段修正不是同一个量。Argovis、Argo viewer 与延迟模式处理流程已有先例，本作的窄价值是让“原值→处理值→质量拒绝”保持在同一个可点击的原始 profile 层级上。
+
 ## 共荫 / Commonshade — 已有创造成果
 
 **让有限的阴凉，抵达真正需要它的人。**

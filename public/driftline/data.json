@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "title": "Argo float data and metadata from Global Data Assembly Centre",
+  "wmo": "3901907",
+  "snapshotAccessDateUtc": "2026-12-24",
+  "dataDoi": "https://doi.org/10.17882/42182",
+  "acknowledgementUrl": "https://argo.ucsd.edu/data/acknowledging-argo/",
+  "datasetUrl": "https://data-argo.ifremer.fr/dac/coriolis/3901907/profiles/",
+  "profileGuideUrl": "https://argo.ucsd.edu/data/how-to-use-argo-files/",
+  "profiles": [
+    { "cycle": 10, "file": "D3901907_010.nc", "url": "https://data-argo.ifremer.fr/dac/coriolis/3901907/profiles/D3901907_010.nc", "bytes": 40376, "sha256": "5eb303c75c570f4b3cd111531ec9e67d72eaebd655f619891541870e88a8c3aa", "serverLastModified": "2026-04-16T07:50:41Z" },
+    { "cycle": 50, "file": "D3901907_050.nc", "url": "https://data-argo.ifremer.fr/dac/coriolis/3901907/profiles/D3901907_050.nc", "bytes": 40376, "sha256": "f8998a025801bdf6e360993d99ff0120320ab18dc4fd84520236fa667c4102fd", "serverLastModified": "2026-04-16T07:51:08Z" },
+    { "cycle": 120, "file": "D3901907_120.nc", "url": "https://data-argo.ifremer.fr/dac/coriolis/3901907/profiles/D3901907_120.nc", "bytes": 40464, "sha256": "64b1f2c7c330974d7794e43d8de173703783e10191b374fad613eba1a683b6ec", "serverLastModified": "2026-04-16T07:51:54Z" }
+  ],
+  "profileRule": {
+    "profileDataMode": "D",
+    "salinityParameterDataMode": "D",
+    "deepPressureVariable": "PRES",
+    "minimumPressureDbar": 600,
+    "salinityQualityVariable": "PSAL_ADJUSTED_QC",
+    "acceptedQualityCode": "1",
+    "adjustment": "PSAL_ADJUSTED - PSAL",
+    "reportedAdjustmentUncertainty": "PSAL_ADJUSTED_ERROR"
+  },
+  "scope": "Three individual profile records from one float. A change to a delayed-mode adjusted salinity field is not an independently measured ocean change; these cycles are not a comparison of the same water parcel and do not establish a regional or global trend."
+}
