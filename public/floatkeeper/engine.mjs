@@ -156,6 +156,12 @@ export function analyzeDraft(input) {
     maxRowRun, maxColumnRun, violatingCells };
 }
 
+export function surfaceInterlacement(value, face = 'front') {
+  if (value !== 0 && value !== 1) throw new TypeError('交点状态必须为 0 或 1。');
+  if (face !== 'front' && face !== 'back') throw new RangeError('织物面必须为 front 或 back。');
+  return face === 'front' ? value : 1 - value;
+}
+
 export const evaluateScene = analyzeDraft;
 
 function buildClauses(draft) {

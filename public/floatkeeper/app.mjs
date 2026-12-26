@@ -1,4 +1,4 @@
-import { analyzeDraft, validateDraft } from './engine.mjs';
+import { analyzeDraft, surfaceInterlacement, validateDraft } from './engine.mjs';
 import { renderPatternSvg } from './export.mjs';
 
 const grid = document.querySelector('#loom');
@@ -10,6 +10,7 @@ const paintMode = document.querySelector('#paint-mode');
 const solveButton = document.querySelector('#solve');
 const applyButton = document.querySelector('#apply-solution');
 const exportOriginalButton = document.querySelector('#export-original');
+const faceToggle = document.querySelector('#face-toggle');
 const searchStatus = document.querySelector('#search-status');
 const searchMetrics = document.querySelector('#search-metrics');
 const fileInput = document.querySelector('#file-input');
@@ -17,6 +18,7 @@ const worker = new Worker('./worker.mjs', { type: 'module' });
 let draft = makeDefaultDraft();
 let startingDraft = structuredClone(draft);
 let paintModeActive = true;
+let viewingReverseFace = false;
 let focusedIndex = 0;
 let pendingSearch = null;
 let solution = null;
@@ -67,12 +69,15 @@ function render() {
   grid.style.setProperty('--rows', String(draft.rows));
   const analysis = currentAnalysis();
   const violationCells = new Set(analysis.violatingCells ?? []);
+  faceToggle.textContent = viewingReverseFace ? '翻回正面' : '翻至反面';
+  faceToggle.setAttribute('aria-pressed', String(viewingReverseFace));
   draft.cells.forEach((value, index) => {
+    const visibleValue = surfaceInterlacement(value, viewingReverseFace ? 'back' : 'front');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'cell';
-    button.dataset.value = String(value);
-    button.setAttribute('aria-label', `第${Math.floor(index / draft.columns) + 1}行、第${index % draft.columns + 1}列，纱色 ${value ? 'B' : 'A'}${draft.locked[index] ? '，已锁定' : ''}`);
+    button.dataset.value = String(visibleValue);
+    button.setAttribute('aria-label', `第${Math.floor(index / draft.columns) + 1}行、第${index % draft.columns + 1}列，${visibleValue ? '经线在上' : '纬线在上'}${draft.locked[index] ? '，已锁定' : ''}`);
     button.setAttribute('aria-pressed', String(Boolean(draft.locked[index])));
     button.tabIndex = index === focusedIndex ? 0 : -1;
     if (draft.locked[index]) button.classList.add('locked');
@@ -116,7 +121,7 @@ function render() {
     ? `织纹无效：${analysis.error}`
     : analysis.violationCount
       ? `有 ${analysis.violationCount} 个超长循环窗口（橙框标出涉及格子）；当前格图仍完整，可继续编辑或寻找改线方案。`
-      : '两向循环织纹均满足浮线长度；这是图样性质，不是上机可织性认证。';
+      : '经、纬线两面的离散浮长均不超过 F；组织图符合约束，但没有纱线或上机认证。';
 }
 
 function populateDimensions() {
@@ -219,6 +224,10 @@ lockMode.addEventListener('click', () => {
   paintMode.classList.remove('active');
   lockMode.setAttribute('aria-pressed', 'true');
   paintMode.setAttribute('aria-pressed', 'false');
+});
+faceToggle.addEventListener('click', () => {
+  viewingReverseFace = !viewingReverseFace;
+  render();
 });
 widthInput.addEventListener('change', () => resizeDraft(Number(widthInput.value), draft.rows));
 heightInput.addEventListener('change', () => resizeDraft(draft.columns, Number(heightInput.value)));

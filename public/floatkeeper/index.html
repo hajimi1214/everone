@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#e9e1d3" />
-  <meta name="description" content="在不拆散织物图案的前提下，为横向和纵向的最长浮线寻找最少改动的交错方案。" />
+  <meta name="description" content="在周期二值织物组织图中锁住既定交点，为经线与纬线、织物两面共同寻找最少改动的浮长约束方案。" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
   <script type="module" src="./app.mjs"></script>
@@ -15,17 +15,17 @@
   <header><a class="brand" href="../index.html">EVERONE <span>LOCAL WEAVE STUDY</span></a><a href="#about">工艺与界限 ↘</a></header>
   <main>
     <section class="opening" aria-labelledby="title">
-      <div><p class="eyebrow">TWO-AXIS RUN LENGTH · A FINITE PATTERN</p><h1 id="title">补<br />纬<span>。</span></h1></div>
-      <div class="lead"><p class="lead-question">收短一条线，能不扯乱横竖的交错吗？</p><p>把图看成首尾相接的二色格。固定不愿改变的笔画，工具尝试同时缩短所有横列和竖列里的最长同色段，并尽量少改原图。</p><p class="limit">单色段是浮长的几何代理，不是纱线真实的上下穿行；这张图不编码织物结构。</p></div>
+      <div><p class="eyebrow">A PERIODIC BINARY WEAVE DRAFT · BOTH FACES</p><h1 id="title">补<br />纬<span>。</span></h1></div>
+      <div class="lead"><p class="lead-question">收短一条浮线，能不拆散其余交错吗？</p><p>每格是一根经线与一根纬线的交叉：经线升起，或落到纬线下面。锁住不能改变的交点，再同时约束两种线的两个表面，让修补尽量少改原稿。</p><p class="limit">这是离散织物组织图，不是带纱线直径、张力、材料和机台约束的三维织造仿真。</p></div>
     </section>
 
     <section class="workbench" aria-label="浮线交错编辑台">
       <div class="loom-card">
         <div class="section-head"><div><p class="eyebrow">THE WEAVE · PERIODIC GRID</p><h2>留住图案，改线尽量少。</h2></div><p class="change-count"><span id="change-count">—</span><span class="unit">格改动</span></p></div>
-        <div class="swatches" aria-label="图案图例"><span><i class="swatch dark"></i>纱色 A</span><span><i class="swatch light"></i>纱色 B</span><span><i class="lock-key">◇</i>不可改格</span></div>
-        <div class="grid-frame"><div id="loom" class="loom-grid" role="group" aria-label="周期织物格；点击改变当前格"></div></div>
+        <div class="swatches" aria-label="当前可见织物面的交点符号"><span><i class="swatch dark"></i><span id="warp-label">经线在上</span></span><span><i class="swatch light"></i><span id="weft-label">纬线在上</span></span><span><i class="lock-key">◇</i>不可改格</span><button id="face-toggle" class="mode" type="button" aria-pressed="false">翻至反面</button></div>
+        <div class="grid-frame"><div id="loom" class="loom-grid" role="group" aria-label="周期织物交织图：列为经线，行为纬线；点击改变交叉时在上方的线"></div></div>
         <p id="weave-status" class="weave-status" aria-live="polite">尚未检查；点格子编辑，或锁住不可改的笔画。</p>
-        <div class="meter"><span>横向最长同色线段 <strong id="row-run">—</strong></span><span>纵向最长同色线段 <strong id="column-run">—</strong></span></div>
+        <div class="meter"><span>纬线最大浮长 <strong id="row-run">—</strong></span><span>经线最大浮长 <strong id="column-run">—</strong></span></div>
       </div>
 
       <aside class="controls" aria-label="设计控制">
@@ -33,8 +33,8 @@
         <label>织物宽度 <span class="inline-control"><select id="columns" aria-label="织物宽度"></select><span>格</span></span></label>
         <label>织物高度 <span class="inline-control"><select id="rows" aria-label="织物高度"></select><span>格</span></span></label>
         <label for="max-float">最长允许浮线 <span class="inline-control"><select id="max-float" aria-label="最长允许的连续同色格数"></select><span>格</span></span></label>
-        <p class="fine-print">边缘首尾相接；每个长度 F+1 的循环窗口都必须两色并存。锁格是硬约束。F 是图案代理界，不是织机浮长读数。</p>
-        <div class="edit-mode"><span>点击格子用来</span><div role="group" aria-label="点击格子的作用"><button id="paint-mode" class="mode active" type="button" aria-pressed="true">画纱色</button><button id="lock-mode" class="mode" type="button" aria-pressed="false">锁格</button></div></div>
+        <p class="fine-print">每条经、纬线按周期相接；每个 F+1 连续交点都要各有一次经上与纬上，才能让双面浮长不超过 F。锁格是硬约束。</p>
+        <div class="edit-mode"><span>点击格子用来</span><div role="group" aria-label="点击格子的作用"><button id="paint-mode" class="mode active" type="button" aria-pressed="true">改交点上下</button><button id="lock-mode" class="mode" type="button" aria-pressed="false">锁格</button></div></div>
         <button id="solve" class="primary" type="button">寻找最少改动</button>
         <label for="node-budget">搜索节点上限 <select id="node-budget"><option value="2000">2,000 · 快速</option><option value="12000" selected>12,000 · 默认</option><option value="60000">60,000 · 深入</option><option value="240000">240,000 · 更深</option></select></label>
         <button id="apply-solution" class="secondary" type="button" disabled>采用方案并保留原图副本</button>
@@ -47,7 +47,7 @@
 
     <section class="evidence" aria-live="polite" aria-atomic="true"><p class="eyebrow">SEARCH TRACE · YOUR GRID ONLY</p><p id="search-status">先编辑图样并检查；求解结果会说明是全局最优、有限步内找到的方案，还是搜索未得结果。</p><div id="search-metrics" class="search-metrics"></div></section>
 
-    <section id="about" class="about"><p class="eyebrow">ABOUT THE LIMIT</p><h2>每个方向，都绕回原处。</h2><p>每个格子是颜色 A 或 B。经、纬方向都视为周期循环；每个长度 F+1 的连续循环窗口必须至少出现一次 A 且一次 B。因此同一色在任一方向的最长连续段至多 F 格。</p><p>这是可任意指定的二色图案限制。格子没有交织上/下关系；同色段只充当浮长的几何代理，不表示一条纱线真实跨越交点的方式。有限搜索显示已找到的改动数与算法所得全局下界；只有上、下界相同时才确认最优。算法下界可由源码和独立小网格穷举检查，但没有随页面导出一份分支证明日志。</p><p>真实织物还受花综、纱线材料、厚度、张力、结点、机型与工艺限制。本页不输出织机程序，也不预测可织性、耐用度或材料表现。<a href="../index.html">回到 EVERONE ↗</a></p></section>
+    <section id="about" class="about"><p class="eyebrow">ABOUT THE LIMIT</p><h2>一格里，两根线只能有一根在上。</h2><p>一行是一次横向纬线投梭，一列是一根纵向经线。深色格表示经线升起、纬线从下方穿过；浅色格表示经线压下、纬线越过它。翻到反面，两种上下表面互换。</p><p>经线沿列、纬线沿行前进。限制所有长度 F+1 的周期窗口里同时出现两种交点状态，等价于两种线在各自方向、两面上的每段离散浮长都不超过 F 个交点。格数是组织图中的交点数，不是毫米；周期接缝是重复组织，不是布边。</p><p>这是准确的二值交织拓扑抽象，但没有纱线直径、密度、张力、织缩、花综、机型或制造流程的物理模型。不生成机台程序，不保证材料强度或可织性。有限搜索显示可行候选和算法下界；只有穷尽搜索才确认最优。下界没有单独导出的分支证明日志。<a href="../index.html">回到 EVERONE ↗</a></p></section>
   </main>
   <footer><span>有限二值格 · 两向周期 · 无账户、上传或后台搜索</span><a href="../index.html">EVERONE</a></footer>
 </body>

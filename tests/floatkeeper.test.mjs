@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeDraft, solveDraft, validateDraft } from '../public/floatkeeper/engine.mjs';
+import { analyzeDraft, solveDraft, surfaceInterlacement, validateDraft } from '../public/floatkeeper/engine.mjs';
 import { renderPatternSvg } from '../public/floatkeeper/export.mjs';
 
 function makeDraft({ columns = 4, rows = 4, maxFloat = 2, cells, locked } = {}) {
@@ -286,13 +286,24 @@ test('validation rejects malformed and sparse binary drafts and invalid node bud
   }
 });
 
-test('vector export retains row-major cells and labels the missing physical weave model', () => {
+test('vector export retains drawdown cells and labels the missing physical weave model', () => {
   const draft = makeDraft({ columns: 6, rows: 4 });
   const svg = renderPatternSvg(draft);
   assert.match(svg, /viewBox="0 0 6 4"/);
   assert.equal([...svg.matchAll(/<rect\b/g)].length, 24);
-  assert.match(svg, /x="1" y="0" width="1" height="1" fill="#f3deaa"/);
-  assert.match(svg, /单色格不表示真实纱线交织/);
+  assert.match(svg, /x="0" y="0" width="1" height="1" fill="#f3deaa"/);
+  assert.match(svg, /x="1" y="0" width="1" height="1" fill="#263b30"/);
+  assert.match(svg, /深色交点表示经线在上，浅色交点表示纬线在上。此图没有物理尺度/);
   assert.doesNotMatch(svg, /<script\b|href=|millimeter|织机/);
   assert.throws(() => renderPatternSvg({ ...draft, cells: draft.cells.slice(1) }));
+});
+
+test('back-face drawdown swaps crossing ownership without changing the weave', () => {
+  assert.equal(surfaceInterlacement(1, 'front'), 1);
+  assert.equal(surfaceInterlacement(0, 'front'), 0);
+  assert.equal(surfaceInterlacement(1, 'back'), 0);
+  assert.equal(surfaceInterlacement(0, 'back'), 1);
+  assert.equal(surfaceInterlacement(surfaceInterlacement(1, 'back'), 'back'), 1);
+  assert.throws(() => surfaceInterlacement(2, 'front'));
+  assert.throws(() => surfaceInterlacement(1, 'outside'));
 });
