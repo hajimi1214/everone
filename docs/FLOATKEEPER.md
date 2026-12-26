@@ -1,0 +1,19 @@
+# 补纬 / Floatkeeper
+
+**补纬** is a local, dependency-free experiment for modifying a two-colour periodic pattern under a simultaneous horizontal and vertical run-length limit. The input is a row-major binary grid; cell locks preserve the corresponding input values. The objective is the smallest Hamming distance from that input among all assignments satisfying the constraints. Editing remains reversible until the creator explicitly exports a separate JSON file or vector SVG. Search runs in a module worker so the pattern remains interactive. The SVG shows only the coloured cells and their grid coordinates; it assigns no physical scale.
+
+## Mathematical boundary
+
+For each periodic row and column of length `n`, and each start `s`, let `W(s,F) = {s, (s+1) mod n, …, (s+F) mod n}`. Every length-`F+1` window must contain both binary values. This is equivalent to a circular same-value run of at most `F` cells in every row and every column. Dimensions are independently 4–16; `F` is 1 through the smaller dimension minus one. A uniform line has an unbounded circular run. Locks are assignments, not optional preferences. When `F=1`, odd-sized periodic lines can make the whole design infeasible.
+
+The phrase “float-length proxy” is deliberately narrow: a binary cell records a pattern value only. It contains no interlacement, warp/weft over-under state, yarn, thickness, tension, loom draft or machine. Satisfying this geometric proxy does not certify any actual float length, reversibility of a physical textile, strength, manufacturability or loom compatibility.
+
+## Search result
+
+`validateDraft(input)` rejects malformed, sparse, accessor-based and extra-field input before returning a detached version-1 record. `analyzeDraft(input)` enumerates periodic offending windows in both axes and reports the union of their cell indices and the maximum observed circular runs. `solveDraft(input,{maxNodes})` uses clause propagation and finite branch-and-bound over the two monotone window clauses. Its current additional lower bound packs supports only when they share no unresolved cell; overlapping supports are not counted as independent edits.
+
+`optimal` means the search frontier is exhausted and the returned candidate's Hamming distance is minimal; `infeasible` means exhaustion without a solution. `bounded` carries a feasible candidate and a global lower/upper bound after reaching its node budget; `unknown` means no feasible candidate was found inside that budget and is not a proof of infeasibility. Bounds are algorithmic claims, not accompanied by a serializable branch/proof log. The exported pattern contains no claim of optimality metadata, because export describes the grid rather than certifying how it was found.
+
+AdaCAD already offers single-direction `bind warp floats` / `bind weft floats` operations, and WeavePoint offers float reporting. The narrower distinction here is a periodic joint two-axis minimum-edit objective with fixed-cell constraints and an explicit finite-search gap, not generic float repair. That difference does not establish category-wide originality. [AdaCAD operations](https://github.com/UnstableDesign/AdaCAD/tree/main/packages/adacad-drafting-lib/src/operations) · [WeavePoint 8 manual](https://www.avlusa.com/downloads/WeavePoint%208%20Manual.pdf#page=76).
+
+The `12×10`, `F=2` starter pattern contains 61 offending circular windows and 10 hard-locked cells. In one deterministic local search at 60,000 nodes, a valid 43-change candidate was found with a proved lower bound of 5; the remaining gap means the page must not label it optimal. The small-instance oracle in `tests/floatkeeper.test.mjs` compares both analysis and minimum-edit solutions against an independent exhaustive enumeration on 4×4 grids. This is an algorithm test, not user evidence or a textile trial.

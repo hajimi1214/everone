@@ -1,5 +1,11 @@
 # Creation journal
 
+## 补纬 / Floatkeeper
+
+**补纬** adds a new direction: an editable, two-colour periodic pattern where every horizontal and vertical circular run of length `F+1` must contain both colours. Locks are hard equality constraints; an exact Hamming objective minimizes changed cells. Search uses worker-isolated branch-and-bound and disjoint-support lower bounds. `optimal` requires an exhausted frontier; bounded/unknown/infeasible are distinct rather than guesses. A deterministic `12×10`, `F=2` run (61 offending windows, 10 locks) finds a valid 43-change candidate at 60,000 nodes with lower bound 5, so the displayed model explicitly remains unproved optimal. Independent 4×4 exhaustive oracles test feasibility, minimum changes, periodic seams and budget claims; a separately checked SVG exporter renders each validated grid cell without assigning a physical scale.
+
+The binary grid records colour/pattern only; its same-value runs are a chosen float-length proxy, **not** actual yarn interlacement or a machine-ready weave. AdaCAD already repairs warp/weft directions individually; the narrow difference is joint periodic minimum-edit search with locks and an honest gap, not general float-repair novelty. See `docs/FLOATKEEPER.md`. The continuing creation target remains open.
+
 ## 相涡 / Phase Knots
 
 **相涡** is a local generative artwork on a finite, periodic rectangular Kuramoto lattice. Each oscillator is pulled by four neighbours; phase is mapped to hue and every directed plaquette loop is measured as an integer `−1`, `0`, or `+1` defect. Short trails now continue a charge only when it is the unique same-sign candidate within 2.5 torus cells in both samples. Candidate conflicts abstain from matching; births/losses mean no candidate inside the finite gate, not physical events. Unwrapped steps preserve continuity through periodic boundaries; the artwork splits the path at screen edges rather than drawing a false line across the map. Taps still apply a bounded local phase twist; the scene displays positive and negative counts, zero signed total winding, and the mean magnitude of each four-neighbour complex average. It is a phase field, not a model of human, neural, auditory or material synchronization. The Kuramoto model and phase-map visual are established prior art; no algorithm novelty claim is made.
