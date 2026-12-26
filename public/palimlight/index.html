@@ -97,14 +97,26 @@
       <p class="solver-note">每约 10 次更新一次；已有相位时直接续跑，种子只用于无相位起点。两种路径都在同一双目标幅度 MSE 上保留本轮最佳相位；并非等价算法，也不保证每个深度单调改善或证明全局最优。</p>
     </section>
 
+    <section class="phase-quantization panel" aria-labelledby="phase-quantization-title">
+      <div class="section-heading"><div><span class="eyebrow">06 / FINITE PHASE LEVELS</span><h2 id="phase-quantization-title">把一张相位面，读成有限档。</h2></div><span id="phase-bits-reading" class="search-progress">4 bit · 16 个相位级</span></div>
+      <p class="section-note">只将当前相位四舍五入到均匀、环绕的有限相位级，再重新传播到两个深度；不重新拟合、不改动当前作品。它量化数字格点，不模拟相位器件、像素间距、串扰或物理亮度。</p>
+      <div class="quantization-layout">
+        <div class="quantized-screen"><h3>量化后的共同相位</h3><canvas id="quantized-phase-map" class="art-canvas phase-canvas" width="64" height="64" role="img" aria-label="按当前相位级数离散的共享相位数字预览"></canvas><p class="display-note">仅是当前解的后置量化；不是该有限相位级下的重新最优化。</p></div>
+        <div class="quantization-details"><label class="phase-bits-control" for="phase-bits"><span>比较精度 · 1–8 bit</span><input id="phase-bits" type="range" min="1" max="8" step="1" value="4" /></label>
+          <div class="phase-compare-readouts"><div><h3>连续相位</h3><p>近层 MSE <strong id="phase-continuous-one">—</strong></p><p>远层 MSE <strong id="phase-continuous-two">—</strong></p></div><div><h3>有限相位级</h3><p>近层 MSE <strong id="phase-limited-one">—</strong></p><p>远层 MSE <strong id="phase-limited-two">—</strong></p></div></div>
+          <div class="quantization-table" tabindex="0" aria-label="当前相位按 1 到 8 位舍入后的两个焦面残差"><table><thead><tr><th scope="col">档数</th><th scope="col">近层 MSE</th><th scope="col">远层 MSE</th></tr></thead><tbody id="phase-level-rows"></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
     <section class="handoff panel" aria-labelledby="handoff-title">
-      <div><span class="eyebrow">06 / KEEP THE DRAWING</span><h2 id="handoff-title">带走这张草图，也带走这张薄片。</h2><p>工程 JSON 包含两幅 64² 目标、两个深度、种子、迭代设置和可选相位。重新打开会重算误差，不恢复搜索证明。PNG 是当前浏览深度的 64 × 64 灰度映射。仅主动下载，不自动保存或上传。</p><p id="file-status" class="file-status" role="status" aria-live="polite">作品尚未另存。</p></div>
+      <div><span class="eyebrow">07 / KEEP THE DRAWING</span><h2 id="handoff-title">带走这张草图，也带走这张薄片。</h2><p>工程 JSON 包含两幅 64² 目标、两个深度、种子、迭代设置和可选相位。重新打开会重算误差，不恢复搜索证明。PNG 是当前浏览深度的 64 × 64 灰度映射。仅主动下载，不自动保存或上传。</p><p id="file-status" class="file-status" role="status" aria-live="polite">作品尚未另存。</p></div>
       <div class="handoff-actions"><label class="file-button">打开本地工程<input id="project-file" type="file" accept=".json,application/json" /></label><button id="save-project" type="button">保存工程 JSON ↓</button><button id="export-depth" class="cyan-button" type="button">导出当前深度 PNG ↓</button></div>
     </section>
 
     <section class="method" aria-labelledby="method-title">
       <div><span class="eyebrow">WHAT THIS SURFACE ASSUMES</span><h2 id="method-title">这是一幅数字模型，<br />不是硬件承诺。</h2></div>
-      <div><p>均匀、相干的输入穿过唯一一张纯相位面；屏幕在 64 × 64 周期网格上按近轴离散 Fresnel 传播。τ 是归一化参数，可类比 λz / p²；此模型没有指定波长、像素间距、有限孔径或真实器件。</p><p>每幅目标像素 0–1 先加 0.005 底光，再等总能量归一。每轮分别将两传播面幅值投影到目标，再回传、复场平均，并投回单位振幅相位面。最低见到的双目标平均误差随进度保存；它不是新算法、硬件建模或全局最优证明。</p><p>数值重建的显示使用共同映射 I / (1 + I) 转为 8-bit sRGB 灰度外观；每个深度不单独自动增强。导出的 PNG 是该映射，不是校准亮度。彩色相位图仅帮助看一张共用的数字相位面。</p><p class="offline-note">本地编辑与计算 · 无账户 · 不上传 · 无音频 · 无外部运行依赖。</p></div>
+      <div><p>均匀、相干的输入穿过唯一一张纯相位面；屏幕在 64 × 64 周期网格上按近轴离散 Fresnel 传播。τ 是归一化参数，可类比 λz / p²；此模型没有指定波长、像素间距、有限孔径或真实器件。</p><p>搜索可选交替双平面幅度投影，或对两个平面 MSE 总和作解析相位梯度下降；都只是从当前相位起步的非全局保证数值搜索。量化面板再把当前解分别投影到 2–256 个等角相位级并实际重新传播，检查两个焦面各自的残差；不在受限码本下再次优化，不能推断任何物理相位器件。</p><p>每幅目标像素 0–1 先加 0.005 底光，再等总能量归一。数值重建的显示使用共同映射 I / (1 + I) 转为 8-bit sRGB 灰度外观；每个深度不单独自动增强。导出的 PNG 是该映射，不是校准亮度。彩色相位图仅帮助读数，不是器件图档。</p><p class="offline-note">本地编辑与计算 · 无账户 · 不上传 · 无音频 · 无外部运行依赖。</p></div>
     </section>
   </main>
   <footer><span>叠照 / PALIMLIGHT · 单屏、双面、连续传播深度</span><span>有限数字场，不是光学硬件。</span><a href="../index.html">回到 EVERONE ↗</a></footer>

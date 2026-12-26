@@ -1,4 +1,5 @@
 import { errors, initialPhase, reconstruct, starterProject, validateProject } from './engine.mjs';
+import { phaseQuantizationCurve, quantizePhase } from './phasequant.mjs';
 
 const element = id => document.getElementById(id);
 const searchMethods = { projection: '交替幅度投影', gradient: '精确相位梯度' };
@@ -26,6 +27,8 @@ let modelRevision = 0;
 let editRevision = 0;
 let lastRunState = 'idle';
 let currentResult = null;
+let quantizationCurve = null;
+let quantizationDirty = false;
 let fitRevision = -1;
 let depthFrame = 0;
 let importGeneration = 0;
@@ -83,12 +86,11 @@ function hueToRgb(hue) {
           : index === 4 ? [ascending, 0, 255] : [255, 0, descending];
 }
 
-function renderPhase() {
-  const canvas = element('phase-map');
+function renderPhase(canvas, phase = workingPhase) {
   const context = canvas.getContext('2d');
   const image = context.createImageData(project.size, project.size);
-  for (let pixel = 0; pixel < workingPhase.length; pixel += 1) {
-    const hue = (workingPhase[pixel] + Math.PI) / (Math.PI * 2);
+  for (let pixel = 0; pixel < phase.length; pixel += 1) {
+    const hue = (phase[pixel] + Math.PI) / (Math.PI * 2);
     const color = hueToRgb(hue - Math.floor(hue));
     const offset = pixel * 4;
     image.data[offset] = color[0];
@@ -97,6 +99,41 @@ function renderPhase() {
     image.data[offset + 3] = 255;
   }
   context.putImageData(image, 0, 0);
+}
+
+function renderQuantization() {
+  if (quantizationDirty && drawPointer !== null) {
+    element('phase-bits-reading').textContent = '绘制结束后更新';
+    return;
+  }
+  const curve = quantizationDirty ? phaseQuantizationCurve(workingPhase, project.size, project.targets, project.distances)
+    : quantizationCurve ??= phaseQuantizationCurve(workingPhase, project.size, project.targets, project.distances);
+  quantizationCurve = curve;
+  const selectedBits = Number(element('phase-bits').value);
+  const selected = curve.levels[selectedBits - 1];
+  const quantized = quantizePhase(workingPhase, selectedBits);
+  renderPhase(element('quantized-phase-map'), quantized);
+  element('phase-bits-reading').textContent = selectedBits + ' bit · ' + selected.levels + ' 个相位级';
+  element('phase-continuous-one').textContent = curve.continuous[0].toFixed(6);
+  element('phase-continuous-two').textContent = curve.continuous[1].toFixed(6);
+  element('phase-limited-one').textContent = selected.errors[0].toFixed(6);
+  element('phase-limited-two').textContent = selected.errors[1].toFixed(6);
+  const rows = element('phase-level-rows');
+  rows.replaceChildren();
+  for (const entry of curve.levels) {
+    const row = document.createElement('tr');
+    const depth = document.createElement('th');
+    depth.scope = 'row';
+    depth.textContent = entry.bits + ' bit · ' + entry.levels + ' 级';
+    const near = document.createElement('td');
+    near.textContent = entry.errors[0].toFixed(6);
+    const far = document.createElement('td');
+    far.textContent = entry.errors[1].toFixed(6);
+    if (entry.bits === selectedBits) row.classList.add('selected-level');
+    row.append(depth, near, far);
+    rows.append(row);
+  }
+  quantizationDirty = false;
 }
 
 function refreshFieldViews() {
@@ -120,7 +157,8 @@ function refreshFieldViews() {
         : phaseIsMeaningful ? '目标或深度已变；相位保留，误差待更新。'
           : '起始种子相位的传播值；尚未搜索。';
   }
-  renderPhase();
+  renderPhase(element('phase-map'));
+  renderQuantization();
   element('depth-reading').textContent = 'τ = ' + displayNumber(selectedDepth);
   element('depth-live-caption').textContent = '实际场强 / τ ' + displayNumber(selectedDepth);
   element('depth-preview').setAttribute('aria-label', '从当前共享相位实际传播到归一化深度 τ = '
@@ -200,12 +238,15 @@ function stopWorker(message = null) {
 function invalidateModel(reason) {
   modelRevision += 1;
   editRevision += 1;
+  quantizationCurve = null;
+  quantizationDirty = true;
   stopWorker();
   currentResult = null;
   fitRevision = -1;
   lastRunState = 'idle';
   renderReadouts();
   refreshFieldViews();
+  renderQuantization();
   element('fit-status').textContent = (phaseIsMeaningful
     ? '模型已修改；保留当前有效相位，但旧误差已作废。'
     : '模型已修改；保留种子相位预览，误差尚未计算。') + reason;
@@ -308,6 +349,8 @@ function continueDraw(canvas, event) {
     else {
       modelRevision += 1;
       editRevision += 1;
+      quantizationCurve = null;
+      quantizationDirty = true;
       currentResult = null;
       fitRevision = -1;
       refreshFieldViews();
@@ -323,6 +366,7 @@ function finishDraw(event) {
   if (drawPointer === event.pointerId) {
     drawPointer = null;
     drawLast = null;
+    if (quantizationDirty) renderQuantization();
   }
 }
 
@@ -350,6 +394,8 @@ function beginSearch() {
     }
     workingPhase = Float64Array.from(message.phase);
     project.phase = Array.from(workingPhase);
+    quantizationCurve = null;
+    quantizationDirty = true;
     editRevision += 1;
     phaseIsMeaningful = true;
     currentResult = {
@@ -361,6 +407,7 @@ function beginSearch() {
     };
     fitRevision = modelRevision;
     refreshFieldViews();
+    renderQuantization();
     if (message.type === 'complete') {
       run.complete = true;
       activeRun = null;
@@ -440,6 +487,8 @@ function openProjectFile(event) {
     stopWorker();
     project = clean;
     workingPhase = nextPhase;
+    quantizationCurve = null;
+    quantizationDirty = true;
     phaseIsMeaningful = clean.phase !== null;
     modelRevision += 1;
     editRevision += 1;
@@ -453,6 +502,7 @@ function openProjectFile(event) {
     element('depth').value = String(clean.distances[0]);
     updateDrawingControls();
     refreshFieldViews();
+    renderQuantization();
     renderReadouts();
     element('file-status').textContent = clean.phase === null
       ? '已打开工程；依种子生成起点，已对两目标重新计算误差；没有恢复搜索记录。'
@@ -504,6 +554,7 @@ element('depth').addEventListener('input', () => {
   if (depthFrame !== 0) cancelAnimationFrame(depthFrame);
   depthFrame = requestAnimationFrame(() => { depthFrame = 0; refreshFieldViews(); });
 });
+element('phase-bits').addEventListener('input', renderQuantization);
 
 element('restore-targets').addEventListener('click', () => {
   const starter = starterProject();
@@ -546,4 +597,5 @@ currentResult = { errors: errors(workingPhase, project.size, project.targets, pr
 fitRevision = modelRevision;
 updateDrawingControls();
 refreshFieldViews();
+renderQuantization();
 renderReadouts();
