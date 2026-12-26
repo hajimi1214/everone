@@ -1,6 +1,7 @@
 import { errors, initialPhase, reconstruct, starterProject, validateProject } from './engine.mjs';
 
 const element = id => document.getElementById(id);
+const searchMethods = { projection: '交替幅度投影', gradient: '精确相位梯度' };
 const elements = {
   targetCanvases: [element('target-one'), element('target-two')],
   reconstructions: [element('reconstruction-one'), element('reconstruction-two')],
@@ -160,7 +161,7 @@ function renderReadouts() {
         + '（平均 ' + average.toFixed(6) + '）；未恢复任何最优性证明。'
       : conclusion + '：已迭代 ' + currentResult.iteration + ' / '
         + project.iterations + ' 次；本轮最低平均残差出现在第 ' + currentResult.bestIteration
-        + ' 次（MSE 均值 ' + average.toFixed(6) + '）。不是最优性证明。';
+        + ' 次（' + searchMethods[currentResult.method] + '，MSE 均值 ' + average.toFixed(6) + '）。不是最优性证明。';
   } else {
     elements.errorValues.forEach(node => { node.textContent = '—'; });
     elements.errorStarts.forEach(node => { node.textContent = '本轮起点 —'; });
@@ -180,6 +181,7 @@ function renderReadouts() {
     : currentResult === null ? '正在计算起点' : currentResult.iteration + ' / ' + project.iterations;
   element('start-search').disabled = activeRun !== null;
   element('stop-search').disabled = activeRun === null;
+  element('search-method').disabled = activeRun !== null;
 }
 
 function stopWorker(message = null) {
@@ -329,8 +331,9 @@ function beginSearch() {
   editRevision += 1;
   const id = ++runSequence;
   const snapshot = validateProject({ ...project, phase: Array.from(workingPhase) });
+  const method = element('search-method').value;
   const worker = new Worker('./worker.mjs', { type: 'module' });
-  const run = { id, worker, complete: false, revision: modelRevision };
+  const run = { id, worker, method, complete: false, revision: modelRevision };
   activeRun = run;
   lastRunState = 'running';
   currentResult = null;
@@ -353,7 +356,8 @@ function beginSearch() {
       errors: [...message.errors],
       initialErrors: [...message.initialErrors],
       iteration: message.iteration,
-      bestIteration: message.bestIteration
+      bestIteration: message.bestIteration,
+      method: run.method
     };
     fitRevision = modelRevision;
     refreshFieldViews();
@@ -371,7 +375,7 @@ function beginSearch() {
     stopWorker();
     element('fit-status').textContent = '工作线程错误：' + (event.message || '无法完成本轮计算') + '。';
   });
-  worker.postMessage({ id, project: snapshot });
+  worker.postMessage({ id, project: snapshot, method });
   renderReadouts();
 }
 

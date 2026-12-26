@@ -311,7 +311,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
   assert.deepEqual(manifestedModules, productionModules, 'manifest must cover every production module, including offline.mjs');
-  const palimlightAssets = ['palimlight/app.mjs', 'palimlight/engine.mjs', 'palimlight/index.html',
+  const palimlightAssets = ['palimlight/app.mjs', 'palimlight/engine.mjs', 'palimlight/gradient.mjs', 'palimlight/index.html',
     'palimlight/styles.css', 'palimlight/worker.mjs'];
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('palimlight/')).sort(), palimlightAssets);
   const noteforkAssets = ['notefork/adapter.mjs', 'notefork/app.mjs', 'notefork/index.html',
