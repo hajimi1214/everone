@@ -443,7 +443,9 @@ floatInput.addEventListener('change', () => {
   changed();
 });
 shaftLimitInput.addEventListener('change', changed);
-nodeBudgetInput.addEventListener('change', changed);
+nodeBudgetInput.addEventListener('change', () => {
+  revision += 1;
+});
 requireInterlacedInput.addEventListener('change', () => {
   changed();
   searchStatus.textContent = requireInterlacedInput.checked
@@ -549,7 +551,7 @@ document.querySelector('#export-project').addEventListener('click', () => {
       },
       originalDraft: untouchedDraft
     });
-    const blob = new Blob([`${JSON.stringify(project, null, 2)}\n`], { type: 'application/json' });
+    const blob = new Blob([`${JSON.stringify(project)}\n`], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
