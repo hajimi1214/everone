@@ -8,6 +8,7 @@ const widthInput = document.querySelector('#columns');
 const heightInput = document.querySelector('#rows');
 const floatInput = document.querySelector('#max-float');
 const shaftLimitInput = document.querySelector('#max-shafts');
+const keepThreadingInput = document.querySelector('#keep-threading');
 const lockMode = document.querySelector('#lock-mode');
 const paintMode = document.querySelector('#paint-mode');
 const solveButton = document.querySelector('#solve');
@@ -28,6 +29,7 @@ let solution = null;
 let untouchedDraft = null;
 let revision = 0;
 let importGeneration = 0;
+let importedWeaving = null;
 
 function makeDefaultDraft() {
   const columns = 12;
@@ -56,6 +58,32 @@ function changed() {
   applyButton.disabled = true;
   exportOriginalButton.hidden = true;
   render();
+}
+
+function activeThreading() {
+  if (!keepThreadingInput.checked || importedWeaving === null
+    || importedWeaving.columns !== draft.columns || importedWeaving.rows !== draft.rows) return null;
+  return importedWeaving.threading;
+}
+
+function clearImportedThreading() {
+  importedWeaving = null;
+  keepThreadingInput.checked = false;
+  keepThreadingInput.disabled = true;
+}
+
+function countShaftGroups(threading) {
+  return new Set(threading).size;
+}
+
+function describeFixedInfeasibility(reason) {
+  if (reason?.kind === 'fixed-float-span') {
+    return `周期相邻的经线 ${reason.columns.join('、')} 共 ${reason.columns.length} 根均属于综 ${reason.shaft}，超过浮长上限 F=${reason.limit}；同综经线逐梭同升同落，任意提升都无法消除这段双面浮长。`;
+  }
+  if (reason?.kind === 'fixed-shaft-cap') {
+    return `保留的 ${reason.required} 组同综关系超过综片上限 ${reason.limit}；上限按同综分组数计算。`;
+  }
+  return null;
 }
 
 function currentAnalysis() {
@@ -121,21 +149,47 @@ function render() {
   document.querySelector('#column-run').textContent = analysis.maxColumnRun === null ? '未封顶' : `${analysis.maxColumnRun} 格`;
   const shaftPlan = deriveShaftPlan(draft);
   document.querySelector('#shaft-count').textContent = String(shaftPlan.shafts);
-  const nextShafts = solution ? deriveShaftPlan({ ...draft, cells: solution.cells }).shafts : null;
-  document.querySelector('#wif-compat-note').textContent = draft.cells.some((value, index) =>
+  const threading = activeThreading();
+  const fixedGroups = new Map();
+  threading?.forEach((shaft, column) => {
+    if (!fixedGroups.has(shaft)) fixedGroups.set(shaft, []);
+    fixedGroups.get(shaft).push(column + 1);
+  });
+  const threadingConflict = [...fixedGroups.values()].some(columns =>
+    columns.some(column => shaftPlan.threading[column - 1] !== shaftPlan.threading[columns[0] - 1]));
+  const maxShafts = shaftLimitInput.value === '' ? null : Number(shaftLimitInput.value);
+  const capConflict = threading !== null && maxShafts !== null && fixedGroups.size > maxShafts;
+  document.querySelector('#threading-status').textContent = threading === null
+    ? importedWeaving === null
+      ? '导入 WIF 后可保留导入穿综分组；JSON 导入、恢复初始织纹或改变尺寸会清除它。'
+      : '当前可自由重穿；导入的同综分组仍在本页内存，重新勾选即可恢复。'
+    : `${threadingConflict ? '草图与原穿综冲突；求解会统一同综经线状态，锁格仍生效。' : '同综经线逐梭同升同落。'}已保留 ${fixedGroups.size} 组同综关系。${capConflict ? `所选上限 ${maxShafts} 小于保留分组数；当前设置无可行方案。` : ''}`;
+  const nextShafts = solution ? solution.threading
+    ? countShaftGroups(solution.threading) : deriveShaftPlan({ ...draft, cells: solution.cells }).shafts : null;
+  const hasEmptyPick = draft.cells.some((value, index) =>
     value === 0 && draft.cells.slice(Math.floor(index / draft.columns) * draft.columns,
-      (Math.floor(index / draft.columns) + 1) * draft.columns).every((candidate) => candidate === 0))
-    ? '当前稿有全纬下穿空梭；WIF 导出将追加一片未穿经的空综，保留每一梭而不使用 treadle=0 哨兵。'
-    : '当前稿每梭都有提升综片；导出的 WIF 只含已显示的独立提升序列。';
+      (Math.floor(index / draft.columns) + 1) * draft.columns).every((candidate) => candidate === 0));
+  document.querySelector('#wif-compat-note').textContent = threadingConflict
+    ? '草图与原穿综分组不相容；WIF 导出会报告冲突，请先采用兼容方案或取消保留穿综。'
+    : hasEmptyPick
+      ? '当前稿有空梭；WIF 导出将追加一片未穿经的空综，保留每一梭而不使用 treadle=0 哨兵。'
+      : '当前稿每梭都有提升经线；WIF 按所选同综分组输出逐格等价的独立提升表示。';
+  const currentShaftSummary = threading === null
+    ? `当前组织图自由重新穿综的最少数为 ${shaftPlan.shafts} 片。`
+    : `固定穿综组数 ${fixedGroups.size}；当前草图自由重新穿综的最少数为 ${shaftPlan.shafts} 片。`;
   document.querySelector('#shaft-summary').textContent = nextShafts === null
-    ? `当前组织图需要至少 ${shaftPlan.shafts} 片独立提升综片。左边第一列是经线 1；最上面一行是第 1 梭。`
-    : `当前需要 ${shaftPlan.shafts} 片独立综片；这次修补候选需要 ${nextShafts} 片。改动更少的交点，不一定适配综片更少的机构。`;
+    ? `${currentShaftSummary}左边第一列是经线 1；最上面一行是第 1 梭。`
+    : `${currentShaftSummary}这次修补候选${solution.threading ? `仍保留 ${nextShafts} 组同综关系` : `自由重穿最少需 ${nextShafts} 片综`}。改动最少不等于综片最少。`;
   const groups = document.querySelector('#shaft-groups');
   groups.replaceChildren();
-  shaftPlan.shaftColumns.forEach((columns, index) => {
+  groups.setAttribute('aria-label', threading === null ? '自由重穿时的最少综片分组' : '导入的同综关系与所穿经线分组');
+  const displayedGroups = threading === null
+    ? shaftPlan.shaftColumns.map((columns, index) => [index + 1, columns])
+    : [...fixedGroups].sort(([first], [second]) => first - second);
+  displayedGroups.forEach(([shaft, columns]) => {
     const item = document.createElement('p');
     const label = document.createElement('strong');
-    label.textContent = `综 ${index + 1}`;
+    label.textContent = `综 ${shaft}`;
     item.append(label, document.createTextNode(` ← 经线 ${columns.join('、')}`));
     groups.append(item);
   });
@@ -180,13 +234,14 @@ function populateShaftOptions() {
   unrestricted.value = '';
   unrestricted.textContent = '不设上限';
   shaftLimitInput.append(unrestricted);
-  for (let value = 1; value <= draft.columns; value += 1) {
+  const limit = draft.columns;
+  for (let value = 1; value <= limit; value += 1) {
     const option = document.createElement('option');
     option.value = String(value);
     option.textContent = String(value);
     shaftLimitInput.append(option);
   }
-  shaftLimitInput.value = previous && Number(previous) <= draft.columns ? previous : '';
+  shaftLimitInput.value = previous && Number(previous) <= limit ? previous : '';
 }
 
 function resizeDraft(columns, rows) {
@@ -203,6 +258,7 @@ function resizeDraft(columns, rows) {
     }
   }
   draft = { schemaVersion: 1, columns, rows, maxFloat: Math.min(old.maxFloat, columns - 1, rows - 1), cells, locked };
+  clearImportedThreading();
   focusedIndex = Math.min(focusedIndex, cells.length - 1);
   widthInput.value = String(columns);
   heightInput.value = String(rows);
@@ -217,26 +273,33 @@ function reportSearch(result, expectedRevision) {
   solveButton.disabled = false;
   solveButton.textContent = '寻找最少改动';
   if (revision !== expectedRevision) {
-    searchStatus.textContent = '搜索期间织纹有过编辑；旧方案已丢弃，请对当前设计重新搜索。';
+    searchStatus.textContent = '搜索期间织纹或设置有过修改；旧方案已丢弃，请对当前设计重新搜索。';
     return;
   }
   if (result.error) {
     searchStatus.textContent = `搜索失败：${result.error}`;
     return;
   }
+  const threadingHint = result.threading
+    ? `，保留 ${countShaftGroups(result.threading)} 组导入同综关系` : '，自由重穿';
   if (result.status === 'infeasible') {
-    const reason = result.maxShafts === null ? '浮长或锁格条件无可行织纹'
-      : `在不超过 ${result.maxShafts} 片独立综片时，浮长、锁格与容量不能同时满足`;
-    searchStatus.textContent = `已穷尽搜索：${reason}。如需重试，请解除上限或改变图样。`;
+    const fixedReason = describeFixedInfeasibility(result.reason);
+    if (fixedReason) {
+      searchStatus.textContent = `固定穿综结构直接证明无可行方案${result.nodes === 0 ? '（搜索 0 节点）' : ''}：${fixedReason}`;
+    } else {
+      const reason = result.maxShafts === null ? '浮长、锁格与所选穿综条件不能同时满足'
+        : `综片上限为 ${result.maxShafts} 时，浮长、锁格与所选穿综条件不能同时满足`;
+      searchStatus.textContent = `已穷尽搜索：${reason}${threadingHint}。`;
+    }
   } else if (result.status === 'unknown') {
     const shaftHint = result.maxShafts === null ? '' : `且最多 ${result.maxShafts} 片综`;
-    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案，也未证明不可能。解锁格子、放宽上限或增加预算后再试。`;
+    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案${threadingHint}，也未证明不可能。解锁格子、放宽上限或增加预算后再试。`;
   } else {
     solution = result;
     applyButton.disabled = false;
     const proof = result.status === 'optimal' ? '全局最优已证' : '当前可行，尚非最优证明';
     const cap = result.maxShafts === null ? '' : `，最多 ${result.maxShafts} 片综`;
-    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}。绿色边缘标出建议翻转处，可先预览再决定。`;
+    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}${threadingHint}。绿色边缘标出建议翻转处，可先预览再决定。`;
   }
   searchMetrics.replaceChildren();
   const values = [['结论', result.status], ['已检查节点', result.nodes], ['最少改动上界', result.upperBound ?? '—'], ['全局下界', result.lowerBound ?? '—']];
@@ -282,6 +345,14 @@ floatInput.addEventListener('change', () => {
   changed();
 });
 shaftLimitInput.addEventListener('change', changed);
+keepThreadingInput.addEventListener('change', () => {
+  populateShaftOptions();
+  changed();
+  searchMetrics.replaceChildren();
+  searchStatus.textContent = activeThreading() === null
+    ? '已切换为自由重穿；旧候选已失效，请按当前设置重新搜索。'
+    : `已固定导入穿综分组（${countShaftGroups(activeThreading())} 组）；旧候选已失效，综片上限按分组数约束。`;
+});
 
 solveButton.addEventListener('click', () => {
   if (pendingSearch) return;
@@ -294,9 +365,11 @@ solveButton.addEventListener('click', () => {
   searchMetrics.replaceChildren();
   const maxNodes = Number(document.querySelector('#node-budget').value);
   const maxShafts = shaftLimitInput.value === '' ? null : Number(shaftLimitInput.value);
+  const threading = activeThreading();
   const shaftHint = maxShafts === null ? '' : `；综片上限 ${maxShafts}`;
-  searchStatus.textContent = `搜索至多 ${maxNodes.toLocaleString('zh-CN')} 个节点${shaftHint}；页面仍可编辑。若图样在搜索期间改变，本次结果会丢弃。`;
-  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts });
+  const threadingHint = threading === null ? '；自由重穿' : `；保留 ${countShaftGroups(threading)} 组导入同综关系`;
+  searchStatus.textContent = `搜索至多 ${maxNodes.toLocaleString('zh-CN')} 个节点${shaftHint}${threadingHint}；页面仍可编辑。若图样或设置在搜索期间改变，本次结果会丢弃。`;
+  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts, threading });
 });
 worker.addEventListener('message', event => {
   if (!pendingSearch || event.data.id !== pendingSearch.id) return;
@@ -352,14 +425,15 @@ document.querySelector('#export-svg').addEventListener('click', () => {
 });
 document.querySelector('#export-wif').addEventListener('click', () => {
   try {
-    const wif = renderWeavingWif(draft);
+    const threading = activeThreading();
+    const wif = renderWeavingWif(draft, { threading });
     const url = URL.createObjectURL(new Blob([wif], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'floatkeeper-drawdown.wif';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-    searchStatus.textContent = '已导出当前组织图的 WIF 1.1；仅含直接系综表示，不含锁格、浮长目标、最优性声明或物理制造认证。';
+    searchStatus.textContent = `已导出当前组织图的 WIF 1.1（${threading === null ? '自由重穿' : '保留导入穿综分组与同综关系'}）；仅含直接系综表示，不含锁格、浮长目标、最优性声明或物理制造认证。`;
   } catch (error) {
     searchStatus.textContent = `WIF 导出失败：${error.message}`;
   }
@@ -393,7 +467,13 @@ fileInput.addEventListener('change', async () => {
       ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat }) : null;
     const candidate = validateDraft(wifImport?.draft ?? JSON.parse(sourceText));
     const analysis = analyzeDraft(candidate);
+    const candidateWeaving = wifImport === null ? null : {
+      columns: candidate.columns, rows: candidate.rows, threading: [...wifImport.threading]
+    };
     draft = structuredClone(candidate);
+    importedWeaving = candidateWeaving;
+    keepThreadingInput.disabled = importedWeaving === null;
+    keepThreadingInput.checked = importedWeaving !== null;
     widthInput.value = String(draft.columns);
     heightInput.value = String(draft.rows);
     populateFloatOptions();
@@ -401,7 +481,7 @@ fileInput.addEventListener('change', async () => {
     focusedIndex = 0;
     changed();
     const importedMessage = importedFromWif
-      ? `WIF ${candidate.columns} 经 × ${candidate.rows} 梭已导入；颜色和原织机参数不属于当前二值交点模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
+      ? `WIF ${candidate.columns} 经 × ${candidate.rows} 梭已导入，默认保留同综关系；颜色和原织机参数不属于当前二值交点模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
       : 'JSON 图样完整导入；源文件未更改。';
     searchStatus.textContent = analysis.violationCount
       ? `${importedMessage} 发现 ${analysis.violationCount} 个浮长窗口违例，可限制综片后最小改动。`
@@ -419,6 +499,7 @@ fileInput.addEventListener('change', async () => {
 });
 document.querySelector('#reset').addEventListener('click', () => {
   draft = structuredClone(startingDraft);
+  clearImportedThreading();
   widthInput.value = String(draft.columns);
   heightInput.value = String(draft.rows);
   populateFloatOptions();

@@ -25,7 +25,7 @@
         <div class="swatches" aria-label="当前可见织物面的交点符号"><span><i class="swatch dark"></i><span id="warp-label">经线在上</span></span><span><i class="swatch light"></i><span id="weft-label">纬线在上</span></span><span><i class="lock-key">◇</i>不可改格</span><button id="face-toggle" class="mode" type="button" aria-pressed="false">翻至反面</button></div>
         <div class="grid-frame"><div id="loom" class="loom-grid" role="group" aria-label="周期织物交织图：列为经线，行为纬线；点击改变交叉时在上方的线"></div></div>
         <p id="weave-status" class="weave-status" aria-live="polite">尚未检查；点格子编辑，或锁住不可改的笔画。</p>
-        <div class="meter"><span>纬线最大浮长 <strong id="row-run">—</strong></span><span>经线最大浮长 <strong id="column-run">—</strong></span><span>独立提综最少综片 <strong id="shaft-count">—</strong></span></div>
+        <div class="meter"><span>纬线最大浮长 <strong id="row-run">—</strong></span><span>经线最大浮长 <strong id="column-run">—</strong></span><span>自由重新穿综的最少数 <strong id="shaft-count">—</strong></span></div>
       </div>
 
       <aside class="controls" aria-label="设计控制">
@@ -35,7 +35,10 @@
         <label for="max-float">最长允许浮线 <span class="inline-control"><select id="max-float" aria-label="最长允许的连续同色格数"></select><span>格</span></span></label>
         <p class="fine-print">每条经、纬线按周期相接；每个 F+1 连续交点都要各有一次经上与纬上，才能让双面浮长不超过 F。锁格是硬约束。</p>
         <label for="max-shafts">独立综片数上限 <select id="max-shafts"><option value="">不设上限</option></select></label>
-        <p class="fine-print">完整经线历史相同才可同穿一综片。上限是抽象组织描述里的综片数，不代表任何特定机台能力；限制综片后，达成浮长目标可能要改更多交点。</p>
+        <p class="fine-print">完整经线历史相同才可同穿一综片。自由重穿时，上限约束不同升降历史的组数；保留穿综分组时，上限约束保留的同综组数，不代表特定机台配置。</p>
+        <label for="keep-threading">保留穿综分组/同综关系 <input id="keep-threading" type="checkbox" aria-describedby="threading-help threading-status" disabled /></label>
+        <p id="threading-help" class="fine-print">WIF 来源综号不是机台设置。勾选后固定求解和导出中的同综关系，即使两组升降历史相同也不自动并综；综号按首次出现顺序规范化，如有变动会显示导入警告。取消后可自由重穿。</p>
+        <p id="threading-status" class="fine-print" aria-live="polite"></p>
         <div class="edit-mode"><span>点击格子用来</span><div role="group" aria-label="点击格子的作用"><button id="paint-mode" class="mode active" type="button" aria-pressed="true">改交点上下</button><button id="lock-mode" class="mode" type="button" aria-pressed="false">锁格</button></div></div>
         <button id="solve" class="primary" type="button">寻找最少改动</button>
         <label for="node-budget">搜索节点上限 <select id="node-budget"><option value="2000">2,000 · 快速</option><option value="12000" selected>12,000 · 默认</option><option value="60000">60,000 · 深入</option><option value="240000">240,000 · 更深</option></select></label>
@@ -43,13 +46,14 @@
         <button id="export-original" class="quiet" type="button" hidden>下载未修改原稿</button>
         <button id="reset" class="quiet" type="button">恢复初始织纹</button>
         <div class="file-actions"><button id="load-design" class="quiet" type="button">导入 JSON/WIF</button><button id="export" class="quiet" type="button">导出图样 JSON</button><button id="export-svg" class="quiet" type="button">导出格纹 SVG</button></div>
+        <p class="fine-print">JSON（含原稿副本）不保存穿综分组；要恢复导入的同综关系，请重新导入 WIF 源文件。</p>
         <input id="file-input" type="file" accept="application/json,.json,.wif,text/plain" hidden />
       </aside>
     </section>
 
     <section class="evidence" aria-live="polite" aria-atomic="true"><p class="eyebrow">SEARCH TRACE · YOUR GRID ONLY</p><p id="search-status">先编辑图样并检查；求解结果会说明是全局最优、有限步内找到的方案，还是搜索未得结果。</p><div id="search-metrics" class="search-metrics"></div></section>
 
-    <section class="evidence" aria-labelledby="loom-plan-title"><p class="eyebrow">FROM CROSSINGS TO SHAFTS</p><h2 id="loom-plan-title">同进退的经线，共用一片综。</h2><p id="shaft-summary"></p><p>仅在每根经线穿一片综、每片综可独立提起的抽象机构中，完全相同的纵向升降序列才可以合并。这是当前固定组织图的最少综片数；浮长修补的目标是改格最少，没有优化或限定综片、踏板或实际机型。</p><div class="shaft-groups" id="shaft-groups" aria-label="同一综片的经线编号"></div><p>WIF 1.1 输出与当前组织图逐格等价的直接系综：每片综对应一片独立踏板，一梭可同时提多片。第 1 梭对应本页顶行，经线 1 对应左列；其他工具可能把这两个起点画在相反边。WIF 所需的单位枚举只服务于浮长等可选元数据；本页不设置织纱间距或粗细，单位不表示格距。</p><button id="export-wif" class="secondary" type="button">导出当前组织图 WIF</button><p id="wif-compat-note" class="fine-print"></p><p class="fine-print">WIF 不保存本页锁格、F 上限和最优性证书。下载的是当前已采用的组织图，不是尚未采用的候选。含没有提起任何经综的空梭时，会额外放入未穿经的空综／踏板，以避开不同 WIF 读取器对 treadle=0 哨兵处理不一；这个空综也不是机台指令。</p></section>
+    <section class="evidence" aria-labelledby="loom-plan-title"><p class="eyebrow">FROM CROSSINGS TO SHAFTS</p><h2 id="loom-plan-title">同进退的经线，共用一片综。</h2><p id="shaft-summary"></p><p>仅在每根经线穿一片综、每片综可独立提起的抽象机构中，完全相同的纵向升降序列才可以合并。自由重穿时，这是当前固定组织图的最少综片数；保留导入穿综时固定经线间同综关系，并按首次出现顺序规范化综号。若周期相邻的连续 F+1 根经线同综，则无法满足 F 上限，改交点也不能消除该结构性矛盾。浮长修补以改格最少为目标，可选综片上限与保留同综关系，不优化综片数、踏板或实际机型。</p><div class="shaft-groups" id="shaft-groups" aria-label="同一综片的经线编号"></div><p>WIF 1.1 输出与当前组织图逐格等价的直接系综：每片综对应一片独立踏板，一梭可同时提多片。第 1 梭对应本页顶行，经线 1 对应左列；其他工具可能把这两个起点画在相反边。WIF 所需的单位枚举只服务于浮长等可选元数据；本页不设置织纱间距或粗细，单位不表示格距。</p><button id="export-wif" class="secondary" type="button">导出当前组织图 WIF</button><p id="wif-compat-note" class="fine-print"></p><p class="fine-print">WIF 不保存本页锁格、F 上限和最优性证书。下载的是当前已采用的组织图，不是尚未采用的候选。含没有提起任何经综的空梭时，WIF 使用未穿经的空综／踏板，以避开不同读取器对 treadle=0 哨兵处理不一；这个空综也不是机台指令。</p></section>
 
     <section id="about" class="about"><p class="eyebrow">ABOUT THE LIMIT</p><h2>一格里，两根线只能有一根在上。</h2><p>一行是一次横向纬线投梭，一列是一根纵向经线。深色格表示经线升起、纬线从下方穿过；浅色格表示经线压下、纬线越过它。翻到反面，两种上下表面互换。</p><p>经线沿列、纬线沿行前进。限制所有长度 F+1 的周期窗口里同时出现两种交点状态，等价于两种线在各自方向、两面上的每段离散浮长都不超过 F 个交点。格数是组织图中的交点数，不是毫米；周期接缝是重复组织，不是布边。</p><p>这是准确的二值交织拓扑抽象，但没有纱线直径、密度、张力、织缩、花综、机型或制造流程的物理模型。不生成机台程序，不保证材料强度或可织性。有限搜索显示可行候选和算法下界；只有穷尽搜索才确认最优。下界没有单独导出的分支证明日志。<a href="../index.html">回到 EVERONE ↗</a></p></section>
   </main>

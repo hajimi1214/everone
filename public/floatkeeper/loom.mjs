@@ -1,7 +1,26 @@
-import { validateDraft } from './engine.mjs';
+import { validateDraft, validateThreading } from './engine.mjs';
 
-export function deriveShaftPlan(input) {
+export function deriveShaftPlan(input, { threading: fixedThreading = null } = {}) {
   const draft = validateDraft(input);
+  const fixed = validateThreading(fixedThreading, draft.columns);
+  if (fixed !== null) {
+    const shafts = Math.max(...fixed);
+    const shaftColumns = Array.from({ length: shafts }, () => []);
+    fixed.forEach((shaft, column) => shaftColumns[shaft - 1].push(column + 1));
+    const liftplan = Array.from({ length: draft.rows }, (_, row) => {
+      const lifted = [];
+      shaftColumns.forEach((columns, shaft) => {
+        if (columns.length === 0) return;
+        const value = draft.cells[row * draft.columns + columns[0] - 1];
+        if (columns.some(column => draft.cells[row * draft.columns + column - 1] !== value)) {
+          throw new RangeError(`第 ${row + 1} 梭与原穿综第 ${shaft + 1} 片综冲突：同综经线不能分开升降。请先采用兼容方案，或取消保留穿综。`);
+        }
+        if (value === 1) lifted.push(shaft + 1);
+      });
+      return lifted;
+    });
+    return { shafts, shaftColumns, threading: fixed, liftplan };
+  }
   const shaftBySignature = new Map();
   const shaftColumns = [];
   const threading = [];
@@ -24,11 +43,13 @@ export function deriveShaftPlan(input) {
   return { shafts: shaftColumns.length, shaftColumns, threading, liftplan };
 }
 
-export function renderWeavingWif(input) {
+export function renderWeavingWif(input, options = {}) {
   const draft = validateDraft(input);
-  const plan = deriveShaftPlan(draft);
+  const plan = deriveShaftPlan(draft, options);
   const hasEmptyPick = plan.liftplan.some((shafts) => shafts.length === 0);
-  const shaftCount = plan.shafts + Number(hasEmptyPick);
+  const unusedShaft = hasEmptyPick ? Array.from({ length: plan.shafts }, (_, index) => index + 1)
+    .find(shaft => plan.shaftColumns[shaft - 1].length === 0) ?? plan.shafts + 1 : null;
+  const shaftCount = Math.max(plan.shafts, unusedShaft ?? 0);
   const sections = [
     ['TEXT', ['Title=Floatkeeper periodic drawdown']],
     ['WEAVING', [`Shafts=${shaftCount}`, `Treadles=${shaftCount}`, 'Rising Shed=true']],
@@ -37,10 +58,9 @@ export function renderWeavingWif(input) {
     ['WARP', [`Threads=${draft.columns}`, 'Color=1', 'Units=Centimeters']],
     ['WEFT', [`Threads=${draft.rows}`, 'Color=2', 'Units=Centimeters']],
     ['THREADING', plan.threading.map((shaft, index) => `${index + 1}=${shaft}`)],
-    ['TIEUP', [...Array.from({ length: plan.shafts }, (_, index) => `${index + 1}=${index + 1}`),
-      ...(hasEmptyPick ? [`${shaftCount}=${shaftCount}`] : [])]],
+    ['TIEUP', Array.from({ length: shaftCount }, (_, index) => `${index + 1}=${index + 1}`)],
     ['TREADLING', plan.liftplan.map((shafts, index) =>
-      `${index + 1}=${shafts.length ? shafts.join(',') : shaftCount}`)]
+      `${index + 1}=${shafts.length ? shafts.join(',') : unusedShaft}`)]
   ];
   return [
     '[WIF]',

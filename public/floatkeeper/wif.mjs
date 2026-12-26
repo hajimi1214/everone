@@ -1,4 +1,4 @@
-import { validateDraft } from './engine.mjs';
+import { validateDraft, validateThreading } from './engine.mjs';
 
 const knownSections = new Set(['WIF', 'CONTENTS', 'WEAVING', 'WARP', 'WEFT',
   'THREADING', 'TIEUP', 'TREADLING', 'LIFTPLAN']);
@@ -153,10 +153,16 @@ export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
   if (direct !== null && viaTieup !== null && direct.some((value, index) => value !== viaTieup[index])) {
     throw new TypeError('WIF 的 LIFTPLAN 与 TIEUP/TREADLING 重建交点不一致；未擅自选择任何一种。');
   }
+  const sourceThreading = Array.from({ length: columns }, (_, column) => threading.get(column + 1)[0]);
+  const compactThreading = validateThreading(sourceThreading, columns);
+  if (sourceThreading.some((shaft, index) => shaft !== compactThreading[index])) {
+    warnings.push('外来 WIF 综片编号已按穿综列首次出现顺序压紧重编号；经线共用哪组综片的关系没有改变。');
+  }
   const effectiveFloat = Math.min(maxFloat, columns - 1, rows - 1);
   if (effectiveFloat !== maxFloat) warnings.push(`新尺寸的浮长目标已明确调至 ${effectiveFloat} 格。`);
   const draft = validateDraft({ schemaVersion: 1, columns, rows, maxFloat: effectiveFloat,
     cells: direct ?? viaTieup, locked: Array(columns * rows).fill(false) });
-  return { draft, source: { format: 'WIF 1.1', shafts, treadles, risingShed,
+  return { draft, threading: compactThreading,
+    source: { format: 'WIF 1.1', shafts, treadles, risingShed,
     representation: direct !== null && viaTieup !== null ? 'both' : direct !== null ? 'liftplan' : 'tieup' }, warnings };
 }
