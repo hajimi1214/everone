@@ -98,13 +98,16 @@ function sampleColor(shapes, order, x, y) {
   let color = null;
   for (const id of order) {
     const shape = shapes.find(candidate => candidate.id === id);
-    let inside = true;
+    let positive = false;
+    let negative = false;
     for (let index = 0; index < shape.points.length; index += 1) {
       const start = shape.points[index];
       const end = shape.points[(index + 1) % shape.points.length];
-      if ((end.x - start.x) * (y - start.y) - (end.y - start.y) * (x - start.x) < 0) { inside = false; break; }
+      const side = (end.x - start.x) * (y - start.y) - (end.y - start.y) * (x - start.x);
+      positive ||= side > 0;
+      negative ||= side < 0;
     }
-    if (inside) color = shape.color;
+    if (!(positive && negative)) color = shape.color;
   }
   return color;
 }
