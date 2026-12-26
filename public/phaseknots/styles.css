@@ -48,6 +48,7 @@ h2 { margin: 0; font-size: clamp(1.25rem,2vw,1.7rem); letter-spacing: -.04em; }
 .field-measurements>span { color: #b9b7b1; font-size: .64rem; }
 .field-measurements strong { padding-left: .25rem; color: var(--gold); font: 690 .78rem ui-monospace,Consolas,monospace; }
 .field-measurements p { margin: 0; color: #aaa9a6; font-size: .61rem; line-height: 1.5; }
+.relaxation-status { margin: .4rem .25rem 0; color: #a6daca; font: 620 .61rem ui-monospace,Consolas,monospace; line-height: 1.5; }
 .tracking-lens { margin-top: .65rem; padding: .65rem .7rem; border: 1px solid #343940; border-radius: .38rem; background: #14171b; }
 .tracking-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; color: #e4e2dc; font-size: .68rem; }
 .tracking-head span { color: #aab1b0; font-size: .6rem; }

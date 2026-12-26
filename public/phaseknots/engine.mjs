@@ -174,6 +174,7 @@ export function measureField(input) {
   let negative = 0;
   let coherence = 0;
   let edgeTension = 0;
+  let gradientNormSquared = 0;
   for (let y = 0; y < rows; y += 1) {
     const below = (y + 1) % rows;
     const above = (y + rows - 1) % rows;
@@ -196,10 +197,28 @@ export function measureField(input) {
       const localReal = Math.cos(phases[left]) + Math.cos(phases[next]) + Math.cos(phases[top]) + Math.cos(phases[bottom]);
       const localImaginary = Math.sin(phases[left]) + Math.sin(phases[next]) + Math.sin(phases[top]) + Math.sin(phases[bottom]);
       coherence += Math.hypot(localReal, localImaginary) * 0.25;
+      const gradient = Math.sin(phases[index] - phases[left]) + Math.sin(phases[index] - phases[next])
+        + Math.sin(phases[index] - phases[top]) + Math.sin(phases[index] - phases[bottom]);
+      gradientNormSquared += gradient * gradient;
     }
   }
   return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0),
-    coherence: coherence / charges.length, edgeTension: edgeTension / (2 * charges.length) };
+    coherence: coherence / charges.length, edgeTension: edgeTension / (2 * charges.length), gradientNormSquared };
+}
+
+export function relaxationCertificate(input) {
+  const field = validateField(input);
+  const measurements = measureField(field);
+  const stepSize = LIMITS.timeStep * field.coupling / 4;
+  const gradientBoundApplies = field.disorder === 0 && field.frequencies.every(frequency => frequency === 0);
+  return {
+    gradientBoundApplies,
+    stepSize,
+    gradientNormSquared: measurements.gradientNormSquared,
+    guaranteedEdgeTensionDecrease: gradientBoundApplies
+      ? stepSize * (1 - 4 * stepSize) * measurements.gradientNormSquared / (2 * field.phases.length)
+      : null
+  };
 }
 
 function validateDefectList(defects, columns, rows, label) {

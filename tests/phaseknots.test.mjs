@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createField, matchChargeContinuations, measureField, splitPeriodicSegment, stepField, unwrapPeriodicStep
+  createField, matchChargeContinuations, measureField, relaxationCertificate, splitPeriodicSegment,
+  stepField, unwrapPeriodicStep
 } from '../public/phaseknots/engine.mjs';
 
 function independentWinding(field) {
@@ -46,6 +47,24 @@ function independentEdgeTension(field) {
   return tension / (2 * field.phases.length);
 }
 
+function independentGradientNormSquared(field) {
+  let normSquared = 0;
+  for (let y = 0; y < field.rows; y += 1) {
+    for (let x = 0; x < field.columns; x += 1) {
+      const index = y * field.columns + x;
+      const phase = field.phases[index];
+      const left = y * field.columns + (x + field.columns - 1) % field.columns;
+      const right = y * field.columns + (x + 1) % field.columns;
+      const top = ((y + field.rows - 1) % field.rows) * field.columns + x;
+      const bottom = ((y + 1) % field.rows) * field.columns + x;
+      const gradient = Math.sin(phase - field.phases[left]) + Math.sin(phase - field.phases[right])
+        + Math.sin(phase - field.phases[top]) + Math.sin(phase - field.phases[bottom]);
+      normSquared += gradient * gradient;
+    }
+  }
+  return normSquared;
+}
+
 function assertMatchesIndependentMeasurement(field) {
   const expectedCharges = independentWinding(field);
   const result = measureField(field);
@@ -76,6 +95,10 @@ function assertMatchesIndependentMeasurement(field) {
   assert.ok(Number.isFinite(result.edgeTension));
   assert.ok(result.edgeTension >= 0 && result.edgeTension <= 2);
   assert.ok(Math.abs(result.edgeTension - expectedEdgeTension) < 1e-12);
+  const expectedGradientNormSquared = independentGradientNormSquared(field);
+  assert.ok(Number.isFinite(result.gradientNormSquared));
+  assert.ok(result.gradientNormSquared >= 0);
+  assert.ok(Math.abs(result.gradientNormSquared - expectedGradientNormSquared) < 1e-12);
   return result;
 }
 
@@ -121,6 +144,39 @@ test('the specified zero-disorder 100-step run lowers edge tension and preserves
   assert.equal(evolved.totalCharge, 0);
   assert.ok(evolved.edgeTension < initial.edgeTension,
     `specified run should decrease edge tension: ${initial.edgeTension} -> ${evolved.edgeTension}`);
+});
+
+test('the zero-disorder certificate bounds one-step edge-tension decrease for the selected couplings', () => {
+  for (const coupling of [0, 0.1, 0.8, 2.4]) {
+    const field = createField({ columns: 18, rows: 14, coupling, disorder: 0, seed: 137 });
+    const before = assertMatchesIndependentMeasurement(field);
+    const certificate = relaxationCertificate(field);
+    const stepSize = 0.025 * coupling / 4;
+    const expectedDecrease = stepSize * (1 - 4 * stepSize) * before.gradientNormSquared
+      / (2 * field.phases.length);
+    assert.equal(certificate.gradientBoundApplies, true);
+    assert.equal(certificate.stepSize, stepSize);
+    assert.ok(Math.abs(certificate.gradientNormSquared - before.gradientNormSquared) < 1e-12);
+    assert.ok(Math.abs(certificate.guaranteedEdgeTensionDecrease - expectedDecrease) < 1e-14);
+    stepField(field);
+    const after = assertMatchesIndependentMeasurement(field);
+    const actualDecrease = before.edgeTension - after.edgeTension;
+    const tolerance = 1e-12 * Math.max(1, Math.abs(before.edgeTension), Math.abs(after.edgeTension));
+    assert.ok(actualDecrease + tolerance >= certificate.guaranteedEdgeTensionDecrease,
+      `K=${coupling}: actual ${actualDecrease} is below certificate ${certificate.guaranteedEdgeTensionDecrease}`);
+  }
+});
+
+test('the gradient-descent guarantee is disabled when oscillator disorder is nonzero', () => {
+  const field = createField({ columns: 18, rows: 14, coupling: 0.8, disorder: 0.18, seed: 137 });
+  const certificate = relaxationCertificate(field);
+  assert.equal(certificate.gradientBoundApplies, false);
+  assert.equal(certificate.guaranteedEdgeTensionDecrease, null);
+  const editedZeroDisorder = createField({ columns: 18, rows: 14, coupling: 0.8, disorder: 0, seed: 137 });
+  editedZeroDisorder.frequencies[37] = 0.125;
+  const unsafeCertificate = relaxationCertificate(editedZeroDisorder);
+  assert.equal(unsafeCertificate.gradientBoundApplies, false);
+  assert.equal(unsafeCertificate.guaranteedEdgeTensionDecrease, null);
 });
 
 test('zero-frequency coupling steps preserve frequencies and independent sibling fields', () => {
