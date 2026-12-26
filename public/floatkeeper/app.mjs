@@ -78,10 +78,10 @@ function countShaftGroups(threading) {
 
 function describeFixedInfeasibility(reason) {
   if (reason?.kind === 'fixed-float-span') {
-    return `周期相邻的经线 ${reason.columns.join('、')} 共 ${reason.columns.length} 根均属于综 ${reason.shaft}，超过浮长上限 F=${reason.limit}；同综经线逐梭同升同落，任意提升都无法消除这段双面浮长。`;
+    return `周期相邻的经线 ${reason.columns.join('、')} 共 ${reason.columns.length} 根均属于综 ${reason.shaft}，超过浮长上限 F=${reason.limit}；同综经线逐梭同升同落，任意提升都无法消除这段双面浮长`;
   }
   if (reason?.kind === 'fixed-shaft-cap') {
-    return `保留的 ${reason.required} 组同综关系超过综片上限 ${reason.limit}；上限按同综分组数计算。`;
+    return `保留的 ${reason.required} 组同综关系超过综片上限 ${reason.limit}；上限按同综分组数计算`;
   }
   return null;
 }
@@ -285,7 +285,7 @@ function reportSearch(result, expectedRevision) {
   if (result.status === 'infeasible') {
     const fixedReason = describeFixedInfeasibility(result.reason);
     if (fixedReason) {
-      searchStatus.textContent = `固定穿综结构直接证明无可行方案${result.nodes === 0 ? '（搜索 0 节点）' : ''}：${fixedReason}`;
+      searchStatus.textContent = `固定穿综结构直接证明无可行方案${result.nodes === 0 ? '（搜索 0 节点）' : ''}：${fixedReason}。`;
     } else {
       const reason = result.maxShafts === null ? '浮长、锁格与所选穿综条件不能同时满足'
         : `综片上限为 ${result.maxShafts} 时，浮长、锁格与所选穿综条件不能同时满足`;
