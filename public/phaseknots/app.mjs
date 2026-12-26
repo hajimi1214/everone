@@ -163,11 +163,15 @@ function render() {
   coherenceBar.value = measurements.coherence;
   edgeTension.textContent = measurements.edgeTension.toFixed(3);
   const certificate = relaxationCertificate(field);
-  relaxationStatus.textContent = certificate.gradientBoundApplies
-    ? (certificate.guaranteedEdgeTensionDecrease > 0
-      ? '零无序：实数模型下一 Euler 子步张力下界约 ' + certificate.guaranteedEdgeTensionDecrease.toFixed(7)
-      : '零无序：本态无可认证的严格下降步')
-    : '频率分散非零：不宣称边相位张力逐步下降';
+  const bound = certificate.guaranteedEdgeTensionDecrease;
+  const sign = bound < 0 ? '−' : '+';
+  relaxationStatus.textContent = !certificate.applicable
+    ? '状态含非有限值：暂不出具单步张力界'
+    : bound > 0
+      ? '下一 Euler 子步张力下降至少约 ' + sign + Math.abs(bound).toFixed(7)
+      : bound < 0
+        ? '下一 Euler 子步变化下界约 ' + sign + Math.abs(bound).toFixed(7) + '；负界不证明必然上升'
+        : '下一 Euler 子步张力变化下界为 0';
   linkedCount.textContent = String(trackingStats.linked);
   bornCount.textContent = String(trackingStats.born);
   lostCount.textContent = String(trackingStats.lost);
