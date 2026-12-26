@@ -20,6 +20,12 @@
 
 一对圆在上排完整重叠时交接运动。你可以隐藏或错开下排的相接事件，比较上排是否仍像撞击。不记录判断；帧时间以浏览器动画回调为准，不是显示器或人眼的实测时间。
 
+## 后来一席 / One Seat Later — 先同意，再让后来者推门？
+
+[打开后来一席](https://hajimi1214.github.io/everone/oneseat/index.html) · [角色卡与研究边界](docs/ONESEAT.md)
+
+两位先到的玩家选择一个房间；后来者带来唯一一张隐藏线索，再由三人重看条件。这是虚构低风险桌面剧场，不是招聘、团队绩效工具或关于邀请话术有效性的结果。
+
 ## 同瓶 / Same Bottle — 一瓶海水，三种标记看见什么？
 
 [打开同瓶](https://hajimi1214.github.io/everone/samebottle/index.html) · [原始数据、交集与先例](docs/SAMEBOTTLE.md)

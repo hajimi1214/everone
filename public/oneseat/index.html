@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f0ece4" />
+  <meta name="description" content="两人已形成初步决定，再请后来者带着独有事实加入。一次本地三人角色游戏，不记录任何人的判断。" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>后来一席 / One Seat Later — EVERONE</title>
+</head>
+<body>
+  <a class="skip-link" href="#table">直接到桌边</a>
+  <header><a class="brand" href="../index.html">EVERONE <span>A SMALL DRAMA OF UNEVEN INFORMATION</span></a><a href="#about">改编自什么 ↘</a></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div><p class="eyebrow">ONE SEAT LATER / THREE READERS · ONE REVERSIBLE CHOICE</p><h1 id="title">后来<br />一席<span>。</span></h1></div>
+      <div class="intro-copy"><p><strong>让甲和乙先形成初步决定。</strong>再把第三把椅子拖过来。新同伴带进来的信息，可能让整张桌子换一个方向。</p><p>三人轮流进入角色：先读共享观察；约好一个暂定选项；后来者到场后，再由持有独有事实的人打开卡片。最后重看一遍条件。</p><p class="local-note">虚构题卡 · 选择只在当前页面内存 · 不上传、不持久保存 · 不模拟私密或安全的通信</p></div>
+    </section>
+    <section id="table" class="table" aria-labelledby="table-title">
+      <div class="section-head"><div><p class="eyebrow">ONE PAPER-SHADOW POP-UP · INVENTED FACTS ONLY</p><h2 id="table-title">为纸影演示选一间房。</h2></div><span>三个人轮流读卡，可直接浏览器打印</span></div>
+      <div class="scene-row" aria-label="虚构纸影演示场地示意">
+        <article class="room room-window"><div class="window-scene"><span class="paper-moth">✦</span><span class="room-light">窗边廊 / Window walk</span></div><p>一个备选场地，先听观察卡。</p></article>
+        <div class="table-center"><span>先有一个<br />共同倾向</span><span class="seat seat-one">甲</span><span class="seat seat-two">乙</span><span class="late-seat" id="late-seat">?</span><span class="seat-label">后来的一席</span></div>
+        <article class="room room-inner"><div class="dark-scene"><span class="paper-moth">✦</span><span class="room-light">内墙室 / Inner room</span></div><p>另一个备选，光线尚待确认。</p></article>
+      </div>
+      <p class="scenario-boundary">房间图示不提供额外线索。这一轮的来客计数和“光线刻度”都是虚构卡牌事实，不是任何真实场地、照度或客流建议。</p>
+      <div class="seat-steps" id="seat-steps">
+        <article class="step step-active" id="step-shared"><span class="step-index">01</span><div><h3>先到：两位先读各自手里的短卡。</h3><p>公开要求：请至少八位来宾；布置不超过十分钟；纸影必须清楚。两张共享事实卡来自不同的先到角色。</p><div class="role-cards" id="early-cards"></div><p>两人讨论后，再各自确认或写下一个暂定选项；不显示“标准用户答案”。</p><div class="choices" id="initial-choices"></div></div></article>
+        <article class="step step-locked" id="step-arrive"><span class="step-index">02</span><div><h3>后来者入席。</h3><p id="arrival-copy">先完成两位先到角色的暂定选择，再把第三张角色卡交给后来者。</p><button id="seat-button" type="button" disabled>把第三把椅子拉到桌边</button></div></article>
+        <article class="step step-locked" id="step-reveal"><span class="step-index">03</span><div><h3>给独有信息一个真实入口。</h3><p>先念出邀请，再让后来者自己决定怎样分享卡片。不必抢答；先让这条信息进入共同的问题里。</p><blockquote id="invitation" hidden></blockquote><div id="private-card" class="role-card private-card" hidden></div><button id="reveal-button" type="button" disabled>让后来者查看并讲出卡片</button></div></article>
+        <article class="step step-locked" id="step-final"><span class="step-index">04</span><div><h3>三人重新检查条件。</h3><p>这不是测评，没有玩家积分。选择只用于揭开这组虚构事实对应的条件表。</p><div id="final-choices" class="choices"></div><div id="outcome" class="outcome" tabindex="-1" hidden></div></div></article>
+      </div>
+      <button class="reset-button" id="reset" type="button">从头再玩这一桌 ↻</button>
+      <button id="print-button" type="button">主持人打印三张分发卡 ↗</button>
+      <p class="page-status" id="page-status" role="status">等待两位先到角色形成暂定选择。</p>
+      <section class="print-cards"><h2>后来一席 · 三人分发卡</h2><p>主持人裁开后将第三张单独留给后来者，先不要给先到两位看。两位先到者先交换前两张信息并暂定选址，再邀请第三人入席分享独有观察，最后三人一起重选。</p><p>公共任务：至少 8 位预计来宾；布置不超过 10 分钟；纸影必须清楚。全部数字是虚构题卡，不是真实场地建议。</p></section>
+      <section id="print-cards" class="print-cards" aria-label="可打印的三张虚构角色卡"></section>
+    </section>
+    <section class="about" id="about">
+      <p class="eyebrow">THE PROBLEM IS EVIDENCE + STATUS + TIMING</p>
+      <h2>后来到的人，能不能改变一个既有判断？</h2>
+      <div class="about-grid">
+        <p><strong>本页借用已发表的问题，不借用高风险内容。</strong>2026 年的一项三人组研究，让两位新相识先讨论五分钟，再由第三位加入模拟招聘决策。370 个三人组的结果比较了关键信息由先到者或后来者掌握的情况；不是本卡牌的实验结果。</p>
+        <p><strong>这不是讨论干预的效果研究。</strong>“邀请后来者说出独有信息”是本页的练习提示，尚未验证它能改善小组决定。也不把这轮低风险纸影场景外推到真实团队。</p>
+        <p><strong>短卡未必比纸笔好。</strong>若打印卡以更少主持成本同样清楚地划分先后，网页就没有独立价值。选择只暂存在本页内存，不上传或持久保存，也不收集姓名、发言和参与者记录。同屏揭示并非私密通信。</p>
+      </div>
+      <div class="references"><a href="https://www.nature.com/articles/s44271-026-00490-z" target="_blank" rel="noopener noreferrer">2026 Communications Psychology · newcomer + critical information ↗</a><a href="https://doi.org/10.1037/0022-3514.48.6.1467" target="_blank" rel="noopener noreferrer">Stasser & Titus (1985) · hidden-profile group information ↗</a><a href="https://signaturepractices.casel.org/1-2-4-all/" target="_blank" rel="noopener noreferrer">CASEL · 1-2-4 All participation protocol ↗</a><a href="https://github.com/hajimi1214/everone/blob/main/docs/ONESEAT.md">剧场顺序、卡牌假设和待测门槛 ↗</a></div>
+    </section>
+  </main>
+  <footer><a href="../index.html">← EVERONE</a><span>后来一席 / One Seat Later · 假想线索 · 不评估参与者</span></footer>
+</body>
+</html>
