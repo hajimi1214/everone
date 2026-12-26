@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#efeee8" />
+  <meta name="description" content="并序：小图形间局部保色前后约束下，遍历全部可达状态找最少颜色批次；复杂示意对象数不超过16。" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>并序 / Passwise — EVERONE</title>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="../index.html">EVERONE</a><span>实色图形 · 精确颜色分批</span><a href="#limits">输入边界 ↓</a></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">PAINT ORDER / SAME COLOR PASS</p><h1>并序<span>。</span></h1></div><div class="question"><h2>能重排不相交的形状，<br />少换几次笔而不改画面吗？</h2><p>保留每一对异色重叠实心面的原始遮挡次序，枚举完成面集合，找最短颜色批次序列。</p></div></section>
+    <div class="workspace">
+      <section class="editor panel" aria-labelledby="editor-title"><div class="panel-head"><div><p class="eyebrow">01 / SOURCE SEQUENCE</p><h2 id="editor-title">原画先后</h2></div><span id="object-count" class="aside"></span></div>
+        <div id="source-board" class="board"><svg id="source-svg" viewBox="0 0 100 100" role="group" aria-label="按编号绘制的原始实心多边形；方向键移动一个网格，Shift 加方向键移动五格"></svg></div>
+        <p class="board-help">拖动图形，或先选中后按方向键移动。编号只是说明层次，不属于导出的图形。</p>
+        <div id="shape-tools" class="shape-tools" aria-label="编辑选中图形"></div>
+        <div class="actions"><button id="add-rectangle" type="button">＋ 实心矩形</button><button id="add-triangle" type="button">＋ 实心三角</button><button id="remove-shape" type="button" class="quiet">删除所选</button></div>
+        <div class="actions modes"><button id="greedy-example" type="button">换色陷阱 ↺</button><button id="triangle-example" type="button">斜角净空 ↺</button><button id="reset-example" type="button" class="quiet">重置当前示意</button></div>
+        <p id="notice" class="notice" role="status" aria-live="polite"></p>
+      </section>
+      <section class="result panel" aria-labelledby="result-title"><div class="panel-head"><div><p class="eyebrow">02 / EXACT BATCHES</p><h2 id="result-title">不添一笔，少换几次</h2></div><span id="search-states" class="aside"></span></div>
+        <div class="verdict"><strong id="exact-count"></strong><span id="difference"></span></div>
+        <div class="board output-board"><svg id="output-svg" viewBox="0 0 100 100" role="img" aria-label="按全局最少换色批次顺序排列的同一组图形"></svg></div>
+        <h3>色批读数</h3><ol id="batch-list" class="batch-list"></ol>
+        <details class="precedence"><summary>展开遮挡先后表 <span id="edge-count"></span></summary><div id="edge-list"></div></details>
+        <div class="actions export-actions"><button id="export-svg" type="button" class="primary">导出最少色批 SVG ↓</button><button id="export-json" type="button">保存设计与证明 JSON ↓</button><label class="file-button">打开 JSON 设计<input id="open-json" type="file" accept="application/json,.json" /></label></div>
+        <p class="board-help">SVG 只含填充面，不含编号、网格或工具；输入和输出对照于几何假设下的同一合成图。</p>
+        <p id="export-status" class="notice" role="status"></p>
+      </section>
+    </div>
+    <section id="limits" class="limits"><p class="eyebrow">THE PROMISE IS FINITE</p><h2>只优化这里定义的问题。</h2><div class="limit-grid"><p><strong>16 个以内</strong>每个图形是整数网格上的 3–8 顶点严格凸多边形；搜索状态是已完成对象集合，不是栅格抽样。</p><p><strong>先后约束</strong>只有两种异色、不透明填充面的正面积内部相交才约束原序。只贴边不算遮挡。精确整数 SAT 检查多边形，不用外接矩形猜遮挡。</p><p><strong>优化目标</strong>每一个连续同色绘制批次算一次选笔。全局最少色批有穷穷尽保证；比较用“每次选当前能展开最多对象的颜色”贪心基线。笔移、路径内部顺序、干燥与机器工艺不在内。</p><p><strong>图形不变条件</strong>不支持空洞、透明度、描边、滤镜或曲线；没有 SVG 导入解析。离散实色填充模型下保持叠色，不能外推为完整 SVG 等价或实物工艺认证。</p></div><p class="comparison-source">邻近工具：<a href="https://github.com/abey79/vpype/issues/582" target="_blank" rel="noopener noreferrer">vpype 的颜色与遮挡绕行记录</a>、<a href="https://github.com/tsevis/Diastasis" target="_blank" rel="noopener noreferrer">Diastasis 的分色与图层搜索</a>、<a href="https://github.com/kaboomfox/stitchcraft" target="_blank" rel="noopener noreferrer">StitchCraft 的先后保序与最近同线导航</a>。这些覆盖图层、分色或可制造任务；本页窄而有限，不声称普遍优越。</p></section>
+  </main>
+  <footer><span>EVERONE / 并序 · PASSWISE</span><span>先画成的遮挡不丢，分色次序重新算。</span></footer>
+</body>
+</html>

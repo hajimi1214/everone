@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 并序 / Passwise — 能少换几次笔而不改重叠画面吗？
+
+[打开并序](https://hajimi1214.github.io/everone/passwise/index.html) · [有限模型与开源邻居](docs/PASSWISE.md)
+
+移动、换色或重排最多 16 个凸实色图形。局部异色遮挡仍要保序，但不相交对象可以并成一色批；BFS 穷举可达的完成面集合，对当前定义的目标求全局最少批次。十对象可复现反例中精确次序需要 4 批，逐步选当前最多对象的贪心策略需要 6 批。比较不等于最少行程，也不是完整 SVG 或实体生产承诺。
+
 ## 行程账 / Load Path — 终点未超阈，此前也一直没有吗？
 
 [打开行程账](https://hajimi1214.github.io/everone/keytravel/index.html) · [来源、计算与边界](docs/KEYTRAVEL.md)

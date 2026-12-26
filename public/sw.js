@@ -1,4 +1,4 @@
-const VERSION = '2dfa4f27be58';
+const VERSION = '03c3a1024707';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -48,6 +48,10 @@ const ASSETS = [
   './keytravel/engine.mjs',
   './keytravel/index.html',
   './keytravel/styles.css',
+  './passwise/app.mjs',
+  './passwise/engine.mjs',
+  './passwise/index.html',
+  './passwise/styles.css',
   './oneflash/app.mjs',
   './oneflash/engine.mjs',
   './oneflash/index.html',
