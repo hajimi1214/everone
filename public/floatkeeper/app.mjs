@@ -1,6 +1,7 @@
 import { analyzeDraft, surfaceInterlacement, validateDraft } from './engine.mjs';
 import { renderPatternSvg } from './export.mjs';
 import { deriveShaftPlan, renderWeavingWif } from './loom.mjs';
+import { parseWeavingWif } from './wif.mjs';
 
 const grid = document.querySelector('#loom');
 const widthInput = document.querySelector('#columns');
@@ -26,6 +27,7 @@ let pendingSearch = null;
 let solution = null;
 let untouchedDraft = null;
 let revision = 0;
+let importGeneration = 0;
 
 function makeDefaultDraft() {
   const columns = 12;
@@ -369,6 +371,8 @@ exportOriginalButton.addEventListener('click', () => {
 });
 document.querySelector('#load-design').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', async () => {
+  const generation = ++importGeneration;
+  const selectedRevision = revision;
   const selectedFile = fileInput.files?.[0];
   fileInput.value = '';
   if (!selectedFile) return;
@@ -377,7 +381,17 @@ fileInput.addEventListener('change', async () => {
     return;
   }
   try {
-    const candidate = validateDraft(JSON.parse(await selectedFile.text()));
+    const sourceText = await selectedFile.text();
+    if (generation !== importGeneration) return;
+    if (selectedRevision !== revision) {
+      searchStatus.textContent = '读取文件期间你修改了图样；未替换当前稿，请再次选择文件以明确导入。';
+      return;
+    }
+    const importedFromWif = selectedFile.name.toLowerCase().endsWith('.wif')
+      || /^\uFEFF?\s*\[WIF\]/i.test(sourceText);
+    const wifImport = importedFromWif
+      ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat }) : null;
+    const candidate = validateDraft(wifImport?.draft ?? JSON.parse(sourceText));
     const analysis = analyzeDraft(candidate);
     draft = structuredClone(candidate);
     widthInput.value = String(draft.columns);
@@ -386,10 +400,20 @@ fileInput.addEventListener('change', async () => {
     populateShaftOptions();
     focusedIndex = 0;
     changed();
+    const importedMessage = importedFromWif
+      ? `WIF ${candidate.columns} 经 × ${candidate.rows} 梭已导入；颜色和原织机参数不属于当前二值交点模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
+      : 'JSON 图样完整导入；源文件未更改。';
     searchStatus.textContent = analysis.violationCount
-      ? `图样完整导入；发现 ${analysis.violationCount} 个浮长违规，原图已保留，可调整后导出。`
-      : '图样完整导入；本机只读取此文件，原图已保留。';
+      ? `${importedMessage} 发现 ${analysis.violationCount} 个浮长窗口违例，可限制综片后最小改动。`
+      : `${importedMessage} 织纹已满足当前浮长目标。`;
+    searchMetrics.replaceChildren();
+    if (wifImport?.warnings.length) {
+      const warning = document.createElement('span');
+      warning.textContent = wifImport.warnings.join('；');
+      searchMetrics.append(warning);
+    }
   } catch (error) {
+    if (generation !== importGeneration) return;
     searchStatus.textContent = `导入失败，原图完整保留：${error.message}`;
   }
 });

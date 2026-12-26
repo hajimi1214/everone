@@ -8,6 +8,8 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 
 補纬 groups identical full warp-end rise histories into the exact minimum shaft groups for a fixed draft, and exports WIF 1.1 via direct threading, one-shaft-per-treadle tie-up and per-pick treadling. A no-rise pick gets one additional unthreaded no-op shaft/treadle for reader compatibility. The file passed a pinned PyWeaving parser reconstruction, not a specific commercial/installed CAD round-trip. No machine-specific makeability is claimed.
 
+Floatkeeper also imports bounded WIF 1.1 into binary interlacements: explicit rising/sinking shed, single-shaft threading and liftplan or tie-up/treadling are supported. Full validation precedes replacement; imported locks are cleared, source colour/density/machine metadata is not retained, and conflicting dual representations are rejected. No truncation of oversized drafts.
+
 **共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 
 **下游 / Downstream** at public/downstream/index.html is a local, finite river-and-handoff instrument (docs/DOWNSTREAM.md). A serialized JSON file carries edits between people; nothing invents shared sessions or participant identities. Water/sand ledgers are exact only in the stated integer-grid rules, not physical river predictions.
