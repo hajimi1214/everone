@@ -89,9 +89,20 @@ function reconstruct(threading, liftplan, columns, rows, risingShed) {
   return cells;
 }
 
-export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
+function exactRepeatLength(length, repeats, label) {
+  for (let period = 4; period <= Math.min(16, length); period += 1) {
+    if (length % period === 0 && repeats(period)) return period;
+  }
+  throw new RangeError(`WIF 的${label}没有可整除原尺寸、保留全部交点及原穿综编号的 4 至 16 格精确重复单元。`);
+}
+
+export function parseWeavingWif(text, { maxFloat = 2, reduceRepeats = false } = {}) {
   if (!Number.isSafeInteger(maxFloat) || maxFloat < 1 || maxFloat > 15) {
     throw new RangeError('导入浮长目标必须是 1 至 15 的整数。');
+  }
+  if (typeof reduceRepeats !== 'boolean') throw new TypeError('reduceRepeats 必须为布尔值。');
+  if (reduceRepeats && typeof text === 'string' && new TextEncoder().encode(text).byteLength > 262144) {
+    throw new RangeError('WIF 必须是至多 256 KiB 的 UTF-8 文本。');
   }
   const sections = readSections(text);
   if (sections.get('WIF')?.get('VERSION')?.split(';', 1)[0].trim() !== '1.1') {
@@ -115,8 +126,9 @@ export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
   const shafts = integer(weaving.get('SHAFTS'), '[WEAVING].Shafts', 1, 256);
   const treadles = integer(weaving.get('TREADLES') ?? '0', '[WEAVING].Treadles', 0, 256);
   const risingShed = bool(weaving.get('RISING SHED'), '[WEAVING].Rising Shed');
-  const columns = integer(required('WARP').get('THREADS'), '[WARP].Threads', 4, 16);
-  const rows = integer(required('WEFT').get('THREADS'), '[WEFT].Threads', 4, 16);
+  const maximumDimension = reduceRepeats ? 256 : 16;
+  let columns = integer(required('WARP').get('THREADS'), '[WARP].Threads', 4, maximumDimension);
+  let rows = integer(required('WEFT').get('THREADS'), '[WEFT].Threads', 4, maximumDimension);
   const threading = entries(required('THREADING'), columns, shafts, '[THREADING]', false);
   for (let column = 1; column <= columns; column += 1) {
     if (threading.get(column)?.length !== 1) {
@@ -155,18 +167,48 @@ export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
   if (direct !== null && viaTieup !== null && direct.some((value, index) => value !== viaTieup[index])) {
     throw new TypeError('WIF 的 LIFTPLAN 与 TIEUP/TREADLING 重建交点不一致；未擅自选择任何一种。');
   }
-  const sourceThreading = Array.from({ length: columns }, (_, column) => threading.get(column + 1)[0]);
+  let sourceThreading = Array.from({ length: columns }, (_, column) => threading.get(column + 1)[0]);
+  let cells = direct ?? viaTieup;
+  let repeat = null;
+  if (reduceRepeats && (columns > 16 || rows > 16)) {
+    const sourceColumns = columns;
+    const sourceRows = rows;
+    const sourceCells = cells;
+    columns = exactRepeatLength(sourceColumns, period =>
+      sourceThreading.every((shaft, column) => shaft === sourceThreading[column % period])
+      && sourceCells.every((value, index) => {
+        const row = Math.floor(index / sourceColumns);
+        const column = index % sourceColumns;
+        return value === sourceCells[row * sourceColumns + column % period];
+      }), '经线列');
+    rows = exactRepeatLength(sourceRows, period => sourceCells.every((value, index) => {
+      const row = Math.floor(index / sourceColumns);
+      const column = index % sourceColumns;
+      return value === sourceCells[(row % period) * sourceColumns + column];
+    }), '纬线行');
+    repeat = { sourceColumns, sourceRows, columns, rows,
+      columnCopies: sourceColumns / columns, rowCopies: sourceRows / rows };
+    cells = Array.from({ length: columns * rows }, (_, index) =>
+      sourceCells[Math.floor(index / columns) * sourceColumns + index % columns]);
+    sourceThreading = sourceThreading.slice(0, columns);
+    warnings.push(`已核验原始 ${sourceColumns} × ${sourceRows} 全部交点精确重复，并保留原穿综编号的水平周期；`
+      + `当前网格及 JSON／SVG／WIF 导出只描述 ${columns} × ${rows} 重复单元，不是原始完整文件。`
+      + '对单元的编辑在概念上隐含平铺，但导出不会还原完整源尺寸；源文件未修改。');
+  }
   const compactThreading = validateThreading(sourceThreading, columns);
   if (sourceThreading.some((shaft, index) => shaft !== compactThreading[index])) {
     warnings.push('编辑穿综编号已按经线列首次出现顺序压紧重编号；共综关系不变，可用的原系综另存原始编号。');
   }
   const effectiveFloat = Math.min(maxFloat, columns - 1, rows - 1);
-  if (effectiveFloat !== maxFloat) warnings.push(`新尺寸的浮长目标已明确调至 ${effectiveFloat} 格。`);
+  if (effectiveFloat !== maxFloat) {
+    const scope = repeat === null ? '新尺寸' : '重复单元尺寸';
+    warnings.push(scope + '的浮长目标已明确调至 ' + effectiveFloat + ' 格。');
+  }
   const draft = validateDraft({ schemaVersion: 1, columns, rows, maxFloat: effectiveFloat,
-    cells: direct ?? viaTieup, locked: Array(columns * rows).fill(false) });
+    cells, locked: Array(columns * rows).fill(false) });
   const fixedTieup = sourceTies === null ? null
     : { shafts, risingShed, threading: [...sourceThreading], ties: sourceTies };
-  return { draft, threading: compactThreading, fixedTieup,
+  return { draft, threading: compactThreading, fixedTieup, repeat,
     source: { format: 'WIF 1.1', shafts, treadles, risingShed,
     representation: direct !== null && viaTieup !== null ? 'both' : direct !== null ? 'liftplan' : 'tieup' }, warnings };
 }

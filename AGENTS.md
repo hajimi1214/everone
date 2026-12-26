@@ -10,6 +10,8 @@ Current work: an independent creative portfolio. **借位 / Borrowspace** at pub
 
 Floatkeeper also imports bounded WIF 1.1 into binary interlacements: explicit rising/sinking shed, single-shaft threading and liftplan or tie-up/treadling are supported. Full validation precedes replacement; imported locks are cleared, source colour/density/machine metadata is not retained, and conflicting dual representations are rejected. No truncation of oversized drafts.
 
+An explicit `reduceRepeats` import mode may fully validate a source up to 256×256, then accept only an exact 4–16 divisor repeat on both axes, including repeated raw threading IDs. It extracts a unit and clearly labels unit-only edits/exports; default import remains bounded and rejects oversized files. No source truncation, resampling or silent repair.
+
 An optional fixed-threading mode defaults on after WIF import and preserves imported same-shaft memberships (canonical numbering, not the original physical frame labels); each pick/shaft group is an equality constraint. Free rethreading remains separate. Consecutive `F+1` same-shaft ends give a direct unsatisfiable witness. Fixed WIF export rejects a grid that violates its requested membership rather than regrouping it silently.
 
 For WIF files with `[TIEUP]` and `[TREADLING]`, a separate opt-in keeps the raw source treadles, threading IDs, shaft IDs and rising/sinking orientation fixed. The worker searches all supplied source treadle singles/pairs as an exact per-pick row domain while also enforcing both periodic float directions, cell locks and optional shaft caps; only Hamming edits are minimized. This is a small joint-constraint experiment, not a new skeleton-tie-up reducer, and not a loom safety, ergonomics or makeability claim.

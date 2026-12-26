@@ -53,6 +53,9 @@
         <button id="apply-solution" class="secondary" type="button" disabled>采用方案并保留原图副本</button>
         <button id="export-original" class="quiet" type="button" hidden>下载未修改原稿</button>
         <button id="reset" class="quiet" type="button">恢复初始织纹</button>
+        <label for="reduce-repeats">大 WIF 只取完整周期单元 <input id="reduce-repeats" type="checkbox" aria-describedby="repeat-help repeat-status" /></label>
+        <p id="repeat-help" class="fine-print">可选：完整检查最多 256×256 的来源，只接受能整齐重复的 4–16 格单元；穿综原编号也必须随列重复。不是裁剪或整体大图求解。启用后，本页编辑与下载的都只是单元，不是来源全图。</p>
+        <p id="repeat-status" class="fine-print" aria-live="polite"></p>
         <div class="file-actions"><button id="load-design" class="quiet" type="button">导入 JSON/WIF</button><button id="export" class="quiet" type="button">导出图样 JSON</button><button id="export-svg" class="quiet" type="button">导出格纹 SVG</button></div>
         <p class="fine-print">JSON（含原稿副本）不保存穿综分组或系综；请另存 WIF。重新导入后，保留原系综须再次明确勾选。</p>
         <input id="file-input" type="file" accept="application/json,.json,.wif,text/plain" hidden />

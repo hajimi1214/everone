@@ -22,6 +22,7 @@ const faceToggle = document.querySelector('#face-toggle');
 const searchStatus = document.querySelector('#search-status');
 const searchMetrics = document.querySelector('#search-metrics');
 const fileInput = document.querySelector('#file-input');
+const reduceRepeatsInput = document.querySelector('#reduce-repeats');
 const worker = new Worker('./worker.mjs', { type: 'module' });
 let draft = makeDefaultDraft();
 let startingDraft = structuredClone(draft);
@@ -34,6 +35,7 @@ let untouchedDraft = null;
 let revision = 0;
 let importGeneration = 0;
 let importedWeaving = null;
+let importedRepeat = null;
 
 function makeDefaultDraft() {
   const columns = 12;
@@ -81,6 +83,7 @@ function activeTreadleChoices() {
 
 function clearImportedThreading() {
   importedWeaving = null;
+  importedRepeat = null;
   keepThreadingInput.checked = false;
   keepThreadingInput.disabled = true;
   keepTieupInput.checked = false;
@@ -110,6 +113,9 @@ function currentAnalysis() {
 }
 
 function render() {
+  document.querySelector('#repeat-status').textContent = importedRepeat === null
+    ? '默认只导入 4–16 格的完整图样；本开关仅影响下一次 WIF 导入，不改变当前稿。'
+    : `导入时已核对原 ${importedRepeat.sourceColumns} 经 × ${importedRepeat.sourceRows} 梭为 ${importedRepeat.columnCopies}×${importedRepeat.rowCopies} 个完整重复单元。当前只编辑、求解、下载 ${importedRepeat.columns} 经 × ${importedRepeat.rows} 梭单元；不对来源全图的独立交点求全局最优，源文件未修改。`;
   grid.replaceChildren();
   grid.style.setProperty('--columns', String(draft.columns));
   grid.style.setProperty('--rows', String(draft.rows));
@@ -383,7 +389,9 @@ function reportSearch(result, expectedRevision) {
   } else {
     solution = result;
     applyButton.disabled = false;
-    const proof = result.status === 'optimal' ? '全局最优已证' : '当前可行，尚非最优证明';
+    const proof = result.status === 'optimal'
+      ? importedRepeat === null ? '全局最优已证' : '仅当前周期单元的全局最优已证'
+      : '当前可行，尚非最优证明';
     const cap = result.maxShafts === null ? '' : `，最多 ${result.maxShafts} 片综`;
     searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}${threadingHint}${tieupHint}${structureHint}。绿色边缘标出建议翻转处，可先预览再决定。`;
   }
@@ -515,7 +523,7 @@ function download(draftToSave, name) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 document.querySelector('#export').addEventListener('click', () => {
-  try { download(draft, 'floatkeeper-design.json'); }
+  try { download(draft, importedRepeat === null ? 'floatkeeper-design.json' : 'floatkeeper-repeat-unit.json'); }
   catch (error) { searchStatus.textContent = `导出失败：${error.message}`; }
 });
 document.querySelector('#export-svg').addEventListener('click', () => {
@@ -525,7 +533,7 @@ document.querySelector('#export-svg').addEventListener('click', () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'floatkeeper-pattern.svg';
+    link.download = importedRepeat === null ? 'floatkeeper-pattern.svg' : 'floatkeeper-repeat-unit.svg';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   } catch (error) {
@@ -540,17 +548,17 @@ document.querySelector('#export-wif').addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([wif], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'floatkeeper-drawdown.wif';
+    link.download = importedRepeat === null ? 'floatkeeper-drawdown.wif' : 'floatkeeper-repeat-unit.wif';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-    searchStatus.textContent = `已导出当前组织图的 WIF 1.1（${fixedTieup !== null ? '保留源系综、源编号与升／沉综语义' : threading === null ? '自由重穿' : '保留导入同综关系，直接系综'}）；不含锁格、浮长目标、最优性声明或物理制造认证。`;
+    searchStatus.textContent = `已导出当前${importedRepeat === null ? '组织图' : '周期单元（不是来源全图）'}的 WIF 1.1（${fixedTieup !== null ? '保留源系综、源编号与升／沉综语义' : threading === null ? '自由重穿' : '保留导入同综关系，直接系综'}）；不含锁格、浮长目标、最优性声明或物理制造认证。`;
   } catch (error) {
     searchStatus.textContent = `WIF 导出失败：${error.message}`;
   }
 });
 exportOriginalButton.addEventListener('click', () => {
   if (!untouchedDraft) return;
-  try { download(untouchedDraft, 'floatkeeper-original.json'); }
+  try { download(untouchedDraft, importedRepeat === null ? 'floatkeeper-original.json' : 'floatkeeper-original-repeat-unit.json'); }
   catch (error) { searchStatus.textContent = `原稿导出失败：${error.message}`; }
 });
 document.querySelector('#load-design').addEventListener('click', () => fileInput.click());
@@ -563,6 +571,7 @@ function installImport(candidate, wifImport) {
   };
   draft = clean;
   importedWeaving = candidateWeaving;
+  importedRepeat = wifImport?.repeat === null || wifImport?.repeat === undefined ? null : structuredClone(wifImport.repeat);
   keepThreadingInput.checked = importedWeaving !== null;
   keepTieupInput.checked = false;
   widthInput.value = String(draft.columns);
@@ -572,7 +581,7 @@ function installImport(candidate, wifImport) {
   focusedIndex = 0;
   changed();
   const importedMessage = wifImport !== null
-    ? `WIF ${clean.columns} 经 × ${clean.rows} 梭已导入，默认保留同综关系；原系综须另外勾选。颜色与材料不属于当前模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
+    ? `${importedRepeat === null ? 'WIF' : `原 ${importedRepeat.sourceColumns} 经 × ${importedRepeat.sourceRows} 梭 WIF 已全量核对；当前周期单元`} ${clean.columns} 经 × ${clean.rows} 梭已导入，默认保留同综关系；原系综须另外勾选。颜色与材料不属于当前模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
     : 'JSON 图样完整导入；源文件未更改。';
   searchStatus.textContent = analysis.violationCount
     ? `${importedMessage} 发现 ${analysis.violationCount} 个浮长窗口违例。`
@@ -616,6 +625,7 @@ document.querySelector('#load-separation-demo').addEventListener('click', () => 
 fileInput.addEventListener('change', async () => {
   const generation = ++importGeneration;
   const selectedRevision = revision;
+  const selectedRepeatMode = reduceRepeatsInput.checked;
   const selectedFile = fileInput.files?.[0];
   fileInput.value = '';
   if (!selectedFile) return;
@@ -633,13 +643,19 @@ fileInput.addEventListener('change', async () => {
     const importedFromWif = selectedFile.name.toLowerCase().endsWith('.wif')
       || /^\uFEFF?\s*\[WIF\]/i.test(sourceText);
     const wifImport = importedFromWif
-      ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat }) : null;
+      ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat, reduceRepeats: selectedRepeatMode }) : null;
     const candidate = validateDraft(wifImport?.draft ?? JSON.parse(sourceText));
     installImport(candidate, wifImport);
   } catch (error) {
     if (generation !== importGeneration) return;
     searchStatus.textContent = `导入失败，原图完整保留：${error.message}`;
   }
+});
+reduceRepeatsInput.addEventListener('change', () => {
+  importGeneration += 1;
+  searchStatus.textContent = reduceRepeatsInput.checked
+    ? '下一次 WIF 导入允许检查完整周期单元；只在全图与穿综均严格重复时采用，当前稿未改。读取中的旧导入已取消。'
+    : '已恢复只导入 4–16 格完整图样；当前稿未改，读取中的旧导入已取消。';
 });
 document.querySelector('#reset').addEventListener('click', () => {
   draft = structuredClone(startingDraft);
