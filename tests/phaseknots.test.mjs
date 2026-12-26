@@ -89,10 +89,25 @@ function independentStepReference(field) {
       stepDisplacementNormSquared += displacement * displacement;
     }
   }
+  const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+  let minimumBranchSafety = Infinity;
+  for (let y = 0; y < field.rows; y += 1) {
+    for (let x = 0; x < field.columns; x += 1) {
+      const index = y * field.columns + x;
+      const right = y * field.columns + (x + 1) % field.columns;
+      const down = ((y + 1) % field.rows) * field.columns + x;
+      minimumBranchSafety = Math.min(minimumBranchSafety,
+        Math.PI - Math.abs(wrap(field.phases[right] - field.phases[index]))
+          - Math.abs(displacements[right] - displacements[index]),
+        Math.PI - Math.abs(wrap(field.phases[down] - field.phases[index]))
+          - Math.abs(displacements[down] - displacements[index]));
+    }
+  }
   return {
     gradients, displacements, gradientNormSquared, gradientDotDisplacement, stepDisplacementNormSquared,
     guaranteedEdgeTensionDecrease: -(gradientDotDisplacement + 4 * stepDisplacementNormSquared)
-      / (2 * field.phases.length)
+      / (2 * field.phases.length),
+    minimumBranchSafety, windingStableForNextStep: minimumBranchSafety > 0
   };
 }
 
@@ -182,12 +197,22 @@ test('generalized certificates match independent gradient and displacement calcu
     ...[0, 0.1, 0.8, 2.4].map(coupling => ({ coupling, disorder: 0, seed: 137 })),
     { coupling: 0.8, disorder: 0.18, seed: 137 },
     { coupling: 2.4, disorder: 1.2, seed: 137 },
+    { coupling: 0.8, disorder: 0, seed: 137, smooth: true },
     { coupling: 0.8, disorder: 0, seed: 137, changedFrequency: true }
   ];
   let sawNegativeBoundWithActualDecrease = false;
+  let sawStableNextStep = false;
   for (const configuration of configurations) {
     const { coupling } = configuration;
     const field = createField({ columns: 18, rows: 14, ...configuration });
+    if (configuration.smooth) {
+      for (let y = 0; y < field.rows; y += 1) {
+        for (let x = 0; x < field.columns; x += 1) {
+          field.phases[y * field.columns + x] = 0.12 * Math.sin(2 * Math.PI * x / field.columns)
+            + 0.08 * Math.cos(2 * Math.PI * y / field.rows);
+        }
+      }
+    }
     if (configuration.changedFrequency) field.frequencies[37] = 0.125;
     const before = assertMatchesIndependentMeasurement(field);
     const expected = independentStepReference(field);
@@ -198,11 +223,20 @@ test('generalized certificates match independent gradient and displacement calcu
     assert.ok(Math.abs(certificate.gradientNormSquared - expected.gradientNormSquared) < 1e-12);
     assert.ok(Math.abs(certificate.stepDisplacementNormSquared - expected.stepDisplacementNormSquared) < 1e-14);
     assert.ok(Math.abs(certificate.guaranteedEdgeTensionDecrease - expected.guaranteedEdgeTensionDecrease) < 1e-14);
+    assert.ok(Math.abs(before.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
+    assert.ok(Math.abs(certificate.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
+    assert.equal(before.windingStableForNextStep, expected.windingStableForNextStep);
+    assert.equal(certificate.windingStableForNextStep, expected.windingStableForNextStep);
+    if (expected.windingStableForNextStep) sawStableNextStep = true;
     const beforePhases = Array.from(field.phases);
     stepField(field);
     const after = assertMatchesIndependentMeasurement(field);
     for (let index = 0; index < field.phases.length; index += 1) {
       assert.ok(Math.abs(field.phases[index] - beforePhases[index] - expected.displacements[index]) < 1e-12);
+    }
+    if (expected.windingStableForNextStep) {
+      assert.deepEqual(Array.from(after.charges), Array.from(before.charges),
+        `certified positive branch margin must preserve every plaquette charge (${JSON.stringify(configuration)})`);
     }
     const actualDecrease = before.edgeTension - after.edgeTension;
     if (certificate.guaranteedEdgeTensionDecrease < 0 && actualDecrease > 0) {
@@ -213,6 +247,7 @@ test('generalized certificates match independent gradient and displacement calcu
       `K=${coupling}, disorder=${configuration.disorder}: actual ${actualDecrease} is below certificate ${certificate.guaranteedEdgeTensionDecrease}`);
   }
   assert.equal(sawNegativeBoundWithActualDecrease, true);
+  assert.equal(sawStableNextStep, true);
 });
 
 test('generalized certificate is disabled only for a non-finite phase or frequency state', () => {
@@ -223,6 +258,8 @@ test('generalized certificate is disabled only for a non-finite phase or frequen
   assert.equal(phaseCertificate.gradientNormSquared, null);
   assert.equal(phaseCertificate.stepDisplacementNormSquared, null);
   assert.equal(phaseCertificate.guaranteedEdgeTensionDecrease, null);
+  assert.equal(phaseCertificate.minimumBranchSafety, null);
+  assert.equal(phaseCertificate.windingStableForNextStep, false);
 
   const invalidFrequencies = createField({ columns: 18, rows: 14, seed: 137 });
   invalidFrequencies.frequencies[0] = NaN;
@@ -231,6 +268,22 @@ test('generalized certificate is disabled only for a non-finite phase or frequen
   assert.equal(frequencyCertificate.gradientNormSquared, null);
   assert.equal(frequencyCertificate.stepDisplacementNormSquared, null);
   assert.equal(frequencyCertificate.guaranteedEdgeTensionDecrease, null);
+  assert.equal(frequencyCertificate.minimumBranchSafety, null);
+  assert.equal(frequencyCertificate.windingStableForNextStep, false);
+});
+
+test('an exact opposite-phase bond has zero branch margin and does not claim charge change', () => {
+  const field = createField({ columns: 18, rows: 14, coupling: 0, disorder: 0, seed: 137 });
+  field.phases.fill(0);
+  field.phases[1] = Math.PI;
+  const expected = independentStepReference(field);
+  const measured = measureField(field);
+  const certificate = relaxationCertificate(field);
+  assert.ok(expected.minimumBranchSafety <= 0);
+  assert.ok(Math.abs(measured.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
+  assert.ok(Math.abs(certificate.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
+  assert.equal(measured.windingStableForNextStep, false);
+  assert.equal(certificate.windingStableForNextStep, false);
 });
 
 test('zero-frequency coupling steps preserve frequencies and independent sibling fields', () => {

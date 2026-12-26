@@ -16,6 +16,7 @@ const coherenceReadout = document.getElementById('coherence');
 const coherenceBar = document.getElementById('coherence-bar');
 const edgeTension = document.getElementById('edge-tension');
 const relaxationStatus = document.getElementById('relaxation-status');
+const branchStatus = document.getElementById('branch-status');
 const simTime = document.getElementById('sim-time');
 const couplingReadout = document.getElementById('coupling-readout');
 const disorderReadout = document.getElementById('disorder-readout');
@@ -172,6 +173,11 @@ function render() {
       : bound < 0
         ? '下一 Euler 子步变化下界约 ' + sign + Math.abs(bound).toFixed(7) + '；负界不证明必然上升'
         : '下一 Euler 子步张力变化下界为 0';
+  branchStatus.textContent = !certificate.applicable
+    ? '状态非有限：无法证明下一步绕数稳定'
+    : certificate.windingStableForNextStep
+      ? '下一子步所有绕数可证不变；切口余量约 ' + certificate.minimumBranchSafety.toExponential(2) + ' rad'
+      : '下一子步绕数未获稳定证明；切口余量 ' + certificate.minimumBranchSafety.toExponential(2) + ' rad，不等于已发生变化';
   linkedCount.textContent = String(trackingStats.linked);
   bornCount.textContent = String(trackingStats.born);
   lostCount.textContent = String(trackingStats.lost);

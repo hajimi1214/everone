@@ -177,6 +177,7 @@ export function measureField(input) {
   let gradientNormSquared = 0;
   let stepGradientDot = 0;
   let stepDisplacementNormSquared = 0;
+  const stepDisplacements = new Float64Array(phases.length);
   for (let y = 0; y < rows; y += 1) {
     const below = (y + 1) % rows;
     const above = (y + rows - 1) % rows;
@@ -203,20 +204,36 @@ export function measureField(input) {
         + Math.sin(phases[index] - phases[top]) + Math.sin(phases[index] - phases[bottom]);
       gradientNormSquared += gradient * gradient;
       const displacement = LIMITS.timeStep * (field.frequencies[index] - field.coupling * gradient * 0.25);
+      stepDisplacements[index] = displacement;
       stepGradientDot += gradient * displacement;
       stepDisplacementNormSquared += displacement * displacement;
     }
   }
+  let minimumBranchSafety = Infinity;
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const index = y * columns + x;
+      const right = y * columns + (x + 1) % columns;
+      const bottom = ((y + 1) % rows) * columns + x;
+      const horizontalDifference = phaseChange(phases[right] - phases[index]);
+      const verticalDifference = phaseChange(phases[bottom] - phases[index]);
+      const horizontalStep = stepDisplacements[right] - stepDisplacements[index];
+      const verticalStep = stepDisplacements[bottom] - stepDisplacements[index];
+      minimumBranchSafety = Math.min(minimumBranchSafety, Math.PI - Math.abs(horizontalDifference) - Math.abs(horizontalStep),
+        Math.PI - Math.abs(verticalDifference) - Math.abs(verticalStep));
+    }
+  }
   return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0),
     coherence: coherence / charges.length, edgeTension: edgeTension / (2 * charges.length), gradientNormSquared,
-    stepGradientDot, stepDisplacementNormSquared };
+    stepGradientDot, stepDisplacementNormSquared, minimumBranchSafety, windingStableForNextStep: minimumBranchSafety > 0 };
 }
 
 export function relaxationCertificate(input) {
   const field = validateField(input);
   if (!field.phases.every(Number.isFinite) || !field.frequencies.every(Number.isFinite)) {
     return { applicable: false, stepSize: LIMITS.timeStep * field.coupling / 4,
-      gradientNormSquared: null, stepDisplacementNormSquared: null, guaranteedEdgeTensionDecrease: null };
+      gradientNormSquared: null, stepDisplacementNormSquared: null, guaranteedEdgeTensionDecrease: null,
+      minimumBranchSafety: null, windingStableForNextStep: false };
   }
   const measurements = measureField(field);
   const stepSize = LIMITS.timeStep * field.coupling / 4;
@@ -226,7 +243,9 @@ export function relaxationCertificate(input) {
     gradientNormSquared: measurements.gradientNormSquared,
     stepDisplacementNormSquared: measurements.stepDisplacementNormSquared,
     guaranteedEdgeTensionDecrease: -(measurements.stepGradientDot + 4 * measurements.stepDisplacementNormSquared)
-      / (2 * field.phases.length)
+      / (2 * field.phases.length),
+    minimumBranchSafety: measurements.minimumBranchSafety,
+    windingStableForNextStep: measurements.windingStableForNextStep
   };
 }
 
