@@ -1,10 +1,13 @@
 import { EXAMPLES, optimizeBatches, renderOrderSvg, validateDesign } from './engine.mjs';
+import { analyzeVisibleRectangles, renderVisibleSvg } from './visible.mjs';
 
 const svgNs = 'http://www.w3.org/2000/svg';
 const palette = ['#b7462d', '#2f6d79', '#d2a744', '#463d78', '#72894e', '#b0527a'];
 const element = id => document.getElementById(id);
 let design = structuredClone(EXAMPLES.greedyTrap);
 let baseline = structuredClone(design);
+let preservation = 'pairwise';
+let baselinePreservation = preservation;
 let selectedId = design.shapes[0].id;
 let result;
 let drag;
@@ -79,26 +82,32 @@ function renderSource() {
 function renderOutput() {
   const root = element('output-svg');
   root.replaceChildren();
-  const byShape = new Map(design.shapes.map((shape, index) => [shape.id, { shape, index }]));
+  const byShape = new Map(design.shapes.map(shape => [shape.id, shape]));
   const labels = svgNode('g', { class: 'shape-labels', 'aria-hidden': 'true' });
   result.exact.steps.forEach((batch, batchIndex) => {
     const group = svgNode('g', { 'data-color': batch.color, 'aria-label': '第 ' + (batchIndex + 1) + ' 色批' });
     for (const id of batch.shapeIds) {
-      const { shape, index } = byShape.get(id);
+      const shape = byShape.get(id);
       group.append(svgNode('polygon', { points: shape.points.map(point => point.x + ',' + point.y).join(' '), fill: shape.color, 'data-shape-id': id }));
-      labels.append(labelNode(shape, index + 1));
     }
     root.append(group);
   });
+  design.shapes.forEach((shape, index) => labels.append(labelNode(shape, index + 1)));
   root.append(labels);
 }
 
 function renderProof() {
+  const visible = preservation === 'visible-rectangles';
+  const reference = visible ? '来源序参照' : '最大就绪颜色贪心';
+  element('preservation-mode').value = preservation;
+  element('preservation-description').textContent = visible
+    ? '仅轴对齐矩形：按矩形边界的精确坐标分区，保留每个单元内的最终连续实色；不是像素抽样。允许改变成对遮挡先后；每个原图形仍按原色绘制一次。边界、抗锯齿与实体输出不在保证内。'
+    : '严格凸多边形：保留每一对正面积相交的异色图形的原始遮挡先后；同色遮挡可交换。每个原图形仍按原色绘制一次。';
   element('object-count').textContent = design.shapes.length + ' / 16 个整数网格对象';
-  element('search-states').textContent = 'BFS 穷尽搜索 · ' + result.visitedStates + '/' + result.totalPossibleStates + ' 状态';
+  element('search-states').textContent = (visible ? 'DP · 完成集合 / 末色 · ' : 'BFS · 完成集合 · ') + result.visitedStates + '/' + result.totalPossibleStates + ' 状态';
   element('exact-count').textContent = result.exact.batches + ' 个颜色批 · ' + result.exact.changes + ' 次换色';
   const gap = result.greedy.batches - result.exact.batches;
-  element('difference').textContent = gap > 0 ? '贪心需 ' + result.greedy.batches + ' 批；精确解少 ' + gap + ' 批。' : '当前贪心也为 ' + result.greedy.batches + ' 批；不推论其他启发式。';
+  element('difference').textContent = reference + ' ' + result.greedy.batches + ' 批；' + (gap > 0 ? '精确解少 ' + gap + ' 批。' : '当前与精确解相同。');
   const list = element('batch-list');
   list.replaceChildren();
   result.exact.steps.forEach((step, index) => {
@@ -110,7 +119,18 @@ function renderProof() {
     item.append(document.createTextNode('第 ' + (index + 1) + ' 批 '), swatch, document.createTextNode(step.shapeIds.join('、')));
     list.append(item);
   });
-  element('edge-count').textContent = result.dependencyCount + ' 对异色遮挡';
+  element('constraint-title').textContent = visible ? '展开最终画面约束' : '展开遮挡先后表';
+  element('edge-count').textContent = visible
+    ? result.cellCount + ' 个矩形精确单元 · ' + result.constraintCount + ' 项终色约束'
+    : result.dependencyCount + ' 对异色遮挡';
+  if (visible) {
+    const explanation = document.createElement('p');
+    explanation.className = 'board-help';
+    explanation.textContent = '这些单元来自矩形边界的精确坐标分区，不是像素。终色约束允许由多个同色覆盖者中的任一个保住最终实色，不建立成对先后边；来源序只作为可行批次参照。';
+    element('edge-list').replaceChildren(explanation);
+    renderOutput();
+    return;
+  }
   const table = document.createElement('table');
   table.className = 'edge-table';
   const body = document.createElement('tbody');
@@ -143,7 +163,8 @@ function updateTools() {
   root.replaceChildren();
   const shape = design.shapes.find(item => item.id === selectedId);
   element('add-rectangle').disabled = design.shapes.length >= 16;
-  element('add-triangle').disabled = design.shapes.length >= 16;
+  element('add-triangle').disabled = preservation === 'visible-rectangles' || design.shapes.length >= 16;
+  element('add-triangle').title = preservation === 'visible-rectangles' ? '最终画面模式只接受轴对齐矩形；三角形请用交叠对保序。' : '';
   element('remove-shape').disabled = design.shapes.length <= 1;
   if (!shape) return;
   const index = design.shapes.indexOf(shape);
@@ -162,7 +183,11 @@ function updateTools() {
     option.selected = color === shape.color;
     select.append(option);
   }
-  select.addEventListener('change', () => { shape.color = select.value; refresh(); });
+  select.addEventListener('change', () => {
+    const candidate = structuredClone(design);
+    candidate.shapes[index].color = select.value;
+    refresh(candidate);
+  });
   label.append(select);
   root.append(label);
   const controls = document.createElement('div');
@@ -176,8 +201,9 @@ function updateTools() {
     button.setAttribute('aria-label', '将 ' + shape.id + (delta < 0 ? '前移一层' : '后移一层'));
     button.addEventListener('click', () => {
       const next = index + delta;
-      [design.shapes[index], design.shapes[next]] = [design.shapes[next], design.shapes[index]];
-      refresh();
+      const candidate = structuredClone(design);
+      [candidate.shapes[index], candidate.shapes[next]] = [candidate.shapes[next], candidate.shapes[index]];
+      refresh(candidate);
     });
     controls.append(button);
   }
@@ -191,23 +217,56 @@ function select(id) {
   updateTools();
 }
 
-function refresh() {
-  design = validateDesign(design);
+function prepareDesign(raw, nextPreservation) {
+  if (nextPreservation !== 'pairwise' && nextPreservation !== 'visible-rectangles') throw new TypeError('未知保留条件。');
+  const validated = validateDesign(raw);
+  const recomputed = nextPreservation === 'visible-rectangles' ? analyzeVisibleRectangles(validated) : optimizeBatches(validated);
+  return { design: validated, preservation: nextPreservation, result: recomputed };
+}
+
+function applyPreparedDesign(prepared, nextSelectedId = selectedId) {
+  design = prepared.design;
+  preservation = prepared.preservation;
+  result = prepared.result;
+  selectedId = nextSelectedId;
+  drag = undefined;
   revision += 1;
   if (!design.shapes.some(shape => shape.id === selectedId)) selectedId = design.shapes[0].id;
-  result = optimizeBatches(design);
   renderSource();
   updateTools();
   renderProof();
+  element('notice').textContent = '';
   element('export-status').textContent = '';
 }
+
+function refresh(candidate = design, nextPreservation = preservation, nextSelectedId = selectedId) {
+  let prepared;
+  try { prepared = prepareDesign(candidate, nextPreservation); }
+  catch (error) {
+    element('preservation-mode').value = preservation;
+    updateTools();
+    element('notice').textContent = '变更失败，保留上次有效设计、模式与结果：' + error.message;
+    return false;
+  }
+  applyPreparedDesign(prepared, nextSelectedId);
+  return true;
+}
+
+element('preservation-mode').addEventListener('change', event => {
+  if (refresh(design, event.target.value)) {
+    element('notice').textContent = preservation === 'visible-rectangles'
+      ? '已切换为最终画面模式；原设计不变，按矩形精确单元重新求解。'
+      : '已切换为交叠对保序；按原始异色遮挡先后重新求解。';
+  }
+});
 
 function translateSelected(id, dx, dy) {
   const index = design.shapes.findIndex(shape => shape.id === id);
   const moved = translated(design.shapes[index], dx, dy);
   if (JSON.stringify(moved.points) === JSON.stringify(design.shapes[index].points)) return;
-  design.shapes[index] = moved;
-  refresh();
+  const candidate = structuredClone(design);
+  candidate.shapes[index] = moved;
+  refresh(candidate);
 }
 
 element('source-svg').addEventListener('pointermove', event => {
@@ -222,15 +281,16 @@ element('source-svg').addEventListener('pointerup', event => {
   const moved = translated(drag.initial, Math.round(cursor.x - drag.start.x), Math.round(cursor.y - drag.start.y));
   const id = drag.id;
   const changed = JSON.stringify(moved.points) !== JSON.stringify(drag.initial.points);
-  if (changed) design.shapes[design.shapes.findIndex(shape => shape.id === id)] = moved;
+  const candidate = structuredClone(design);
+  if (changed) candidate.shapes[candidate.shapes.findIndex(shape => shape.id === id)] = moved;
+  drag.polygon.removeAttribute('transform');
   drag = undefined;
-  refresh();
-  if (changed) element('notice').textContent = '移动完成；多边形遮挡与全局最优已重新计算。';
+  if (refresh(candidate) && changed) element('notice').textContent = '移动完成；当前保留条件与全局最优已重新计算。';
 });
 element('source-svg').addEventListener('pointercancel', () => { drag = undefined; refresh(); });
 
 function addShape(kind) {
-  if (design.shapes.length >= 16) return;
+  if (design.shapes.length >= 16 || (kind === 'triangle' && preservation === 'visible-rectangles')) return;
   const offset = design.shapes.length % 5;
   const left = 8 + offset * 9;
   const top = 10 + design.shapes.length * 7 % 65;
@@ -240,29 +300,28 @@ function addShape(kind) {
   const color = palette.find(value => !design.shapes.some(shape => shape.color === value)) || palette[design.shapes.length % palette.length];
   let id;
   do { id = 'shape-new-' + shapeSequence; shapeSequence += 1; } while (design.shapes.some(shape => shape.id === id));
-  design.shapes.push({ id, color, points });
-  selectedId = id;
-  refresh();
+  const candidate = structuredClone(design);
+  candidate.shapes.push({ id, color, points });
+  refresh(candidate, preservation, id);
 }
 element('add-rectangle').addEventListener('click', () => addShape('rectangle'));
 element('add-triangle').addEventListener('click', () => addShape('triangle'));
 element('remove-shape').addEventListener('click', () => {
   if (design.shapes.length <= 1) return;
-  design.shapes = design.shapes.filter(shape => shape.id !== selectedId);
-  selectedId = design.shapes[0].id;
-  refresh();
+  const candidate = structuredClone(design);
+  candidate.shapes = candidate.shapes.filter(shape => shape.id !== selectedId);
+  refresh(candidate, preservation, candidate.shapes[0].id);
 });
 
-function example(value, notice) {
-  design = structuredClone(value);
+function example(value, notice, nextPreservation = preservation) {
+  if (!refresh(value, nextPreservation, value.shapes[0].id)) return;
   baseline = structuredClone(design);
-  selectedId = design.shapes[0].id;
-  refresh();
+  baselinePreservation = preservation;
   element('notice').textContent = notice;
 }
-element('greedy-example').addEventListener('click', () => example(EXAMPLES.greedyTrap, '十对象反例：全局穷举 4 批，最多已解锁对象参照 6 批。'));
-element('triangle-example').addEventListener('click', () => example(EXAMPLES.diagonalClearance, '三角外接矩形虽相交，内部实色区域却互不相交。'));
-element('reset-example').addEventListener('click', () => example(baseline, '当前示意已重置。'));
+element('greedy-example').addEventListener('click', () => example(EXAMPLES.greedyTrap, '已载入十对象示意；色批和参照均按当前保留条件重新计算。'));
+element('triangle-example').addEventListener('click', () => example(EXAMPLES.diagonalClearance, '已切回交叠对保序：三角形不属于最终画面模式；三角外接矩形虽相交，内部实色区域却互不相交。', 'pairwise'));
+element('reset-example').addEventListener('click', () => example(baseline, '当前示意及其保留条件已重置。', baselinePreservation));
 
 function save(contents, filename, type) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
@@ -276,14 +335,31 @@ function save(contents, filename, type) {
 }
 element('export-svg').addEventListener('click', () => {
   try {
-    save(renderOrderSvg(design, result.exact.steps), 'passwise-optimized.svg', 'image/svg+xml;charset=utf-8');
-    element('export-status').textContent = '已导出按全局最少颜色批排列的 SVG；界面编号与网格不写入。';
+    const renderSvg = preservation === 'visible-rectangles' ? renderVisibleSvg : renderOrderSvg;
+    save(renderSvg(design, result.exact.steps), 'passwise-optimized.svg', 'image/svg+xml;charset=utf-8');
+    element('export-status').textContent = preservation === 'visible-rectangles'
+      ? '已全量验证矩形精确单元的最终实色并导出 SVG；不含编号与网格，不保证边界、抗锯齿或实体输出。'
+      : '已导出按全局最少颜色批排列的 SVG；界面编号与网格不写入。';
   } catch (error) { element('export-status').textContent = 'SVG 未导出：' + error.message; }
 });
 element('export-json').addEventListener('click', () => {
-  const output = { format: 'everone-passwise-design', schemaVersion: 1, design: structuredClone(design), exactSchedule: structuredClone(result.exact), greedyReference: structuredClone(result.greedy), dependencies: structuredClone(result.dependencies), search: { method: 'BFS over completed-object masks', visitedStates: result.visitedStates, totalPossibleStates: result.totalPossibleStates }, limits: ['最多16个凸整数网格多边形。', '不透明填充；正面积异色内部相交保持原序；同色遮挡可交换。', '只优化连续颜色批次数；不计算笔移、干燥或机器工艺。'] };
+  const visible = preservation === 'visible-rectangles';
+  const output = {
+    format: 'everone-passwise-design', schemaVersion: 1, preservation, design: structuredClone(design),
+    exactSchedule: structuredClone(result.exact), greedyReference: structuredClone(result.greedy),
+    referenceLabel: result.referenceLabel ?? (visible ? 'source-order' : 'largest-enabled-color'),
+    dependencies: structuredClone(result.dependencies),
+    ...(visible ? { model: result.model, cellCount: result.cellCount, constraintCount: result.constraintCount } : {}),
+    search: { method: visible ? 'DP over completed-object masks and last color' : 'BFS over completed-object masks', visitedStates: result.visitedStates, totalPossibleStates: result.totalPossibleStates },
+    limits: [
+      visible ? '最多16个轴对齐整数网格矩形。' : '最多16个凸整数网格多边形。',
+      visible ? '矩形边界精确分区，非像素抽样；只保单元内最终实色，允许改变成对遮挡先后。' : '不透明填充；正面积异色内部相交保持原序；同色遮挡可交换。',
+      '全部原图形各按原色绘制一次；不保证边界、抗锯齿或实体输出。',
+      '只优化连续颜色批次数；不计算笔移、干燥或机器工艺。'
+    ]
+  };
   save(JSON.stringify(output, null, 2) + String.fromCharCode(10), 'passwise-design.json', 'application/json;charset=utf-8');
-  element('export-status').textContent = '已导出设计、先后边、全局最少色批和搜索范围。';
+  element('export-status').textContent = '已导出完整设计、保留条件、' + (visible ? '矩形精确单元与终色约束计数、来源序参照' : '先后边与最大就绪颜色贪心参照') + '、全局最少色批和搜索范围。';
 });
 element('open-json').addEventListener('change', async event => {
   const [file] = event.target.files || [];
@@ -295,16 +371,15 @@ element('open-json').addEventListener('change', async event => {
     const input = JSON.parse(await file.text());
     if (readSequence !== importSequence) return;
     if (readRevision !== revision || drag) throw new Error('读取期间设计已变动，请重新打开文件。');
-    if (input.format !== 'everone-passwise-design' || input.schemaVersion !== 1) throw new TypeError('不是并序版本 1 设计。');
-    const validated = validateDesign(input.design);
-    const recomputed = optimizeBatches(validated);
-    design = validated;
-    baseline = structuredClone(validated);
-    selectedId = design.shapes[0].id;
-    refresh();
-    element('notice').textContent = '几何已重新校验并从头穷尽；旧 JSON 结果不当作证明。最少 ' + recomputed.exact.batches + ' 批。';
-  } catch (error) { element('notice').textContent = '导入失败，保留当前设计：' + error.message; }
-  finally { event.target.value = ''; }
+    if (!input || input.format !== 'everone-passwise-design' || input.schemaVersion !== 1) throw new TypeError('不是并序版本 1 设计。');
+    const prepared = prepareDesign(input.design, input.preservation === undefined ? 'pairwise' : input.preservation);
+    applyPreparedDesign(prepared, prepared.design.shapes[0].id);
+    baseline = structuredClone(design);
+    baselinePreservation = preservation;
+    element('notice').textContent = '几何与保留条件已重新校验并求解；旧 JSON 结果不当作证明。' + (preservation === 'pairwise' ? '交叠对保序' : '最终画面模式') + '最少 ' + result.exact.batches + ' 批。';
+  } catch (error) {
+    if (readSequence === importSequence) element('notice').textContent = '导入失败，保留当前设计、模式与结果：' + error.message;
+  } finally { if (readSequence === importSequence) event.target.value = ''; }
 });
 
 baseline = structuredClone(design);
