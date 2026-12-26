@@ -1,5 +1,5 @@
 const TAU = Math.PI * 2;
-const LIMITS = Object.freeze({ minColumns: 8, maxColumns: 240, minRows: 8, maxRows: 160, maxSteps: 200, maxCoupling: 2.4, maxDisorder: 1.2, timeStep: 0.025 });
+const LIMITS = Object.freeze({ minColumns: 8, maxColumns: 240, minRows: 8, maxRows: 160, maxSteps: 200, maxCoupling: 2.4, maxDisorder: 1.2, maxTrackDistance: 8, timeStep: 0.025 });
 
 function requireFinite(value, name, minimum, maximum) {
   if (!Number.isFinite(value) || value < minimum || value > maximum) throw new TypeError(name + ' 超出可计算范围。');
@@ -143,6 +143,97 @@ export function measureField(input) {
     }
   }
   return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0), coherence: coherence / charges.length };
+}
+
+function validateDefectList(defects, columns, rows, label) {
+  if (!Array.isArray(defects)) throw new TypeError(label + '必须是稠密位置数组。');
+  const seen = new Set();
+  for (let index = 0; index < defects.length; index += 1) {
+    if (!Object.hasOwn(defects, index)) throw new TypeError(label + '不得含稀疏项。');
+    const defect = defects[index];
+    if (defect === null || typeof defect !== 'object' || !Number.isInteger(defect.x) || !Number.isInteger(defect.y)
+      || defect.x < 0 || defect.x >= columns || defect.y < 0 || defect.y >= rows
+      || (defect.charge !== -1 && defect.charge !== 1)) throw new TypeError(label + '含有无效格点或绕数。');
+    const key = defect.x + ':' + defect.y + ':' + defect.charge;
+    if (seen.has(key)) throw new TypeError(label + '不得重复同一格的同号缺陷。');
+    seen.add(key);
+  }
+}
+
+export function matchChargeContinuations(previous, next, { columns, rows, maxDistance = 2.5 } = {}) {
+  if (!Number.isInteger(columns) || columns < 2 || columns > LIMITS.maxColumns
+    || !Number.isInteger(rows) || rows < 2 || rows > LIMITS.maxRows) {
+    throw new TypeError('追踪网格必须至少有两行两列。');
+  }
+  requireFinite(maxDistance, '最大候选移动距离', 0, Math.min(LIMITS.maxTrackDistance, Math.hypot(Math.floor(columns / 2), Math.floor(rows / 2))));
+  validateDefectList(previous, columns, rows, '上一帧缺陷');
+  validateDefectList(next, columns, rows, '当前帧缺陷');
+
+  const nextBuckets = new Map();
+  for (let index = 0; index < next.length; index += 1) {
+    const defect = next[index];
+    const key = defect.charge + ':' + defect.x + ':' + defect.y;
+    nextBuckets.set(key, index);
+  }
+  const radiusX = Math.min(Math.ceil(maxDistance), Math.floor(columns / 2));
+  const radiusY = Math.min(Math.ceil(maxDistance), Math.floor(rows / 2));
+  const candidatesByPrevious = Array.from({ length: previous.length }, () => []);
+  const candidatesByNext = Array.from({ length: next.length }, () => []);
+  for (let previousIndex = 0; previousIndex < previous.length; previousIndex += 1) {
+    const source = previous[previousIndex];
+    const candidateIndices = new Set();
+    for (let offsetY = -radiusY; offsetY <= radiusY; offsetY += 1) {
+      const y = (source.y + offsetY + rows) % rows;
+      for (let offsetX = -radiusX; offsetX <= radiusX; offsetX += 1) {
+        const x = (source.x + offsetX + columns) % columns;
+        const candidateIndex = nextBuckets.get(source.charge + ':' + x + ':' + y);
+        if (candidateIndex !== undefined) candidateIndices.add(candidateIndex);
+      }
+    }
+    for (const currentIndex of candidateIndices) {
+      const target = next[currentIndex];
+      const distance = Math.hypot(torusDistance(target.x - source.x, columns), torusDistance(target.y - source.y, rows));
+      if (distance > maxDistance) continue;
+      candidatesByPrevious[previousIndex].push({ currentIndex, distance });
+      candidatesByNext[currentIndex].push(previousIndex);
+    }
+  }
+
+  const matches = [];
+  const ambiguousPrevious = new Set();
+  const ambiguousCurrent = new Set();
+  for (let previousIndex = 0; previousIndex < candidatesByPrevious.length; previousIndex += 1) {
+    const candidates = candidatesByPrevious[previousIndex];
+    if (candidates.length === 0) continue;
+    if (candidates.length > 1) {
+      ambiguousPrevious.add(previousIndex);
+      for (const candidate of candidates) ambiguousCurrent.add(candidate.currentIndex);
+    }
+    if (candidates.length === 1) {
+      const candidate = candidates[0];
+      if (candidatesByNext[candidate.currentIndex].length === 1) {
+        matches.push({ previousIndex, currentIndex: candidate.currentIndex, distance: candidate.distance });
+      } else {
+        ambiguousPrevious.add(previousIndex);
+        ambiguousCurrent.add(candidate.currentIndex);
+      }
+    }
+  }
+  const lost = [];
+  for (let index = 0; index < candidatesByPrevious.length; index += 1) {
+    if (candidatesByPrevious[index].length === 0) lost.push(index);
+  }
+  const born = [];
+  for (let index = 0; index < candidatesByNext.length; index += 1) {
+    if (candidatesByNext[index].length === 0) born.push(index);
+  }
+  return {
+    matches,
+    lost,
+    born,
+    ambiguousPrevious: [...ambiguousPrevious].sort((left, right) => left - right),
+    ambiguousCurrent: [...ambiguousCurrent].sort((left, right) => left - right)
+  };
 }
 
 export const MODEL = Object.freeze({

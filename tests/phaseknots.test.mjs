@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createField, measureField, stepField } from '../public/phaseknots/engine.mjs';
+import { createField, matchChargeContinuations, measureField, stepField } from '../public/phaseknots/engine.mjs';
 
 function independentWinding(field) {
   const { columns, rows, phases } = field;
@@ -118,4 +118,46 @@ test('malformed dimensions, parameters, seeds and evolution step counts are reje
   for (const steps of [-1, 1.5, NaN, Infinity, '4', null]) {
     assert.throws(() => stepField(field, steps));
   }
+});
+
+test('same-sign vortices continue across a periodic edge using shortest torus distance', () => {
+  const result = matchChargeContinuations(
+    [{ x: 0, y: 4, charge: 1 }],
+    [{ x: 9, y: 4, charge: 1 }],
+    { columns: 10, rows: 8, maxDistance: 1 }
+  );
+  assert.deepEqual(result, {
+    matches: [{ previousIndex: 0, currentIndex: 0, distance: 1 }],
+    lost: [], born: [], ambiguousPrevious: [], ambiguousCurrent: []
+  });
+});
+
+test('opposite-sign vortices at the same place are an unmatched loss and birth', () => {
+  const result = matchChargeContinuations(
+    [{ x: 4, y: 3, charge: 1 }],
+    [{ x: 4, y: 3, charge: -1 }],
+    { columns: 12, rows: 8, maxDistance: 2.5 }
+  );
+  assert.deepEqual(result, {
+    matches: [], lost: [0], born: [0], ambiguousPrevious: [], ambiguousCurrent: []
+  });
+});
+
+test('non-unique candidate edges are abstained from while mutual unique pairs still continue', () => {
+  const result = matchChargeContinuations(
+    [
+      { x: 1, y: 3, charge: 1 },
+      { x: 3, y: 3, charge: 1 },
+      { x: 8, y: 6, charge: -1 }
+    ],
+    [
+      { x: 2, y: 3, charge: 1 },
+      { x: 9, y: 6, charge: -1 }
+    ],
+    { columns: 12, rows: 8, maxDistance: 1.1 }
+  );
+  assert.deepEqual(result, {
+    matches: [{ previousIndex: 2, currentIndex: 1, distance: 1 }],
+    lost: [], born: [], ambiguousPrevious: [0, 1], ambiguousCurrent: [0]
+  });
 });

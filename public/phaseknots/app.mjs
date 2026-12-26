@@ -1,4 +1,4 @@
-import { createField, measureField, setParameters, stepField } from './engine.mjs';
+import { createField, matchChargeContinuations, measureField, setParameters, stepField } from './engine.mjs';
 
 const canvas = document.getElementById('canvas');
 const context = canvas.getContext('2d', { alpha: false });
@@ -17,11 +17,63 @@ const coherenceBar = document.getElementById('coherence-bar');
 const simTime = document.getElementById('sim-time');
 const couplingReadout = document.getElementById('coupling-readout');
 const disorderReadout = document.getElementById('disorder-readout');
+const linkedCount = document.getElementById('linked-count');
+const bornCount = document.getElementById('born-count');
+const lostCount = document.getElementById('lost-count');
+const ambiguousCount = document.getElementById('ambiguous-count');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let seed = 137;
 let field = createField({ seed });
 let paused = reducedMotion.matches;
 let lastFrame = 0;
+let nextTrackId = 1;
+let priorDefects = [];
+let tracks = [];
+let trackingStats = { linked: 0, born: 0, lost: 0, ambiguous: 0 };
+
+function chargedLocations(measurements) {
+  const locations = [];
+  for (let y = 0; y < field.rows; y += 1) {
+    for (let x = 0; x < field.columns; x += 1) {
+      const charge = measurements.charges[y * field.columns + x];
+      if (charge !== 0) locations.push({ x, y, charge });
+    }
+  }
+  return locations;
+}
+
+function startTracks(measurements) {
+  priorDefects = chargedLocations(measurements);
+  tracks = priorDefects.map(defect => ({ ...defect, id: nextTrackId++, history: [{ x: defect.x, y: defect.y }] }));
+  trackingStats = { linked: 0, born: 0, lost: 0, ambiguous: 0 };
+}
+
+function rememberDefects(measurements) {
+  const currentDefects = chargedLocations(measurements);
+  const result = matchChargeContinuations(priorDefects, currentDefects, { columns: field.columns, rows: field.rows, maxDistance: 2.5 });
+  const matchedCurrent = new Set();
+  const currentTracks = new Array(currentDefects.length);
+  for (const match of result.matches) {
+    const oldTrack = tracks[match.previousIndex];
+    const nextDefect = currentDefects[match.currentIndex];
+    matchedCurrent.add(match.currentIndex);
+    const crossedSeam = Math.abs(nextDefect.x - oldTrack.x) > field.columns / 2
+      || Math.abs(nextDefect.y - oldTrack.y) > field.rows / 2;
+    const history = crossedSeam ? [{ x: nextDefect.x, y: nextDefect.y }]
+      : [...oldTrack.history, { x: nextDefect.x, y: nextDefect.y }].slice(-16);
+    currentTracks[match.currentIndex] = { ...oldTrack, ...nextDefect, history };
+  }
+  for (let index = 0; index < currentDefects.length; index += 1) {
+    if (!matchedCurrent.has(index)) {
+      const defect = currentDefects[index];
+      currentTracks[index] = { ...defect, id: nextTrackId++, history: [{ x: defect.x, y: defect.y }] };
+    }
+  }
+  priorDefects = currentDefects;
+  tracks = currentTracks;
+  trackingStats = { linked: result.matches.length, born: result.born.length, lost: result.lost.length,
+    ambiguous: result.ambiguousPrevious.length + result.ambiguousCurrent.length };
+}
 
 function hslToRgb(hue, saturation, lightness) {
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
@@ -69,6 +121,20 @@ function render() {
   context.textBaseline = 'middle';
   const displayScale = canvas.clientWidth / canvas.width;
   context.font = '700 ' + (9 / displayScale) + 'px ui-sans-serif,system-ui,sans-serif';
+  context.lineWidth = 2 / displayScale;
+  for (const track of tracks) {
+    if (track.history.length < 2) continue;
+    context.strokeStyle = track.charge > 0 ? 'rgba(255,243,196,.8)' : 'rgba(248,203,234,.82)';
+    context.beginPath();
+    for (let index = 0; index < track.history.length; index += 1) {
+      const point = track.history[index];
+      const x = (point.x + 0.5) * scaleX;
+      const y = (point.y + 0.5) * scaleY;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.stroke();
+  }
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < columns; x += 1) {
       const charge = measurements.charges[y * columns + x];
@@ -92,6 +158,10 @@ function render() {
   totalCharge.textContent = String(measurements.totalCharge);
   coherenceReadout.textContent = measurements.coherence.toFixed(2);
   coherenceBar.value = measurements.coherence;
+  linkedCount.textContent = String(trackingStats.linked);
+  bornCount.textContent = String(trackingStats.born);
+  lostCount.textContent = String(trackingStats.lost);
+  ambiguousCount.textContent = String(trackingStats.ambiguous);
   simTime.textContent = field.time.toFixed(2);
 }
 
@@ -105,6 +175,7 @@ function applyParameters() {
 function loop(timestamp) {
   if (!paused && timestamp - lastFrame >= 65) {
     stepField(field, 2);
+    rememberDefects(measureField(field));
     render();
     lastFrame = timestamp;
   }
@@ -114,6 +185,7 @@ function loop(timestamp) {
 function resetField() {
   seed = (seed + 1) >>> 0;
   field = createField({ coupling: Number(coupling.value), disorder: Number(disorder.value), seed });
+  startTracks(measureField(field));
   fieldCaption.textContent = '初态已重织，频率样本和初相一并换种；绕数仍逐格计算。';
   status.textContent = '新种子 ' + seed + '；每格使用四邻居，净绕数应保持为零。';
   render();
@@ -138,7 +210,9 @@ function introduceTwist(x, y) {
     }
   }
   fieldCaption.textContent = '触点附近的相位已扭曲；正负绕数可能成对生灭或迁移。';
-  status.textContent = '新增局部相位扭曲；净绕数重新核算为 ' + measureField(field).totalCharge + '。';
+  const measurements = measureField(field);
+  rememberDefects(measurements);
+  status.textContent = '新增局部相位扭曲；净绕数重新核算为 ' + measurements.totalCharge + '。';
   render();
 }
 
@@ -168,5 +242,6 @@ if (reducedMotion.matches) {
   pauseButton.setAttribute('aria-pressed', 'true');
   status.textContent = '已尊重减少动态效果的系统偏好；可显式继续。';
 }
+startTracks(measureField(field));
 render();
 requestAnimationFrame(loop);
