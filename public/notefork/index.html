@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <meta name="description" content="分笺：同图固定区域的内容比较与交接。三份本地 Tropy 导出，逐项查看差异，明确选择冲突内容。" />
+  <title>分笺 / Note Fork · EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">跳到比较工作台</a>
+  <div class="page-shell">
+    <header class="masthead">
+      <a class="portfolio-link" href="../index.html">EVERONE / 独立作品</a>
+      <div class="heading-row"><div><p class="eyebrow">一张底图，三份批注</p><h1>分笺<span lang="en">Note Fork</span></h1></div><span class="edition">本地交接 · 01</span></div>
+      <p class="lead">同图固定区域的内容比较与交接</p>
+      <p class="scope-alert"><strong>按区域位置比较，不识别 Tropy 内部记录。</strong>须由共同底稿且区域未移动／互换的三份导出；移动和对象互换并不总能从文件中推断。照片与每个区域的笔记数组均作为整体选择，不识别单条笔记。</p>
+    </header>
+
+    <main id="workspace">
+      <section class="intake panel" aria-labelledby="intake-heading">
+        <div class="section-heading"><h2 id="intake-heading"><span class="step">01</span>把分出去的笺放回来</h2><span class="quiet-label">原文件保持原样</span></div>
+        <p class="section-copy">选择共同底稿和从它独立编辑的两份 Tropy 原生 JSON-LD 导出。每份不超过 2 MiB；只在当前页面读取，不上传、不自动保存。读取的是共同底稿的三份副本，不是当前 Tropy 数据库。</p>
+        <div class="file-grid">
+          <div class="file-slot"><label for="base-file"><span class="side-letter">B</span><span>共同底稿<small>BASE / 分出前</small></span></label><input id="base-file" type="file" accept=".json,.jsonld,application/json,application/ld+json" /><p class="file-name" id="base-name">尚未选择</p><p class="file-state" id="base-state" aria-live="polite">等待本地 JSON 文件</p></div>
+          <div class="file-slot"><label for="left-file"><span class="side-letter">L</span><span>左份<small>LEFT / 一份编辑</small></span></label><input id="left-file" type="file" accept=".json,.jsonld,application/json,application/ld+json" /><p class="file-name" id="left-name">尚未选择</p><p class="file-state" id="left-state" aria-live="polite">等待本地 JSON 文件</p></div>
+          <div class="file-slot"><label for="right-file"><span class="side-letter">R</span><span>右份<small>RIGHT / 另一份编辑</small></span></label><input id="right-file" type="file" accept=".json,.jsonld,application/json,application/ld+json" /><p class="file-name" id="right-name">尚未选择</p><p class="file-state" id="right-state" aria-live="polite">等待本地 JSON 文件</p></div>
+        </div>
+        <label class="origin-confirm"><input id="origin-confirm" type="checkbox" />我确认三份导出来自同一共同底稿，照片区域未移动或互换；我理解本工具只按区域位置比较，无法识别 Tropy 内部记录或单条笔记。</label>
+        <div class="compare-row"><button id="compare" class="button primary" type="button" disabled>比较三份导出<span aria-hidden="true"> →</span></button><p id="staging-status">三份文件与上述确认均完成后才可比较；校验失败时保留先前完整结果。</p></div>
+        <p id="status" class="status-line" role="status" aria-live="polite">从共同底稿开始，让每一处差异都有来处。</p>
+      </section>
+
+      <section id="comparison" class="comparison" aria-labelledby="comparison-heading" aria-busy="false">
+        <div class="section-heading result-heading"><h2 id="comparison-heading"><span class="step">02</span>对照同一位置</h2><span id="summary" class="summary-chip">等待完整比较</span></div>
+        <p id="active-files" class="active-files">尚无已接受的比较。这里不放示例材料，请选择你自己的三份导出。</p>
+        <div class="workspace-grid">
+          <section class="photo-panel panel" aria-labelledby="photo-heading">
+            <div class="subheading"><h3 id="photo-heading">底图与区域</h3><span class="quiet-label">位置索引</span></div>
+            <div class="photo-frame" id="photo-frame">
+              <svg id="photo-view" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 750" role="group" aria-label="照片区域位置图" hidden></svg>
+              <p class="photo-empty" id="photo-empty"><span aria-hidden="true">＋</span>通过校验后，在这里查看固定区域的位置。<small>没有参考图也能选择区域、处理内容差异。</small></p>
+            </div>
+            <div class="preview-controls"><label for="preview-file">可选：选择本地参考图<small>JPEG / PNG，最多 20 MiB</small></label><input id="preview-file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled /><button id="clear-preview" class="button subtle" type="button" disabled>移除参考图</button></div>
+            <p id="preview-status" class="small-copy" aria-live="polite">尚未选择参考图。不会读取导出文件中的照片路径或网络地址。</p>
+            <dl class="photo-facts"><div><dt>原图尺寸</dt><dd id="photo-dimensions">—</dd></div><div><dt>源校验和</dt><dd id="photo-checksum">—</dd></div><div><dt>校验和算法</dt><dd id="photo-algorithm">—</dd></div></dl>
+            <p id="identity" class="identity-copy">空间与源图信息会在三份文件通过校验后显示；摘要不是密码学身份凭证。</p>
+            <div class="region-heading"><h4>按位置选择</h4><span class="quiet-label">不可拖动</span></div>
+            <div id="region-list" class="region-list"><p class="small-copy">区域尚未载入</p></div>
+          </section>
+
+          <section class="review-panel panel" aria-labelledby="fields-heading">
+            <div class="subheading"><h3 id="fields-heading">内容清单</h3><span id="field-count" class="quiet-label">0 项</span></div>
+            <div class="filter-row"><p id="region-context">所有位置</p><label class="checkbox-label"><input id="conflicts-only" type="checkbox" disabled />只看冲突</label></div>
+            <p class="field-legend"><span class="legend-dot automatic"></span>一致或单边变化自动带入<span class="legend-dot conflict"></span>双边不同需选择</p>
+            <div id="field-list" class="field-list"><p class="empty-copy">三份导出完成比较后，每项内容会在此列出。</p></div>
+            <article id="field-detail" class="field-detail" hidden>
+              <div class="detail-heading"><div><p id="detail-region" class="eyebrow"></p><h4 id="detail-label"></h4></div><span id="detail-status" class="entry-status"></span></div>
+              <p id="detail-key" class="field-key"></p>
+              <div class="version-grid">
+                <section class="version base"><h5><span>B</span>共同底稿</h5><pre id="base-value" tabindex="0"></pre></section>
+                <section class="version left"><h5><span>L</span>左份</h5><pre id="left-value" tabindex="0"></pre></section>
+                <section class="version right"><h5><span>R</span>右份</h5><pre id="right-value" tabindex="0"></pre></section>
+              </div>
+              <fieldset id="resolution-panel" class="resolution-panel" hidden><legend>这一整项保留哪一份？</legend><div class="resolution-choices"><label><input type="radio" name="resolution" value="left" />保留左份 L</label><label><input type="radio" name="resolution" value="right" />保留右份 R</label><label><input type="radio" name="resolution" value="base" />保留底稿 B</label></div><button id="clear-resolution" class="text-button" type="button" disabled>撤回这一项的选择</button></fieldset>
+              <div class="result-value"><h5>带入交接文件的内容<span id="result-source"></span></h5><pre id="result-value" tabindex="0"></pre></div>
+              <p class="small-copy">显示的是原始 JSON 文本。笔记中的富文本 HTML 不会被执行或排版；每组笔记数组整体保留，不逐条拼接。</p>
+            </article>
+          </section>
+        </div>
+      </section>
+
+      <section class="export-panel panel" aria-labelledby="export-heading">
+        <div class="section-heading"><h2 id="export-heading"><span class="step">03</span>把选择交接出去</h2><span id="export-state" class="quiet-label">尚无可导出内容</span></div>
+        <p class="export-warning"><strong>比较与裁决报告是主交付。</strong>可另存一份候选 JSON，但 Tropy 官方原生导入／再导出往返尚未验证；请勿导入现存项目。若自行试验，只能在新建项目中核对。此页不写回原项目、不同步、不合并任意数据库。</p>
+        <p id="export-help" class="section-copy">所有冲突作出明确选择后，可下载包含源摘要、字段差异和裁决的报告。报告不含照片路径或参考图，但含原笔记，请按敏感研究资料管理。候选 JSON 单独保存，不作为已验证的原生交接。</p>
+        <div class="export-actions"><button id="export-report" class="button primary" type="button" disabled>下载比较与裁决报告<span>merge-report.json</span></button><button id="export-document" class="button secondary" type="button" disabled>另存候选数据 JSON<span>merged.tropy.json · 未验证原生回导</span></button></div>
+      </section>
+
+      <details class="assumptions"><summary>这张工作台比较什么？</summary><div><p>仅接受本页适配范围内的 Tropy 1.17.3 原生 JSON-LD：一个条目、一张照片、0–24 个固定矩形区域。三份导出须来自共同底稿，源校验和、原图尺寸、区域完整几何和变换必须符合适配器的一致性要求。</p><p>区域只按空间位置对应，不具有稳定的 Tropy 实体身份；移动、互换或重建区域不一定可辨认。使用者需先确认区域未改变其对应关系。</p><p>条目级标签为字符串数组；照片和区域的笔记以完整数组为比较单位，元数据以完整字段值为单位。数组内部不逐条合并。此页不提供 OCR、区域移动、列表合并或本地照片路径导入。</p><p>可选参考图只在本页显示。尺寸一致也不代表其字节与源校验和相符；源校验和算法未由导出文件声明。没有账号、上传或浏览器存储，关闭或刷新页面会丢失当前选择。</p></div></details>
+    </main>
+    <footer><span>分笺 / Note Fork</span><span>把分歧留下来，把选择说明白。</span></footer>
+  </div>
+</body>
+</html>

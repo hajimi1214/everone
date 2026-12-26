@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 分笺 / Note Fork — 把改动带回，把分歧留下
+
+[打开分笺](https://hajimi1214.github.io/everone/notefork/index.html) · [固定位置、原生格式与未验证边界](docs/NOTEFORK.md)
+
+在本机对照共同底稿和两份 Tropy 1.17.3 导出，保留独立的区域笔记改动，逐项裁决分歧，并保存可核对的报告。区域位置不是记录 ID，笔记数组不作猜测式拆并；这是有明确共同底稿前提的内容对照，不是同步引擎。候选 JSON 的原生 Tropy 回导尚未执行，不能视为已验证的项目交接。
+
 ## 叠照 / Palimlight — 一张相位面，藏两段焦深
 
 [打开叠照](https://hajimi1214.github.io/everone/palimlight/index.html) · [离散光场、迭代与边界](docs/PALIMLIGHT.md)

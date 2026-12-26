@@ -1,4 +1,4 @@
-const VERSION = 'f209168b2bcf';
+const VERSION = '206db36bf19d';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -59,6 +59,11 @@ const ASSETS = [
   './palimlight/index.html',
   './palimlight/styles.css',
   './palimlight/worker.mjs',
+  './notefork/adapter.mjs',
+  './notefork/app.mjs',
+  './notefork/index.html',
+  './notefork/merge.mjs',
+  './notefork/styles.css',
   './oneflash/app.mjs',
   './oneflash/engine.mjs',
   './oneflash/index.html',
