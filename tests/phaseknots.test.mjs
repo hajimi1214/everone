@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createField, measureField, stepField } from '../public/phaseknots/engine.mjs';
+
+function independentWinding(field) {
+  const { columns, rows, phases } = field;
+  assert.ok(Number.isInteger(columns) && columns > 0);
+  assert.ok(Number.isInteger(rows) && rows > 0);
+  assert.ok(phases instanceof Float64Array);
+  assert.equal(phases.length, columns * rows);
+  assert.ok(Array.from(phases).every(Number.isFinite));
+  const charges = new Int8Array(columns * rows);
+  const angleDifference = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const right = (x + 1) % columns;
+      const down = (y + 1) % rows;
+      const p00 = phases[y * columns + x];
+      const p10 = phases[y * columns + right];
+      const p11 = phases[down * columns + right];
+      const p01 = phases[down * columns + x];
+      const loop = angleDifference(p00, p10) + angleDifference(p10, p11)
+        + angleDifference(p11, p01) + angleDifference(p01, p00);
+      const winding = Math.round(loop / (2 * Math.PI));
+      assert.ok(Math.abs(loop - winding * 2 * Math.PI) < 1e-9, `plaquette (${x}, ${y}) is not an integer winding`);
+      assert.ok(winding >= -1 && winding <= 1);
+      charges[y * columns + x] = winding;
+    }
+  }
+  return charges;
+}
+
+function assertMatchesIndependentMeasurement(field) {
+  const expectedCharges = independentWinding(field);
+  const result = measureField(field);
+  assert.ok(result.charges instanceof Int8Array);
+  assert.deepEqual(Array.from(result.charges), Array.from(expectedCharges));
+  assert.equal(result.totalCharge, expectedCharges.reduce((sum, charge) => sum + charge, 0));
+  assert.equal(result.totalCharge, 0);
+  assert.equal(result.positive, expectedCharges.filter(charge => charge > 0).length);
+  assert.equal(result.negative, expectedCharges.filter(charge => charge < 0).length);
+  let localCoherence = 0;
+  for (let y = 0; y < field.rows; y += 1) {
+    for (let x = 0; x < field.columns; x += 1) {
+      const left = y * field.columns + (x + field.columns - 1) % field.columns;
+      const right = y * field.columns + (x + 1) % field.columns;
+      const top = ((y + field.rows - 1) % field.rows) * field.columns + x;
+      const bottom = ((y + 1) % field.rows) * field.columns + x;
+      const neighbours = [left, right, top, bottom];
+      const real = neighbours.reduce((sum, index) => sum + Math.cos(field.phases[index]), 0);
+      const imaginary = neighbours.reduce((sum, index) => sum + Math.sin(field.phases[index]), 0);
+      localCoherence += Math.hypot(real, imaginary) / 4;
+    }
+  }
+  const expectedCoherence = localCoherence / field.phases.length;
+  assert.ok(Number.isFinite(result.coherence));
+  assert.ok(result.coherence >= 0 && result.coherence <= 1);
+  assert.ok(Math.abs(result.coherence - expectedCoherence) < 1e-12);
+  return result;
+}
+
+test('independently recomputed plaquette windings sum to exactly zero before and after parameterized evolution', () => {
+  const configurations = [
+    { columns: 18, rows: 14, coupling: 0, disorder: 0, seed: 17 },
+    { columns: 18, rows: 14, coupling: 0.8, disorder: 0.18, seed: 137 },
+    { columns: 18, rows: 14, coupling: 1.6, disorder: 0.4, seed: 29 }
+  ];
+  for (const configuration of configurations) {
+    const field = createField(configuration);
+    assert.equal(assertMatchesIndependentMeasurement(field).totalCharge, 0);
+    assert.strictEqual(stepField(field, 90), field);
+    assert.equal(assertMatchesIndependentMeasurement(field).totalCharge, 0);
+  }
+  const parameterChanged = createField(configurations[1]);
+  parameterChanged.coupling = 1.3;
+  assert.equal(assertMatchesIndependentMeasurement(parameterChanged).totalCharge, 0);
+  stepField(parameterChanged, 25);
+  assert.equal(assertMatchesIndependentMeasurement(parameterChanged).totalCharge, 0);
+});
+
+test('the deterministic default has both charge signs and each reported winding matches its phase loop', () => {
+  const field = createField();
+  const result = assertMatchesIndependentMeasurement(field);
+  assert.ok(result.positive >= 1);
+  assert.ok(result.negative >= 1);
+});
+
+test('hundreds of updates leave every phase finite and the torus charge conserved', () => {
+  const field = createField({ columns: 36, rows: 24, coupling: 0.8, disorder: 0.18, seed: 137 });
+  for (let chunk = 0; chunk < 3; chunk += 1) stepField(field, 200);
+  assert.ok(Array.from(field.phases).every(Number.isFinite));
+  assert.equal(assertMatchesIndependentMeasurement(field).totalCharge, 0);
+});
+
+test('zero-frequency coupling steps preserve frequencies and independent sibling fields', () => {
+  const first = createField({ columns: 20, rows: 16, coupling: 0.7, disorder: 0, seed: 7 });
+  const sibling = createField({ columns: 20, rows: 16, coupling: 0.7, disorder: 0, seed: 8 });
+  const firstFrequencies = Array.from(first.frequencies);
+  const siblingPhases = Array.from(sibling.phases);
+  const siblingFrequencies = Array.from(sibling.frequencies);
+  assert.ok(Array.from(first.frequencies).every(frequency => frequency === 0));
+  assert.notStrictEqual(first.phases, sibling.phases);
+  assert.notStrictEqual(first.frequencies, sibling.frequencies);
+  assert.strictEqual(stepField(first, 80), first);
+  assert.deepEqual(Array.from(first.frequencies), firstFrequencies);
+  assert.deepEqual(Array.from(sibling.phases), siblingPhases);
+  assert.deepEqual(Array.from(sibling.frequencies), siblingFrequencies);
+});
+
+test('malformed dimensions, parameters, seeds and evolution step counts are rejected', () => {
+  for (const configuration of [
+    { columns: 0 }, { rows: -1 }, { columns: 5.5 }, { rows: NaN },
+    { columns: Infinity }, { rows: '48' }, { coupling: NaN },
+    { coupling: '0.8' }, { disorder: Infinity }, { disorder: '0.18' },
+    { seed: '137' }, { seed: NaN }, { seed: Infinity }
+  ]) assert.throws(() => createField(configuration));
+  const field = createField({ columns: 12, rows: 10 });
+  for (const steps of [-1, 1.5, NaN, Infinity, '4', null]) {
+    assert.throws(() => stepField(field, steps));
+  }
+});

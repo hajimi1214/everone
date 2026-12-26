@@ -1,0 +1,172 @@
+import { createField, measureField, setParameters, stepField } from './engine.mjs';
+
+const canvas = document.getElementById('canvas');
+const context = canvas.getContext('2d', { alpha: false });
+const phaseCanvas = document.createElement('canvas');
+const phaseContext = phaseCanvas.getContext('2d', { alpha: false });
+const coupling = document.getElementById('coupling');
+const disorder = document.getElementById('disorder');
+const pauseButton = document.getElementById('pause');
+const fieldCaption = document.getElementById('field-caption');
+const status = document.getElementById('page-status');
+const positiveCount = document.getElementById('positive-count');
+const negativeCount = document.getElementById('negative-count');
+const totalCharge = document.getElementById('total-charge');
+const coherenceReadout = document.getElementById('coherence');
+const coherenceBar = document.getElementById('coherence-bar');
+const simTime = document.getElementById('sim-time');
+const couplingReadout = document.getElementById('coupling-readout');
+const disorderReadout = document.getElementById('disorder-readout');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let seed = 137;
+let field = createField({ seed });
+let paused = reducedMotion.matches;
+let lastFrame = 0;
+
+function hslToRgb(hue, saturation, lightness) {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs((hue * 6) % 2 - 1));
+  const m = lightness - chroma * 0.5;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  if (hue < 1 / 6) [red, green] = [chroma, x];
+  else if (hue < 2 / 6) [red, green] = [x, chroma];
+  else if (hue < 3 / 6) [green, blue] = [chroma, x];
+  else if (hue < 4 / 6) [green, blue] = [x, chroma];
+  else if (hue < 5 / 6) [red, blue] = [x, chroma];
+  else [red, blue] = [chroma, x];
+  return [Math.round((red + m) * 255), Math.round((green + m) * 255), Math.round((blue + m) * 255)];
+}
+
+function render() {
+  const { columns, rows, phases } = field;
+  phaseCanvas.width = columns;
+  phaseCanvas.height = rows;
+  const image = phaseContext.createImageData(columns, rows);
+  const measurements = measureField(field);
+  const scaleX = canvas.width / columns;
+  const scaleY = canvas.height / rows;
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const index = y * columns + x;
+      const angle = phases[index];
+      const phase = ((angle / (Math.PI * 2)) % 1 + 1) % 1;
+      const [red, green, blue] = hslToRgb(phase, 0.73, 0.30 + Math.abs(Math.sin(angle * 0.5)) * 0.12);
+      const pixel = index * 4;
+      image.data[pixel] = red;
+      image.data[pixel + 1] = green;
+      image.data[pixel + 2] = blue;
+      image.data[pixel + 3] = 255;
+    }
+  }
+  phaseContext.putImageData(image, 0, 0);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(phaseCanvas, 0, 0, canvas.width, canvas.height);
+  context.save();
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  const displayScale = canvas.clientWidth / canvas.width;
+  context.font = '700 ' + (9 / displayScale) + 'px ui-sans-serif,system-ui,sans-serif';
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const charge = measurements.charges[y * columns + x];
+      if (charge === 0) continue;
+      context.lineWidth = 1 / displayScale;
+      context.strokeStyle = 'rgba(14,17,21,.9)';
+      context.fillStyle = charge > 0 ? '#fff3c4' : '#f8cbea';
+      const centerX = (x + 0.5) * scaleX;
+      const centerY = (y + 0.5) * scaleY;
+      context.beginPath();
+      context.arc(centerX, centerY, 3.4 / displayScale, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#161921';
+      context.fillText(charge > 0 ? '+' : '−', centerX, centerY);
+    }
+  }
+  context.restore();
+  positiveCount.textContent = String(measurements.positive);
+  negativeCount.textContent = String(measurements.negative);
+  totalCharge.textContent = String(measurements.totalCharge);
+  coherenceReadout.textContent = measurements.coherence.toFixed(2);
+  coherenceBar.value = measurements.coherence;
+  simTime.textContent = field.time.toFixed(2);
+}
+
+function applyParameters() {
+  const current = setParameters(field, { coupling: Number(coupling.value), disorder: Number(disorder.value) });
+  couplingReadout.textContent = current.coupling.toFixed(2);
+  disorderReadout.textContent = current.disorder.toFixed(2);
+  render();
+}
+
+function loop(timestamp) {
+  if (!paused && timestamp - lastFrame >= 65) {
+    stepField(field, 2);
+    render();
+    lastFrame = timestamp;
+  }
+  requestAnimationFrame(loop);
+}
+
+function resetField() {
+  seed = (seed + 1) >>> 0;
+  field = createField({ coupling: Number(coupling.value), disorder: Number(disorder.value), seed });
+  fieldCaption.textContent = '初态已重织，频率样本和初相一并换种；绕数仍逐格计算。';
+  status.textContent = '新种子 ' + seed + '；每格使用四邻居，净绕数应保持为零。';
+  render();
+}
+
+function introduceTwist(x, y) {
+  const halfSeparation = Math.max(5, field.columns * 0.065);
+  const centerX = Math.min(field.columns - 1, Math.max(0, x));
+  const centerY = Math.min(field.rows - 1, Math.max(0, y));
+  for (let row = 0; row < field.rows; row += 1) {
+    const deltaY = row - centerY - field.rows * Math.round((row - centerY) / field.rows);
+    for (let column = 0; column < field.columns; column += 1) {
+      const deltaPositiveX = column - (centerX + halfSeparation)
+        - field.columns * Math.round((column - (centerX + halfSeparation)) / field.columns);
+      const deltaNegativeX = column - (centerX - halfSeparation)
+        - field.columns * Math.round((column - (centerX - halfSeparation)) / field.columns);
+      const positiveAngle = Math.atan2(deltaY, deltaPositiveX);
+      const negativeAngle = Math.atan2(deltaY, deltaNegativeX);
+      const index = row * field.columns + column;
+      const change = positiveAngle - negativeAngle;
+      field.phases[index] = Math.atan2(Math.sin(field.phases[index] + change), Math.cos(field.phases[index] + change));
+    }
+  }
+  fieldCaption.textContent = '触点附近的相位已扭曲；正负绕数可能成对生灭或迁移。';
+  status.textContent = '新增局部相位扭曲；净绕数重新核算为 ' + measureField(field).totalCharge + '。';
+  render();
+}
+
+coupling.addEventListener('input', applyParameters);
+disorder.addEventListener('input', applyParameters);
+pauseButton.addEventListener('click', () => {
+  paused = !paused;
+  pauseButton.textContent = paused ? '继续涌动' : '暂停涌动';
+  pauseButton.setAttribute('aria-pressed', String(paused));
+  status.textContent = paused ? '场已暂停；所有读数对应当前这一个有限状态。' : '场继续演化，净绕数仍沿周期方格逐格求和。';
+});
+document.getElementById('reset').addEventListener('click', resetField);
+document.getElementById('disturb').addEventListener('click', () => {
+  introduceTwist(field.columns * 0.5, field.rows * 0.5);
+});
+canvas.addEventListener('click', event => {
+  const bounds = canvas.getBoundingClientRect();
+  introduceTwist((event.clientX - bounds.left) / bounds.width * field.columns,
+    (event.clientY - bounds.top) / bounds.height * field.rows);
+});
+document.addEventListener('visibilitychange', () => {
+  lastFrame = performance.now();
+});
+
+if (reducedMotion.matches) {
+  pauseButton.textContent = '继续涌动';
+  pauseButton.setAttribute('aria-pressed', 'true');
+  status.textContent = '已尊重减少动态效果的系统偏好；可显式继续。';
+}
+render();
+requestAnimationFrame(loop);

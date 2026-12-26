@@ -1,4 +1,4 @@
-const VERSION = '6e0623ff7a7d';
+const VERSION = 'f8a8468d8d49';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -133,6 +133,10 @@ const ASSETS = [
   './oneseat/engine.mjs',
   './oneseat/index.html',
   './oneseat/styles.css',
+  './phaseknots/app.mjs',
+  './phaseknots/engine.mjs',
+  './phaseknots/index.html',
+  './phaseknots/styles.css',
   './sameview/app.mjs',
   './sameview/engine.mjs',
   './sameview/obj.mjs',

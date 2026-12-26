@@ -1,0 +1,153 @@
+const TAU = Math.PI * 2;
+const LIMITS = Object.freeze({ minColumns: 8, maxColumns: 240, minRows: 8, maxRows: 160, maxSteps: 200, maxCoupling: 2.4, maxDisorder: 1.2, timeStep: 0.025 });
+
+function requireFinite(value, name, minimum, maximum) {
+  if (!Number.isFinite(value) || value < minimum || value > maximum) throw new TypeError(name + ' 超出可计算范围。');
+}
+
+function phaseChange(value) {
+  return Math.atan2(Math.sin(value), Math.cos(value));
+}
+
+function randomGenerator(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function standardNormal(random) {
+  return Math.sqrt(-2 * Math.log(Math.max(random(), Number.MIN_VALUE))) * Math.cos(TAU * random());
+}
+
+function torusDistance(value, period) {
+  return value - Math.round(value / period) * period;
+}
+
+function validateField(field) {
+  if (field === null || typeof field !== 'object' || !Number.isInteger(field.columns) || !Number.isInteger(field.rows)
+    || !(field.phases instanceof Float64Array) || !(field.scratch instanceof Float64Array)
+    || !(field.frequencies instanceof Float64Array) || !(field.baseFrequencies instanceof Float64Array)) {
+    throw new TypeError('振子场结构无效。');
+  }
+  const size = field.columns * field.rows;
+  if (size !== field.phases.length || size !== field.scratch.length || size !== field.frequencies.length
+    || size !== field.baseFrequencies.length) throw new TypeError('振子场网格与数据长度不一致。');
+  requireFinite(field.coupling, '耦合强度', 0, LIMITS.maxCoupling);
+  requireFinite(field.disorder, '频率分散度', 0, LIMITS.maxDisorder);
+  return field;
+}
+
+export function createField({ columns = 80, rows = 48, coupling = 0.8, disorder = 0.18, seed = 137 } = {}) {
+  if (!Number.isInteger(columns) || columns < LIMITS.minColumns || columns > LIMITS.maxColumns
+    || !Number.isInteger(rows) || rows < LIMITS.minRows || rows > LIMITS.maxRows) {
+    throw new TypeError('网格必须在 8×8 至 240×160 之间。');
+  }
+  requireFinite(coupling, '耦合强度', 0, LIMITS.maxCoupling);
+  requireFinite(disorder, '频率分散度', 0, LIMITS.maxDisorder);
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new TypeError('随机种子必须是无符号 32 位整数。');
+
+  const size = columns * rows;
+  const random = randomGenerator(seed);
+  const phases = new Float64Array(size);
+  const baseFrequencies = new Float64Array(size);
+  let averageFrequency = 0;
+  const positive = { x: columns * 0.31, y: rows * 0.5 };
+  const negative = { x: columns * 0.69, y: rows * 0.5 };
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const index = y * columns + x;
+      const positivePhase = Math.atan2(torusDistance(y - positive.y, rows), torusDistance(x - positive.x, columns));
+      const negativePhase = Math.atan2(torusDistance(y - negative.y, rows), torusDistance(x - negative.x, columns));
+      phases[index] = phaseChange(positivePhase - negativePhase + (random() - 0.5) * 0.28);
+      baseFrequencies[index] = standardNormal(random);
+      averageFrequency += baseFrequencies[index];
+    }
+  }
+  averageFrequency /= size;
+  for (let index = 0; index < size; index += 1) baseFrequencies[index] -= averageFrequency;
+  const frequencies = Float64Array.from(baseFrequencies, value => value * disorder);
+  return { columns, rows, phases, scratch: new Float64Array(size), frequencies, baseFrequencies, coupling, disorder, time: 0 };
+}
+
+export function setParameters(input, { coupling = input?.coupling, disorder = input?.disorder } = {}) {
+  const field = validateField(input);
+  requireFinite(coupling, '耦合强度', 0, LIMITS.maxCoupling);
+  requireFinite(disorder, '频率分散度', 0, LIMITS.maxDisorder);
+  field.coupling = coupling;
+  field.disorder = disorder;
+  for (let index = 0; index < field.frequencies.length; index += 1) {
+    field.frequencies[index] = field.baseFrequencies[index] * disorder;
+  }
+  return field;
+}
+
+export function stepField(input, steps = 1) {
+  const field = validateField(input);
+  if (!Number.isInteger(steps) || steps < 1 || steps > LIMITS.maxSteps) {
+    throw new TypeError('每步只能推进 1 至 200 个离散时间刻度。');
+  }
+  const { columns, rows, phases, scratch, frequencies, coupling } = field;
+  for (let step = 0; step < steps; step += 1) {
+    for (let y = 0; y < rows; y += 1) {
+      const above = (y + rows - 1) % rows;
+      const below = (y + 1) % rows;
+      for (let x = 0; x < columns; x += 1) {
+        const index = y * columns + x;
+        const left = y * columns + (x + columns - 1) % columns;
+        const right = y * columns + (x + 1) % columns;
+        const top = above * columns + x;
+        const bottom = below * columns + x;
+        const phase = phases[index];
+        const pull = Math.sin(phases[left] - phase) + Math.sin(phases[right] - phase)
+          + Math.sin(phases[top] - phase) + Math.sin(phases[bottom] - phase);
+        scratch[index] = phase + LIMITS.timeStep * (frequencies[index] + coupling * pull * 0.25);
+      }
+    }
+    field.phases = scratch;
+    field.scratch = phases;
+  }
+  field.time += steps * LIMITS.timeStep;
+  return field;
+}
+
+export function measureField(input) {
+  const field = validateField(input);
+  const { columns, rows, phases } = field;
+  const charges = new Int8Array(columns * rows);
+  let positive = 0;
+  let negative = 0;
+  let coherence = 0;
+  for (let y = 0; y < rows; y += 1) {
+    const below = (y + 1) % rows;
+    const above = (y + rows - 1) % rows;
+    for (let x = 0; x < columns; x += 1) {
+      const right = (x + 1) % columns;
+      const index = y * columns + x;
+      const next = y * columns + right;
+      const bottomRight = below * columns + right;
+      const bottom = below * columns + x;
+      const circulation = phaseChange(phases[next] - phases[index]) + phaseChange(phases[bottomRight] - phases[next])
+        + phaseChange(phases[bottom] - phases[bottomRight]) + phaseChange(phases[index] - phases[bottom]);
+      const charge = Math.round(circulation / TAU);
+      charges[index] = charge;
+      if (charge === 1) positive += 1;
+      else if (charge === -1) negative += 1;
+
+      const left = y * columns + (x + columns - 1) % columns;
+      const top = above * columns + x;
+      const localReal = Math.cos(phases[left]) + Math.cos(phases[next]) + Math.cos(phases[top]) + Math.cos(phases[bottom]);
+      const localImaginary = Math.sin(phases[left]) + Math.sin(phases[next]) + Math.sin(phases[top]) + Math.sin(phases[bottom]);
+      coherence += Math.hypot(localReal, localImaginary) * 0.25;
+    }
+  }
+  return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0), coherence: coherence / charges.length };
+}
+
+export const MODEL = Object.freeze({
+  equation: 'dθᵢ/dt = ωᵢ + K/4 · Σ sin(θⱼ − θᵢ) over four periodic neighbours',
+  boundary: 'periodic rectangular lattice',
+  timeStep: LIMITS.timeStep,
+  limits: LIMITS
+});

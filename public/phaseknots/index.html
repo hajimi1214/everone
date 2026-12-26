@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#121519" />
+  <meta name="description" content="在周期网格上看局部振子怎样形成相位涡旋。拖入一对缺陷，观察相位编织与净绕数。" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>相涡 / Phase Knots — EVERONE</title>
+</head>
+<body>
+  <a class="skip-link" href="#canvas">直接到相位场</a>
+  <header><a class="brand" href="../index.html">EVERONE <span>LOCAL OSCILLATORS · PERIODIC FIELD</span></a><a href="#about">方程与边界 ↘</a></header>
+  <main>
+    <section class="opening" aria-labelledby="title">
+      <div><p class="eyebrow">AN INTERACTIVE KURAMOTO LATTICE · NOT A METRONOME</p><h1 id="title">相<br />涡<span>。</span></h1></div>
+      <div class="lead"><p class="lead-question">局部相邻，能不能织出一片彼此旋转的天空？</p><p>每个格子是一只自己的振子。颜色记录它在圆周上的相位；小小的 <b>+</b> 与 <b>−</b> 标出绕一圈后没有对齐的相位涡。</p><p class="limit">有限周期网格上的数理艺术 · 可复现的初态 · 不代表真实材料、神经或群体。</p></div>
+    </section>
+
+    <section class="workbench" aria-label="相位涡艺术工作台">
+      <div class="field-card">
+        <div class="field-topline"><div><p class="eyebrow">THE FIELD · 80 × 48 OSCILLATORS</p><h2>相位，每一拍略有不同。</h2></div><p class="turn-count"><span id="sim-time">0.00</span><span class="unit">MODEL TIME</span></p></div>
+        <div class="canvas-frame"><canvas id="canvas" width="960" height="576" role="img" aria-label="周期相位场；格子的色相表示局部振子相位，带加减号的圆标表示离散相位绕数"></canvas><div class="surface-legend"><span>−π</span><span class="hue-rail"></span><span>+π</span></div><div class="click-hint">轻点场内，加入相位扰动</div></div>
+        <p class="field-caption" id="field-caption">相位基底已编织。耦合只作用于四邻居；没有全局节拍器。</p>
+        <div class="counts" aria-label="场内测量">
+          <div class="count count-positive"><span class="count-symbol">+</span><span class="count-name">正绕数</span><strong id="positive-count">0</strong></div>
+          <div class="count count-negative"><span class="count-symbol">−</span><span class="count-name">负绕数</span><strong id="negative-count">0</strong></div>
+          <div class="count count-total"><span class="count-symbol">Σ</span><span class="count-name">净绕数</span><strong id="total-charge">0</strong></div>
+          <div class="coherence"><div><span>四邻居平均相干度</span><strong id="coherence">0.00</strong></div><meter class="coherence-meter" id="coherence-bar" min="0" max="1" value="0" aria-label="四邻居平均相干度"></meter></div>
+        </div>
+      </div>
+
+      <aside class="controls" aria-labelledby="controls-heading">
+        <p class="eyebrow">MAKE A DISTURBANCE</p><h2 id="controls-heading">让局部回答。</h2>
+        <p class="controls-copy">增加邻居之间的牵引，或让每只振子的本征频率更分散。轻点画布加入局部扭曲，再看正负绕数如何一起漂移、生灭。</p>
+        <label class="slider-label" for="coupling"><span>邻域牵引 <em>K</em></span><strong id="coupling-readout">0.80</strong></label><input id="coupling" type="range" min="0" max="2.4" step="0.01" value="0.8" />
+        <label class="slider-label" for="disorder"><span>频率分散 <em>Δω</em></span><strong id="disorder-readout">0.18</strong></label><input id="disorder" type="range" min="0" max="1.2" step="0.01" value="0.18" />
+        <div class="actions"><button id="pause" type="button" aria-pressed="false">暂停涌动</button><button id="disturb" type="button">放入局部扭曲</button><button id="reset" type="button">重织初相 ↺</button></div>
+        <p id="page-status" class="page-status" role="status">零净绕数：总计在周期边界上守恒。</p>
+        <div class="legend"><span><i class="dot plus">+</i> 一圈相位前进</span><span><i class="dot minus">−</i> 一圈相位后退</span></div>
+      </aside>
+    </section>
+
+    <section class="about" id="about"><p class="eyebrow">FOUR NEIGHBOURS · DISCRETE WINDING · FINITE ART</p><h2>一格，只听四周。</h2><div class="about-grid"><p><strong>转动的不是格子本身。</strong>每格只有一个角度 θ。颜色把角度折回圆周；相邻角度以正弦差拉近，还可保留各自的本征速度。</p><p><strong>缺陷来自绕行。</strong>依序绕一个小方格，把每条边的相位差折回 (−π, π]。围一圈若累积约 +2π 或 −2π，就给这个格子一个相反符号的单位绕数。顺路方向固定为顺时针。</p><p><strong>这里的守恒很小也很真。</strong>在无洞、周期的方格环面上，每条内部边同时以正反方向出现，因而所有格点的整数绕数和为零。它不是能源守恒定律，也不推广到任何真实介质。</p></div><div class="references"><a href="https://frederic-vw.github.io/kuramoto-2d/" target="_blank" rel="noopener noreferrer">2D Kuramoto lattice implementations and model reference ↗</a><a href="https://demonstrations.wolfram.com/PatternFormationInTheKuramotoModel/" target="_blank" rel="noopener noreferrer">Pattern Formation in the Kuramoto Model · prior interactive ↗</a><a href="https://doi.org/10.1103/PhysRevE.70.016104" target="_blank" rel="noopener noreferrer">Moon · 2D array of oscillators with phase-shifted coupling · 2004 ↗</a><a href="https://github.com/hajimi1214/everone/blob/main/docs/PHASEKNOTS.md">离散方程、测量和误读边界 ↗</a></div></section>
+  </main>
+  <footer><a href="../index.html">← EVERONE</a><span>相涡 / Phase Knots · local phase field / no external data</span></footer>
+</body>
+</html>
