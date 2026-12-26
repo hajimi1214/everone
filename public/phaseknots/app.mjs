@@ -1,4 +1,4 @@
-import { createField, matchChargeContinuations, measureField, setParameters, stepField } from './engine.mjs';
+import { createField, matchChargeContinuations, measureField, setParameters, splitPeriodicSegment, stepField, unwrapPeriodicStep } from './engine.mjs';
 
 const canvas = document.getElementById('canvas');
 const context = canvas.getContext('2d', { alpha: false });
@@ -44,7 +44,8 @@ function chargedLocations(measurements) {
 
 function startTracks(measurements) {
   priorDefects = chargedLocations(measurements);
-  tracks = priorDefects.map(defect => ({ ...defect, id: nextTrackId++, history: [{ x: defect.x, y: defect.y }] }));
+  tracks = priorDefects.map(defect => ({ ...defect, id: nextTrackId++, unwrappedX: defect.x, unwrappedY: defect.y,
+    history: [{ x: defect.x + 0.5, y: defect.y + 0.5 }] }));
   trackingStats = { linked: 0, born: 0, lost: 0, ambiguous: 0 };
 }
 
@@ -57,16 +58,16 @@ function rememberDefects(measurements) {
     const oldTrack = tracks[match.previousIndex];
     const nextDefect = currentDefects[match.currentIndex];
     matchedCurrent.add(match.currentIndex);
-    const crossedSeam = Math.abs(nextDefect.x - oldTrack.x) > field.columns / 2
-      || Math.abs(nextDefect.y - oldTrack.y) > field.rows / 2;
-    const history = crossedSeam ? [{ x: nextDefect.x, y: nextDefect.y }]
-      : [...oldTrack.history, { x: nextDefect.x, y: nextDefect.y }].slice(-16);
-    currentTracks[match.currentIndex] = { ...oldTrack, ...nextDefect, history };
+    const unwrappedX = unwrapPeriodicStep(oldTrack.unwrappedX, oldTrack.x, nextDefect.x, field.columns);
+    const unwrappedY = unwrapPeriodicStep(oldTrack.unwrappedY, oldTrack.y, nextDefect.y, field.rows);
+    const history = [...oldTrack.history, { x: unwrappedX + 0.5, y: unwrappedY + 0.5 }].slice(-16);
+    currentTracks[match.currentIndex] = { ...oldTrack, ...nextDefect, unwrappedX, unwrappedY, history };
   }
   for (let index = 0; index < currentDefects.length; index += 1) {
     if (!matchedCurrent.has(index)) {
       const defect = currentDefects[index];
-      currentTracks[index] = { ...defect, id: nextTrackId++, history: [{ x: defect.x, y: defect.y }] };
+      currentTracks[index] = { ...defect, id: nextTrackId++, unwrappedX: defect.x, unwrappedY: defect.y,
+        history: [{ x: defect.x + 0.5, y: defect.y + 0.5 }] };
     }
   }
   priorDefects = currentDefects;
@@ -125,15 +126,15 @@ function render() {
   for (const track of tracks) {
     if (track.history.length < 2) continue;
     context.strokeStyle = track.charge > 0 ? 'rgba(255,243,196,.8)' : 'rgba(248,203,234,.82)';
-    context.beginPath();
-    for (let index = 0; index < track.history.length; index += 1) {
-      const point = track.history[index];
-      const x = (point.x + 0.5) * scaleX;
-      const y = (point.y + 0.5) * scaleY;
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
+    for (let index = 1; index < track.history.length; index += 1) {
+      const segments = splitPeriodicSegment(track.history[index - 1], track.history[index], columns, rows);
+      for (const segment of segments) {
+        context.beginPath();
+        context.moveTo(segment.from.x * scaleX, segment.from.y * scaleY);
+        context.lineTo(segment.to.x * scaleX, segment.to.y * scaleY);
+        context.stroke();
+      }
     }
-    context.stroke();
   }
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < columns; x += 1) {

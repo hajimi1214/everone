@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createField, matchChargeContinuations, measureField, stepField } from '../public/phaseknots/engine.mjs';
+import {
+  createField, matchChargeContinuations, measureField, splitPeriodicSegment, stepField, unwrapPeriodicStep
+} from '../public/phaseknots/engine.mjs';
 
 function independentWinding(field) {
   const { columns, rows, phases } = field;
@@ -160,4 +162,38 @@ test('non-unique candidate edges are abstained from while mutual unique pairs st
     matches: [{ previousIndex: 2, currentIndex: 1, distance: 1 }],
     lost: [], born: [], ambiguousPrevious: [0, 1], ambiguousCurrent: [0]
   });
+});
+
+test('periodic unwrap advances one step across either seam and keeps ordinary motion unchanged', () => {
+  assert.equal(unwrapPeriodicStep(79, 79, 0, 80), 80);
+  assert.equal(unwrapPeriodicStep(0, 0, 79, 80), -1);
+  assert.equal(unwrapPeriodicStep(19, 19, 22, 80), 22);
+});
+
+test('periodic unwrap rejects invalid periods and non-finite coordinates', () => {
+  for (const period of [0, -80, NaN, Infinity, -Infinity]) {
+    assert.throws(() => unwrapPeriodicStep(0, 0, 1, period));
+  }
+  for (const [unwrapped, previous, current] of [
+    [NaN, 0, 1], [Infinity, 0, 1], [0, NaN, 1], [0, 0, Infinity]
+  ]) assert.throws(() => unwrapPeriodicStep(unwrapped, previous, current, 80));
+});
+
+test('periodic edge crossings are drawn as paired screen-edge fragments', () => {
+  assert.deepEqual(splitPeriodicSegment({ x: 79.5, y: 4.5 }, { x: 80.5, y: 4.5 }, 80, 20), [
+    { from: { x: 79.5, y: 4.5 }, to: { x: 80, y: 4.5 } },
+    { from: { x: 0, y: 4.5 }, to: { x: 0.5, y: 4.5 } }
+  ]);
+  assert.deepEqual(splitPeriodicSegment({ x: 79.5, y: 19.5 }, { x: 80.5, y: 20.5 }, 80, 20), [
+    { from: { x: 79.5, y: 19.5 }, to: { x: 80, y: 20 } },
+    { from: { x: 0, y: 0 }, to: { x: 0.5, y: 0.5 } }
+  ]);
+});
+
+test('periodic display segments reduce to the viewport and reject impossible jumps', () => {
+  assert.deepEqual(splitPeriodicSegment({ x: 81.5, y: 3.5 }, { x: 82.5, y: 3.5 }, 80, 20), [
+    { from: { x: 1.5, y: 3.5 }, to: { x: 2.5, y: 3.5 } }
+  ]);
+  assert.throws(() => splitPeriodicSegment({ x: 0.5, y: 2.5 }, { x: 9.5, y: 2.5 }, 10, 20));
+  assert.throws(() => splitPeriodicSegment({ x: Infinity, y: 2.5 }, { x: 1.5, y: 2.5 }, 10, 20));
 });

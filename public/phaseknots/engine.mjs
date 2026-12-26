@@ -25,6 +25,60 @@ function torusDistance(value, period) {
   return value - Math.round(value / period) * period;
 }
 
+export function unwrapPeriodicStep(unwrapped, previous, current, period) {
+  if (!Number.isFinite(unwrapped) || !Number.isInteger(period) || period < 2 || period > LIMITS.maxColumns
+    || !Number.isInteger(previous) || previous < 0 || previous >= period
+    || !Number.isInteger(current) || current < 0 || current >= period) {
+    throw new TypeError('周期接续坐标必须是有限的整数网格点。');
+  }
+  return unwrapped + torusDistance(current - previous, period);
+}
+
+function addCrossingTimes(times, first, last, period) {
+  const direction = last - first;
+  if (direction === 0) return;
+  const low = Math.min(first, last);
+  const high = Math.max(first, last);
+  const firstBoundary = Math.floor(low / period) + 1;
+  const lastBoundary = Math.floor(high / period);
+  for (let boundary = firstBoundary; boundary <= lastBoundary; boundary += 1) {
+    const time = (boundary * period - first) / direction;
+    if (time > 0 && time < 1) times.push(time);
+  }
+}
+
+export function splitPeriodicSegment(first, last, columns, rows) {
+  if (first === null || last === null || typeof first !== 'object' || typeof last !== 'object'
+    || !Number.isFinite(first.x) || !Number.isFinite(first.y) || !Number.isFinite(last.x) || !Number.isFinite(last.y)
+    || !Number.isInteger(columns) || columns < 2 || columns > LIMITS.maxColumns
+    || !Number.isInteger(rows) || rows < 2 || rows > LIMITS.maxRows) {
+    throw new TypeError('周期线段必须使用有限坐标与有效矩形尺寸。');
+  }
+  const deltaX = last.x - first.x;
+  const deltaY = last.y - first.y;
+  if (Math.abs(deltaX) > LIMITS.maxTrackDistance || Math.abs(deltaY) > LIMITS.maxTrackDistance) {
+    throw new TypeError('单段轨迹超出最大允许位移。');
+  }
+  const times = [0, 1];
+  addCrossingTimes(times, first.x, last.x, columns);
+  addCrossingTimes(times, first.y, last.y, rows);
+  times.sort((left, right) => left - right);
+  const uniqueTimes = times.filter((time, index) => index === 0 || time - times[index - 1] > 1e-10);
+  const segments = [];
+  for (let index = 1; index < uniqueTimes.length; index += 1) {
+    const startTime = uniqueTimes[index - 1];
+    const endTime = uniqueTimes[index];
+    const middleTime = (startTime + endTime) * 0.5;
+    const xShift = Math.floor((first.x + deltaX * middleTime) / columns) * columns;
+    const yShift = Math.floor((first.y + deltaY * middleTime) / rows) * rows;
+    segments.push({
+      from: { x: first.x + deltaX * startTime - xShift, y: first.y + deltaY * startTime - yShift },
+      to: { x: first.x + deltaX * endTime - xShift, y: first.y + deltaY * endTime - yShift }
+    });
+  }
+  return segments;
+}
+
 function validateField(field) {
   if (field === null || typeof field !== 'object' || !Number.isInteger(field.columns) || !Number.isInteger(field.rows)
     || !(field.phases instanceof Float64Array) || !(field.scratch instanceof Float64Array)
