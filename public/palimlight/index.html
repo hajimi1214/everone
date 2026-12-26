@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#090811" />
+  <meta name="description" content="叠照：一张纯相位面在两个归一化传播深度塑造用户绘制的数字光场图样。" />
+  <title>叠照 / Palimlight — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="../index.html">EVERONE <span>本地数字作品</span></a>
+    <span class="local-tag">离散数值场 · 不连接光学硬件</span>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-title"><p class="eyebrow">ONE PHASE SCREEN · TWO PROPAGATION PLANES</p><h1 id="title">叠<span>照</span>。</h1><p class="english-title">PALIMLIGHT / A DEPTH-BEARING LIGHT FIELD</p></div>
+      <div class="hero-copy"><h2>一张相位面，<br />让两幅图在不同深度显影。</h2><p>在青与暖橙之间画两束想象。它们共用一张 64 × 64 的相位薄片；两幅重建图来自同一组相位数据。</p></div>
+    </section>
+
+    <section class="workbench panel" aria-labelledby="drawing-title">
+      <div class="section-heading"><div><span class="eyebrow">01 / DRAW TWO CONDITIONS</span><h2 id="drawing-title">在两个深度，各留一道光。</h2></div><span class="resolution-tag">64 × 64 · 固定采样</span></div>
+      <p class="section-note">选择一幅目标后拖动画布；画出亮点，或切换擦除。光形按灰度权重保存，不代表真实亮度。</p>
+      <div class="edit-bar">
+        <div class="button-cluster" role="group" aria-label="编辑哪一幅目标">
+          <button id="select-plane-one" class="plane-choice active" type="button" aria-pressed="true">01 · 近层青光</button>
+          <button id="select-plane-two" class="plane-choice" type="button" aria-pressed="false">02 · 远层橙光</button>
+        </div>
+        <div class="button-cluster tool-cluster" role="group" aria-label="绘制还是擦除">
+          <button id="draw-mode" class="tool-choice active" type="button" aria-pressed="true">绘制</button>
+          <button id="erase-mode" class="tool-choice" type="button" aria-pressed="false">擦除</button>
+          <label class="compact-control" for="brush-size">笔径<select id="brush-size"><option value="1">细</option><option value="2" selected>中</option><option value="4">宽</option></select></label>
+        </div>
+      </div>
+      <div class="target-grid">
+        <article class="canvas-card target-card target-cyan">
+          <div class="card-heading"><div><span class="plane-index">PLANE A</span><h3>近层 / 青</h3></div><label class="distance-control" for="distance-one">目标深度 <span class="tau">τ</span><input id="distance-one" type="number" min="8" max="200" step="0.25" value="45" /></label></div>
+          <label class="canvas-label" for="target-one">可编辑的 64 × 64 目标图；按下鼠标或触屏拖动绘制</label>
+          <canvas id="target-one" class="art-canvas target-canvas" width="64" height="64" role="img" aria-label="近层青色目标绘制画布，64乘64像素" tabindex="0"></canvas>
+          <p class="canvas-caption">上方画布是目标，不是光场计算结果。</p>
+        </article>
+        <article class="canvas-card target-card target-orange">
+          <div class="card-heading"><div><span class="plane-index">PLANE B</span><h3>远层 / 暖橙</h3></div><label class="distance-control" for="distance-two">目标深度 <span class="tau">τ</span><input id="distance-two" type="number" min="8" max="200" step="0.25" value="125" /></label></div>
+          <label class="canvas-label" for="target-two">可编辑的 64 × 64 目标图；按下鼠标或触屏拖动绘制</label>
+          <canvas id="target-two" class="art-canvas target-canvas" width="64" height="64" role="img" aria-label="远层暖橙色目标绘制画布，64乘64像素" tabindex="0"></canvas>
+          <p class="canvas-caption">两幅可设置同一深度；此时只有一个共同重建场。</p>
+        </article>
+      </div>
+      <div class="workbench-actions"><button id="restore-targets" type="button">恢复两幅示例目标</button><button id="swap-planes" type="button">交换目标与深度 ↔</button></div>
+    </section>
+
+    <section class="depth-studio panel" aria-labelledby="depth-title">
+      <div class="section-heading"><div><span class="eyebrow">02 / READ THE FIELD BETWEEN</span><h2 id="depth-title">把焦点滑过真实传播深度。</h2></div><output id="depth-reading" class="depth-reading" for="depth">τ = 0</output></div>
+      <p class="section-note">中心预览会在每次滑动时，用这一张相位面重新计算所选 τ 的复数传播场；不是在两张目标间淡入淡出。</p>
+      <label class="depth-slider-label" for="depth"><span>输入面 / τ 0</span><span id="depth-live-caption">当前场强 / τ 0</span><span>远离输入 / τ 200</span></label>
+      <input id="depth" class="depth-slider" type="range" min="0" max="200" step="0.25" value="0" />
+      <div class="depth-ruler" aria-hidden="true"><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span></div>
+      <div class="depth-stage">
+        <canvas id="depth-preview" class="art-canvas" width="64" height="64" role="img" aria-label="所选传播深度的数字强度图"></canvas>
+        <p id="depth-note" class="depth-note" aria-live="polite">滑动观看两目标之间的中间场。所有强度画面共享固定显示映射。</p>
+      </div>
+    </section>
+
+    <section class="readout-grid" aria-label="相位与传播重建">
+      <article class="panel phase-panel">
+        <div class="section-heading compact-heading"><div><span class="eyebrow">03 / ONE SHARED SCREEN</span><h2>落下的，不是两张遮罩。</h2></div><span class="phase-key">色相 = 相位</span></div>
+        <canvas id="phase-map" class="art-canvas phase-canvas" width="64" height="64" role="img" aria-label="共享相位面的彩色相位图；色相表示弧度"></canvas>
+        <p class="canvas-caption">色相从 −π 绕回 π。颜色用于读数，不是制造或调制器图档。</p>
+        <div id="fit-status" class="status-line" role="status" aria-live="polite">加载可编辑示例；尚未重新计算双深度误差。</div>
+        <div class="error-grid" aria-label="两个目标的均方幅度误差">
+          <div><span>近层 / 青 · MSE</span><strong id="error-one">—</strong><small id="error-start-one">本轮起点 —</small></div>
+          <div><span>远层 / 橙 · MSE</span><strong id="error-two">—</strong><small id="error-start-two">本轮起点 —</small></div>
+        </div>
+        <p class="error-explanation">误差是 64² 格的归一化振幅均方差。两目标共用同一相位；误差是分别对照各自目标，不是两幅各自独立的实际重建。</p>
+      </article>
+      <article class="panel plane-panel">
+        <div class="section-heading compact-heading"><div><span class="eyebrow">04 / RECONSTRUCTION</span><h2>同一薄片，两次传播。</h2></div></div>
+        <div class="reconstruction-stack">
+          <div class="reconstruction-row"><canvas id="reconstruction-one" class="art-canvas reconstruction-canvas" width="64" height="64" role="img" aria-label="当前共享相位在第一目标深度计算出的灰度强度重建"></canvas><div><span class="plane-index">PLANE A · 单一共享相位</span><h3>τ = <output id="distance-one-label">45</output></h3><p id="plane-one-caption">实际传播强度，不是目标。</p></div></div>
+          <div class="reconstruction-row"><canvas id="reconstruction-two" class="art-canvas reconstruction-canvas" width="64" height="64" role="img" aria-label="当前共享相位在第二目标深度计算出的灰度强度重建"></canvas><div><span class="plane-index orange-index">PLANE B · 同一共享相位</span><h3>τ = <output id="distance-two-label">125</output></h3><p id="plane-two-caption">实际传播强度，不是目标。</p></div></div>
+        </div>
+        <p class="display-note">目标全黑时，0.005 底光会归一化为均匀光形，不是熄灯。τ = 0 对任何相位都会是均匀强度 1。</p>
+      </article>
+    </section>
+
+    <section class="search-station panel" aria-labelledby="search-title">
+      <div class="section-heading"><div><span class="eyebrow">05 / ALTERNATING PROJECTION</span><h2 id="search-title">带着一张相位，继续寻找。</h2></div><span id="search-progress" class="search-progress" aria-live="polite">尚未运行</span></div>
+      <div class="solver-options">
+        <label for="seed">无相位时的起点种子<input id="seed" type="number" min="1" max="4294967295" step="1" value="137" /></label>
+        <label for="iterations">本轮迭代次数<input id="iterations" type="number" min="1" max="500" step="1" value="100" /></label>
+      </div>
+      <div id="progress-track" class="progress-track" role="progressbar" aria-label="本轮已完成的计算迭代" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div>
+      <div class="solver-actions"><button id="start-search" class="primary" type="button">从当前相位开始计算</button><button id="stop-search" type="button" disabled>停止本轮</button></div>
+      <p class="solver-note">每约 10 次更新一次；已有相位时直接续跑，种子只用于无相位起点。保留本轮遇到的最低双目标平均残差，不保证每轮或每个平面单调改善，也不证明全局最优。</p>
+    </section>
+
+    <section class="handoff panel" aria-labelledby="handoff-title">
+      <div><span class="eyebrow">06 / KEEP THE DRAWING</span><h2 id="handoff-title">带走这张草图，也带走这张薄片。</h2><p>工程 JSON 包含两幅 64² 目标、两个深度、种子、迭代设置和可选相位。重新打开会重算误差，不恢复搜索证明。PNG 是当前浏览深度的 64 × 64 灰度映射。仅主动下载，不自动保存或上传。</p><p id="file-status" class="file-status" role="status" aria-live="polite">作品尚未另存。</p></div>
+      <div class="handoff-actions"><label class="file-button">打开本地工程<input id="project-file" type="file" accept=".json,application/json" /></label><button id="save-project" type="button">保存工程 JSON ↓</button><button id="export-depth" class="cyan-button" type="button">导出当前深度 PNG ↓</button></div>
+    </section>
+
+    <section class="method" aria-labelledby="method-title">
+      <div><span class="eyebrow">WHAT THIS SURFACE ASSUMES</span><h2 id="method-title">这是一幅数字模型，<br />不是硬件承诺。</h2></div>
+      <div><p>均匀、相干的输入穿过唯一一张纯相位面；屏幕在 64 × 64 周期网格上按近轴离散 Fresnel 传播。τ 是归一化参数，可类比 λz / p²；此模型没有指定波长、像素间距、有限孔径或真实器件。</p><p>每幅目标像素 0–1 先加 0.005 底光，再等总能量归一。每轮分别将两传播面幅值投影到目标，再回传、复场平均，并投回单位振幅相位面。最低见到的双目标平均误差随进度保存；它不是新算法、硬件建模或全局最优证明。</p><p>数值重建的显示使用共同映射 I / (1 + I) 转为 8-bit sRGB 灰度外观；每个深度不单独自动增强。导出的 PNG 是该映射，不是校准亮度。彩色相位图仅帮助看一张共用的数字相位面。</p><p class="offline-note">本地编辑与计算 · 无账户 · 不上传 · 无音频 · 无外部运行依赖。</p></div>
+    </section>
+  </main>
+  <footer><span>叠照 / PALIMLIGHT · 单屏、双面、连续传播深度</span><span>有限数字场，不是光学硬件。</span><a href="../index.html">回到 EVERONE ↗</a></footer>
+</body>
+</html>

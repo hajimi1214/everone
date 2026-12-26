@@ -1,4 +1,4 @@
-const VERSION = '029112fe601b';
+const VERSION = 'f209168b2bcf';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -54,6 +54,11 @@ const ASSETS = [
   './passwise/index.html',
   './passwise/styles.css',
   './passwise/visible.mjs',
+  './palimlight/app.mjs',
+  './palimlight/engine.mjs',
+  './palimlight/index.html',
+  './palimlight/styles.css',
+  './palimlight/worker.mjs',
   './oneflash/app.mjs',
   './oneflash/engine.mjs',
   './oneflash/index.html',

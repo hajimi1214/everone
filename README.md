@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 叠照 / Palimlight — 一张相位面，藏两段焦深
+
+[打开叠照](https://hajimi1214.github.io/everone/palimlight/index.html) · [离散光场、迭代与边界](docs/PALIMLIGHT.md)
+
+亲手画下两幅目标，把它们共同编码进一张纯相位面，再连续移动传播参数，查看真正计算出的干涉、失焦与重建，而不是两幅图片的淡入淡出。数字图像和完整工程均可本地保存。基于已有多平面相位恢复方法的创作实验，不是新算法、制造文件或真实光学硬件承诺。
+
 ## 并序 / Passwise — 能少换几次笔而不改重叠画面吗？
 
 [打开并序](https://hajimi1214.github.io/everone/passwise/index.html) · [有限模型与开源邻居](docs/PASSWISE.md)
