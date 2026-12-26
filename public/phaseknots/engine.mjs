@@ -173,6 +173,7 @@ export function measureField(input) {
   let positive = 0;
   let negative = 0;
   let coherence = 0;
+  let edgeTension = 0;
   for (let y = 0; y < rows; y += 1) {
     const below = (y + 1) % rows;
     const above = (y + rows - 1) % rows;
@@ -184,6 +185,7 @@ export function measureField(input) {
       const bottom = below * columns + x;
       const circulation = phaseChange(phases[next] - phases[index]) + phaseChange(phases[bottomRight] - phases[next])
         + phaseChange(phases[bottom] - phases[bottomRight]) + phaseChange(phases[index] - phases[bottom]);
+      edgeTension += 1 - Math.cos(phases[next] - phases[index]) + 1 - Math.cos(phases[bottom] - phases[index]);
       const charge = Math.round(circulation / TAU);
       charges[index] = charge;
       if (charge === 1) positive += 1;
@@ -196,7 +198,8 @@ export function measureField(input) {
       coherence += Math.hypot(localReal, localImaginary) * 0.25;
     }
   }
-  return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0), coherence: coherence / charges.length };
+  return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0),
+    coherence: coherence / charges.length, edgeTension: edgeTension / (2 * charges.length) };
 }
 
 function validateDefectList(defects, columns, rows, label) {

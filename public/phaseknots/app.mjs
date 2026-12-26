@@ -14,6 +14,7 @@ const negativeCount = document.getElementById('negative-count');
 const totalCharge = document.getElementById('total-charge');
 const coherenceReadout = document.getElementById('coherence');
 const coherenceBar = document.getElementById('coherence-bar');
+const edgeTension = document.getElementById('edge-tension');
 const simTime = document.getElementById('sim-time');
 const couplingReadout = document.getElementById('coupling-readout');
 const disorderReadout = document.getElementById('disorder-readout');
@@ -159,6 +160,7 @@ function render() {
   totalCharge.textContent = String(measurements.totalCharge);
   coherenceReadout.textContent = measurements.coherence.toFixed(2);
   coherenceBar.value = measurements.coherence;
+  edgeTension.textContent = measurements.edgeTension.toFixed(3);
   linkedCount.textContent = String(trackingStats.linked);
   bornCount.textContent = String(trackingStats.born);
   lostCount.textContent = String(trackingStats.lost);

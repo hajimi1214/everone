@@ -32,6 +32,20 @@ function independentWinding(field) {
   return charges;
 }
 
+function independentEdgeTension(field) {
+  let tension = 0;
+  for (let y = 0; y < field.rows; y += 1) {
+    for (let x = 0; x < field.columns; x += 1) {
+      const index = y * field.columns + x;
+      const right = y * field.columns + (x + 1) % field.columns;
+      const down = ((y + 1) % field.rows) * field.columns + x;
+      tension += 1 - Math.cos(field.phases[right] - field.phases[index]);
+      tension += 1 - Math.cos(field.phases[down] - field.phases[index]);
+    }
+  }
+  return tension / (2 * field.phases.length);
+}
+
 function assertMatchesIndependentMeasurement(field) {
   const expectedCharges = independentWinding(field);
   const result = measureField(field);
@@ -58,6 +72,10 @@ function assertMatchesIndependentMeasurement(field) {
   assert.ok(Number.isFinite(result.coherence));
   assert.ok(result.coherence >= 0 && result.coherence <= 1);
   assert.ok(Math.abs(result.coherence - expectedCoherence) < 1e-12);
+  const expectedEdgeTension = independentEdgeTension(field);
+  assert.ok(Number.isFinite(result.edgeTension));
+  assert.ok(result.edgeTension >= 0 && result.edgeTension <= 2);
+  assert.ok(Math.abs(result.edgeTension - expectedEdgeTension) < 1e-12);
   return result;
 }
 
@@ -92,6 +110,17 @@ test('hundreds of updates leave every phase finite and the torus charge conserve
   for (let chunk = 0; chunk < 3; chunk += 1) stepField(field, 200);
   assert.ok(Array.from(field.phases).every(Number.isFinite));
   assert.equal(assertMatchesIndependentMeasurement(field).totalCharge, 0);
+});
+
+test('the specified zero-disorder 100-step run lowers edge tension and preserves zero winding', () => {
+  const field = createField({ coupling: 0.8, disorder: 0, seed: 137 });
+  const initial = assertMatchesIndependentMeasurement(field);
+  stepField(field, 100);
+  const evolved = assertMatchesIndependentMeasurement(field);
+  assert.equal(initial.totalCharge, 0);
+  assert.equal(evolved.totalCharge, 0);
+  assert.ok(evolved.edgeTension < initial.edgeTension,
+    `specified run should decrease edge tension: ${initial.edgeTension} -> ${evolved.edgeTension}`);
 });
 
 test('zero-frequency coupling steps preserve frequencies and independent sibling fields', () => {
