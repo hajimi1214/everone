@@ -1,6 +1,6 @@
 import { analyzeDraft, surfaceInterlacement, validateDraft } from './engine.mjs';
 import { renderPatternSvg } from './export.mjs';
-import { deriveShaftPlan, renderWeavingWif } from './loom.mjs';
+import { deriveShaftPlan, deriveTreadleChoices, renderWeavingWif } from './loom.mjs';
 import { parseWeavingWif } from './wif.mjs';
 
 const grid = document.querySelector('#loom');
@@ -9,6 +9,8 @@ const heightInput = document.querySelector('#rows');
 const floatInput = document.querySelector('#max-float');
 const shaftLimitInput = document.querySelector('#max-shafts');
 const keepThreadingInput = document.querySelector('#keep-threading');
+const keepTieupInput = document.querySelector('#keep-tieup');
+const maxPressesInput = document.querySelector('#max-presses');
 const lockMode = document.querySelector('#lock-mode');
 const paintMode = document.querySelector('#paint-mode');
 const solveButton = document.querySelector('#solve');
@@ -66,10 +68,20 @@ function activeThreading() {
   return importedWeaving.threading;
 }
 
+function activeFixedTieup() {
+  return keepTieupInput.checked && activeThreading() !== null ? importedWeaving.fixedTieup : null;
+}
+
+function activeTreadleChoices() {
+  const fixedTieup = activeFixedTieup();
+  return fixedTieup === null ? null : deriveTreadleChoices(fixedTieup, Number(maxPressesInput.value));
+}
+
 function clearImportedThreading() {
   importedWeaving = null;
   keepThreadingInput.checked = false;
   keepThreadingInput.disabled = true;
+  keepTieupInput.checked = false;
 }
 
 function countShaftGroups(threading) {
@@ -150,6 +162,20 @@ function render() {
   const shaftPlan = deriveShaftPlan(draft);
   document.querySelector('#shaft-count').textContent = String(shaftPlan.shafts);
   const threading = activeThreading();
+  const fixedTieup = activeFixedTieup();
+  const treadleChoices = activeTreadleChoices();
+  const sourceTieup = importedWeaving?.fixedTieup ?? null;
+  keepTieupInput.disabled = sourceTieup === null || sourceTieup.ties.length > 16;
+  keepThreadingInput.disabled = importedWeaving === null || fixedTieup !== null;
+  maxPressesInput.disabled = fixedTieup === null;
+  document.querySelector('#tieup-status').textContent = fixedTieup === null
+    ? sourceTieup === null
+      ? '尚无可固定的系综。请导入含 TIEUP/TREADLING 的 WIF，或载入下方本地示例。'
+      : sourceTieup.ties.length > 16
+        ? `源文件有 ${sourceTieup.ties.length} 块踏板，超过固定系综模式的 16 块限制；普通交织导入仍完整保留。`
+        : '原系综在内存中；勾选才将其加入求解和 WIF 导出约束。'
+    : `已固定 ${fixedTieup.ties.length} 块原踏板的绑法，保留穿综不可单独取消；每梭最多 ${maxPressesInput.value} 块，得到 ${treadleChoices.length} 种不同组织行。${fixedTieup.risingShed ? '沿用源文件升综语义。' : '沿用源文件沉综语义：先合并受动综片，再取经上交点的补集。'}`;
+  renderTreadling(treadleChoices, fixedTieup);
   const fixedGroups = new Map();
   threading?.forEach((shaft, column) => {
     if (!fixedGroups.has(shaft)) fixedGroups.set(shaft, []);
@@ -169,7 +195,9 @@ function render() {
   const hasEmptyPick = draft.cells.some((value, index) =>
     value === 0 && draft.cells.slice(Math.floor(index / draft.columns) * draft.columns,
       (Math.floor(index / draft.columns) + 1) * draft.columns).every((candidate) => candidate === 0));
-  document.querySelector('#wif-compat-note').textContent = threadingConflict
+  document.querySelector('#wif-compat-note').textContent = fixedTieup !== null
+    ? 'WIF 将保留来源的原综号、踏板编号、系综与升／沉综方向，并为当前已采用的每梭匹配踏板；不可达的行会阻止导出，不会偷偷换绑法。'
+    : threadingConflict
     ? '草图与原穿综分组不相容；WIF 导出会报告冲突，请先采用兼容方案或取消保留穿综。'
     : hasEmptyPick
       ? '当前稿有空梭；WIF 导出将追加一片未穿经的空综，保留每一梭而不使用 treadle=0 哨兵。'
@@ -200,6 +228,31 @@ function render() {
     : analysis.violationCount
       ? `有 ${analysis.violationCount} 个超长循环窗口（橙框标出涉及格子）；当前格图仍完整，可继续编辑或寻找改线方案。`
       : '经、纬线两面的离散浮长均不超过 F；组织图符合约束，但没有纱线或上机认证。';
+}
+
+function renderTreadling(choices, fixedTieup) {
+  const panel = document.querySelector('#tieup-plan');
+  panel.hidden = fixedTieup === null;
+  const ties = document.querySelector('#treadle-ties');
+  const picks = document.querySelector('#treadling-picks');
+  ties.replaceChildren();
+  picks.replaceChildren();
+  if (fixedTieup === null) return;
+  fixedTieup.ties.forEach((shafts, index) => {
+    const item = document.createElement('p');
+    item.textContent = `源踏板 ${index + 1} → ${fixedTieup.risingShed ? '提升' : '沉下'}源综 ${shafts.length ? shafts.join('、') : '无'}`;
+    ties.append(item);
+  });
+  const describe = (cells, row) => {
+    const choice = choices.find(candidate => candidate.cells.every((value, column) =>
+      value === cells[row * draft.columns + column]));
+    return choice ? `踏板 ${choice.treadles.join(' + ')}` : '不在所选踏板组合中';
+  };
+  for (let row = 0; row < draft.rows; row += 1) {
+    const item = document.createElement('p');
+    item.textContent = `第 ${row + 1} 梭：当前 ${describe(draft.cells, row)}${solution ? `；候选 ${describe(solution.cells, row)}` : ''}`;
+    picks.append(item);
+  }
 }
 
 function populateDimensions() {
@@ -282,6 +335,7 @@ function reportSearch(result, expectedRevision) {
   }
   const threadingHint = result.threading
     ? `，保留 ${countShaftGroups(result.threading)} 组导入同综关系` : '，自由重穿';
+  const tieupHint = activeFixedTieup() === null ? '' : `，原系综不变且每梭最多 ${maxPressesInput.value} 块踏板`;
   if (result.status === 'infeasible') {
     const fixedReason = describeFixedInfeasibility(result.reason);
     if (fixedReason) {
@@ -289,17 +343,17 @@ function reportSearch(result, expectedRevision) {
     } else {
       const reason = result.maxShafts === null ? '浮长、锁格与所选穿综条件不能同时满足'
         : `综片上限为 ${result.maxShafts} 时，浮长、锁格与所选穿综条件不能同时满足`;
-      searchStatus.textContent = `已穷尽搜索：${reason}${threadingHint}。`;
+      searchStatus.textContent = `已穷尽搜索：${reason}${threadingHint}${tieupHint}。`;
     }
   } else if (result.status === 'unknown') {
     const shaftHint = result.maxShafts === null ? '' : `且最多 ${result.maxShafts} 片综`;
-    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案${threadingHint}，也未证明不可能。解锁格子、放宽上限或增加预算后再试。`;
+    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案${threadingHint}${tieupHint}，也未证明不可能。`;
   } else {
     solution = result;
     applyButton.disabled = false;
     const proof = result.status === 'optimal' ? '全局最优已证' : '当前可行，尚非最优证明';
     const cap = result.maxShafts === null ? '' : `，最多 ${result.maxShafts} 片综`;
-    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}${threadingHint}。绿色边缘标出建议翻转处，可先预览再决定。`;
+    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}${threadingHint}${tieupHint}。绿色边缘标出建议翻转处，可先预览再决定。`;
   }
   searchMetrics.replaceChildren();
   const values = [['结论', result.status], ['已检查节点', result.nodes], ['最少改动上界', result.upperBound ?? '—'], ['全局下界', result.lowerBound ?? '—']];
@@ -346,12 +400,25 @@ floatInput.addEventListener('change', () => {
 });
 shaftLimitInput.addEventListener('change', changed);
 keepThreadingInput.addEventListener('change', () => {
+  if (!keepThreadingInput.checked) keepTieupInput.checked = false;
   populateShaftOptions();
   changed();
   searchMetrics.replaceChildren();
   searchStatus.textContent = activeThreading() === null
     ? '已切换为自由重穿；旧候选已失效，请按当前设置重新搜索。'
     : `已固定导入穿综分组（${countShaftGroups(activeThreading())} 组）；旧候选已失效，综片上限按分组数约束。`;
+});
+keepTieupInput.addEventListener('change', () => {
+  if (keepTieupInput.checked) keepThreadingInput.checked = true;
+  changed();
+  searchMetrics.replaceChildren();
+  searchStatus.textContent = keepTieupInput.checked
+    ? '已固定原系综与穿综；只改变每梭踏板组合，不改变绑法。旧候选已失效。'
+    : '已解除原系综约束，仍保留当前同综关系；旧候选已失效。';
+});
+maxPressesInput.addEventListener('change', () => {
+  changed();
+  searchStatus.textContent = '每梭踏板上限已改变，旧候选已失效。';
 });
 
 solveButton.addEventListener('click', () => {
@@ -366,10 +433,12 @@ solveButton.addEventListener('click', () => {
   const maxNodes = Number(document.querySelector('#node-budget').value);
   const maxShafts = shaftLimitInput.value === '' ? null : Number(shaftLimitInput.value);
   const threading = activeThreading();
+  const choices = activeTreadleChoices();
+  const rowPatterns = choices === null ? null : choices.map(choice => choice.cells);
   const shaftHint = maxShafts === null ? '' : `；综片上限 ${maxShafts}`;
   const threadingHint = threading === null ? '；自由重穿' : `；保留 ${countShaftGroups(threading)} 组导入同综关系`;
   searchStatus.textContent = `搜索至多 ${maxNodes.toLocaleString('zh-CN')} 个节点${shaftHint}${threadingHint}；页面仍可编辑。若图样或设置在搜索期间改变，本次结果会丢弃。`;
-  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts, threading });
+  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts, threading, rowPatterns });
 });
 worker.addEventListener('message', event => {
   if (!pendingSearch || event.data.id !== pendingSearch.id) return;
@@ -426,14 +495,15 @@ document.querySelector('#export-svg').addEventListener('click', () => {
 document.querySelector('#export-wif').addEventListener('click', () => {
   try {
     const threading = activeThreading();
-    const wif = renderWeavingWif(draft, { threading });
+    const fixedTieup = activeFixedTieup();
+    const wif = renderWeavingWif(draft, { threading, fixedTieup, maxPresses: Number(maxPressesInput.value) });
     const url = URL.createObjectURL(new Blob([wif], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'floatkeeper-drawdown.wif';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-    searchStatus.textContent = `已导出当前组织图的 WIF 1.1（${threading === null ? '自由重穿' : '保留导入穿综分组与同综关系'}）；仅含直接系综表示，不含锁格、浮长目标、最优性声明或物理制造认证。`;
+    searchStatus.textContent = `已导出当前组织图的 WIF 1.1（${fixedTieup !== null ? '保留源系综、源编号与升／沉综语义' : threading === null ? '自由重穿' : '保留导入同综关系，直接系综'}）；不含锁格、浮长目标、最优性声明或物理制造认证。`;
   } catch (error) {
     searchStatus.textContent = `WIF 导出失败：${error.message}`;
   }
@@ -444,6 +514,56 @@ exportOriginalButton.addEventListener('click', () => {
   catch (error) { searchStatus.textContent = `原稿导出失败：${error.message}`; }
 });
 document.querySelector('#load-design').addEventListener('click', () => fileInput.click());
+function installImport(candidate, wifImport) {
+  const clean = validateDraft(candidate);
+  const analysis = analyzeDraft(clean);
+  const candidateWeaving = wifImport === null ? null : {
+    columns: clean.columns, rows: clean.rows, threading: [...wifImport.threading],
+    fixedTieup: wifImport.fixedTieup === null ? null : structuredClone(wifImport.fixedTieup)
+  };
+  draft = clean;
+  importedWeaving = candidateWeaving;
+  keepThreadingInput.checked = importedWeaving !== null;
+  keepTieupInput.checked = false;
+  widthInput.value = String(draft.columns);
+  heightInput.value = String(draft.rows);
+  populateFloatOptions();
+  populateShaftOptions();
+  focusedIndex = 0;
+  changed();
+  const importedMessage = wifImport !== null
+    ? `WIF ${clean.columns} 经 × ${clean.rows} 梭已导入，默认保留同综关系；原系综须另外勾选。颜色与材料不属于当前模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
+    : 'JSON 图样完整导入；源文件未更改。';
+  searchStatus.textContent = analysis.violationCount
+    ? `${importedMessage} 发现 ${analysis.violationCount} 个浮长窗口违例。`
+    : `${importedMessage} 织纹已满足当前浮长目标。`;
+  searchMetrics.replaceChildren();
+  if (wifImport?.warnings.length) {
+    const warning = document.createElement('span');
+    warning.textContent = wifImport.warnings.join('；');
+    searchMetrics.append(warning);
+  }
+}
+
+document.querySelector('#load-tieup-demo').addEventListener('click', () => {
+  const source = [
+    '[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=true', 'WARP=true', 'WEFT=true',
+    'THREADING=true', 'TIEUP=true', 'TREADLING=true',
+    '[WEAVING]', 'Shafts=6', 'Treadles=3', 'Rising Shed=true',
+    '[WARP]', 'Threads=6', '[WEFT]', 'Threads=6',
+    '[THREADING]', '1=1', '2=3', '3=5', '4=2', '5=4', '6=6',
+    '[TIEUP]', '1=1,2', '2=3,4', '3=5,6',
+    '[TREADLING]', '1=1,2', '2=1,2', '3=1,3', '4=1,3', '5=2,3', '6=2,3'
+  ].join(String.fromCharCode(10));
+  const imported = parseWeavingWif(source, { maxFloat: 2 });
+  shaftLimitInput.value = '';
+  maxPressesInput.value = '2';
+  installImport(imported.draft, imported);
+  keepTieupInput.checked = true;
+  changed();
+  searchStatus.textContent = '已载入本地构造的 6 经 × 6 梭示例：3 块踏板的绑法固定，F=2、无锁格与综片上限。可比较每梭 1 块／2 块的最少改格数；示例不是实织记录。';
+});
+
 fileInput.addEventListener('change', async () => {
   const generation = ++importGeneration;
   const selectedRevision = revision;
@@ -466,32 +586,7 @@ fileInput.addEventListener('change', async () => {
     const wifImport = importedFromWif
       ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat }) : null;
     const candidate = validateDraft(wifImport?.draft ?? JSON.parse(sourceText));
-    const analysis = analyzeDraft(candidate);
-    const candidateWeaving = wifImport === null ? null : {
-      columns: candidate.columns, rows: candidate.rows, threading: [...wifImport.threading]
-    };
-    draft = structuredClone(candidate);
-    importedWeaving = candidateWeaving;
-    keepThreadingInput.disabled = importedWeaving === null;
-    keepThreadingInput.checked = importedWeaving !== null;
-    widthInput.value = String(draft.columns);
-    heightInput.value = String(draft.rows);
-    populateFloatOptions();
-    populateShaftOptions();
-    focusedIndex = 0;
-    changed();
-    const importedMessage = importedFromWif
-      ? `WIF ${candidate.columns} 经 × ${candidate.rows} 梭已导入，默认保留同综关系；颜色和原织机参数不属于当前二值交点模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
-      : 'JSON 图样完整导入；源文件未更改。';
-    searchStatus.textContent = analysis.violationCount
-      ? `${importedMessage} 发现 ${analysis.violationCount} 个浮长窗口违例，可限制综片后最小改动。`
-      : `${importedMessage} 织纹已满足当前浮长目标。`;
-    searchMetrics.replaceChildren();
-    if (wifImport?.warnings.length) {
-      const warning = document.createElement('span');
-      warning.textContent = wifImport.warnings.join('；');
-      searchMetrics.append(warning);
-    }
+    installImport(candidate, wifImport);
   } catch (error) {
     if (generation !== importGeneration) return;
     searchStatus.textContent = `导入失败，原图完整保留：${error.message}`;

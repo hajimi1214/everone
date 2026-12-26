@@ -242,8 +242,32 @@ function fixedCrossingGroups(threading, columns, rows) {
     [...groupedColumns.values()].map(group => group.map(column => row * columns + column))).flat();
 }
 
-function propagate(assignments, original, clauses, fixedGroups) {
+function inspectRowDomains(assignments, original, rowPatterns, columns) {
+  if (rowPatterns === null) return { conflict: false, domains: null, bound: 0 };
+  const domains = [];
+  let bound = 0;
+  for (let start = 0; start < assignments.length; start += columns) {
+    const patterns = rowPatterns.filter(pattern => pattern.every((value, column) =>
+      assignments[start + column] === -1 || assignments[start + column] === value));
+    if (patterns.length === 0) return { conflict: true };
+    let cheapest = null;
+    let minimumCost = Infinity;
+    for (const pattern of patterns) {
+      const cost = pattern.reduce((sum, value, column) => sum + Number(value !== original[start + column]), 0);
+      if (cost < minimumCost) {
+        minimumCost = cost;
+        cheapest = pattern;
+      }
+    }
+    bound += minimumCost;
+    domains.push({ patterns, cheapest });
+  }
+  return { conflict: false, domains, bound };
+}
+
+function propagate(assignments, original, clauses, fixedGroups, rowPatterns, columns) {
   while (true) {
+    let changed = false;
     if (fixedGroups !== null) {
       for (const group of fixedGroups) {
         let value = -1;
@@ -252,31 +276,69 @@ function propagate(assignments, original, clauses, fixedGroups) {
           if (value !== -1 && value !== assignments[index]) return { conflict: true };
           value = assignments[index];
         }
-        if (value !== -1) for (const index of group) assignments[index] = value;
+        if (value !== -1) for (const index of group) {
+          if (assignments[index] === -1) changed = true;
+          assignments[index] = value;
+        }
       }
     }
+    const rowInspection = inspectRowDomains(assignments, original, rowPatterns, columns);
+    if (rowInspection.conflict) return rowInspection;
+    if (rowInspection.domains !== null) {
+      rowInspection.domains.forEach(({ patterns }, row) => {
+        for (let column = 0; column < columns; column += 1) {
+          const index = row * columns + column;
+          if (assignments[index] !== -1) continue;
+          const value = patterns[0][column];
+          if (patterns.every(pattern => pattern[column] === value)) {
+            assignments[index] = value;
+            changed = true;
+          }
+        }
+      });
+    }
     const inspection = inspectAssignments(assignments, original, clauses);
-    if (inspection.conflict || inspection.unit === null) return inspection;
-    assignments[inspection.unit.index] = inspection.unit.value;
+    if (inspection.conflict) return inspection;
+    if (inspection.unit !== null) {
+      assignments[inspection.unit.index] = inspection.unit.value;
+    } else if (!changed) {
+      return { ...inspection, rowDomains: rowInspection.domains, rowBound: rowInspection.bound };
+    }
   }
 }
 
-function lowerBound(assignments, original, clauses) {
+function lowerBound(assignments, original, clauses, rowPatterns, columns) {
   const inspection = inspectAssignments(assignments, original, clauses);
   const cost = assignedCost(assignments, original);
-  if (inspection.conflict || inspection.unit !== null) return cost;
-  return inspection.unit === null ? cost + inspection.packingBound : cost;
+  const rowInspection = inspectRowDomains(assignments, original, rowPatterns, columns);
+  const clauseBound = inspection.conflict || inspection.unit !== null ? cost : cost + inspection.packingBound;
+  return Math.max(clauseBound, rowInspection.conflict ? cost : rowInspection.bound);
+}
+
+function validateRowPatterns(input, columns) {
+  if (input === null) return null;
+  if (!Array.isArray(input) || input.length > 256) {
+    throw new TypeError('rowPatterns 必须为 null 或至多包含 256 行的普通稠密数组。');
+  }
+  const patterns = readDenseArray(input, input.length, 'rowPatterns', (pattern, row) =>
+    readDenseArray(pattern, columns, `rowPatterns 第 ${row} 行`, (value, column) => {
+      if (value !== 0 && value !== 1) {
+        throw new TypeError(`rowPatterns 第 ${row} 行第 ${column} 项必须为 0 或 1。`);
+      }
+      return value;
+    }));
+  return [...new Map(patterns.map(pattern => [pattern.join(''), pattern])).values()];
 }
 
 function normalizeOptions(options, columns) {
-  if (options === undefined) return { maxNodes: defaultNodeLimit, maxShafts: null, threading: null };
+  if (options === undefined) return { maxNodes: defaultNodeLimit, maxShafts: null, threading: null, rowPatterns: null };
   if (options === null || typeof options !== 'object' || Array.isArray(options)
     || Object.getPrototypeOf(options) !== Object.prototype) {
     throw new TypeError('求解选项必须是普通对象。');
   }
   const keys = Reflect.ownKeys(options);
-  if (keys.some((key) => !['maxNodes', 'maxShafts', 'threading'].includes(key))) {
-    throw new TypeError('求解选项只能包含 maxNodes、maxShafts 和 threading。');
+  if (keys.some((key) => !['maxNodes', 'maxShafts', 'threading', 'rowPatterns'].includes(key))) {
+    throw new TypeError('求解选项只能包含 maxNodes、maxShafts、threading 和 rowPatterns。');
   }
   for (const key of keys) {
     const descriptor = Object.getOwnPropertyDescriptor(options, key);
@@ -293,7 +355,8 @@ function normalizeOptions(options, columns) {
     throw new RangeError('maxShafts 必须是 null 或 1 至 columns 的安全整数。');
   }
   const threading = validateThreading(Object.hasOwn(options, 'threading') ? options.threading : null, columns);
-  return { maxNodes, maxShafts, threading };
+  const rowPatterns = validateRowPatterns(Object.hasOwn(options, 'rowPatterns') ? options.rowPatterns : null, columns);
+  return { maxNodes, maxShafts, threading, rowPatterns };
 }
 
 function makeResult(status, cells, original, upperBound, lower, nodes, exhausted, maxShafts, threading, reason = null) {
@@ -366,9 +429,15 @@ function shaftCapacityImpossible(assignments, columns, rows, maxShafts) {
 
 export function solveDraft(input, options) {
   const draft = validateDraft(input);
-  const { maxNodes, maxShafts, threading } = normalizeOptions(options, draft.columns);
+  const { maxNodes, maxShafts, threading, rowPatterns } = normalizeOptions(options, draft.columns);
   const original = draft.cells;
   const fixedGroups = fixedCrossingGroups(threading, draft.columns, draft.rows);
+  const allowedPatterns = rowPatterns === null || threading === null ? rowPatterns
+    : rowPatterns.filter(pattern => pattern.every((value, column) =>
+      value === pattern[threading.indexOf(threading[column])]));
+  if (allowedPatterns !== null && allowedPatterns.length === 0) {
+    return makeResult('infeasible', null, original, null, null, 0, true, maxShafts, threading);
+  }
   const fixedCompatible = fixedGroups === null
     || fixedGroups.every(group => group.every(index => original[index] === original[group[0]]));
   if (threading !== null && maxShafts !== null && Math.max(...threading) > maxShafts) {
@@ -386,6 +455,9 @@ export function solveDraft(input, options) {
   }
   if (analyzeDraft(draft).valid
     && fixedCompatible
+    && (allowedPatterns === null || Array.from({ length: draft.rows }, (_unused, row) =>
+      allowedPatterns.some(pattern => pattern.every((value, column) =>
+        value === original[row * draft.columns + column]))).every(Boolean))
     && (maxShafts === null || countWarpHistories(original, draft.columns, draft.rows) <= maxShafts)) {
     return makeResult('optimal', original, original, 0, 0, 0, true, maxShafts, threading);
   }
@@ -401,15 +473,17 @@ export function solveDraft(input, options) {
   while (stack.length > 0 && nodes < maxNodes) {
     const current = stack.pop().assignments;
     nodes += 1;
-    const inspection = propagate(current, original, clauses, fixedGroups);
+    const inspection = propagate(current, original, clauses, fixedGroups, allowedPatterns, draft.columns);
     if (inspection.conflict) continue;
     if (maxShafts !== null && shaftCapacityImpossible(current, draft.columns, draft.rows, maxShafts)) continue;
     const cost = assignedCost(current, original);
-    const bound = cost + inspection.packingBound;
+    const bound = Math.max(cost + inspection.packingBound, inspection.rowBound);
     if (incumbent !== null && bound >= incumbent.cost) continue;
     if (inspection.branchClause === null) {
       const cells = new Int8Array(current);
-      if (fixedGroups !== null) {
+      if (inspection.rowDomains !== null) {
+        inspection.rowDomains.forEach(({ cheapest }, row) => cells.set(cheapest, row * draft.columns));
+      } else if (fixedGroups !== null) {
         for (const group of fixedGroups) {
           if (cells[group[0]] !== -1) continue;
           const ones = group.reduce((sum, index) => sum + original[index], 0);
@@ -454,7 +528,8 @@ export function solveDraft(input, options) {
   if (exhausted) return makeResult('optimal', incumbent.cells, original, incumbent.cost, incumbent.cost, nodes, true, maxShafts, threading);
   let frontierBound = Infinity;
   for (const state of stack) {
-    frontierBound = Math.min(frontierBound, lowerBound(state.assignments, original, clauses));
+    frontierBound = Math.min(frontierBound,
+      lowerBound(state.assignments, original, clauses, allowedPatterns, draft.columns));
   }
   const provenLowerBound = incumbent === null ? frontierBound : Math.min(incumbent.cost, frontierBound);
   if (incumbent !== null) return makeResult('bounded', incumbent.cells, original, incumbent.cost, provenLowerBound, nodes, false, maxShafts, threading);

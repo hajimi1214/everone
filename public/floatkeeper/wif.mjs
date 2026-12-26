@@ -123,9 +123,10 @@ export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
       throw new TypeError(`经线 ${column} 必须明确穿过且只穿过一片综；本页不猜测空穿或多重穿综。`);
     }
   }
-  const warnings = ['只导入交织关系；原文件的颜色、尺寸、穿综／踏板编号与其他元数据不会保留为编辑约束。'];
+  const warnings = ['导入交织关系及可用的原穿综／系综；原文件的颜色、尺寸与其他机器元数据不会保留。'];
   let direct = null;
   let viaTieup = null;
+  let sourceTies = null;
   if (enabled.has('LIFTPLAN')) {
     const liftplan = entries(required('LIFTPLAN'), rows, shafts, '[LIFTPLAN]', true);
     if (liftplan.size < rows) warnings.push('缺失的 LIFTPLAN 梭号按 WIF 的零默认值保留为空提升梭，不删除行。');
@@ -146,6 +147,7 @@ export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
     }
     if (treadling.size < rows) warnings.push('缺失的 TREADLING 梭号按 WIF 的零默认值保留为空提升梭，不删除行。');
     viaTieup = reconstruct(threading, liftplan, columns, rows, risingShed);
+    sourceTies = Array.from({ length: treadles }, (_, index) => [...(tieup.get(index + 1) ?? [])]);
   }
   if (direct === null && viaTieup === null) {
     throw new TypeError('WIF 需要 LIFTPLAN，或同时启用 TIEUP 与 TREADLING。');
@@ -156,13 +158,15 @@ export function parseWeavingWif(text, { maxFloat = 2 } = {}) {
   const sourceThreading = Array.from({ length: columns }, (_, column) => threading.get(column + 1)[0]);
   const compactThreading = validateThreading(sourceThreading, columns);
   if (sourceThreading.some((shaft, index) => shaft !== compactThreading[index])) {
-    warnings.push('外来 WIF 综片编号已按穿综列首次出现顺序压紧重编号；经线共用哪组综片的关系没有改变。');
+    warnings.push('编辑穿综编号已按经线列首次出现顺序压紧重编号；共综关系不变，可用的原系综另存原始编号。');
   }
   const effectiveFloat = Math.min(maxFloat, columns - 1, rows - 1);
   if (effectiveFloat !== maxFloat) warnings.push(`新尺寸的浮长目标已明确调至 ${effectiveFloat} 格。`);
   const draft = validateDraft({ schemaVersion: 1, columns, rows, maxFloat: effectiveFloat,
     cells: direct ?? viaTieup, locked: Array(columns * rows).fill(false) });
-  return { draft, threading: compactThreading,
+  const fixedTieup = sourceTies === null ? null
+    : { shafts, risingShed, threading: [...sourceThreading], ties: sourceTies };
+  return { draft, threading: compactThreading, fixedTieup,
     source: { format: 'WIF 1.1', shafts, treadles, risingShed,
     representation: direct !== null && viaTieup !== null ? 'both' : direct !== null ? 'liftplan' : 'tieup' }, warnings };
 }

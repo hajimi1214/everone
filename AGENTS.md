@@ -12,6 +12,8 @@ Floatkeeper also imports bounded WIF 1.1 into binary interlacements: explicit ri
 
 An optional fixed-threading mode defaults on after WIF import and preserves imported same-shaft memberships (canonical numbering, not the original physical frame labels); each pick/shaft group is an equality constraint. Free rethreading remains separate. Consecutive `F+1` same-shaft ends give a direct unsatisfiable witness. Fixed WIF export rejects a grid that violates its requested membership rather than regrouping it silently.
 
+For WIF files with `[TIEUP]` and `[TREADLING]`, a separate opt-in keeps the raw source treadles, threading IDs, shaft IDs and rising/sinking orientation fixed. The worker searches all supplied source treadle singles/pairs as an exact per-pick row domain while also enforcing both periodic float directions, cell locks and optional shaft caps; only Hamming edits are minimized. This is a small joint-constraint experiment, not a new skeleton-tie-up reducer, and not a loom safety, ergonomics or makeability claim.
+
 **共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
 
 **下游 / Downstream** at public/downstream/index.html is a local, finite river-and-handoff instrument (docs/DOWNSTREAM.md). A serialized JSON file carries edits between people; nothing invents shared sessions or participant identities. Water/sand ledgers are exact only in the stated integer-grid rules, not physical river predictions.
