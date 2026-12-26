@@ -82,7 +82,12 @@ function bruteAnalyze(cells, columns, rows, maxFloat) {
   };
 }
 
-function bruteMinimum(draft) {
+function bruteShaftCount(cells, columns, rows) {
+  return new Set(Array.from({ length: columns }, (_unused, column) =>
+    Array.from({ length: rows }, (_unused, row) => cells[row * columns + column]).join(''))).size;
+}
+
+function bruteMinimum(draft, maxShafts = null) {
   const free = draft.locked.flatMap((isLocked, index) => isLocked ? [] : [index]);
   assert.ok(free.length <= 16);
   let minimum = Infinity;
@@ -90,7 +95,8 @@ function bruteMinimum(draft) {
   for (let mask = 0; mask < 2 ** free.length; mask += 1) {
     const cells = [...draft.cells];
     for (let bit = 0; bit < free.length; bit += 1) cells[free[bit]] = (mask >> bit) & 1;
-    if (!bruteAnalyze(cells, draft.columns, draft.rows, draft.maxFloat).valid) continue;
+    if (!bruteAnalyze(cells, draft.columns, draft.rows, draft.maxFloat).valid
+      || maxShafts !== null && bruteShaftCount(cells, draft.columns, draft.rows) > maxShafts) continue;
     const changes = cells.reduce((count, value, index) => count + Number(value !== draft.cells[index]), 0);
     if (changes < minimum) {
       minimum = changes;
@@ -218,7 +224,7 @@ test('seeded 4×4 cases match independent exhaustive analysis and minimum locked
   let seed = 0x51f10a7;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
   for (let trial = 0; trial < 12; trial += 1) {
-    const cells = Array.from({ length: 16 }, () => random() & 1);
+    const cells = Array.from({ length: 16 }, () => random() >>> 31);
     const order = Array.from({ length: 16 }, (_unused, index) => index);
     for (let index = order.length - 1; index > 0; index -= 1) {
       const swap = random() % (index + 1);
@@ -252,6 +258,58 @@ test('seeded 4×4 cases match independent exhaustive analysis and minimum locked
   }
 });
 
+test('an independent shaft cap creates a distinct exact repair objective', () => {
+  const draft = makeDraft({ maxFloat: 3, cells: [
+    ...[1, 1, 0, 1],
+    ...[1, 0, 1, 0],
+    ...[0, 1, 0, 1],
+    ...[1, 0, 1, 0]
+  ] });
+  draft.locked.fill(true);
+  draft.locked[0] = false;
+  const original = solveDraft(draft);
+  assert.equal(original.status, 'optimal');
+  assert.equal(original.upperBound, 0);
+  assert.equal(bruteShaftCount(original.cells, 4, 4), 3);
+  const capped = solveDraft(draft, { maxShafts: 2 });
+  assert.equal(capped.status, 'optimal');
+  assert.equal(capped.maxShafts, 2);
+  assert.equal(capped.upperBound, 1);
+  assert.equal(capped.lowerBound, 1);
+  assert.deepEqual(capped.changes, [0]);
+  assert.equal(bruteShaftCount(capped.cells, 4, 4), 2);
+  assert.equal(analyzeDraft({ ...draft, cells: capped.cells }).valid, true);
+  const impossible = solveDraft(draft, { maxShafts: 1 });
+  assert.equal(impossible.status, 'infeasible');
+  assert.equal(impossible.maxShafts, 1);
+});
+
+test('bounded binary search under a shaft cap matches independent 4×4 completion enumeration', () => {
+  let seed = 0xa5ec2519;
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+  for (let trial = 0; trial < 8; trial += 1) {
+    const cells = Array.from({ length: 16 }, () => random() >>> 31);
+    const locked = Array.from({ length: 16 }, () => random() >>> 30 !== 0);
+    const draft = makeDraft({ maxFloat: 1 + trial % 3, cells, locked });
+    for (const maxShafts of [1, 2, 3, 4]) {
+      const oracle = bruteMinimum(draft, maxShafts);
+      const result = solveDraft(draft, { maxNodes: 250000, maxShafts });
+      if (oracle.minimum === null) {
+        assert.equal(result.status, 'infeasible', `trial ${trial}, limit ${maxShafts}`);
+      } else {
+        assert.equal(result.status, 'optimal', `trial ${trial}, limit ${maxShafts}`);
+        assert.equal(result.upperBound, oracle.minimum, `upper trial ${trial}, limit ${maxShafts}`);
+        assert.equal(result.lowerBound, oracle.minimum, `lower trial ${trial}, limit ${maxShafts}`);
+        assert.ok(analyzeDraft({ ...draft, cells: result.cells }).valid);
+        assert.ok(bruteShaftCount(result.cells, 4, 4) <= maxShafts);
+        for (let index = 0; index < locked.length; index += 1) {
+          if (locked[index]) assert.equal(result.cells[index], cells[index]);
+        }
+      }
+    }
+  }
+});
+
 test('the 12×10 starter reaches its globally optimal 37-edit weave within the advertised budget', () => {
   const draft = makeStarterDraft();
   const result = solveDraft(draft, { maxNodes: 240000 });
@@ -262,6 +320,21 @@ test('the 12×10 starter reaches its globally optimal 37-edit weave within the a
   assert.equal(analyzeDraft({ ...draft, cells: result.cells }).valid, true);
   for (let index = 0; index < draft.locked.length; index += 1) {
     if (draft.locked[index]) assert.equal(result.cells[index], draft.cells[index], `locked cell ${index}`);
+  }
+});
+
+test('shaft caps trade thread edits for capacity, with exact frontier-closed minima', () => {
+  const draft = makeStarterDraft();
+  const expected = new Map([[2, 55], [3, 47], [4, 39], [5, 39], [6, 37]]);
+  for (const [maxShafts, changes] of expected) {
+    const result = solveDraft(draft, { maxNodes: 240000, maxShafts });
+    assert.equal(result.status, 'optimal', `shaft cap ${maxShafts}`);
+    assert.equal(result.maxShafts, maxShafts);
+    assert.equal(result.upperBound, changes, `upper shaft cap ${maxShafts}`);
+    assert.equal(result.lowerBound, changes, `lower shaft cap ${maxShafts}`);
+    assert.equal(result.changes.length, changes);
+    assert.ok(bruteShaftCount(result.cells, draft.columns, draft.rows) <= maxShafts);
+    assert.equal(analyzeDraft({ ...draft, cells: result.cells }).valid, true);
   }
 });
 
@@ -281,7 +354,8 @@ test('validation rejects malformed and sparse binary drafts and invalid node bud
     { ...valid, locked: valid.locked.slice(1) },
     { ...valid, columns: 3 }, { ...valid, rows: 17 }
   ]) assert.throws(() => validateDraft(draft));
-  for (const options of [null, [], { maxNodes: -1 }, { maxNodes: 1.5 }, { maxNodes: 1000001 }, { unknown: 1 }]) {
+  for (const options of [null, [], { maxNodes: -1 }, { maxNodes: 1.5 }, { maxNodes: 1000001 },
+    { maxShafts: 0 }, { maxShafts: 16 }, { maxShafts: 1.5 }, { unknown: 1 }]) {
     assert.throws(() => solveDraft(valid, options));
   }
 });

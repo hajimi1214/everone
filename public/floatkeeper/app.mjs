@@ -1,10 +1,12 @@
 import { analyzeDraft, surfaceInterlacement, validateDraft } from './engine.mjs';
 import { renderPatternSvg } from './export.mjs';
+import { deriveShaftPlan, renderWeavingWif } from './loom.mjs';
 
 const grid = document.querySelector('#loom');
 const widthInput = document.querySelector('#columns');
 const heightInput = document.querySelector('#rows');
 const floatInput = document.querySelector('#max-float');
+const shaftLimitInput = document.querySelector('#max-shafts');
 const lockMode = document.querySelector('#lock-mode');
 const paintMode = document.querySelector('#paint-mode');
 const solveButton = document.querySelector('#solve');
@@ -115,6 +117,26 @@ function render() {
   document.querySelector('#change-count').textContent = solution ? String(solution.changes.length) : '—';
   document.querySelector('#row-run').textContent = analysis.maxRowRun === null ? '未封顶' : `${analysis.maxRowRun} 格`;
   document.querySelector('#column-run').textContent = analysis.maxColumnRun === null ? '未封顶' : `${analysis.maxColumnRun} 格`;
+  const shaftPlan = deriveShaftPlan(draft);
+  document.querySelector('#shaft-count').textContent = String(shaftPlan.shafts);
+  const nextShafts = solution ? deriveShaftPlan({ ...draft, cells: solution.cells }).shafts : null;
+  document.querySelector('#wif-compat-note').textContent = draft.cells.some((value, index) =>
+    value === 0 && draft.cells.slice(Math.floor(index / draft.columns) * draft.columns,
+      (Math.floor(index / draft.columns) + 1) * draft.columns).every((candidate) => candidate === 0))
+    ? '当前稿有全纬下穿空梭；WIF 导出将追加一片未穿经的空综，保留每一梭而不使用 treadle=0 哨兵。'
+    : '当前稿每梭都有提升综片；导出的 WIF 只含已显示的独立提升序列。';
+  document.querySelector('#shaft-summary').textContent = nextShafts === null
+    ? `当前组织图需要至少 ${shaftPlan.shafts} 片独立提升综片。左边第一列是经线 1；最上面一行是第 1 梭。`
+    : `当前需要 ${shaftPlan.shafts} 片独立综片；这次修补候选需要 ${nextShafts} 片。改动更少的交点，不一定适配综片更少的机构。`;
+  const groups = document.querySelector('#shaft-groups');
+  groups.replaceChildren();
+  shaftPlan.shaftColumns.forEach((columns, index) => {
+    const item = document.createElement('p');
+    const label = document.createElement('strong');
+    label.textContent = `综 ${index + 1}`;
+    item.append(label, document.createTextNode(` ← 经线 ${columns.join('、')}`));
+    groups.append(item);
+  });
   const status = document.querySelector('#weave-status');
   status.classList.toggle('warning', Boolean(analysis.violationCount));
   status.textContent = analysis.error
@@ -149,6 +171,22 @@ function populateFloatOptions() {
   floatInput.value = String(draft.maxFloat);
 }
 
+function populateShaftOptions() {
+  const previous = shaftLimitInput.value;
+  shaftLimitInput.replaceChildren();
+  const unrestricted = document.createElement('option');
+  unrestricted.value = '';
+  unrestricted.textContent = '不设上限';
+  shaftLimitInput.append(unrestricted);
+  for (let value = 1; value <= draft.columns; value += 1) {
+    const option = document.createElement('option');
+    option.value = String(value);
+    option.textContent = String(value);
+    shaftLimitInput.append(option);
+  }
+  shaftLimitInput.value = previous && Number(previous) <= draft.columns ? previous : '';
+}
+
 function resizeDraft(columns, rows) {
   const old = draft;
   const cells = [];
@@ -167,6 +205,7 @@ function resizeDraft(columns, rows) {
   widthInput.value = String(columns);
   heightInput.value = String(rows);
   populateFloatOptions();
+  populateShaftOptions();
   changed();
   searchStatus.textContent = '网格尺寸已变；已按相对位置重采样原图，锁定状态随格复制。';
 }
@@ -184,14 +223,18 @@ function reportSearch(result, expectedRevision) {
     return;
   }
   if (result.status === 'infeasible') {
-    searchStatus.textContent = '已穷尽搜索，但在当前锁格条件下没有可行织纹。请解锁部分格子或改变图样。';
+    const reason = result.maxShafts === null ? '浮长或锁格条件无可行织纹'
+      : `在不超过 ${result.maxShafts} 片独立综片时，浮长、锁格与容量不能同时满足`;
+    searchStatus.textContent = `已穷尽搜索：${reason}。如需重试，请解除上限或改变图样。`;
   } else if (result.status === 'unknown') {
-    searchStatus.textContent = '本次节点预算内尚未找到可行方案，也未证明不可能。解锁格子、减少限制或增大搜索预算后再试。';
+    const shaftHint = result.maxShafts === null ? '' : `且最多 ${result.maxShafts} 片综`;
+    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案，也未证明不可能。解锁格子、放宽上限或增加预算后再试。`;
   } else {
     solution = result;
     applyButton.disabled = false;
     const proof = result.status === 'optimal' ? '全局最优已证' : '当前可行，尚非最优证明';
-    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格。绿色边缘标出建议翻转处，可先预览再决定。`;
+    const cap = result.maxShafts === null ? '' : `，最多 ${result.maxShafts} 片综`;
+    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}。绿色边缘标出建议翻转处，可先预览再决定。`;
   }
   searchMetrics.replaceChildren();
   const values = [['结论', result.status], ['已检查节点', result.nodes], ['最少改动上界', result.upperBound ?? '—'], ['全局下界', result.lowerBound ?? '—']];
@@ -209,6 +252,7 @@ populateDimensions();
 widthInput.value = String(draft.columns);
 heightInput.value = String(draft.rows);
 populateFloatOptions();
+populateShaftOptions();
 render();
 
 paintMode.addEventListener('click', () => {
@@ -235,6 +279,7 @@ floatInput.addEventListener('change', () => {
   draft.maxFloat = Number(floatInput.value);
   changed();
 });
+shaftLimitInput.addEventListener('change', changed);
 
 solveButton.addEventListener('click', () => {
   if (pendingSearch) return;
@@ -245,8 +290,11 @@ solveButton.addEventListener('click', () => {
   solveButton.textContent = '正在搜索候选…';
   applyButton.disabled = true;
   searchMetrics.replaceChildren();
-  searchStatus.textContent = `搜索至多 ${Number(document.querySelector('#node-budget').value).toLocaleString('zh-CN')} 个节点；页面仍可编辑。若图样在搜索期间改变，本次结果会丢弃。`;
-  worker.postMessage({ id, draft: structuredClone(draft), maxNodes: Number(document.querySelector('#node-budget').value) });
+  const maxNodes = Number(document.querySelector('#node-budget').value);
+  const maxShafts = shaftLimitInput.value === '' ? null : Number(shaftLimitInput.value);
+  const shaftHint = maxShafts === null ? '' : `；综片上限 ${maxShafts}`;
+  searchStatus.textContent = `搜索至多 ${maxNodes.toLocaleString('zh-CN')} 个节点${shaftHint}；页面仍可编辑。若图样在搜索期间改变，本次结果会丢弃。`;
+  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts });
 });
 worker.addEventListener('message', event => {
   if (!pendingSearch || event.data.id !== pendingSearch.id) return;
@@ -300,6 +348,20 @@ document.querySelector('#export-svg').addEventListener('click', () => {
     searchStatus.textContent = `SVG 导出失败：${error.message}`;
   }
 });
+document.querySelector('#export-wif').addEventListener('click', () => {
+  try {
+    const wif = renderWeavingWif(draft);
+    const url = URL.createObjectURL(new Blob([wif], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'floatkeeper-drawdown.wif';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    searchStatus.textContent = '已导出当前组织图的 WIF 1.1；仅含直接系综表示，不含锁格、浮长目标、最优性声明或物理制造认证。';
+  } catch (error) {
+    searchStatus.textContent = `WIF 导出失败：${error.message}`;
+  }
+});
 exportOriginalButton.addEventListener('click', () => {
   if (!untouchedDraft) return;
   try { download(untouchedDraft, 'floatkeeper-original.json'); }
@@ -321,6 +383,7 @@ fileInput.addEventListener('change', async () => {
     widthInput.value = String(draft.columns);
     heightInput.value = String(draft.rows);
     populateFloatOptions();
+    populateShaftOptions();
     focusedIndex = 0;
     changed();
     searchStatus.textContent = analysis.violationCount
@@ -335,6 +398,7 @@ document.querySelector('#reset').addEventListener('click', () => {
   widthInput.value = String(draft.columns);
   heightInput.value = String(draft.rows);
   populateFloatOptions();
+  populateShaftOptions();
   focusedIndex = 0;
   changed();
   searchStatus.textContent = '恢复本次打开页面时的初始织纹；没有改动已导出的文件。';

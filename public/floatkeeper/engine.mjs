@@ -231,28 +231,34 @@ function lowerBound(assignments, original, clauses) {
   return inspection.unit === null ? cost + inspection.packingBound : cost;
 }
 
-function normalizeOptions(options) {
-  if (options === undefined) return defaultNodeLimit;
+function normalizeOptions(options, columns) {
+  if (options === undefined) return { maxNodes: defaultNodeLimit, maxShafts: null };
   if (options === null || typeof options !== 'object' || Array.isArray(options)
     || Object.getPrototypeOf(options) !== Object.prototype) {
     throw new TypeError('求解选项必须是普通对象。');
   }
   const keys = Reflect.ownKeys(options);
-  if (keys.some((key) => key !== 'maxNodes')) throw new TypeError('求解选项只能包含 maxNodes。');
-  if (Object.hasOwn(options, 'maxNodes')) {
-    const descriptor = Object.getOwnPropertyDescriptor(options, 'maxNodes');
+  if (keys.some((key) => key !== 'maxNodes' && key !== 'maxShafts')) {
+    throw new TypeError('求解选项只能包含 maxNodes 和 maxShafts。');
+  }
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(options, key);
     if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
-      throw new TypeError('maxNodes 必须是可枚举的数据属性，不能使用访问器。');
+      throw new TypeError(key + ' 必须是可枚举的数据属性，不能使用访问器。');
     }
   }
   const maxNodes = Object.hasOwn(options, 'maxNodes') ? options.maxNodes : defaultNodeLimit;
+  const maxShafts = Object.hasOwn(options, 'maxShafts') ? options.maxShafts : null;
   if (!Number.isSafeInteger(maxNodes) || maxNodes < 0 || maxNodes > maximumNodeLimit) {
     throw new RangeError('maxNodes 必须是 0 至 ' + maximumNodeLimit + ' 的安全整数。');
   }
-  return maxNodes;
+  if (maxShafts !== null && (!Number.isSafeInteger(maxShafts) || maxShafts < 1 || maxShafts > columns)) {
+    throw new RangeError('maxShafts 必须是 null 或 1 至 columns 的安全整数。');
+  }
+  return { maxNodes, maxShafts };
 }
 
-function makeResult(status, cells, original, upperBound, lower, nodes, exhausted) {
+function makeResult(status, cells, original, upperBound, lower, nodes, exhausted, maxShafts) {
   const changes = [];
   if (cells !== null) {
     for (let index = 0; index < cells.length; index += 1) {
@@ -260,14 +266,74 @@ function makeResult(status, cells, original, upperBound, lower, nodes, exhausted
     }
   }
   return { status, cells: cells === null ? null : Array.from(cells), changes, upperBound,
-    lowerBound: lower, nodes, exhausted };
+    lowerBound: lower, nodes, exhausted, maxShafts };
+}
+
+function countWarpHistories(cells, columns, rows) {
+  const histories = new Set();
+  for (let column = 0; column < columns; column += 1) {
+    let history = '';
+    for (let row = 0; row < rows; row += 1) history += cells[row * columns + column];
+    histories.add(history);
+  }
+  return histories.size;
+}
+
+function countMask(mask) {
+  let total = 0;
+  while (mask !== 0) {
+    mask &= mask - 1;
+    total += 1;
+  }
+  return total;
+}
+
+function shaftCapacityImpossible(assignments, columns, rows, maxShafts) {
+  if (maxShafts >= columns) return false;
+  if (maxShafts < 2) return true;
+  const incompatible = new Array(columns).fill(0);
+  for (let first = 0; first < columns; first += 1) {
+    for (let second = first + 1; second < columns; second += 1) {
+      let conflict = false;
+      for (let row = 0; row < rows; row += 1) {
+        const firstValue = assignments[row * columns + first];
+        const secondValue = assignments[row * columns + second];
+        if (firstValue !== -1 && secondValue !== -1 && firstValue !== secondValue) {
+          conflict = true;
+          break;
+        }
+      }
+      if (conflict) {
+        incompatible[first] |= 1 << second;
+        incompatible[second] |= 1 << first;
+      }
+    }
+  }
+  let lower = 0;
+  const search = (candidates, size) => {
+    lower = Math.max(lower, size);
+    if (lower > maxShafts || size + countMask(candidates) <= lower) return;
+    while (candidates !== 0) {
+      if (size + countMask(candidates) <= lower) return;
+      const vertexBit = candidates & -candidates;
+      const vertex = 31 - Math.clz32(vertexBit);
+      candidates ^= vertexBit;
+      search(candidates & incompatible[vertex], size + 1);
+      if (lower > maxShafts) return;
+    }
+  };
+  search((1 << columns) - 1, 0);
+  return Math.max(lower, 2) > maxShafts;
 }
 
 export function solveDraft(input, options) {
   const draft = validateDraft(input);
-  const maxNodes = normalizeOptions(options);
+  const { maxNodes, maxShafts } = normalizeOptions(options, draft.columns);
   const original = draft.cells;
-  if (analyzeDraft(draft).valid) return makeResult('optimal', original, original, 0, 0, 0, true);
+  if (analyzeDraft(draft).valid
+    && (maxShafts === null || countWarpHistories(original, draft.columns, draft.rows) <= maxShafts)) {
+    return makeResult('optimal', original, original, 0, 0, 0, true, maxShafts);
+  }
   const clauses = buildClauses(draft);
   const assignments = new Int8Array(original.length);
   assignments.fill(-1);
@@ -282,6 +348,7 @@ export function solveDraft(input, options) {
     nodes += 1;
     const inspection = propagate(current, original, clauses);
     if (inspection.conflict) continue;
+    if (maxShafts !== null && shaftCapacityImpossible(current, draft.columns, draft.rows, maxShafts)) continue;
     const cost = assignedCost(current, original);
     const bound = cost + inspection.packingBound;
     if (incumbent !== null && bound >= incumbent.cost) continue;
@@ -290,7 +357,23 @@ export function solveDraft(input, options) {
       for (let index = 0; index < cells.length; index += 1) {
         if (cells[index] === -1) cells[index] = original[index];
       }
-      incumbent = { cells, cost };
+      if (maxShafts === null || countWarpHistories(cells, draft.columns, draft.rows) <= maxShafts) {
+        incumbent = { cells, cost };
+        continue;
+      }
+      let unassigned = -1;
+      for (let candidate = 0; candidate < current.length; candidate += 1) {
+        if (current[candidate] === -1) {
+          unassigned = candidate;
+          break;
+        }
+      }
+      if (unassigned === -1) continue;
+      const alternateAssignments = new Int8Array(current);
+      alternateAssignments[unassigned] = 1 - original[unassigned];
+      const preferredAssignments = new Int8Array(current);
+      preferredAssignments[unassigned] = original[unassigned];
+      stack.push({ assignments: alternateAssignments }, { assignments: preferredAssignments });
       continue;
     }
     const index = inspection.branchClause.indices[0];
@@ -302,13 +385,13 @@ export function solveDraft(input, options) {
     stack.push({ assignments: alternateAssignments }, { assignments: preferredAssignments });
   }
   const exhausted = stack.length === 0;
-  if (exhausted && incumbent === null) return makeResult('infeasible', null, original, null, null, nodes, true);
-  if (exhausted) return makeResult('optimal', incumbent.cells, original, incumbent.cost, incumbent.cost, nodes, true);
+  if (exhausted && incumbent === null) return makeResult('infeasible', null, original, null, null, nodes, true, maxShafts);
+  if (exhausted) return makeResult('optimal', incumbent.cells, original, incumbent.cost, incumbent.cost, nodes, true, maxShafts);
   let frontierBound = Infinity;
   for (const state of stack) {
     frontierBound = Math.min(frontierBound, lowerBound(state.assignments, original, clauses));
   }
   const provenLowerBound = incumbent === null ? frontierBound : Math.min(incumbent.cost, frontierBound);
-  if (incumbent !== null) return makeResult('bounded', incumbent.cells, original, incumbent.cost, provenLowerBound, nodes, false);
-  return makeResult('unknown', null, original, null, provenLowerBound, nodes, false);
+  if (incumbent !== null) return makeResult('bounded', incumbent.cells, original, incumbent.cost, provenLowerBound, nodes, false, maxShafts);
+  return makeResult('unknown', null, original, null, provenLowerBound, nodes, false, maxShafts);
 }
