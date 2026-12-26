@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LIMITS, projectPoint, validateScene } from '../public/sameview/engine.mjs';
-import { buildProfileDemo, triangulateProfiles } from '../public/sameview/stereo.mjs';
+import { buildProfileDemo, cloneProfileDraft, triangulateProfiles } from '../public/sameview/stereo.mjs';
 
 function fixture() {
   return {
@@ -264,4 +264,47 @@ test('the S-shaped demo and side polyline are feasible, independently reproducib
   source.sidePoints[0].u = 99;
   assert.deepEqual(buildProfileDemo(), saved);
   for (const point of scene.strokes[0].points) assert.ok(Number.isFinite(projectPoint(point, source.baseline).u));
+});
+
+test('editable drafts round-trip without solving, losing mismatches or sharing mutable profile arrays', () => {
+  const profile = buildProfileDemo();
+  const draft = {
+    format: 'everone-sameview-profiles',
+    schemaVersion: 1,
+    baseline: profile.baseline,
+    anchorPoints: profile.anchorPoints,
+    sidePoints: profile.sidePoints.map((point) => ({ ...point, v: point.v + 0.02 }))
+  };
+  const original = structuredClone(draft);
+  const restored = cloneProfileDraft(draft);
+
+  assert.deepEqual(restored, draft);
+  assert.throws(() => triangulateProfiles(restored.anchorPoints, restored.sidePoints, restored.baseline), /端点/);
+  restored.anchorPoints[0].u = 99;
+  restored.sidePoints[0].v = 99;
+  assert.deepEqual(draft, original);
+  assert.equal(buildProfileDemo().anchorPoints[0].u, original.anchorPoints[0].u);
+});
+
+test('draft import rejects late invalid data and preserves caller input', () => {
+  const valid = { format: 'everone-sameview-profiles', schemaVersion: 1, ...buildProfileDemo() };
+  const badPoint = structuredClone(valid);
+  badPoint.sidePoints.at(-1).u = Infinity;
+  const sparse = structuredClone(valid);
+  sparse.sidePoints = Array(3);
+  sparse.sidePoints[0] = { u: 0, v: -1 };
+  sparse.sidePoints[2] = { u: 0, v: 1 };
+  const invalid = [
+    null, [], {}, { ...valid, format: 'other' }, { ...valid, schemaVersion: 2 },
+    { ...valid, baseline: 0 }, { ...valid, baseline: Infinity }, { ...valid, baseline: LIMITS.maximumBaseline + 1 },
+    { ...valid, anchorPoints: [{ u: 0, v: 0 }] }, { ...valid, anchorPoints: Array(257).fill({ u: 0, v: 0 }) },
+    { ...valid, anchorPoints: [{ u: 0, v: -1 }, { u: 3.01, v: 1 }] },
+    badPoint, sparse
+  ];
+
+  for (const draft of invalid) {
+    const original = structuredClone(draft);
+    assert.throws(() => cloneProfileDraft(draft));
+    assert.deepEqual(draft, original);
+  }
 });

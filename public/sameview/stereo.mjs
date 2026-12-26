@@ -4,6 +4,39 @@ const maximumProfilePoints = 256;
 const endpointTolerance = 1e-8;
 const depthBoundaryRelativeTolerance = 8 * Number.EPSILON;
 
+export function cloneProfileDraft(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || input.format !== 'everone-sameview-profiles' || input.schemaVersion !== 1) {
+    throw new TypeError('文件必须是版本 1 的同景双图草稿。');
+  }
+  if (!Number.isFinite(input.baseline) || input.baseline <= 0 || input.baseline > LIMITS.maximumBaseline) {
+    throw new RangeError('草稿基线必须大于 0 且不超过 ' + LIMITS.maximumBaseline + '。');
+  }
+  const copyPoints = (points, label) => {
+    if (!Array.isArray(points) || points.length < 2 || points.length > maximumProfilePoints) {
+      throw new TypeError(label + '必须包含 2 到 ' + maximumProfilePoints + ' 个投影点。');
+    }
+    return Array.from({ length: points.length }, (_unused, index) => {
+      const point = Object.hasOwn(points, index) ? points[index] : null;
+      if (!point || typeof point !== 'object' || Array.isArray(point)
+        || !Number.isFinite(point.u) || !Number.isFinite(point.v)) {
+        throw new TypeError(label + '第 ' + (index + 1) + ' 个点的 u、v 必须是有限数值，不能缺失。');
+      }
+      if (Math.abs(point.u) > LIMITS.coordinate || Math.abs(point.v) > LIMITS.coordinate) {
+        throw new RangeError(label + '第 ' + (index + 1) + ' 个点超出坐标范围：|u|、|v| 均不能超过 ' + LIMITS.coordinate + '。');
+      }
+      return { u: point.u, v: point.v };
+    });
+  };
+  return {
+    format: 'everone-sameview-profiles',
+    schemaVersion: 1,
+    baseline: input.baseline,
+    anchorPoints: copyPoints(input.anchorPoints, '前视折线'),
+    sidePoints: copyPoints(input.sidePoints, '侧视折线')
+  };
+}
+
 function normalizeProfile(source, label) {
   if (!Array.isArray(source) || source.length < 2 || source.length > maximumProfilePoints) {
     throw new TypeError(label + '必须包含 2 到 ' + maximumProfilePoints + ' 个投影点。');

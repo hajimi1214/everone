@@ -2,11 +2,23 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
-## 同景 / Same View — 正面不动，侧移时谁躲在后面？
+## 同景 / Same View — 两张线图，能是同一条空间线吗？
 
 [打开同景](https://hajimi1214.github.io/everone/sameview/index.html) · [投影模型、先例与边界](docs/SAMEVIEW.md)
 
 分别编辑锚定和侧移视图的空间轮廓，直接反求可能的线框深度。算法归并两幅折线的所有高度断点，并验证完整线段的深度范围，不只检查手绘顶点。可把结果放入双相机台或导出 OBJ 折线；不是照片重建、曲面模型或可制造物体。
+
+## 同物异序 / Same Object, Different Order — 三句话，能排成两种展签吗？
+
+[打开同物异序](https://hajimi1214.github.io/everone/sameorder/index.html) · [参与式展签与比较边界](docs/SAMEORDER.md)
+
+三种匿名声音，始终使用同样三句原文。只移动右侧的阅读次序，再看第一句话是否改变下一句的预期。它不是投票或共识系统；展览文字不存服务器，关闭页面即清空，可显式导出本机 JSON。
+
+## 借因 / Borrowed Cause — 旁边那次相接，会改变你对上排的判断吗？
+
+[打开借因](https://hajimi1214.github.io/everone/borrowedcause/index.html) · [原始研究与改编边界](docs/BORROWEDCAUSE.md)
+
+一对圆在上排完整重叠时交接运动。你可以隐藏或错开下排的相接事件，比较上排是否仍像撞击。不记录判断；帧时间以浏览器动画回调为准，不是显示器或人眼的实测时间。
 
 ## 同瓶 / Same Bottle — 一瓶海水，三种标记看见什么？
 

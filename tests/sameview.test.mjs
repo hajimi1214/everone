@@ -75,13 +75,17 @@ test('page keeps the experiment local and states projection versus reconstructio
   const page = await readFile(new URL('../public/sameview/index.html', import.meta.url), 'utf8');
   const app = await readFile(new URL('../public/sameview/app.mjs', import.meta.url), 'utf8');
   const studio = await readFile(new URL('../public/sameview/studio.mjs', import.meta.url), 'utf8');
+  const stereo = await readFile(new URL('../public/sameview/stereo.mjs', import.meta.url), 'utf8');
 
   assert.match(page, /这不是从一张照片恢复真实物体/);
   assert.match(page, /profile-studio/);
+  assert.match(page, /profile-export/);
   assert.match(page, /锚定视图最大投影误差/);
   assert.match(page, /相机侧移/);
   assert.match(app, /LIMITS.maxTotalPoints/);
   assert.match(app, /exportWireOBJ/);
   assert.match(studio, /triangulateProfiles/);
+  assert.match(studio, /cloneProfileDraft/);
+  assert.match(stereo, /export function cloneProfileDraft/);
   assert.doesNotMatch(app, /fetch\(/);
 });

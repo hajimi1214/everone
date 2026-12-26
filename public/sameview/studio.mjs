@@ -1,9 +1,11 @@
-import { buildProfileDemo, triangulateProfiles } from './stereo.mjs';
+import { buildProfileDemo, cloneProfileDraft, triangulateProfiles } from './stereo.mjs';
 
 export function createProfileStudio(onAdopt) {
   const status = document.getElementById('profile-status');
   const baselineInput = document.getElementById('profile-baseline');
   const adoptButton = document.getElementById('profile-adopt');
+  const exportButton = document.getElementById('profile-export');
+  const importInput = document.getElementById('profile-load-file');
   let draft = buildProfileDemo();
   let candidate = null;
   const editors = ['anchor', 'side'].map(name => ({
@@ -91,13 +93,20 @@ export function createProfileStudio(onAdopt) {
     paint(editor);
   }
 
-  function invalidate(message) {
+  function invalidate(message, pending = false) {
     candidate = null;
     adoptButton.disabled = true;
+    if (pending) exportButton.disabled = true;
     status.textContent = message;
   }
 
   function solve() {
+    try {
+      cloneProfileDraft({ format: 'everone-sameview-profiles', schemaVersion: 1, ...draft, baseline: Number(baselineInput.value) });
+      exportButton.disabled = false;
+    } catch {
+      exportButton.disabled = true;
+    }
     try {
       const result = triangulateProfiles(draft.anchorPoints, draft.sidePoints, Number(baselineInput.value));
       if (baselineInput.value === '') throw new TypeError('请填写非零设计基线。');
@@ -132,7 +141,7 @@ export function createProfileStudio(onAdopt) {
       editor.selected = Number(editor.select.value);
       renderEditor(editor);
     });
-    editor.input.addEventListener('input', () => invalidate('水平位置尚未提交；按 Enter 或离开输入框后重新反求。'));
+    editor.input.addEventListener('input', () => invalidate('水平位置尚未提交；按 Enter 或离开输入框后重新反求。', true));
     editor.input.addEventListener('change', () => {
       const value = editor.input.valueAsNumber;
       if (!Number.isFinite(value) || Math.abs(value) > 3) {
@@ -142,7 +151,7 @@ export function createProfileStudio(onAdopt) {
       pointsFor(editor)[editor.selected].u = value;
       refresh();
     });
-    editor.heightInput.addEventListener('input', () => invalidate('高度尚未提交；按 Enter 或离开输入框后重新反求。'));
+    editor.heightInput.addEventListener('input', () => invalidate('高度尚未提交；按 Enter 或离开输入框后重新反求。', true));
     editor.heightInput.addEventListener('change', () => {
       const value = editor.heightInput.valueAsNumber;
       if (!Number.isFinite(value) || Math.abs(value) > 3) {
@@ -198,12 +207,47 @@ export function createProfileStudio(onAdopt) {
     }
   }
 
-  baselineInput.addEventListener('input', () => invalidate('基线尚未提交；按 Enter 或离开输入框后重新反求。'));
+  baselineInput.addEventListener('input', () => invalidate('基线尚未提交；按 Enter 或离开输入框后重新反求。', true));
   baselineInput.addEventListener('change', solve);
   adoptButton.addEventListener('click', () => {
     if (!candidate) return;
     onAdopt(structuredClone(candidate));
     status.textContent += ' 已放入上方实验台；可以移动观察相机，或导出空间线框。';
+  });
+  document.getElementById('profile-export').addEventListener('click', () => {
+    try {
+      const payload = cloneProfileDraft({ format: 'everone-sameview-profiles', schemaVersion: 1, ...draft, baseline: Number(baselineInput.value) });
+      const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'everone-sameview-profiles.json';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = '双图草稿已导出；上方线框和当前草图保持不变。';
+    } catch (error) {
+      status.textContent = '导出草稿失败；当前草图和上方线框保留。' + error.message;
+    }
+  });
+  document.getElementById('profile-load').addEventListener('click', () => importInput.click());
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 1024 * 1024) throw new RangeError('草图文件不能超过 1 MiB。');
+      const candidate = cloneProfileDraft(JSON.parse(await file.text()));
+      draft = { baseline: candidate.baseline, anchorPoints: candidate.anchorPoints, sidePoints: candidate.sidePoints };
+      baselineInput.value = String(candidate.baseline);
+      editors.forEach(editor => { editor.selected = 0; editor.pointer = null; });
+      refresh();
+      status.textContent += ' 已从本机草稿恢复；这个草稿不会替换上方已放置的空间线。';
+    } catch (error) {
+      status.textContent = '导入双图草稿失败；当前两幅轮廓、基线和已放置线框全部保留。' + error.message;
+    } finally {
+      importInput.value = '';
+    }
   });
   document.getElementById('profile-reset').addEventListener('click', () => {
     draft = buildProfileDemo();
