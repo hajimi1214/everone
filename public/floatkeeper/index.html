@@ -35,7 +35,7 @@
         <label for="max-float">最长允许浮线 <span class="inline-control"><select id="max-float" aria-label="最长允许的连续同色格数"></select><span>格</span></span></label>
         <p class="fine-print">每条经、纬线按周期相接；每个 F+1 连续交点都要各有一次经上与纬上，才能让双面浮长不超过 F。锁格是硬约束。</p>
         <label for="require-interlaced">不允许整线分组抽离 <input id="require-interlaced" type="checkbox" aria-describedby="interlacement-help" /></label>
-        <p id="interlacement-help" class="fine-print">另加一项方向图约束：不能把全部经线与纬梭分成非空上／下组，使所有跨组交点均是上组在上。浮长合格不自动保证这一点；也不应由此推断真实布料强度或可织性。此勾选不保存在 JSON/WIF 中。</p>
+        <p id="interlacement-help" class="fine-print">另加一项方向图约束：不能把全部经线与纬梭分成非空上／下组，使所有跨组交点均是上组在上。浮长合格不自动保证这一点；也不应由此推断真实布料强度或可织性。完整工程保存此勾选，裸图样 JSON/WIF 不保存。</p>
         <label for="max-shafts">独立综片数上限 <select id="max-shafts"><option value="">不设上限</option></select></label>
         <p class="fine-print">完整经线历史相同才可同穿一综片。自由重穿时，上限约束不同升降历史的组数；保留穿综分组时，上限约束保留的同综组数，不代表特定机台配置。</p>
         <label for="keep-threading">保留穿综分组/同综关系 <input id="keep-threading" type="checkbox" aria-describedby="threading-help threading-status" disabled /></label>
@@ -56,8 +56,8 @@
         <label for="reduce-repeats">大 WIF 只取完整周期单元 <input id="reduce-repeats" type="checkbox" aria-describedby="repeat-help repeat-status" /></label>
         <p id="repeat-help" class="fine-print">可选：完整检查最多 256×256 的来源，只接受能整齐重复的 4–16 格单元；穿综原编号也必须随列重复。不是裁剪或整体大图求解。启用后，本页编辑与下载的都只是单元，不是来源全图。</p>
         <p id="repeat-status" class="fine-print" aria-live="polite"></p>
-        <div class="file-actions"><button id="load-design" class="quiet" type="button">导入 JSON/WIF</button><button id="export" class="quiet" type="button">导出图样 JSON</button><button id="export-svg" class="quiet" type="button">导出格纹 SVG</button></div>
-        <p class="fine-print">JSON（含原稿副本）不保存穿综分组或系综；请另存 WIF。重新导入后，保留原系综须再次明确勾选。</p>
+        <div class="file-actions"><button id="load-design" class="quiet" type="button">导入 JSON/WIF</button><button id="export-project" class="quiet" type="button">保存修补工程 JSON</button><button id="export" class="quiet" type="button">导出图样 JSON</button><button id="export-svg" class="quiet" type="button">导出格纹 SVG</button></div>
+        <p class="fine-print">完整工程保存图样、F、锁格、来源穿综／系综与升沉方向、启用开关、综片上限、每梭踏数、抽离约束、节点预算及未修改原稿；不保存候选或最优性证书。周期单元工程只附来源尺寸记录，未附完整原图。裸图样 JSON（含单独下载的原稿）不保存穿综／系综或求解设置；WIF 沿用原有导入流程，保留原系综须再次明确勾选。仅主动下载，不自动保存或上传。</p>
         <input id="file-input" type="file" accept="application/json,.json,.wif,text/plain" hidden />
       </aside>
     </section>

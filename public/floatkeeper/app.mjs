@@ -2,6 +2,7 @@ import { analyzeDraft, analyzeInterlacement, surfaceInterlacement, validateDraft
 import { renderPatternSvg } from './export.mjs';
 import { deriveShaftPlan, deriveTreadleChoices, renderWeavingWif } from './loom.mjs';
 import { parseWeavingWif } from './wif.mjs';
+import { validateWeavingProject } from './project.mjs';
 
 const grid = document.querySelector('#loom');
 const widthInput = document.querySelector('#columns');
@@ -11,6 +12,7 @@ const shaftLimitInput = document.querySelector('#max-shafts');
 const keepThreadingInput = document.querySelector('#keep-threading');
 const keepTieupInput = document.querySelector('#keep-tieup');
 const maxPressesInput = document.querySelector('#max-presses');
+const nodeBudgetInput = document.querySelector('#node-budget');
 const requireInterlacedInput = document.querySelector('#require-interlaced');
 const showSeparationInput = document.querySelector('#show-separation');
 const lockMode = document.querySelector('#lock-mode');
@@ -36,6 +38,7 @@ let revision = 0;
 let importGeneration = 0;
 let importedWeaving = null;
 let importedRepeat = null;
+let repeatRecordRestored = false;
 
 function makeDefaultDraft() {
   const columns = 12;
@@ -84,6 +87,7 @@ function activeTreadleChoices() {
 function clearImportedThreading() {
   importedWeaving = null;
   importedRepeat = null;
+  repeatRecordRestored = false;
   keepThreadingInput.checked = false;
   keepThreadingInput.disabled = true;
   keepTieupInput.checked = false;
@@ -115,7 +119,7 @@ function currentAnalysis() {
 function render() {
   document.querySelector('#repeat-status').textContent = importedRepeat === null
     ? '默认只导入 4–16 格的完整图样；本开关仅影响下一次 WIF 导入，不改变当前稿。'
-    : `导入时已核对原 ${importedRepeat.sourceColumns} 经 × ${importedRepeat.sourceRows} 梭为 ${importedRepeat.columnCopies}×${importedRepeat.rowCopies} 个完整重复单元。当前只编辑、求解、下载 ${importedRepeat.columns} 经 × ${importedRepeat.rows} 梭单元；不对来源全图的独立交点求全局最优，源文件未修改。`;
+    : `${repeatRecordRestored ? '工程仅恢复来源尺寸记录，未附完整原图：原' : '导入时已核对原'} ${importedRepeat.sourceColumns} 经 × ${importedRepeat.sourceRows} 梭为 ${importedRepeat.columnCopies}×${importedRepeat.rowCopies} 个完整重复单元。当前只编辑、求解、下载 ${importedRepeat.columns} 经 × ${importedRepeat.rows} 梭单元；不对来源全图的独立交点求全局最优，源文件未修改。`;
   grid.replaceChildren();
   grid.style.setProperty('--columns', String(draft.columns));
   grid.style.setProperty('--rows', String(draft.rows));
@@ -199,7 +203,7 @@ function render() {
   const capConflict = threading !== null && maxShafts !== null && fixedGroups.size > maxShafts;
   document.querySelector('#threading-status').textContent = threading === null
     ? importedWeaving === null
-      ? '导入 WIF 后可保留导入穿综分组；JSON 导入、恢复初始织纹或改变尺寸会清除它。'
+      ? '导入 WIF 后可保留导入穿综分组，完整工程可恢复它；裸图样 JSON 导入、恢复初始织纹或改变尺寸会清除它。'
       : '当前可自由重穿；导入的同综分组仍在本页内存，重新勾选即可恢复。'
     : `${threadingConflict ? '草图与原穿综冲突；求解会统一同综经线状态，锁格仍生效。' : '同综经线逐梭同升同落。'}已保留 ${fixedGroups.size} 组同综关系。${capConflict ? `所选上限 ${maxShafts} 小于保留分组数；当前设置无可行方案。` : ''}`;
   const nextShafts = solution ? solution.threading
@@ -439,6 +443,7 @@ floatInput.addEventListener('change', () => {
   changed();
 });
 shaftLimitInput.addEventListener('change', changed);
+nodeBudgetInput.addEventListener('change', changed);
 requireInterlacedInput.addEventListener('change', () => {
   changed();
   searchStatus.textContent = requireInterlacedInput.checked
@@ -477,7 +482,7 @@ solveButton.addEventListener('click', () => {
   solveButton.textContent = '正在搜索候选…';
   applyButton.disabled = true;
   searchMetrics.replaceChildren();
-  const maxNodes = Number(document.querySelector('#node-budget').value);
+  const maxNodes = Number(nodeBudgetInput.value);
   const maxShafts = shaftLimitInput.value === '' ? null : Number(shaftLimitInput.value);
   const threading = activeThreading();
   const choices = activeTreadleChoices();
@@ -526,6 +531,36 @@ document.querySelector('#export').addEventListener('click', () => {
   try { download(draft, importedRepeat === null ? 'floatkeeper-design.json' : 'floatkeeper-repeat-unit.json'); }
   catch (error) { searchStatus.textContent = `导出失败：${error.message}`; }
 });
+document.querySelector('#export-project').addEventListener('click', () => {
+  try {
+    const project = validateWeavingProject({
+      format: 'everone-floatkeeper-project',
+      schemaVersion: 1,
+      draft,
+      sourceWeaving: importedWeaving,
+      repeat: importedRepeat,
+      settings: {
+        maxShafts: shaftLimitInput.value === '' ? null : Number(shaftLimitInput.value),
+        keepThreading: keepThreadingInput.checked,
+        keepTieup: keepTieupInput.checked,
+        maxPresses: Number(maxPressesInput.value),
+        requireInterlaced: requireInterlacedInput.checked,
+        maxNodes: Number(nodeBudgetInput.value)
+      },
+      originalDraft: untouchedDraft
+    });
+    const blob = new Blob([`${JSON.stringify(project, null, 2)}\n`], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = importedRepeat === null ? 'floatkeeper-project.json' : 'floatkeeper-repeat-unit-project.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    searchStatus.textContent = `已另存修补工程 JSON：保留当前图样、锁格、来源穿综／系综与编辑条件；不含候选或最优性证书。${importedRepeat === null ? '' : '仅保存当前周期单元与来源尺寸记录，未附完整原图。'}`;
+  } catch (error) {
+    searchStatus.textContent = `工程保存失败：${error.message}`;
+  }
+});
 document.querySelector('#export-svg').addEventListener('click', () => {
   try {
     const svg = renderPatternSvg(draft);
@@ -562,6 +597,30 @@ exportOriginalButton.addEventListener('click', () => {
   catch (error) { searchStatus.textContent = `原稿导出失败：${error.message}`; }
 });
 document.querySelector('#load-design').addEventListener('click', () => fileInput.click());
+function installProject(candidate) {
+  const clean = validateWeavingProject(candidate);
+  draft = clean.draft;
+  importedWeaving = clean.sourceWeaving;
+  importedRepeat = clean.repeat;
+  repeatRecordRestored = importedRepeat !== null;
+  widthInput.value = String(draft.columns);
+  heightInput.value = String(draft.rows);
+  populateFloatOptions();
+  populateShaftOptions();
+  shaftLimitInput.value = clean.settings.maxShafts === null ? '' : String(clean.settings.maxShafts);
+  keepThreadingInput.checked = clean.settings.keepThreading;
+  keepTieupInput.checked = clean.settings.keepTieup;
+  maxPressesInput.value = String(clean.settings.maxPresses);
+  requireInterlacedInput.checked = clean.settings.requireInterlaced;
+  nodeBudgetInput.value = String(clean.settings.maxNodes);
+  focusedIndex = 0;
+  changed();
+  untouchedDraft = clean.originalDraft;
+  exportOriginalButton.hidden = untouchedDraft === null;
+  searchMetrics.replaceChildren();
+  searchStatus.textContent = `修补工程已打开：图样、锁格和编辑条件已恢复${untouchedDraft === null ? '' : '，未修改原稿副本也已恢复'}；未恢复候选或最优性证书，须重新搜索才能给出证明。${importedRepeat === null ? '' : '仅恢复周期单元及来源尺寸记录，未附完整原图。'}`;
+}
+
 function installImport(candidate, wifImport) {
   const clean = validateDraft(candidate);
   const analysis = analyzeDraft(clean);
@@ -572,6 +631,7 @@ function installImport(candidate, wifImport) {
   draft = clean;
   importedWeaving = candidateWeaving;
   importedRepeat = wifImport?.repeat === null || wifImport?.repeat === undefined ? null : structuredClone(wifImport.repeat);
+  repeatRecordRestored = false;
   keepThreadingInput.checked = importedWeaving !== null;
   keepTieupInput.checked = false;
   widthInput.value = String(draft.columns);
@@ -644,8 +704,9 @@ fileInput.addEventListener('change', async () => {
       || /^\uFEFF?\s*\[WIF\]/i.test(sourceText);
     const wifImport = importedFromWif
       ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat, reduceRepeats: selectedRepeatMode }) : null;
-    const candidate = validateDraft(wifImport?.draft ?? JSON.parse(sourceText));
-    installImport(candidate, wifImport);
+    const candidate = wifImport?.draft ?? JSON.parse(sourceText);
+    if (candidate?.format === 'everone-floatkeeper-project') installProject(candidate);
+    else installImport(candidate, wifImport);
   } catch (error) {
     if (generation !== importGeneration) return;
     searchStatus.textContent = `导入失败，原图完整保留：${error.message}`;
