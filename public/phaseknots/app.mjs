@@ -176,8 +176,8 @@ function render() {
   branchStatus.textContent = !certificate.applicable
     ? '状态非有限：无法证明下一步绕数稳定'
     : certificate.windingStableForNextStep
-      ? '下一子步所有绕数可证不变；切口余量约 ' + certificate.minimumBranchSafety.toExponential(2) + ' rad'
-      : '下一子步绕数未获稳定证明；切口余量 ' + certificate.minimumBranchSafety.toExponential(2) + ' rad，不等于已发生变化';
+      ? '下一子步绕数离切口的数值余量充足；最小值约 ' + certificate.minimumBranchSafety.toExponential(2) + ' rad'
+      : '下一子步绕数稳定性未知；切口余量 ' + certificate.minimumBranchSafety.toExponential(2) + ' rad，不等于已发生变化';
   linkedCount.textContent = String(trackingStats.linked);
   bornCount.textContent = String(trackingStats.born);
   lostCount.textContent = String(trackingStats.lost);

@@ -91,23 +91,28 @@ function independentStepReference(field) {
   }
   const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
   let minimumBranchSafety = Infinity;
+  let windingStableForNextStep = true;
   for (let y = 0; y < field.rows; y += 1) {
     for (let x = 0; x < field.columns; x += 1) {
       const index = y * field.columns + x;
       const right = y * field.columns + (x + 1) % field.columns;
       const down = ((y + 1) % field.rows) * field.columns + x;
-      minimumBranchSafety = Math.min(minimumBranchSafety,
-        Math.PI - Math.abs(wrap(field.phases[right] - field.phases[index]))
-          - Math.abs(displacements[right] - displacements[index]),
-        Math.PI - Math.abs(wrap(field.phases[down] - field.phases[index]))
-          - Math.abs(displacements[down] - displacements[index]));
+      for (const neighbour of [right, down]) {
+        const phaseDifference = wrap(field.phases[neighbour] - field.phases[index]);
+        const relativeStep = displacements[neighbour] - displacements[index];
+        const margin = Math.PI - Math.abs(phaseDifference) - Math.abs(relativeStep);
+        const tolerance = 64 * Number.EPSILON
+          * (Math.PI + Math.abs(phaseDifference) + Math.abs(relativeStep));
+        minimumBranchSafety = Math.min(minimumBranchSafety, margin);
+        if (!(margin > tolerance)) windingStableForNextStep = false;
+      }
     }
   }
   return {
     gradients, displacements, gradientNormSquared, gradientDotDisplacement, stepDisplacementNormSquared,
     guaranteedEdgeTensionDecrease: -(gradientDotDisplacement + 4 * stepDisplacementNormSquared)
       / (2 * field.phases.length),
-    minimumBranchSafety, windingStableForNextStep: minimumBranchSafety > 0
+    minimumBranchSafety, windingStableForNextStep
   };
 }
 
@@ -280,6 +285,25 @@ test('an exact opposite-phase bond has zero branch margin and does not claim cha
   const measured = measureField(field);
   const certificate = relaxationCertificate(field);
   assert.ok(expected.minimumBranchSafety <= 0);
+  assert.ok(Math.abs(measured.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
+  assert.ok(Math.abs(certificate.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
+  assert.equal(measured.windingStableForNextStep, false);
+  assert.equal(certificate.windingStableForNextStep, false);
+});
+
+test('a positive near-cut margin below the roundoff threshold does not certify winding stability', () => {
+  const field = createField({ columns: 18, rows: 14, coupling: 0, disorder: 0, seed: 137 });
+  field.phases.fill(0);
+  field.phases[1] = Math.PI - 1e-14;
+  const initialCharges = independentWinding(field);
+  assert.equal(initialCharges.reduce((sum, charge) => sum + charge, 0), 0);
+  const expected = independentStepReference(field);
+  const measured = measureField(field);
+  const certificate = relaxationCertificate(field);
+  const tolerance = 64 * Number.EPSILON
+    * (Math.PI + Math.abs(Math.PI - 1e-14) + 0);
+  assert.ok(expected.minimumBranchSafety > 0);
+  assert.ok(expected.minimumBranchSafety < tolerance);
   assert.ok(Math.abs(measured.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
   assert.ok(Math.abs(certificate.minimumBranchSafety - expected.minimumBranchSafety) < 1e-12);
   assert.equal(measured.windingStableForNextStep, false);

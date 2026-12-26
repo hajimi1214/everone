@@ -210,6 +210,7 @@ export function measureField(input) {
     }
   }
   let minimumBranchSafety = Infinity;
+  let windingStableForNextStep = true;
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < columns; x += 1) {
       const index = y * columns + x;
@@ -219,13 +220,17 @@ export function measureField(input) {
       const verticalDifference = phaseChange(phases[bottom] - phases[index]);
       const horizontalStep = stepDisplacements[right] - stepDisplacements[index];
       const verticalStep = stepDisplacements[bottom] - stepDisplacements[index];
-      minimumBranchSafety = Math.min(minimumBranchSafety, Math.PI - Math.abs(horizontalDifference) - Math.abs(horizontalStep),
-        Math.PI - Math.abs(verticalDifference) - Math.abs(verticalStep));
+      const horizontalSafety = Math.PI - Math.abs(horizontalDifference) - Math.abs(horizontalStep);
+      const verticalSafety = Math.PI - Math.abs(verticalDifference) - Math.abs(verticalStep);
+      minimumBranchSafety = Math.min(minimumBranchSafety, horizontalSafety, verticalSafety);
+      const horizontalRoundoff = 64 * Number.EPSILON * (Math.PI + Math.abs(horizontalDifference) + Math.abs(horizontalStep));
+      const verticalRoundoff = 64 * Number.EPSILON * (Math.PI + Math.abs(verticalDifference) + Math.abs(verticalStep));
+      if (horizontalSafety <= horizontalRoundoff || verticalSafety <= verticalRoundoff) windingStableForNextStep = false;
     }
   }
   return { charges, positive, negative, totalCharge: charges.reduce((sum, charge) => sum + charge, 0),
     coherence: coherence / charges.length, edgeTension: edgeTension / (2 * charges.length), gradientNormSquared,
-    stepGradientDot, stepDisplacementNormSquared, minimumBranchSafety, windingStableForNextStep: minimumBranchSafety > 0 };
+    stepGradientDot, stepDisplacementNormSquared, minimumBranchSafety, windingStableForNextStep };
 }
 
 export function relaxationCertificate(input) {
