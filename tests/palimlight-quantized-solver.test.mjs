@@ -27,6 +27,22 @@ test('bounded codebook descent improves a post-quantized 8-bit phase while prese
   }
 });
 
+test('coarse codebook search escapes a projected-gradient stall with exact neighbor improvements', () => {
+  const project = starterProject();
+  const continuous = createGradientSolver(project);
+  continuous.advance(100);
+  const solver = createQuantizedSolver({ ...project, phase: Array.from(continuous.snapshot().phase) }, 4);
+  const initial = solver.snapshot();
+  solver.advance(100);
+  const result = solver.snapshot();
+  assert.ok(loss(initial.errors) - loss(result.errors) > 0.002);
+  assert.deepEqual(result.errors, errors(result.phase, project.size, project.targets, project.distances));
+  for (const value of result.phase) {
+    const wrappedIndex = Math.round((value + Math.PI) * 16 / (2 * Math.PI)) % 16;
+    assert.ok(Math.abs(value - (-Math.PI + wrappedIndex * 2 * Math.PI / 16)) < 1e-12);
+  }
+});
+
 test('finite-level best loss is monotonic, resumable and independent from the source project', () => {
   const project = starterProject();
   project.iterations = 20;

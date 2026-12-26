@@ -94,7 +94,7 @@
       </div>
       <div id="progress-track" class="progress-track" role="progressbar" aria-label="本轮已完成的计算迭代" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div>
       <div class="solver-actions"><button id="start-search" class="primary" type="button">从当前相位开始计算</button><button id="stop-search" type="button" disabled>停止本轮</button></div>
-      <p class="solver-note">每约 10 次更新一次；已有相位时直接续跑，种子只用于无相位起点。有限码本搜索直接在下方选择的相位级内挑选严格降低双目标总 MSE 的步子；表格同步重算实际两面。本地有限模型不证明全局最优，也不模拟硬件。</p>
+      <p class="solver-note">每约 10 次更新一次；已有相位时直接续跑，种子只用于无相位起点。有限码本搜索先用双平面误差筛选梯度步；梯度停滞时，再做一次受限的相邻相位级扫描，并用完整传播核验最终结果。本地有限模型不证明全局最优，也不模拟硬件。</p>
     </section>
 
     <section class="phase-quantization panel" aria-labelledby="phase-quantization-title">
@@ -116,7 +116,7 @@
 
     <section class="method" aria-labelledby="method-title">
       <div><span class="eyebrow">WHAT THIS SURFACE ASSUMES</span><h2 id="method-title">这是一幅数字模型，<br />不是硬件承诺。</h2></div>
-      <div><p>均匀、相干的输入穿过唯一一张纯相位面；屏幕在 64 × 64 周期网格上按近轴离散 Fresnel 传播。τ 是归一化参数，可类比 λz / p²；此模型没有指定波长、像素间距、有限孔径或真实器件。</p><p>搜索可选交替双平面幅度投影、对两个平面 MSE 总和作解析相位梯度下降，或在选定的 2–256 个等角相位级码本内继续投影梯度搜索；三者都从当前相位起步，不保证全局最优。量化面板也可只将当前解后置量化并实际重新传播，检查两个焦面各自的残差。这些有限数字实验不模拟任何物理相位器件。</p><p>每幅目标像素 0–1 先加 0.005 底光，再等总能量归一。数值重建的显示使用共同映射 I / (1 + I) 转为 8-bit sRGB 灰度外观；每个深度不单独自动增强。导出的 PNG 是该映射，不是校准亮度。彩色相位图仅帮助读数，不是器件图档。</p><p class="offline-note">本地编辑与计算 · 无账户 · 不上传 · 无音频 · 无外部运行依赖。</p></div>
+      <div><p>均匀、相干的输入穿过唯一一张纯相位面；屏幕在 64 × 64 周期网格上按近轴离散 Fresnel 传播。τ 是归一化参数，可类比 λz / p²；此模型没有指定波长、像素间距、有限孔径或真实器件。</p><p>搜索可选交替双平面幅度投影、对两个平面 MSE 总和作解析相位梯度下降，或在选定的 2–256 个等角相位级码本内继续投影梯度搜索；码本梯度停滞时会再执行一次有界的相邻相位级局部扫描。所有路径都从当前相位起步，不保证全局最优。量化面板也可只将当前解后置量化并实际重新传播，检查两个焦面各自的残差。这些有限数字实验不模拟任何物理相位器件。</p><p>每幅目标像素 0–1 先加 0.005 底光，再等总能量归一。数值重建的显示使用共同映射 I / (1 + I) 转为 8-bit sRGB 灰度外观；每个深度不单独自动增强。导出的 PNG 是该映射，不是校准亮度。彩色相位图仅帮助读数，不是器件图档。</p><p class="offline-note">本地编辑与计算 · 无账户 · 不上传 · 无音频 · 无外部运行依赖。</p></div>
     </section>
   </main>
   <footer><span>叠照 / PALIMLIGHT · 单屏、双面、连续传播深度</span><span>有限数字场，不是光学硬件。</span><a href="../index.html">回到 EVERONE ↗</a></footer>
