@@ -156,6 +156,89 @@ export function analyzeDraft(input) {
     maxRowRun, maxColumnRun, violatingCells };
 }
 
+function interlacementComponents(cells, columns, rows) {
+  const graph = Array.from({ length: columns + rows }, () => []);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const value = cells[row * columns + column];
+      if (value !== 0) graph[column].push(columns + row);
+      if (value !== 1) graph[columns + row].push(column);
+    }
+  }
+  const indices = new Int8Array(graph.length).fill(-1);
+  const lowlinks = new Int8Array(graph.length);
+  const active = new Uint8Array(graph.length);
+  const stack = [];
+  const components = [];
+  let nextIndex = 0;
+  const visit = vertex => {
+    indices[vertex] = nextIndex;
+    lowlinks[vertex] = nextIndex;
+    nextIndex += 1;
+    stack.push(vertex);
+    active[vertex] = 1;
+    for (const neighbor of graph[vertex]) {
+      if (indices[neighbor] === -1) {
+        visit(neighbor);
+        lowlinks[vertex] = Math.min(lowlinks[vertex], lowlinks[neighbor]);
+      } else if (active[neighbor]) {
+        lowlinks[vertex] = Math.min(lowlinks[vertex], indices[neighbor]);
+      }
+    }
+    if (lowlinks[vertex] !== indices[vertex]) return;
+    const component = [];
+    let member;
+    do {
+      member = stack.pop();
+      active[member] = 0;
+      component.push(member);
+    } while (member !== vertex);
+    components.push(component.sort((first, second) => first - second));
+  };
+  for (let vertex = 0; vertex < graph.length; vertex += 1) {
+    if (indices[vertex] === -1) visit(vertex);
+  }
+  components.sort((first, second) => first[0] - second[0]);
+  return { graph, components };
+}
+
+function interlacementAnalysis(cells, columns, rows) {
+  const { graph, components } = interlacementComponents(cells, columns, rows);
+  const describe = nodes => ({
+    warps: nodes.filter(vertex => vertex < columns).map(vertex => vertex + 1),
+    wefts: nodes.filter(vertex => vertex >= columns).map(vertex => vertex - columns + 1)
+  });
+  const result = { interlaced: components.length === 1, components: components.map(describe), separation: null };
+  if (result.interlaced) return result;
+  const componentOf = new Uint8Array(graph.length);
+  components.forEach((component, index) => {
+    for (const vertex of component) componentOf[vertex] = index;
+  });
+  const incoming = new Uint8Array(components.length);
+  graph.forEach((neighbors, vertex) => {
+    for (const neighbor of neighbors) {
+      if (componentOf[vertex] !== componentOf[neighbor]) incoming[componentOf[neighbor]] = 1;
+    }
+  });
+  const source = incoming.indexOf(0);
+  const upper = components[source];
+  const lower = Array.from({ length: graph.length }, (_unused, vertex) => vertex)
+    .filter(vertex => componentOf[vertex] !== source);
+  const crossings = [];
+  for (let index = 0; index < cells.length; index += 1) {
+    const warpUpper = componentOf[index % columns] === source;
+    const weftUpper = componentOf[columns + Math.floor(index / columns)] === source;
+    if (warpUpper !== weftUpper) crossings.push(index);
+  }
+  result.separation = { upper: describe(upper), lower: describe(lower), crossings };
+  return result;
+}
+
+export function analyzeInterlacement(input) {
+  const draft = validateDraft(input);
+  return interlacementAnalysis(draft.cells, draft.columns, draft.rows);
+}
+
 export function surfaceInterlacement(value, face = 'front') {
   if (value !== 0 && value !== 1) throw new TypeError('交点状态必须为 0 或 1。');
   if (face !== 'front' && face !== 'back') throw new RangeError('织物面必须为 front 或 back。');
@@ -331,14 +414,15 @@ function validateRowPatterns(input, columns) {
 }
 
 function normalizeOptions(options, columns) {
-  if (options === undefined) return { maxNodes: defaultNodeLimit, maxShafts: null, threading: null, rowPatterns: null };
+  if (options === undefined) return { maxNodes: defaultNodeLimit, maxShafts: null, threading: null,
+    rowPatterns: null, requireInterlaced: false };
   if (options === null || typeof options !== 'object' || Array.isArray(options)
     || Object.getPrototypeOf(options) !== Object.prototype) {
     throw new TypeError('求解选项必须是普通对象。');
   }
   const keys = Reflect.ownKeys(options);
-  if (keys.some((key) => !['maxNodes', 'maxShafts', 'threading', 'rowPatterns'].includes(key))) {
-    throw new TypeError('求解选项只能包含 maxNodes、maxShafts、threading 和 rowPatterns。');
+  if (keys.some((key) => !['maxNodes', 'maxShafts', 'threading', 'rowPatterns', 'requireInterlaced'].includes(key))) {
+    throw new TypeError('求解选项只能包含 maxNodes、maxShafts、threading、rowPatterns 和 requireInterlaced。');
   }
   for (const key of keys) {
     const descriptor = Object.getOwnPropertyDescriptor(options, key);
@@ -348,6 +432,10 @@ function normalizeOptions(options, columns) {
   }
   const maxNodes = Object.hasOwn(options, 'maxNodes') ? options.maxNodes : defaultNodeLimit;
   const maxShafts = Object.hasOwn(options, 'maxShafts') ? options.maxShafts : null;
+  const requireInterlaced = Object.hasOwn(options, 'requireInterlaced') ? options.requireInterlaced : false;
+  if (typeof requireInterlaced !== 'boolean') {
+    throw new TypeError('requireInterlaced 必须为布尔值。');
+  }
   if (!Number.isSafeInteger(maxNodes) || maxNodes < 0 || maxNodes > maximumNodeLimit) {
     throw new RangeError('maxNodes 必须是 0 至 ' + maximumNodeLimit + ' 的安全整数。');
   }
@@ -356,7 +444,7 @@ function normalizeOptions(options, columns) {
   }
   const threading = validateThreading(Object.hasOwn(options, 'threading') ? options.threading : null, columns);
   const rowPatterns = validateRowPatterns(Object.hasOwn(options, 'rowPatterns') ? options.rowPatterns : null, columns);
-  return { maxNodes, maxShafts, threading, rowPatterns };
+  return { maxNodes, maxShafts, threading, rowPatterns, requireInterlaced };
 }
 
 function makeResult(status, cells, original, upperBound, lower, nodes, exhausted, maxShafts, threading, reason = null) {
@@ -429,7 +517,7 @@ function shaftCapacityImpossible(assignments, columns, rows, maxShafts) {
 
 export function solveDraft(input, options) {
   const draft = validateDraft(input);
-  const { maxNodes, maxShafts, threading, rowPatterns } = normalizeOptions(options, draft.columns);
+  const { maxNodes, maxShafts, threading, rowPatterns, requireInterlaced } = normalizeOptions(options, draft.columns);
   const original = draft.cells;
   const fixedGroups = fixedCrossingGroups(threading, draft.columns, draft.rows);
   const allowedPatterns = rowPatterns === null || threading === null ? rowPatterns
@@ -458,7 +546,8 @@ export function solveDraft(input, options) {
     && (allowedPatterns === null || Array.from({ length: draft.rows }, (_unused, row) =>
       allowedPatterns.some(pattern => pattern.every((value, column) =>
         value === original[row * draft.columns + column]))).every(Boolean))
-    && (maxShafts === null || countWarpHistories(original, draft.columns, draft.rows) <= maxShafts)) {
+    && (maxShafts === null || countWarpHistories(original, draft.columns, draft.rows) <= maxShafts)
+    && (!requireInterlaced || interlacementComponents(original, draft.columns, draft.rows).components.length === 1)) {
     return makeResult('optimal', original, original, 0, 0, 0, true, maxShafts, threading);
   }
   const clauses = buildClauses(draft);
@@ -476,6 +565,7 @@ export function solveDraft(input, options) {
     const inspection = propagate(current, original, clauses, fixedGroups, allowedPatterns, draft.columns);
     if (inspection.conflict) continue;
     if (maxShafts !== null && shaftCapacityImpossible(current, draft.columns, draft.rows, maxShafts)) continue;
+    if (requireInterlaced && interlacementComponents(current, draft.columns, draft.rows).components.length !== 1) continue;
     const cost = assignedCost(current, original);
     const bound = Math.max(cost + inspection.packingBound, inspection.rowBound);
     if (incumbent !== null && bound >= incumbent.cost) continue;
@@ -495,23 +585,22 @@ export function solveDraft(input, options) {
           if (cells[index] === -1) cells[index] = original[index];
         }
       }
-      if (maxShafts === null || countWarpHistories(cells, draft.columns, draft.rows) <= maxShafts) {
+      const separation = requireInterlaced
+        ? interlacementAnalysis(cells, draft.columns, draft.rows).separation : null;
+      if (separation === null
+        && (maxShafts === null || countWarpHistories(cells, draft.columns, draft.rows) <= maxShafts)) {
         const completedCost = assignedCost(cells, original);
         if (incumbent === null || completedCost < incumbent.cost) incumbent = { cells, cost: completedCost };
         continue;
       }
-      let unassigned = -1;
-      for (let candidate = 0; candidate < current.length; candidate += 1) {
-        if (current[candidate] === -1) {
-          unassigned = candidate;
-          break;
-        }
-      }
+      const unassigned = separation === null ? current.findIndex(value => value === -1)
+        : separation.crossings.find(index => current[index] === -1) ?? -1;
       if (unassigned === -1) continue;
+      const preferred = separation === null ? original[unassigned] : 1 - cells[unassigned];
       const alternateAssignments = new Int8Array(current);
-      alternateAssignments[unassigned] = 1 - original[unassigned];
+      alternateAssignments[unassigned] = 1 - preferred;
       const preferredAssignments = new Int8Array(current);
-      preferredAssignments[unassigned] = original[unassigned];
+      preferredAssignments[unassigned] = preferred;
       stack.push({ assignments: alternateAssignments }, { assignments: preferredAssignments });
       continue;
     }

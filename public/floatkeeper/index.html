@@ -34,6 +34,8 @@
         <label>织物高度 <span class="inline-control"><select id="rows" aria-label="织物高度"></select><span>格</span></span></label>
         <label for="max-float">最长允许浮线 <span class="inline-control"><select id="max-float" aria-label="最长允许的连续同色格数"></select><span>格</span></span></label>
         <p class="fine-print">每条经、纬线按周期相接；每个 F+1 连续交点都要各有一次经上与纬上，才能让双面浮长不超过 F。锁格是硬约束。</p>
+        <label for="require-interlaced">不允许整线分组抽离 <input id="require-interlaced" type="checkbox" aria-describedby="interlacement-help" /></label>
+        <p id="interlacement-help" class="fine-print">另加一项方向图约束：不能把全部经线与纬梭分成非空上／下组，使所有跨组交点均是上组在上。浮长合格不自动保证这一点；也不应由此推断真实布料强度或可织性。此勾选不保存在 JSON/WIF 中。</p>
         <label for="max-shafts">独立综片数上限 <select id="max-shafts"><option value="">不设上限</option></select></label>
         <p class="fine-print">完整经线历史相同才可同穿一综片。自由重穿时，上限约束不同升降历史的组数；保留穿综分组时，上限约束保留的同综组数，不代表特定机台配置。</p>
         <label for="keep-threading">保留穿综分组/同综关系 <input id="keep-threading" type="checkbox" aria-describedby="threading-help threading-status" disabled /></label>
@@ -58,6 +60,18 @@
     </section>
 
     <section class="evidence" aria-live="polite" aria-atomic="true"><p class="eyebrow">SEARCH TRACE · YOUR GRID ONLY</p><p id="search-status">先编辑图样并检查；求解结果会说明是全局最优、有限步内找到的方案，还是搜索未得结果。</p><div id="search-metrics" class="search-metrics"></div></section>
+
+    <section class="evidence" aria-labelledby="interlacement-title">
+      <p class="eyebrow">FLOAT LENGTH IS NOT THE WHOLE STRUCTURE</p>
+      <h2 id="interlacement-title">浮长合格，仍能上下分开吗？</h2>
+      <p id="interlacement-status" class="fine-print" aria-live="polite"></p>
+      <div id="separation-groups" class="shaft-groups" aria-label="当前图的整线抽离见证"></div>
+      <p><label class="fine-print"><input id="show-separation" type="checkbox" disabled /> 在主格图用紫色斜线标出跨组交点</label></p>
+      <p class="fine-print">本检验把每根经线、每梭独立纬线作为一个节点，从上方的线向下方的线连箭头。一个强连通块意味着没有上述整线方向分组，多个块给出一个明确上下切分，不等于物理层数。所有关系以正面交点为准，翻面显示不改上／下组定义。不追踪同一纬纱在布边的连续折返，也不含受力或三维路径；有见证不等于实物能够撕开。</p>
+      <p class="fine-print">这是已有织物结构问题，不是新发现。参考 <a href="https://www2.cs.arizona.edu/patterns/weaving/webdocs/gre_hng1.pdf">Griswold：When a Fabric Hangs Together（2004）</a>；本页用方向图给出可逐格核对的分组，而非复制文献图样。</p>
+      <button id="load-separation-demo" class="quiet" type="button">载入双组示例（替换当前稿）</button>
+      <p class="fine-print">会替换格图、锁格与穿综／系综；请先导出要保留的内容。这是独立构造的二值反例，不是物理织造记录。</p>
+    </section>
 
     <section id="tieup-plan" class="evidence" aria-labelledby="tieup-title" hidden>
       <p class="eyebrow">KEEP THE TIES · CHANGE THE PICKS</p>

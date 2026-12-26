@@ -1,4 +1,4 @@
-import { analyzeDraft, surfaceInterlacement, validateDraft } from './engine.mjs';
+import { analyzeDraft, analyzeInterlacement, surfaceInterlacement, validateDraft } from './engine.mjs';
 import { renderPatternSvg } from './export.mjs';
 import { deriveShaftPlan, deriveTreadleChoices, renderWeavingWif } from './loom.mjs';
 import { parseWeavingWif } from './wif.mjs';
@@ -11,6 +11,8 @@ const shaftLimitInput = document.querySelector('#max-shafts');
 const keepThreadingInput = document.querySelector('#keep-threading');
 const keepTieupInput = document.querySelector('#keep-tieup');
 const maxPressesInput = document.querySelector('#max-presses');
+const requireInterlacedInput = document.querySelector('#require-interlaced');
+const showSeparationInput = document.querySelector('#show-separation');
 const lockMode = document.querySelector('#lock-mode');
 const paintMode = document.querySelector('#paint-mode');
 const solveButton = document.querySelector('#solve');
@@ -113,6 +115,8 @@ function render() {
   grid.style.setProperty('--rows', String(draft.rows));
   const analysis = currentAnalysis();
   const violationCells = new Set(analysis.violatingCells ?? []);
+  const structure = analyzeInterlacement(draft);
+  const separationCells = new Set(showSeparationInput.checked ? structure.separation?.crossings ?? [] : []);
   faceToggle.textContent = viewingReverseFace ? '翻回正面' : '翻至反面';
   faceToggle.setAttribute('aria-pressed', String(viewingReverseFace));
   draft.cells.forEach((value, index) => {
@@ -126,6 +130,7 @@ function render() {
     button.tabIndex = index === focusedIndex ? 0 : -1;
     if (draft.locked[index]) button.classList.add('locked');
     if (violationCells.has(index)) button.classList.add('violation');
+    if (separationCells.has(index)) button.classList.add('separation');
     if (solution && solution.cells[index] !== value) button.classList.add('suggested');
     button.addEventListener('click', () => {
       focusedIndex = index;
@@ -176,6 +181,7 @@ function render() {
         : '原系综在内存中；勾选才将其加入求解和 WIF 导出约束。'
     : `已固定 ${fixedTieup.ties.length} 块原踏板的绑法，保留穿综不可单独取消；每梭最多 ${maxPressesInput.value} 块，得到 ${treadleChoices.length} 种不同组织行。${fixedTieup.risingShed ? '沿用源文件升综语义。' : '沿用源文件沉综语义：先合并受动综片，再取经上交点的补集。'}`;
   renderTreadling(treadleChoices, fixedTieup);
+  renderInterlacement(structure);
   const fixedGroups = new Map();
   threading?.forEach((shaft, column) => {
     if (!fixedGroups.has(shaft)) fixedGroups.set(shaft, []);
@@ -222,12 +228,35 @@ function render() {
     groups.append(item);
   });
   const status = document.querySelector('#weave-status');
-  status.classList.toggle('warning', Boolean(analysis.violationCount));
+  const separationConflict = requireInterlacedInput.checked && !structure.interlaced;
+  status.classList.toggle('warning', Boolean(analysis.violationCount) || separationConflict);
   status.textContent = analysis.error
     ? `织纹无效：${analysis.error}`
     : analysis.violationCount
       ? `有 ${analysis.violationCount} 个超长循环窗口（橙框标出涉及格子）；当前格图仍完整，可继续编辑或寻找改线方案。`
-      : '经、纬线两面的离散浮长均不超过 F；组织图符合约束，但没有纱线或上机认证。';
+      : separationConflict
+        ? '浮长已合格，但当前交点存在整线分组抽离见证；尚未满足所选抽离约束。'
+        : '经、纬线两面的离散浮长均不超过 F；不是纱线、强度或上机认证。';
+}
+
+function renderInterlacement(structure) {
+  const candidate = solution ? analyzeInterlacement({ ...draft, cells: solution.cells }) : null;
+  const summary = result => result.interlaced
+    ? '没有非空上下分组能让全部跨组交点都按上组压下组排列'
+    : `有整线分组抽离见证（方向图有 ${result.components.length} 个强连通块）`;
+  document.querySelector('#interlacement-status').textContent = `当前：${summary(structure)}。${candidate ? `候选：${summary(candidate)}。` : ''}`;
+  const groups = document.querySelector('#separation-groups');
+  groups.replaceChildren();
+  showSeparationInput.disabled = structure.separation === null;
+  if (structure.separation === null) return;
+  for (const [title, group] of [['上组', structure.separation.upper], ['下组', structure.separation.lower]]) {
+    const item = document.createElement('p');
+    item.textContent = `${title}：经线 ${group.warps.length ? group.warps.join('、') : '无'}；纬梭 ${group.wefts.length ? group.wefts.join('、') : '无'}`;
+    groups.append(item);
+  }
+  const count = document.createElement('p');
+  count.textContent = `两组之间的 ${structure.separation.crossings.length} 个交点全部是上组线在下组线上方；把组内的交织关系保持不变，也不影响这条方向一致的分组见证。`;
+  groups.append(count);
 }
 
 function renderTreadling(choices, fixedTieup) {
@@ -336,24 +365,27 @@ function reportSearch(result, expectedRevision) {
   const threadingHint = result.threading
     ? `，保留 ${countShaftGroups(result.threading)} 组导入同综关系` : '，自由重穿';
   const tieupHint = activeFixedTieup() === null ? '' : `，原系综不变且每梭最多 ${maxPressesInput.value} 块踏板`;
+  const structureHint = requireInterlacedInput.checked ? '，不允许整线分组抽离' : '';
   if (result.status === 'infeasible') {
     const fixedReason = describeFixedInfeasibility(result.reason);
     if (fixedReason) {
       searchStatus.textContent = `固定穿综结构直接证明无可行方案${result.nodes === 0 ? '（搜索 0 节点）' : ''}：${fixedReason}。`;
     } else {
-      const reason = result.maxShafts === null ? '浮长、锁格与所选穿综条件不能同时满足'
-        : `综片上限为 ${result.maxShafts} 时，浮长、锁格与所选穿综条件不能同时满足`;
-      searchStatus.textContent = `已穷尽搜索：${reason}${threadingHint}${tieupHint}。`;
+      const conditions = requireInterlacedInput.checked
+        ? '浮长、锁格、整线抽离与当前穿综／系综条件不能同时满足'
+        : '浮长、锁格与所选穿综／系综条件不能同时满足';
+      const reason = result.maxShafts === null ? conditions : `综片上限为 ${result.maxShafts} 时，${conditions}`;
+      searchStatus.textContent = `已穷尽搜索：${reason}${threadingHint}${tieupHint}${structureHint}。`;
     }
   } else if (result.status === 'unknown') {
     const shaftHint = result.maxShafts === null ? '' : `且最多 ${result.maxShafts} 片综`;
-    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案${threadingHint}${tieupHint}，也未证明不可能。`;
+    searchStatus.textContent = `本次节点预算内尚未找到浮长、锁格${shaftHint}都满足的方案${threadingHint}${tieupHint}${structureHint}，也未证明不可能。`;
   } else {
     solution = result;
     applyButton.disabled = false;
     const proof = result.status === 'optimal' ? '全局最优已证' : '当前可行，尚非最优证明';
     const cap = result.maxShafts === null ? '' : `，最多 ${result.maxShafts} 片综`;
-    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}${threadingHint}${tieupHint}。绿色边缘标出建议翻转处，可先预览再决定。`;
+    searchStatus.textContent = `${proof}：改动 ${result.upperBound} 格；全局下界 ${result.lowerBound} 格${cap}${threadingHint}${tieupHint}${structureHint}。绿色边缘标出建议翻转处，可先预览再决定。`;
   }
   searchMetrics.replaceChildren();
   const values = [['结论', result.status], ['已检查节点', result.nodes], ['最少改动上界', result.upperBound ?? '—'], ['全局下界', result.lowerBound ?? '—']];
@@ -399,6 +431,13 @@ floatInput.addEventListener('change', () => {
   changed();
 });
 shaftLimitInput.addEventListener('change', changed);
+requireInterlacedInput.addEventListener('change', () => {
+  changed();
+  searchStatus.textContent = requireInterlacedInput.checked
+    ? '已加入整线抽离约束：最终方向图必须为单个强连通块。旧候选已失效；这不是物理可织性判断。'
+    : '已解除整线抽离约束，仍检查浮长、锁格和当前穿综／系综条件；旧候选已失效。';
+});
+showSeparationInput.addEventListener('change', render);
 keepThreadingInput.addEventListener('change', () => {
   if (!keepThreadingInput.checked) keepTieupInput.checked = false;
   populateShaftOptions();
@@ -438,7 +477,8 @@ solveButton.addEventListener('click', () => {
   const shaftHint = maxShafts === null ? '' : `；综片上限 ${maxShafts}`;
   const threadingHint = threading === null ? '；自由重穿' : `；保留 ${countShaftGroups(threading)} 组导入同综关系`;
   searchStatus.textContent = `搜索至多 ${maxNodes.toLocaleString('zh-CN')} 个节点${shaftHint}${threadingHint}；页面仍可编辑。若图样或设置在搜索期间改变，本次结果会丢弃。`;
-  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts, threading, rowPatterns });
+  worker.postMessage({ id, draft: structuredClone(draft), maxNodes, maxShafts, threading, rowPatterns,
+    requireInterlaced: requireInterlacedInput.checked });
 });
 worker.addEventListener('message', event => {
   if (!pendingSearch || event.data.id !== pendingSearch.id) return;
@@ -558,10 +598,19 @@ document.querySelector('#load-tieup-demo').addEventListener('click', () => {
   const imported = parseWeavingWif(source, { maxFloat: 2 });
   shaftLimitInput.value = '';
   maxPressesInput.value = '2';
+  requireInterlacedInput.checked = false;
   installImport(imported.draft, imported);
   keepTieupInput.checked = true;
   changed();
   searchStatus.textContent = '已载入本地构造的 6 经 × 6 梭示例：3 块踏板的绑法固定，F=2、无锁格与综片上限。可比较每梭 1 块／2 块的最少改格数；示例不是实织记录。';
+});
+document.querySelector('#load-separation-demo').addEventListener('click', () => {
+  const cells = ['1000', '1110', '0010', '1011'].flatMap(row => [...row].map(Number));
+  requireInterlacedInput.checked = true;
+  showSeparationInput.checked = true;
+  shaftLimitInput.value = '';
+  installImport({ schemaVersion: 1, columns: 4, rows: 4, maxFloat: 3, cells, locked: Array(16).fill(false) }, null);
+  searchStatus.textContent = '已载入构造的 4×4 双组示例：F=3 浮长合格，却能分成上下两组循环交织。已要求最终无整线抽离、无锁格与综片上限；可搜索最少改动。此图不是实织样本。';
 });
 
 fileInput.addEventListener('change', async () => {
@@ -595,6 +644,7 @@ fileInput.addEventListener('change', async () => {
 document.querySelector('#reset').addEventListener('click', () => {
   draft = structuredClone(startingDraft);
   clearImportedThreading();
+  requireInterlacedInput.checked = false;
   widthInput.value = String(draft.columns);
   heightInput.value = String(draft.rows);
   populateFloatOptions();
