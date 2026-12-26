@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 回墨 / Inkback — 把风写下来，也把归路留下来
+
+[打开回墨](https://hajimi1214.github.io/everone/inkback/index.html) · [笔触谱、矢量导出与边界](docs/INKBACK.md)
+
+在纸面拖动，推开一束线；重排笔触、从头回演，再把逆序反向的归路真正写进谱。原生矢量线稿可导出 SVG，完整谱可本机保存、重新打开。它是一件可逆平面变形创作小品，不是流体、颜料或印刷制造模拟，也不主张发明流场艺术。
+
 ## 同景 / Same View — 两张线图，能是同一条空间线吗？
 
 [打开同景](https://hajimi1214.github.io/everone/sameview/index.html) · [投影模型、先例与边界](docs/SAMEVIEW.md)

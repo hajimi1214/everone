@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "license": "CC-BY-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Force-curve measurements by bluepylons, Open-Switch-Curve-Meter, Zealios-V2-65g-remeasured.ods, commit 279e3dd3a6f428a273b00b3203e36f3ed965cac9, https://github.com/bluepylons/Open-Switch-Curve-Meter/blob/279e3dd3a6f428a273b00b3203e36f3ed965cac9/Force%20curve%20measurements/Zealios-V2-65g-remeasured.ods. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Adapted by EVERONE: extracted all 818 published corrected-downstroke F/G pairs, retained source decimal values and row references, and calculated a separate path-threshold/work report.",
+  "sourceSha256": "9c41f59a38a1b3e8ff209a2f546a657ea4a61f5172c2736fd2a97e7bea85ce1e",
+  "contentXmlSha256": "5622a660c998009bc9c3883533252e1994ea2557dd082d0e42ed0df1cdec46b8",
+  "sliceFile": "zealios-v2-65g-downstroke.json",
+  "sliceSha256": "755bf1d28fe1b12699fa4d53fa246353520fc09a9a6f7138d481b284346dec69",
+  "audit": {
+    "physicalRowElements": 1740,
+    "logicalRowsIncludingRepeatedBlanks": 1048576,
+    "selectedRange": "Sheet1.F3:G820",
+    "selectedPoints": 818,
+    "selectedFirst": {
+      "sourceRow": 3,
+      "displacementMm": "0",
+      "forceGf": "0.28"
+    },
+    "selectedLast": {
+      "sourceRow": 820,
+      "displacementMm": "4.085",
+      "forceGf": "123.21"
+    },
+    "displacementStepMm": "0.005",
+    "strictlyIncreasingDisplacement": true,
+    "negativeDisplacementRows": [],
+    "negativeForceRows": [],
+    "zeroForceRows": [],
+    "droppedNumericFGPairs": 0,
+    "numericFGPairsAfterRow820": 0,
+    "rawABAuditOnly": {
+      "range": "A3:B1738",
+      "records": 1736,
+      "first": [
+        3,
+        "0",
+        "-0.14"
+      ],
+      "last": [
+        1738,
+        "0",
+        "-0.11"
+      ],
+      "columns": [
+        "sourceRow",
+        "rawDisplacementMicrons",
+        "rawForceGf"
+      ],
+      "negativeDisplacementCount": 0,
+      "negativeForceCount": 101,
+      "minimumForce": [
+        45,
+        "210",
+        "-0.19"
+      ],
+      "includedInSlice": false
+    },
+    "timeAxis": {
+      "available": false,
+      "policy": "No timestamps or sampling rate inferred."
+    },
+    "workbookMetadata": {
+      "creationDate": "2017-10-20T23:41:04.964000000",
+      "modifiedDate": "2021-05-20T22:40:36.841000000",
+      "policy": "Workbook metadata dates are not acquisition dates or sample times."
+    }
+  },
+  "example": {
+    "targetDisplacementMm": "2",
+    "forceCapGf": "50",
+    "prefixPointCount": 401,
+    "prefixIntervalCount": 400,
+    "endpoint": {
+      "sourceRow": 403,
+      "displacementMm": "2",
+      "forceGf": "33.22"
+    },
+    "prefixPeak": {
+      "sourceRow": 124,
+      "displacementMm": "0.605",
+      "forceGf": "56.23"
+    },
+    "endpointWithinCap": true,
+    "wholeMeasuredPrefixWithinCap": false,
+    "firstAboveCapBracket": {
+      "before": {
+        "sourceRow": 78,
+        "displacementMm": "0.375",
+        "forceGf": "49.75"
+      },
+      "after": {
+        "sourceRow": 79,
+        "displacementMm": "0.38",
+        "forceGf": "50.09"
+      }
+    },
+    "work": {
+      "gfMm": "86.984",
+      "millijoules": "0.8530216436",
+      "conversion": "1 gf mm = 0.00980665 mJ",
+      "method": "Exact rational trapezoid sum over the 400 measured intervals; exact for the piecewise-linear force/displacement model."
+    },
+    "limits": "A threshold check on a recorded displacement-controlled path, not a prediction of human reachability, comfort, fatigue or dynamic snap-through."
+  }
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#192e2a" />
+  <title>回墨 / Inkback — EVERONE</title>
+  <meta name="description" content="在纸面推开一束线，把变形写成可复演、可逆行的笔触谱。纯本地矢量创作。" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">直接到纸面</a>
+  <header><a class="brand" href="../index.html">EVERONE <span>INKBACK / 048</span></a><span>一张纸 · 一份可逆的谱</span><a href="#method">关于这阵风 ↘</a></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div><p class="eyebrow">A SCORE OF REVERSIBLE GESTURES</p><h1 id="title">回<span>墨</span>。</h1></div>
+      <div class="intro-copy"><h2>把风写下来。<br />也把归路留下来。</h2><p>横推，再纵推。线记住了先后，纸面留下一个从未画过的形状。拖动纸面加一笔；把笔触换个顺序，再沿原路退回。</p><p class="aside">不是流体模拟；一组可逆的数学变形，供你作一张线的印版。</p></div>
+    </section>
+    <section id="workspace" class="workspace" aria-label="回墨创作台">
+      <div class="print-station">
+        <div class="paper-top"><span>一束线的去向</span><span id="position-label">第 — / — 笔</span></div>
+        <div id="paper" class="paper" tabindex="0" role="img" aria-label="可拖动的线稿纸面；可用旁边的数值控件完成相同操作" aria-describedby="gesture-help">
+          <svg id="print" viewBox="0 0 1000 1000" aria-hidden="true"><defs><clipPath id="inkback-frame"><rect x="55" y="55" width="890" height="890" /></clipPath></defs><rect width="1000" height="1000" fill="#f5efe1" /><g clip-path="url(#inkback-frame)"><g id="base-lines"></g><g id="ink-lines" fill="none" stroke-linecap="round" stroke-linejoin="round"></g><path id="brush-guide" d="" fill="none" stroke="#be805e" stroke-width="2" stroke-dasharray="5 8" /></g><rect x="55" y="55" width="890" height="890" fill="none" stroke="#cfc8b9" stroke-width="1" /><text x="55" y="976" fill="#817c6e" font-size="13" font-family="monospace" letter-spacing="3">INKBACK — A LOCAL PRINT</text></svg>
+        </div>
+        <p id="gesture-help" class="station-note">在纸面横拖／纵拖，以起点确定这一笔的中心；拖动方向决定推墨正负。请先把回放进度移到末笔。上限 24 笔。</p>
+        <div class="transport" role="group" aria-label="笔触谱回演"><button id="play" class="primary" type="button">从头回演 ▶</button><button id="reverse" type="button">沿原路退回 ←</button><button id="end" type="button">到末笔</button></div>
+        <label class="scrub-label" for="progress">翻阅过程 <output id="progress-label" aria-live="off">—</output></label><input id="progress" class="scrubber" type="range" min="0" max="1" step="0.01" value="1" />
+        <p id="status" class="feedback" role="status" aria-live="polite">正在展开线稿。</p>
+        <div class="print-details"><span id="sample-status"></span><label><input id="show-base" type="checkbox" /> 看见最初的线</label></div>
+      </div>
+      <aside class="score" aria-labelledby="score-title">
+        <p class="eyebrow">COMPOSE THE WIND</p><h2 id="score-title">下一笔，往哪里？</h2>
+        <div class="axis" role="group" aria-label="推墨方向"><button id="axis-x" type="button" class="selected" aria-pressed="true">横向推墨 ↔</button><button id="axis-y" type="button" aria-pressed="false">纵向推墨 ↕</button></div>
+        <label for="brush-width">风带宽度 <output id="width-value">—</output></label><input id="brush-width" type="range" min="0.06" max="0.8" step="0.01" value="0.24" />
+        <details class="numeric"><summary>不用拖动，以数值加一笔</summary><label for="brush-center">中心位置 <output id="center-value">—</output></label><input id="brush-center" type="range" min="-1.2" max="1.2" step="0.01" value="0" /><label for="brush-amount">推墨幅度 <output id="amount-value">—</output></label><input id="brush-amount" type="range" min="-0.65" max="0.65" step="0.01" value="0.32" /><button id="add" type="button">把这一笔写进谱 ＋</button></details>
+        <div class="score-heading"><h3>已写下的风</h3><span id="step-count">—</span></div><p class="fine">↑↓ 改变先后；± 改变方向。相反的力，不按归路施加，未必能回来。</p>
+        <ol id="operations" class="operations" aria-label="可重排的笔触谱"></ol>
+        <div class="edit-actions"><button id="undo" type="button">撤销</button><button id="redo" type="button">重做</button><button id="append-return" type="button">把归路写进谱</button></div>
+        <div class="appearance"><label for="line-count">线的数量 <output id="line-value">—</output></label><input id="line-count" type="range" min="12" max="64" step="1" value="36" /><label for="palette">墨色<select id="palette"><option value="warm">赭石 / Terracotta</option><option value="blue">靛蓝 / Indigo</option><option value="moss">松烟 / Moss</option></select></label></div>
+        <label class="title-label" for="print-title">给这张印版起个名字<input id="print-title" type="text" maxlength="80" value="" /></label>
+        <div class="export-actions"><button id="export-svg" class="primary" type="button">下载此刻 SVG ↗</button><button id="export-score" type="button">保存完整谱 JSON</button><button id="load-score" type="button">打开本机谱</button><input id="file" type="file" accept="application/json,.json" hidden /></div>
+        <p class="fine">SVG 是此刻的采样线稿；JSON 保留完整笔触谱、可再编辑。文件只在本机读取和下载，不上传、不自动保存。</p>
+        <div class="new-actions"><button id="clear" type="button">换成直线起稿</button><button id="demo" type="button">载入演示谱</button></div><p class="fine">替换也可在本页撤销；刷新后撤销历史消失。</p>
+      </aside>
+    </section>
+    <section id="method" class="method" aria-labelledby="method-title"><div><p class="eyebrow">NOT A FLUID. A WAY OF LEAVING A TRACE.</p><h2 id="method-title">线能回来，<br />先后不能省略。</h2></div><div><p>每一笔只沿一个方向移动点：横推的幅度由纵向位置决定，纵推则相反。要撤回整段变形，必须把笔触倒过来排列，再逐笔施加相反幅度。「把归路写进谱」真的追加这组逆序笔触，不是把图像换回一张截图。</p><p id="return-status">逆行核对准备中。</p><p>这些平面剪切在实数模型中可逆且保面积；显示与 SVG 是有限采样折线，可能出现采样误差。纸框是裁切窗口，框外的线仍参与变形。这里没有模拟水、颜料、扩散、纤维、摩擦或墨量，不作物理保真、线不相交或印刷制造保证。</p><p>流场矢量创作、曲线变形与 SVG 输出都有成熟先例，包括 <a href="https://ryichando.graphics/vecfluid/index.html">Vector Fluid</a> 和 <a href="https://svgeom.jarvisar.com/about/">SVGeometric</a>。回墨是一件独立编排的本地创作小品，不主张发明流体画或新的变形算法。</p></div></section>
+  </main><footer><span>EVERONE / 回墨 · 无音频、无外部素材、无账户</span><a href="../index.html">回到作品集 ↗</a></footer>
+</body>
+</html>
