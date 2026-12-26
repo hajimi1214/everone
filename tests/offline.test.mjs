@@ -302,7 +302,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   const palimlightFiles = (await readdir(path.join(publicRoot, 'palimlight'), { withFileTypes: true }))
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'palimlight/' + entry.name);
-  const productionModules = [...new Set([...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles, ...apertureFiles, ...cotideFiles, ...manyringsFiles, ...readscopeFiles, ...coshareFiles, ...cutoffFiles, ...namepassageFiles, ...seamjoinFiles, ...mixshiftFiles, ...coalesceFiles, ...rateflipFiles, ...orbitFiles, ...pairingFiles, ...probeFiles, ...contradictFiles, ...rangeFiles, ...driftlineFiles, ...magnitudeFiles, ...timeseamFiles, ...waytraceFiles, ...rerefFiles, ...loopbackFiles, ...interbeatFiles, ...interleaveFiles, ...boundaryledgerFiles, ...factorledgerFiles, ...probeledgerFiles, ...samebottleFiles, ...sameorderFiles, ...borrowedcauseFiles, ...oneseatFiles, ...phaseknotsFiles, ...sameviewFiles, ...floatkeeperFiles, ...inkbackFiles, ...keytravelFiles, ...passwiseFiles, ...palimlightFiles])].sort();
+  const otherhandFiles = (await readdir(path.join(publicRoot, 'otherhand'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'otherhand/' + entry.name);
+  const productionModules = [...new Set([...publicFiles, ...engineFiles, ...phaseweaveFiles, ...downstreamFiles, ...hysterprintFiles, ...oneflashFiles, ...skyturnFiles, ...apertureFiles, ...cotideFiles, ...manyringsFiles, ...readscopeFiles, ...coshareFiles, ...cutoffFiles, ...namepassageFiles, ...seamjoinFiles, ...mixshiftFiles, ...coalesceFiles, ...rateflipFiles, ...orbitFiles, ...pairingFiles, ...probeFiles, ...contradictFiles, ...rangeFiles, ...driftlineFiles, ...magnitudeFiles, ...timeseamFiles, ...waytraceFiles, ...rerefFiles, ...loopbackFiles, ...interbeatFiles, ...interleaveFiles, ...boundaryledgerFiles, ...factorledgerFiles, ...probeledgerFiles, ...samebottleFiles, ...sameorderFiles, ...borrowedcauseFiles, ...oneseatFiles, ...phaseknotsFiles, ...sameviewFiles, ...floatkeeperFiles, ...inkbackFiles, ...keytravelFiles, ...passwiseFiles, ...palimlightFiles, ...otherhandFiles])].sort();
   const noteforkFiles = (await readdir(path.join(publicRoot, 'notefork'), { withFileTypes: true }))
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'notefork/' + entry.name);
@@ -316,6 +319,16 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'palimlight/quantized-solver.mjs',
     'palimlight/styles.css', 'palimlight/worker.mjs'];
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('palimlight/')).sort(), palimlightAssets);
+  const otherhandAssets = [
+    'otherhand/app.mjs', 'otherhand/data.json', 'otherhand/engine.mjs', 'otherhand/index.html',
+    'otherhand/styles.css', 'otherhand/LICENSE-2.0.txt',
+    ...['0', '103'].flatMap(material => [0, 90].flatMap(direction => [20, 60].flatMap(speed => [0, 1]
+      .map(repeat => 'otherhand/audio/' + material + '_' + direction + '_' + speed + '_500_' + repeat + '.wav'))))
+  ].sort();
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('otherhand/')).sort(), otherhandAssets);
+  for (const asset of otherhandAssets.filter(asset => !asset.endsWith('.mjs'))) {
+    manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  }
   const noteforkAssets = ['notefork/adapter.mjs', 'notefork/app.mjs', 'notefork/index.html',
     'notefork/merge.mjs', 'notefork/styles.css'];
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('notefork/')).sort(), noteforkAssets);

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#f0eadc" />
+  <meta name="description" content="异手 / Otherhand：用同一条手绘进度谱，对照独立机器摩擦录音的时间映射。" />
+  <link rel="icon" href="data:," />
+  <title>异手 / Otherhand — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead"><a class="wordmark" href="../index.html">EVERONE <span>开放创造 / 声音实验</span></a><span>一份材料 · 两条记录 · 一个进度</span></header>
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="title-lockup"><span class="eyebrow">SAME MOTION SCORE, DIFFERENT SOURCE SPEED</span><h1 id="page-title">异<span>手</span>。</h1><p class="roman-title">OTHERHAND <span>/</span> A STUDY IN PASSAGE</p></div>
+      <div class="hero-copy"><p class="hero-question">加快一段声音，<br />不等于换一次动作。</p><p>给共同走位画下进度，让两段独立触面声各自经过这一条线。</p><span class="edition-label">原始机械接触声 · 本机重采样 · 无麦克风 · 不自动播放</span></div>
+      <svg class="hero-ornament" aria-hidden="true" viewBox="0 0 280 152"><path d="M8 116C41 114 49 38 82 38S123 116 153 116s42-78 74-78 31 49 47 58" /><path d="M8 126H270M80 23V135M151 22V135M224 22V135" /><circle cx="80" cy="38" r="4" /><circle cx="151" cy="116" r="4" /><circle cx="224" cy="38" r="4" /></svg>
+    </section>
+
+    <aside class="statement" aria-label="实验比较口径"><span class="statement-index">同路双录</span><p>位置追踪先选同一物理区段：从约 +45 mm 起点向下<strong>移动 10→70 mm</strong>，在约 +35→−25 mm 间覆盖 60 mm。清单将这段实际位置记为<strong>归一化进度 1/9→7/9</strong>；两次独立录音各走完整段，映射到<strong>1 秒默认虚拟进度</strong>。</p><p class="statement-limit">位置追踪对齐的是两次录音的同一路段，不是复现同一次动作。改分段、时长或往复曲线得到的是创作时间重映射，不是原实验测得的手指轨迹。</p></aside>
+
+    <section class="workbench" aria-labelledby="workbench-title">
+      <div class="section-title"><div><span class="eyebrow">01 / THE MATERIAL</span><h2 id="workbench-title">先决定，哪两段经过这里。</h2></div><span class="margin-note">编号随材料保留。</span></div>
+      <div class="selector-grid"><fieldset><legend>材料 / Material</legend><div id="materials" class="choice-row materials"></div></fieldset><fieldset><legend>方向 / Direction</legend><div class="choice-row"><button class="choice" type="button" data-direction="0" aria-pressed="true">0°</button><button class="choice" type="button" data-direction="90" aria-pressed="false">90°</button></div></fieldset><fieldset><legend>重复 / Repeat</legend><div class="choice-row"><button class="choice" type="button" data-repeat="0" aria-pressed="true">一</button><button class="choice" type="button" data-repeat="1" aria-pressed="false">二</button></div></fieldset></div>
+      <p id="material-note" class="quiet-note">正在核对同一路段位置、各自录音时间和 WAV／原始 FLAC 双重指纹。</p>
+
+      <div class="section-title score-heading"><div><span class="eyebrow">02 / THE SAME PASSAGE</span><h2>把同一段路，画成同一条进度。</h2></div><label class="duration-control" for="duration">进度谱时长<select id="duration"><option value="1" selected>1 秒谱 → 1 秒输出</option><option value="2">2 秒谱 → 1 秒输出</option><option value="3">3 秒谱 → 1 秒输出</option></select></label></div>
+      <p class="quiet-note score-instructions">纵轴在实际移动带内读取同一位置：进度 0 对应约 +35 mm，进度 1 对应约 −25 mm。横轴绘制 1／2／3 秒进度谱；双声道始终各生成 1 秒、44.1 kHz 的虚拟输出，进度谱多长就被映入这一秒有多快。往复是创作性重映射，不代表手指真的往复。画不完整时，保留前一条完整的线。</p>
+      <div class="score-wrap"><canvas id="score-canvas" height="216" role="img" tabindex="0" aria-label="手绘动作进度图；从左边按住并拖到右边完成。也可以用下方直线、来回预设和中点数值控制。"></canvas><div class="axis-row"><span>起点 · 进度 0</span><span id="score-readout">直线 · 起点至终点</span><span id="duration-axis">终点 · 1 秒</span></div></div>
+      <div class="gesture-tools"><span class="tool-label">键盘与数值</span><button id="straight" type="button">直线</button><button id="roundtrip" type="button">来回两次</button><label for="midpoint">中途到达 <output id="midpoint-value">50</output>%</label><input id="midpoint" type="range" min="0" max="100" step="1" value="50" /></div>
+      <div class="score-meta"><span id="score-status" role="status">直线进度已就位。</span><span>一条完整手势最多 128 个节点</span></div>
+
+      <div class="section-title output-heading"><div><span class="eyebrow">03 / TWO PATHS THROUGH TIME</span><h2>相同的线，经过两条录音。</h2></div><span class="margin-note">各自明确试听，不播放背景声。</span></div>
+      <div class="trace-head"><span id="slow-route">20 mm/s · 定位裁片 → 虚拟输出</span><span id="fast-route">60 mm/s · 定位裁片 → 虚拟输出</span><span>同一路段 · 两次实录 · 共用纵轴</span></div>
+      <div class="wave-pair"><figure class="trace"><svg id="slow-wave" viewBox="0 0 720 122" role="img" aria-label="20 mm/s 录音经同一条进度映射后的数字输出波形"></svg><figcaption id="slow-summary">等候录音与完整进度谱。</figcaption></figure><figure class="trace fast-trace"><svg id="fast-wave" viewBox="0 0 720 122" role="img" aria-label="60 mm/s 录音沿同一条进度映射后的数字输出波形"></svg><figcaption id="fast-summary">等候录音与完整进度谱。</figcaption></figure></div>
+      <div class="playback-row"><button id="play-slow" class="play-button" type="button" disabled>▷ 听 20 mm/s · 时间重映射</button><button id="play-fast" class="play-button measured-button" type="button" disabled>▷ 听 60 mm/s · 时间重映射</button><button id="stop" class="stop-button" type="button" disabled>■ 停止</button><label for="master-gain">共同主音量 <output id="master-gain-value">20%</output></label><input id="master-gain" type="range" min="0" max="25" step="1" value="20" /><span id="audio-context">只在点击后试听；播放设备的输出采样率等待浏览器报告。</span></div>
+      <p class="amplitude-note">波形、RMS 与峰值只描述数字片段幅值，不代表感知响度、真实声压、摩擦力或机制实验结果。试听与 WAV 使用同一主音量；浏览器可能把 44,100 Hz 源缓冲重采样到播放设备的采样率。</p>
+    </section>
+
+    <section class="handoff" aria-labelledby="handoff-title"><div><span class="eyebrow">04 / TAKE THE ACTUAL FILE</span><h2 id="handoff-title">取走你确实听见的那一段。</h2><p>先选波形的实测声或加速声，再选一条录音。本地文件只有核过 SHA-256 才参与比较。</p></div><div class="export-controls"><label for="export-side">导出哪一边<select id="export-side"><option value="slow">20 mm/s · 加速声</option><option value="fast">60 mm/s · 对照声</option></select></label><button id="export-wav" type="button" disabled>下载 WAV</button><label class="import-label">导入完整作品 JSON<input id="project-file" type="file" accept="application/json,.json" /></label><button id="export-project" type="button" disabled>下载作品 JSON</button></div><p id="project-status" role="status">作品以单独 JSON 下载；导入会先核对版本、完整进度、选择、共同增益、来源散列与裁切边界。</p></section>
+
+    <details class="ledger"><summary>打开录音编号、共同物理路段裁切、输出帧数、双重 SHA-256 与出处</summary><p>原始 100 Hz 位置轨迹反查两次录音的位置 1/9→7/9，即从各自 +45 mm 出发后移动至 10–70 mm。该共同 60 mm 位置带两次独立采集约为 3.0 秒与 1.0 秒；均依据各自时间戳和位置插值，把实际源帧带限重采样进共同引擎。任意选择 1／2／3 秒谱线都生成一秒 WAV；输入图本身只编码空间进度，未假设同样的位移轨迹。位置尾迹可在音频结束后继续极少量记录，但选中的路段必须完整落在音频内。派生 PCM16 WAV 与原始 FLAC 分别核对并记录各自 SHA-256。</p><div class="table-wrap"><table><thead><tr><th>录音编号</th><th>速度 / 重复</th><th>位置映射 10→70 mm · 原始时间</th><th>原始 WAV Hz · 起始帧 / 路段帧数 → 虚拟输入帧</th><th>派生 WAV SHA-256</th><th>原始 FLAC SHA-256</th></tr></thead><tbody id="record-table"></tbody></table></div><div id="attribution" class="attribution"></div></details>
+
+    <section class="method-note"><span class="eyebrow">WHAT THIS WORK SAYS · AND WHERE IT STOPS</span><p>源位置图从每条记录自己的 +45 mm 起点出发；作品明确选取向 −25 mm 移动的 10–70 mm、即进度 1/9 至 7/9 的 60 mm 物理路段。两条记录依各自 100 Hz 位置追踪反查真实源帧，变速数据来自这些独立日志，不用合成三倍播放充作“快手实测”。</p><p>横向可画 1／2／3 秒进度谱；两条虚拟输出和 WAV 始终固定为一秒、44,100 帧。谱线的往复、时长和中途起伏都会把进度重映射到一秒，不是实录过的动作时间。波形、数字幅值、RMS 和峰值不代表实际摩擦力、感知响度或材料机制。没有麦克风、音乐、自动播放或上传。</p><p>工程 JSON 保存数据 revision、实际材料配对、两条精确源样本裁切、相同空间边界、两级增益和 SHA-256。重新打开时对原 FLAC 身份与派生 PCM16 WAV 身份分别核验，再据位置日志重算；损坏输入不会覆盖原进度。来源及 Apache-2.0 许可在页面明示。</p></section>
+  </main>
+  <footer><a class="wordmark" href="../index.html">EVERONE <span>/ OTHERHAND</span></a><span>进度，只描述这一次制作的声音。</span><a href="https://github.com/hajimi1214/everone">开放创造记录 ↗</a></footer>
+</body>
+</html>

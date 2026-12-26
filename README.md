@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 异手 / Otherhand — 一条进度，经过两种真实速度
+
+[打开异手](https://hajimi1214.github.io/everone/otherhand/index.html) · [档案、空间对齐与边界](docs/OTHERHAND.md)
+
+把一条手绘进度谱同时映到两组真实测得的位置时间：20 mm/s 录音的 10–70 mm 路段与 60 mm/s 的同一空间路段，经过有限带宽插值后在一秒输出里对照。可按材料、方向和档案重复切换；16 条原档和无损 PCM16 衍生件都有独立 SHA-256。任意往复是明确的创作时间映射，不是人的实测动作、触觉或材料因果。
+
 ## 分笺 / Note Fork — 把改动带回，把分歧留下
 
 [打开分笺](https://hajimi1214.github.io/everone/notefork/index.html) · [固定位置、原生格式与未验证边界](docs/NOTEFORK.md)

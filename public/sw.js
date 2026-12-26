@@ -1,4 +1,4 @@
-const VERSION = '3bec1dcf94be';
+const VERSION = '46040a33f2c2';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -62,6 +62,28 @@ const ASSETS = [
   './palimlight/index.html',
   './palimlight/styles.css',
   './palimlight/worker.mjs',
+  './otherhand/app.mjs',
+  './otherhand/data.json',
+  './otherhand/engine.mjs',
+  './otherhand/index.html',
+  './otherhand/styles.css',
+  './otherhand/LICENSE-2.0.txt',
+  './otherhand/audio/0_0_20_500_0.wav',
+  './otherhand/audio/0_0_20_500_1.wav',
+  './otherhand/audio/0_0_60_500_0.wav',
+  './otherhand/audio/0_0_60_500_1.wav',
+  './otherhand/audio/0_90_20_500_0.wav',
+  './otherhand/audio/0_90_20_500_1.wav',
+  './otherhand/audio/0_90_60_500_0.wav',
+  './otherhand/audio/0_90_60_500_1.wav',
+  './otherhand/audio/103_0_20_500_0.wav',
+  './otherhand/audio/103_0_20_500_1.wav',
+  './otherhand/audio/103_0_60_500_0.wav',
+  './otherhand/audio/103_0_60_500_1.wav',
+  './otherhand/audio/103_90_20_500_0.wav',
+  './otherhand/audio/103_90_20_500_1.wav',
+  './otherhand/audio/103_90_60_500_0.wav',
+  './otherhand/audio/103_90_60_500_1.wav',
   './notefork/adapter.mjs',
   './notefork/app.mjs',
   './notefork/index.html',
