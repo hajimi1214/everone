@@ -1,4 +1,4 @@
-const VERSION = '4a3dec000ea5';
+const VERSION = '2dfa4f27be58';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -43,6 +43,11 @@ const ASSETS = [
   './inkback/engine.mjs',
   './inkback/index.html',
   './inkback/styles.css',
+  './keytravel/app.mjs',
+  './keytravel/data.json',
+  './keytravel/engine.mjs',
+  './keytravel/index.html',
+  './keytravel/styles.css',
   './oneflash/app.mjs',
   './oneflash/engine.mjs',
   './oneflash/index.html',

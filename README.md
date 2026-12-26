@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 行程账 / Load Path — 终点未超阈，此前也一直没有吗？
+
+[打开行程账](https://hajimi1214.github.io/everone/keytravel/index.html) · [来源、计算与边界](docs/KEYTRAVEL.md)
+
+沿一条公开署名的真实键轴下压测量，同时拨动终点和力阈值，对照终点、此前峰值、首次超阈的原表格行与梯形功。818 点和源十进制文本完整保留，点间终点明确区分线性估计；所选证据可带完整来源导出 JSON。本机计算，不把仪器路径冒充人体舒适度、可达性或动态敲击结论。
+
 ## 回墨 / Inkback — 把风写下来，也把归路留下来
 
 [打开回墨](https://hajimi1214.github.io/everone/inkback/index.html) · [笔触谱、矢量导出与边界](docs/INKBACK.md)

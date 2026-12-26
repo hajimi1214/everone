@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f3f0e7" />
+  <meta name="description" content="行程账：核对一条真实键轴下压测量中，终点、此前峰值与梯形功的区别。本地计算，署名数据，显式 JSON 导出。" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+  <title>行程账 / Load path — EVERONE</title>
+</head>
+<body>
+  <a class="skip-link" href="#controls">跳到行程控制</a>
+  <header class="topbar"><a class="brand" href="../index.html">EVERONE</a><span>一条测量 · 本机核对</span><a href="#source">来源与许可 ↓</a></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div><p class="eyebrow">LOAD PATH / A MEASURED DOWNSTROKE</p><h1 id="title">行程账<span>。</span></h1></div>
+      <div class="intro-copy"><h2>终点低于阈值，<br />此前也一直低于吗？</h2><p>沿着 bluepylons 测得的一次 Zealios V2 65g 校正下压，核对你选的终点，以及抵达它之前的记录。</p></div>
+    </section>
+    <p id="load-status" class="load-status" role="status">正在读取同源数据切片……</p>
+    <noscript><p class="error">此仪器需要启用 JavaScript；没有脚本时不显示替代曲线或推测读数。</p></noscript>
+    <div class="workspace">
+      <section id="controls" class="controls" aria-labelledby="controls-title">
+        <p class="eyebrow">01 / CHOOSE A PREFIX</p><h2 id="controls-title">这次，走到哪里。</h2>
+        <fieldset id="choice-fields" disabled>
+          <legend class="sr-only">终点与阈值</legend>
+          <div class="control">
+            <label for="distance">终点 d <span>mm</span></label>
+            <input id="distance" type="number" min="0" max="4.085" step="any" value="2" required inputmode="decimal" aria-describedby="distance-help" />
+            <label class="sr-only" for="distance-range">拖动终点 d，单位毫米</label>
+            <input id="distance-range" type="range" min="0" max="4.085" step="any" value="2" />
+            <p id="distance-help" class="control-help">0–4.085 mm；可输入点间位置，届时明确标注线性估计。</p>
+          </div>
+          <div class="control">
+            <label for="cap">力阈值 C <span>gf / 克力</span></label>
+            <input id="cap" type="number" min="0" max="130" step="any" value="50" required inputmode="decimal" aria-describedby="cap-help" />
+            <label class="sr-only" for="cap-range">拖动力阈值 C，单位克力</label>
+            <input id="cap-range" type="range" min="0" max="130" step="any" value="50" />
+            <p id="cap-help" class="control-help">0–130 gf；只有严格大于阈值的记录才记为超阈。</p>
+          </div>
+          <button id="baseline" type="button">回到 2 mm / 50 gf 见证 ↺</button>
+        </fieldset>
+        <p id="input-error" class="error" role="alert" hidden></p>
+        <div class="local-note"><strong>不是一次打字的回放。</strong><p>横轴是位移，没有时间轴。这里不能读出按压速度、舒适度、人体工学或安全性，也不能代表同型号轴体的总体。</p></div>
+        <button id="export-json" type="button" class="primary" disabled>导出所选读数 JSON ↓</button>
+        <p class="control-help">只在本页计算；不上传、不自动保存。导出附源署名、假设、括点和功。</p>
+        <p id="export-status" class="control-help" role="status"></p>
+      </section>
+      <section id="results" class="readout" aria-labelledby="chart-title" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">02 / READ THE WAY THERE</p><h2 id="chart-title">终点之外，留一本前账。</h2></div><span class="specimen">ZEALIOS V2 · 65g<br />818 个原始测点</span></div>
+        <p id="readout-status" class="verdict" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p id="polyline-note" class="control-help" hidden></p>
+        <figure>
+          <div class="chart-scroll" tabindex="0" role="region" aria-label="完整力位移曲线，窄屏可横向滚动">
+            <svg id="curve" viewBox="0 0 860 340" role="img" aria-labelledby="curve-title curve-description">
+              <title id="curve-title">校正下压的完整力位移曲线与所选前缀</title>
+              <desc id="curve-description">横轴位移毫米，纵轴力克力。完整 818 点均保留；点间连线是分段线性显示假设。具体证据见图下读数与原始点表。</desc>
+              <g id="grid"></g><path id="prefix-area" class="prefix-area"></path>
+              <path id="full-curve" class="full-curve"></path><path id="prefix-curve" class="prefix-curve"></path>
+              <line id="cap-line" class="cap-line"></line><text id="cap-label" class="cap-label"></text>
+              <line id="endpoint-line" class="endpoint-line"></line><g id="markers"></g>
+            </svg>
+          </div>
+          <figcaption><div class="legend"><span class="legend-source">全部记录</span><span class="legend-prefix">所选路径</span><span class="legend-cap">阈值 C</span><span>● 终点（空心＝插值）　◇ 实测峰值</span></div><p id="chart-caption"></p><p>点间连线与曲线下方面积采用分段线性假设；窄屏图可横向滚动。完整数值见下方点表。</p></figcaption>
+        </figure>
+        <div class="readout-cards">
+          <article><h3 id="endpoint-title">终点力</h3><p class="metric"><strong id="endpoint-force"></strong><span>gf</span></p><p id="endpoint-note"></p></article>
+          <article><h3>已记录前缀峰值</h3><p class="metric"><strong id="peak-force"></strong><span>gf</span></p><p id="peak-note"></p></article>
+          <article class="work-card"><h3>到此处的梯形功</h3><p class="metric"><strong id="work-value"></strong><span>mJ</span></p><p id="work-note"></p></article>
+        </div>
+        <div class="evidence"><h3>首次超阈的记录见证</h3><p id="bracket"></p><p class="control-help">只在 x ≤ d 的记录里查找。括点不等于点间精确越线位置；即使所有前缀测点均未超阈，也不证明未采样位置均未超阈。</p></div>
+      </section>
+    </div>
+    <details id="point-details" class="point-details" hidden>
+      <summary>逐点核对 <span>818 行 / 源十进制文本</span></summary>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="全部原始测点表，可滚动">
+        <table><caption id="table-caption">Sheet1 · F3:G820；所有测点按源顺序保留。</caption><thead><tr><th scope="col">源单元格</th><th scope="col">位移 / mm</th><th scope="col">力 / gf</th><th scope="col">相对于终点</th><th scope="col">阈值核对</th></tr></thead><tbody id="point-rows"></tbody></table>
+      </div>
+    </details>
+    <section id="source" class="source-panel" aria-labelledby="source-title">
+      <div><p class="eyebrow">ONE PATH / CREDIT INTACT</p><h2 id="source-title">来源有署名，读数有边界。</h2><p>测量：<strong>bluepylons</strong> · Open-Switch-Curve-Meter<br />Zealios-V2-65g-remeasured.ods · Sheet1 · F3:G820</p><p><a id="source-link" href="https://github.com/bluepylons/Open-Switch-Curve-Meter/blob/279e3dd3a6f428a273b00b3203e36f3ed965cac9/Force%20curve%20measurements/Zealios-V2-65g-remeasured.ods" target="_blank" rel="noopener noreferrer">固定版本原文件 ↗</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 ↗</a></p><p class="commit">源提交 <code id="source-commit">279e3dd3a6f428a273b00b3203e36f3ed965cac9</code><br />固定版本，不是已确认的采集日期。</p></div>
+      <div><p>这是一条位移控制的仪器路径。0 mm 是作者的校正原点，起始的 0.28 gf 没有归零；不混入回弹、不平滑、不补造测点，也不把末端命名为触底。</p><p>功按相邻记录的梯形累加，1 gf·mm = 0.00980665 mJ。若 d 落在两点之间，终点力和末段功都依赖分段线性假设；显示位数不是测量精度。</p><details class="provenance"><summary>完整署名与源元数据</summary><p id="attribution"></p><p>EVERONE 行程账另行提供前缀核对、可选点间终点与功计算界面；不暗示测量作者认可该界面或派生分析。</p><pre id="source-json" tabindex="0" aria-label="完整来源元数据"></pre></details></div>
+    </section>
+  </main>
+  <footer><span>EVERONE / 行程账 · LOAD PATH</span><span>终点是一行，来路是一列。</span></footer>
+</body>
+</html>

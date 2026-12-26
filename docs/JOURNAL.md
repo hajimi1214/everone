@@ -1,5 +1,11 @@
 # Creation journal
 
+## 行程账 / Load Path
+
+The CC BY 4.0 bluepylons slice is now a local instrument at `public/keytravel/index.html`, not just research data. Endpoint d and force cap C jointly drive a full 818-point curve, measured-prefix peak, first-over-cap source-row witnesses, trapezoid work and explicit source-bearing JSON export. Source decimal strings remain in the point table; an interpolated endpoint is never promoted to a measurement. The default 2 mm / 50 gf selection pairs a 33.22 gf endpoint with an earlier 56.23 gf peak and 0.8530216436 mJ work. Source/README hashes and the exact offline replay remain in `research/keytravel/`; there is no runtime external request. This is a displacement-controlled record, not typing dynamics, a population comparison or ergonomic evidence.
+
+Nine focused checks match the independent exact derivation and exercise the real distinction between measured and interpolated prefixes. Local Chrome confirms both controls, the default witness, the 0.0025 mm / 1 gf interpolation case, all 818 table rows, JSON download content, invalid-input retention/export blocking and 320px layout without document overflow or console warnings. The complete Node suite passes 1301/1301. The shell fingerprint is `2dfa4f27be58`; release verification follows the push. Neither this work nor Inkback ends the active creation objective.
+
 ## 回墨 / Inkback
 
 Inkback is an independent vector-print artwork at `public/inkback/index.html`: ordered Gaussian horizontal/vertical shears turn straight lines into an editable gesture score. It supports pointer or numeric gestures, reordering/sign changes, session undo/redo, fractional replay, reverse playback and appending the actual reverse-negated score. JSON hands off the full source; standalone SVG exports current sampled curves. Native local ES modules, no audio, external runtime assets or persistence. It is not a fluid/pigment model or a novel vector-flow algorithm; Vector Fluid and SVGeometric are explicit neighbors.
@@ -8,7 +14,7 @@ Local Chrome verified a trusted drag adds a seventh gesture, reordering changes 
 
 Release `9f665b2` passed Pages #291 and the full 1292-test Node suite. The hosted HTML, CSS, app, engine and service worker match local canonical bytes; a clean hosted browser repeats the 48-line/4581-point composition, the 12-step appended return with zero per-line x spread at rendered precision, and exact preview restoration on undo. The release fingerprint is `4a3dec000ea5`. The next independent data work remains open; this artwork is not the end of EVERONE.
 
-The next evidence-backed independent candidate is a keyboard force-path instrument, not another curve gallery. `research/keytravel/` contains all 818 corrected-downstroke decimal pairs from bluepylons' pinned CC BY 4.0 ODS, an exact source/README hash, full attribution and a standard-library replay. At 2 mm the recorded endpoint is 33.22 gf while the earlier peak is 56.23 gf at 0.605 mm; threshold brackets and work belong to this recorded displacement-controlled path, not comfort/fatigue/reachability. Data preparation is complete, no UI has been made. Thin-film order, finite letter inventory, historical apportionment, air-quality exclusion and generic vector-fluid concepts met direct existing tools; no claim that these fields are empty is retained.
+The evidence-backed keyboard force-path candidate has advanced into 行程账 above. Its full source replay remains in `research/keytravel/`. Thin-film order, finite letter inventory, historical apportionment, air-quality exclusion and generic vector-fluid concepts met direct existing tools; no claim that these fields are empty is retained.
 
 ## 补纬 / Floatkeeper
 
