@@ -90,18 +90,18 @@
       <div class="solver-options">
         <label for="seed">无相位时的起点种子<input id="seed" type="number" min="1" max="4294967295" step="1" value="137" /></label>
         <label for="iterations">本轮迭代次数<input id="iterations" type="number" min="1" max="500" step="1" value="100" /></label>
-        <label for="search-method">搜索方式<select id="search-method"><option value="projection">交替幅度投影</option><option value="gradient">精确相位梯度</option></select></label>
+        <label for="search-method">搜索方式<select id="search-method"><option value="projection">交替幅度投影</option><option value="gradient">精确相位梯度</option><option value="quantized">有限相位码本搜索</option></select></label>
       </div>
       <div id="progress-track" class="progress-track" role="progressbar" aria-label="本轮已完成的计算迭代" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div>
       <div class="solver-actions"><button id="start-search" class="primary" type="button">从当前相位开始计算</button><button id="stop-search" type="button" disabled>停止本轮</button></div>
-      <p class="solver-note">每约 10 次更新一次；已有相位时直接续跑，种子只用于无相位起点。两种路径都在同一双目标幅度 MSE 上保留本轮最佳相位；并非等价算法，也不保证每个深度单调改善或证明全局最优。</p>
+      <p class="solver-note">每约 10 次更新一次；已有相位时直接续跑，种子只用于无相位起点。有限码本搜索直接在下方选择的相位级内挑选严格降低双目标总 MSE 的步子；表格同步重算实际两面。本地有限模型不证明全局最优，也不模拟硬件。</p>
     </section>
 
     <section class="phase-quantization panel" aria-labelledby="phase-quantization-title">
       <div class="section-heading"><div><span class="eyebrow">06 / FINITE PHASE LEVELS</span><h2 id="phase-quantization-title">把一张相位面，读成有限档。</h2></div><span id="phase-bits-reading" class="search-progress">4 bit · 16 个相位级</span></div>
       <p class="section-note">只将当前相位四舍五入到均匀、环绕的有限相位级，再重新传播到两个深度；不重新拟合、不改动当前作品。它量化数字格点，不模拟相位器件、像素间距、串扰或物理亮度。</p>
       <div class="quantization-layout">
-        <div class="quantized-screen"><h3>量化后的共同相位</h3><canvas id="quantized-phase-map" class="art-canvas phase-canvas" width="64" height="64" role="img" aria-label="按当前相位级数离散的共享相位数字预览"></canvas><p class="display-note">仅是当前解的后置量化；不是该有限相位级下的重新最优化。</p></div>
+        <div class="quantized-screen"><h3>量化后的共同相位</h3><canvas id="quantized-phase-map" class="art-canvas phase-canvas" width="64" height="64" role="img" aria-label="按当前相位级数离散的共享相位数字预览"></canvas><p class="display-note">普通预览只做后置量化；选择“有限相位码本搜索”才会在此档位内继续优化。</p></div>
         <div class="quantization-details"><label class="phase-bits-control" for="phase-bits"><span>比较精度 · 1–8 bit</span><input id="phase-bits" type="range" min="1" max="8" step="1" value="4" /></label>
           <div class="phase-compare-readouts"><div><h3>连续相位</h3><p>近层 MSE <strong id="phase-continuous-one">—</strong></p><p>远层 MSE <strong id="phase-continuous-two">—</strong></p></div><div><h3>有限相位级</h3><p>近层 MSE <strong id="phase-limited-one">—</strong></p><p>远层 MSE <strong id="phase-limited-two">—</strong></p></div></div>
           <div class="quantization-table" tabindex="0" aria-label="当前相位按 1 到 8 位舍入后的两个焦面残差"><table><thead><tr><th scope="col">档数</th><th scope="col">近层 MSE</th><th scope="col">远层 MSE</th></tr></thead><tbody id="phase-level-rows"></tbody></table></div>
