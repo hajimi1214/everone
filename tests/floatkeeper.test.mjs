@@ -16,6 +16,20 @@ function makeDraft({ columns = 4, rows = 4, maxFloat = 2, cells, locked } = {}) 
   };
 }
 
+function makeStarterDraft() {
+  const columns = 12;
+  const rows = 10;
+  const locked = Array.from({ length: columns * rows }, (_, index) =>
+    index % columns === 1 && Math.floor(index / columns) % 2 === 0
+      || index % columns === 7 && Math.floor(index / columns) % 2 === 1);
+  const cells = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) =>
+    (Math.floor(column / 3) + Math.floor(row / 2)) % 2)).flat();
+  for (let index = 0; index < locked.length; index += 1) {
+    if (locked[index]) cells[index] = (index % columns + Math.floor(index / columns)) % 2;
+  }
+  return { schemaVersion: 1, columns, rows, maxFloat: 2, cells, locked };
+}
+
 function independentWindows(columns, rows, maxFloat) {
   const windows = [];
   for (let row = 0; row < rows; row += 1) {
@@ -235,6 +249,19 @@ test('seeded 4×4 cases match independent exhaustive analysis and minimum locked
       }
     }
     assert.equal(JSON.stringify(draft), source, `source preserved trial ${trial}`);
+  }
+});
+
+test('the 12×10 starter reaches its globally optimal 37-edit weave within the advertised budget', () => {
+  const draft = makeStarterDraft();
+  const result = solveDraft(draft, { maxNodes: 240000 });
+  assert.equal(result.status, 'optimal');
+  assert.equal(result.upperBound, 37);
+  assert.equal(result.lowerBound, 37);
+  assert.equal(result.changes.length, 37);
+  assert.equal(analyzeDraft({ ...draft, cells: result.cells }).valid, true);
+  for (let index = 0; index < draft.locked.length; index += 1) {
+    if (draft.locked[index]) assert.equal(result.cells[index], draft.cells[index], `locked cell ${index}`);
   }
 });
 
