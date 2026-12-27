@@ -1,4 +1,4 @@
-const VERSION = '11a3ac3201bc';
+const VERSION = '9e9f756fc110';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -98,6 +98,19 @@ const ASSETS = [
   './unbound/index.html',
   './unbound/source.xml',
   './unbound/styles.css',
+  './twolights/app.mjs',
+  './twolights/data.json',
+  './twolights/data/CIE_std_illum_A_1nm.csv',
+  './twolights/data/CIE_std_illum_A_1nm.csv_metadata_v2.json',
+  './twolights/data/CIE_std_illum_D65.csv',
+  './twolights/data/CIE_std_illum_D65.csv_metadata_v2.json',
+  './twolights/data/CIE_xyz_1931_2deg.csv',
+  './twolights/data/CIE_xyz_1931_2deg.csv_metadata.json',
+  './twolights/index.html',
+  './twolights/optimizer.mjs',
+  './twolights/spectra.mjs',
+  './twolights/styles.css',
+  './twolights/worker.mjs',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',

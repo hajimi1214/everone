@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#171c29">
+    <meta name="description" content="在一种标准光源下同色，在另一种光源下分离：亲手画一张由两条计算反射谱组成的图。">
+    <title>异照 / Two Lights — EVERONE</title>
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header><a href="../index.html">EVERONE</a><span>异照 / TWO LIGHTS</span><a href="#sources">光从哪里来 ↓</a></header>
+    <main>
+      <section class="hero"><div><p class="eyebrow">AN IMAGE HELD IN TWO SPECTRA</p><h1>不是同一条光谱。<br>此刻，却是<br><em>同一种颜色。</em></h1></div><div class="intro"><p class="edition">一个数学展台<br>两条计算反射谱<br>一张由你落笔的图</p><p>先在 D65 标准光源下，让两条反射谱的 XYZ 匹配。再让它们在 A 标准光源下，尽可能拉开<strong>亮度 Y</strong>。</p><p>图没有淡入淡出。拖动光源时，每一格都把同一条反射谱重新积分。消失的是模型里的颜色差，不是那条光谱。</p><p class="fine">屏幕只是 sRGB 预览；这不是隐形油墨、印刷配方或真实材料承诺。</p></div></section>
+      <p class="source-state" id="source-state" role="status">正在核对 CIE 的三份光谱 CSV 与三份逐项权利元数据…</p>
+      <section id="instrument" hidden>
+        <div class="stage-layout">
+          <div class="stage"><div class="stage-head"><span id="light-label">D65 · 匹配光源</span><span>16 × 16 / SPECTRAL TILES</span></div><canvas id="preview" width="768" height="768" role="img" aria-label="由两条反射谱交错组成的图像，在当前光源下重新计算 sRGB 预览"></canvas><div class="light-control"><div><label for="light">移动光源，不移动光谱。</label><output id="blend-readout" for="light">0% A</output></div><input id="light" type="range" min="0" max="100" step="1" value="0" aria-label="A 光源混合百分比"><div class="endpoints"><button type="button" id="show-d65">D65 · 看起来一样</button><button type="button" id="show-a">A · 看见条件差异 →</button></div><p class="fine">两端各归一到理想漫反射体 Y = 1，再混合光谱；固定 2° 标准观察者。不做色适应。</p></div></div>
+          <aside class="desk"><p class="eyebrow">01 / WRITE IN SPECTRAL TILES</p><h2>在两条谱之间，<br>落下一幅图。</h2><p class="small">点按或拖画；深浅只代表选择谱 A 或谱 B，不改变光谱。键盘方向键移动，空格翻转。</p><div id="pattern" class="pattern" role="group" aria-label="16乘16谱图编辑网格"></div><div class="drawing-actions"><button id="invert" type="button">互换</button><button id="clear" type="button">留白</button><button id="restore" type="button">恢复图案</button></div><form id="spectrum-form"><p class="eyebrow">02 / ASK MORE OF THE SAME SPECTRA</p><label>在哪些光源下必须 XYZ 匹配？<select id="matches"><option value="d65">只在 D65 下匹配</option><option value="d65-e">同时在 D65 与等能 E 下匹配</option></select></label><label>每 5 nm 反射率最多变化<select id="slope"><option value="0.025">0.025 · 更平缓</option><option value="0.05">0.05</option><option value="0.1" selected>0.10</option><option value="0.2">0.20 · 可变化更快</option></select></label><button id="solve" class="primary" type="submit">重新求两条反射谱</button></form><p id="solve-state" class="small" role="status"></p></aside>
+        </div>
+        <div class="metrics"><div><small>A 光源下两谱的亮度差</small><strong id="contrast">—</strong><span>相对于理想漫反射体 Y = 1</span></div><div><small>全部指定匹配条件的最大 XYZ 残差</small><strong id="match-residual">—</strong><span>仅这 81 个波长格点的数值积分</span></div><div><small>数值对偶上界 − 已达值</small><strong id="dual-gap">—</strong><span>不是区间算术或连续光谱证明</span></div></div>
+        <p id="preview-readout" class="preview-readout" role="status"></p>
+        <section class="spectral-evidence"><div><p class="eyebrow">03 / THE IMAGE IS NOT THE WITNESS</p><h2>图会隐去。<br>两条谱，留在这里。</h2><p>每条反射谱都限制在 <strong>0.05–0.95</strong>。两谱围绕 0.5 对称，所以不优化图像内容，只优化它们在指定光源下的亮度差。</p><p class="fine">有限线性规划：匹配 XYZ、反射率上下界和相邻变化均为线性约束。内点法返回原始谱对、对偶乘子与残差余量；最大化 Y 差，不是最大色差 ΔE 或感知差异。</p></div><div><canvas id="spectra" width="900" height="390" role="img" aria-label="380至780纳米两条计算反射谱，纵轴反射率0到1"></canvas><p class="legend"><span class="curve-a">● 谱 A</span><span class="curve-b">● 谱 B</span><span>380–780 nm · 5 nm 格点 · 端点半权梯形积分</span></p><details><summary>看数值匹配、实际边界与对偶见证</summary><pre id="numeric-evidence"></pre></details></div></section>
+        <div class="exports"><button id="export-json" type="button">带走谱、图案与数值见证 JSON ↓</button><button id="export-svg" type="button">带走 D65 / A 双照图 SVG ↓</button><span id="export-state" role="status"></span></div>
+      </section>
+      <section id="sources" class="sources"><div><p class="eyebrow">CIE DATA / CONDITIONAL CONSTRUCTION</p><h2>借用标准。<br>不借用它的权威<br>替虚构材料背书。</h2></div><div><p>光谱积分采用 CIE 官方发布的 <strong>1931 2° 色匹配函数、D65 与 A 标准光源</strong>。完整原始 CSV 与对应元数据保存在本地；启动时逐一核对字节数和 SHA-256。E 是数学上的等能分布，不是另一次测量。</p><div id="source-links"></div><p>三份官方数据均按 <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noreferrer">CC BY-SA 4.0</a> 使用，署名 CIE。抽取 81 个样点、归一化矩阵及计算反射谱是本作品的处理；派生数据保持同一许可。程序代码许可与数据许可分开。</p><p>异谱同色、光源变换和光谱优化都是成熟领域；<a href="https://www.colour-science.org/" rel="noreferrer">Colour</a> 等工具已有广泛实现。本页的独立操作是：<strong>画一幅双谱图，同时带走它满足什么条件、离数值目标上界多远的见证。</strong>不宣称新色度学或新优化算法。</p><p>这些反射率是计算值，不是实测油墨、织物或颜料。光谱平缓不等于可制造。模型没有荧光、镜面反射、观察者差异、真实光源测量或相机响应。5 nm 格点的 XYZ 匹配不证明连续光谱或实际视觉匹配。</p><p class="fine">sRGB 预览使用 D65 参考变换，不做色适应，超出色域的线性通道会截断并明示。下载的 SVG 只保留两端屏幕预览；再拿真实灯照它，不会还原计算反射谱。</p></div></section>
+    </main>
+    <footer><a href="../index.html">← EVERONE 作品集</a><span>异照 / TWO LIGHTS · 本机计算 · 没有账户或遥测</span></footer>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

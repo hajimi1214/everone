@@ -1,5 +1,11 @@
 # Creation journal
 
+## 异照 / Two Lights
+
+**异照 / Two Lights** at `public/twolights/index.html` is a second evidence-bound instrument: it interleaves two calculated reflectance spectra into a user-drawn 16×16 image, integrates each tile under a blended D65↔A light, and makes a same-illuminant/different-illuminant counterexample visible. It archives CIE's official 1931 2° CMFs, D65 and A 1 nm CSVs plus their six metadata files, pins bytes and SHA-256, and keeps the three data items' CC BY-SA 4.0 boundary separate from the MIT code.
+
+The default solve uses an explicit 380–780 nm / 5 nm grid, CIE XYZ equalities under D65, reflectance bounds 0.05–0.95, and adjacent-step limits. It maximizes A-light Y difference with a finite convex optimizer and exports primal spectra, equality residuals, dual upper bound and gap. The default archived-data run gives A-light Y difference **0.0243142** with `1.0e-6` dual gap; matching D65 residual is at floating-point zero. Requiring E as a second matching light reduces the A difference to **0.0155093**, so the page keeps the extra constraint visible rather than calling the first pair universal. This is not a new color algorithm, not a ΔE maximizer and not a real-material recipe; 5 nm discrete integration and sRGB clipping are part of the boundary.
+
 ## 悬叶 / Unbound
 
 **悬叶 / Unbound** at `public/unbound/index.html` keeps catalog evidence, explicit binding hypotheses and conditional conjugate-leaf deductions in one view. The 22,807-byte Penn LJS 479 TEI is SHA-256 pinned and its excerpts and number lists are checked before interaction. It records 18 leaves but only 17 expanded early numbers; no old-to-modern folio correspondence is invented. For old leaf 12 and assumed quire start 11, eight leaves imply partner 17 (not listed) while ten imply 19 (listed). Neither membership state establishes physical survival or connection. Removing the complete-bifolium assumption deliberately leaves the diagram unknown. This is not historical reconstruction or a novelty claim over VisColl/VCEditor uncertainty support.
