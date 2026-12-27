@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f3eddf" />
+  <meta name="description" content="留个位：一把空椅，六个动作。给两个人的本地微型表演谱；换过角色，再演一次。" />
+  <title>留个位 / A Place Held — EVERONE</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#performance">跳到动作谱</a>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html" aria-label="EVERONE 作品首页">EVERONE<span>一份给两个人的表演谱</span></a>
+    <button id="reset" class="text-button" type="button" disabled>重新开始 <span aria-hidden="true">↺</span></button>
+  </header>
+  <main>
+    <section class="opening" aria-labelledby="title">
+      <div class="title-block">
+        <p class="eyebrow">TWO PEOPLE / ONE EMPTY PLACE</p>
+        <h1 id="title">留个位</h1>
+        <p id="english-title" class="english-title" lang="en">A Place Held</p>
+      </div>
+      <div class="opening-copy">
+        <p id="subtitle" class="subtitle">一把空椅。六个动作。换过角色，再演一次。</p>
+        <p id="premise">两个陌生人来到一把空椅旁。动作不替他们解释彼此，也不需要他们交代自己的故事。</p>
+      </div>
+    </section>
+
+    <section id="performance" class="performance" aria-label="双人动作谱舞台" tabindex="-1">
+      <div class="stage-topline"><p id="pass-label">第一轮 / 原分角</p><p>俯视舞台 · 两枚标记</p></div>
+      <div class="stage-layout">
+        <figure class="stage-figure">
+          <div class="stage-art">
+            <svg id="stage" viewBox="0 0 600 390" aria-hidden="true" focusable="false">
+              <ellipse class="floor-wash" cx="300" cy="238" rx="232" ry="132" />
+              <path class="floor-edge" d="M94 181v-42h42m328 0h42v42M94 313v42h42m328 0h42v-42" />
+              <path class="passage" d="M267 179H333V366H267Z" />
+              <path class="floor-line" d="M300 180V368M195 250H405" />
+              <g id="chair" class="chair" transform="translate(300 150)">
+                <rect class="chair-shadow" x="-28" y="-24" width="56" height="50" rx="10" />
+                <path class="chair-back" d="M-24-11V-19Q-24-24-18-24H18Q24-24 24-19V-11Z" />
+                <rect class="chair-seat" x="-21" y="-11" width="42" height="31" rx="5" />
+                <path d="M-27-7V16M27-7V16" />
+              </g>
+              <text class="empty-label" x="300" y="100" text-anchor="middle">空 位</text>
+              <text id="origin-hold-label" class="stage-label" x="350" y="255">椅前</text>
+              <text id="origin-arrive-label" class="stage-label" x="350" y="355">入口</text>
+              <g id="stage-marks"></g>
+              <g id="performer-a" class="performer performer-a" transform="translate(300 350)">
+                <circle class="active-ring" r="18" />
+                <circle class="performer-body" r="14" />
+                <g id="facing-a"><path class="facing-mark" d="M-3 -8L0 -10L3 -8" /></g>
+                <text y="7" text-anchor="middle">A</text>
+              </g>
+              <g id="performer-b" class="performer performer-b" transform="translate(300 250)">
+                <rect class="active-ring" x="-18" y="-18" width="36" height="36" rx="6" />
+                <rect class="performer-body" x="-14" y="-14" width="28" height="28" rx="4" />
+                <g id="facing-b"><path class="facing-mark" d="M-3 -8L0 -10L3 -8" /></g>
+                <text y="7" text-anchor="middle">B</text>
+              </g>
+            </svg>
+          </div>
+          <div id="cast-line" class="cast-line" role="group" aria-label="本轮角色与起点">
+            <p><span class="cast-symbol symbol-a" aria-hidden="true"></span><span id="cast-a">A · 来者</span></p>
+            <p><span class="cast-symbol symbol-b" aria-hidden="true"></span><span id="cast-b">B · 守位</span></p>
+          </div>
+          <dl id="stage-memory" class="stage-memory" aria-label="第一轮留下的标记">
+            <div><dt>停点</dt><dd id="stop-memory">待选</dd></div>
+            <div><dt>让路点</dt><dd id="yield-memory">待选</dd></div>
+          </dl>
+          <figcaption>俯视示意；坐标不是实地距离，也不检验通行安全。</figcaption>
+        </figure>
+
+        <div class="score-page">
+          <div class="cue-topline">
+            <p id="cue-label" class="eyebrow">开场 / BEFORE THE FIRST STEP</p>
+            <ol id="cue-marks" class="cue-marks" aria-label="本轮六个动作"></ol>
+          </div>
+          <h2 id="cue-title" tabindex="-1">从入口与椅前开始。</h2>
+          <div id="scene-intro" class="scene-intro">
+            <p id="scene-copy">两人各选 A 或 B。来者从入口开始，守位在入口与空椅之间的「椅前」。可以默读或用桌面上的两个标记代演；不需要真的走动或彼此触碰。</p>
+            <p id="reading-note" class="reading-note">两轮都可以默读、想象，或用桌面上的两个标记代演；无需真实走动、交谈或身体接触。随时可以停下。</p>
+            <div id="role-notes" class="role-notes"></div>
+          </div>
+          <div id="casting" class="casting" role="group" aria-labelledby="casting-label" aria-describedby="casting-note">
+            <p id="casting-label">第一轮，谁先演「来者」？</p>
+            <div class="casting-buttons">
+              <button id="choose-a" type="button" aria-pressed="true" disabled><span class="cast-symbol symbol-a" aria-hidden="true"></span>A 先演来者</button>
+              <button id="choose-b" type="button" aria-pressed="false" disabled><span class="cast-symbol symbol-b" aria-hidden="true"></span>B 先演来者</button>
+            </div>
+            <p id="casting-note" class="small-note">第二轮交换角色与起点，保留第一轮选定的两枚标记。改换最初分角会清空旧标记。</p>
+          </div>
+          <div id="cue-text" class="cue-text" hidden>
+            <section class="direction acting-direction" aria-labelledby="actor-label"><h3 id="actor-label"></h3><p id="action"></p></section>
+            <section class="direction still-direction" aria-labelledby="still-label"><h3 id="still-label"></h3><p id="still"></p></section>
+            <div id="mark-picker" class="mark-picker" role="group" aria-labelledby="mark-title" aria-describedby="mark-note" hidden>
+              <p id="mark-title" class="mark-title"></p>
+              <div id="mark-options" class="mark-options"></div>
+              <p id="mark-note" class="small-note"></p>
+            </div>
+            <p id="inherited-mark" class="inherited-mark" hidden></p>
+            <details id="thought" class="thought"><summary>一行旁注 · 可不读</summary><p id="thought-copy"></p></details>
+          </div>
+          <p id="swap-casting" class="swap-casting" hidden></p>
+          <nav class="score-navigation" aria-label="动作谱翻页">
+            <button id="back" class="back-button" type="button" disabled><span aria-hidden="true">←</span> 上一步</button>
+            <button id="next" class="primary-button" type="button" disabled><span id="next-label">开始第一轮</span><span id="next-arrow" aria-hidden="true">→</span></button>
+          </nav>
+          <p id="pace-note" class="pace-note">不计时。两人准备好后，再往下走。</p>
+        </div>
+      </div>
+      <p id="status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
+
+    <section class="handoff" aria-labelledby="handoff-title">
+      <div class="handoff-copy"><p class="eyebrow">TAKE THE SCORE WITH YOU</p><h2 id="handoff-title">让动作离开屏幕。</h2><p>带走完整的双轮 12 个动作、最初分角及两枚舞台标记；未选的位置会标为待选。HTML 可独立打开、打印；JSON 是谱文本。两者都不是演出、完成或感受的记录，也不能作为项目重新打开。</p><p id="handoff-casting" class="small-note">第一轮 A 演来者，第二轮 B 演来者。</p></div>
+      <div class="handoff-actions"><button id="export-html" type="button" disabled>带走双轮剧谱 HTML <span aria-hidden="true">↓</span></button><button id="export-json" type="button" disabled>动作谱 JSON <span aria-hidden="true">↓</span></button><p id="export-status" class="small-note" role="status" aria-live="polite">文件只在本机生成。</p></div>
+    </section>
+    <noscript><p class="noscript-note">逐步翻阅需要 JavaScript。这里不计时、不记录；启用后可带走独立打开、打印的完整双轮剧谱。</p></noscript>
+  </main>
+  <footer><span>EVERONE / 留个位</span><p>A 与 B 只是舞台代号。这里不记录演出，也不评判动作。</p><span lang="en">A PLACE HELD</span></footer>
+</body>
+</html>

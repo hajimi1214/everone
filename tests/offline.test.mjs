@@ -347,6 +347,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'borrowedsteps/' + entry.name);
   productionModules.push(...borrowedstepsFiles);
+  const recastFiles = (await readdir(path.join(publicRoot, 'recast'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'recast/' + entry.name);
+  productionModules.push(...recastFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -418,6 +422,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'borrowedsteps/levels.mjs', 'borrowedsteps/solver-worker.mjs', 'borrowedsteps/styles.css'
   ]);
   for (const asset of ['borrowedsteps/index.html', 'borrowedsteps/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('recast/')).sort(), [
+    'recast/app.mjs', 'recast/engine.mjs', 'recast/handoff.mjs', 'recast/index.html', 'recast/score.mjs', 'recast/styles.css'
+  ]);
+  for (const asset of ['recast/index.html', 'recast/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }

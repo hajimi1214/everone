@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 留个位 / A Place Held — 一把空椅，六个动作
+
+[阅读并排演](https://hajimi1214.github.io/everone/recast/index.html) · [动作谱与空间站位](docs/RECAST.md)
+
+两人用 A/B 代表，不输入姓名。第一遍选停点与让路点；第二遍互换角色和起点，不重新选这两处。六个动作再走一次时，每个人都要承接另一位留下的位置。可共读、想象或用桌面记号代演；无倒计时、得分或自动记录。
+
 ## 借径 / Borrowed Steps — 我走过的地方，留给你走
 
 [走进会记住脚步的花园](https://hajimi1214.github.io/everone/borrowedsteps/index.html) · [规则、有限模型与关卡证据](docs/BORROWEDSTEPS.md)
