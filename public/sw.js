@@ -1,4 +1,4 @@
-const VERSION = '7cbbcb88fea5';
+const VERSION = '45900b919ac1';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -112,6 +112,14 @@ const ASSETS = [
   './twolights/spectra.mjs',
   './twolights/styles.css',
   './twolights/worker.mjs',
+  './betweenages/app.mjs',
+  './betweenages/data.json',
+  './betweenages/data/ages.tsv',
+  './betweenages/data/events.tsv',
+  './betweenages/engine.mjs',
+  './betweenages/index.html',
+  './betweenages/source.mjs',
+  './betweenages/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',

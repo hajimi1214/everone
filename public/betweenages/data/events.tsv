@@ -1,0 +1,68 @@
+/* DATA DESCRIPTION:
+Citation:	Bernhardt, Anne; Melnick, Daniel; Hebbeln, Dierk; Lückge, Andreas; Strecker, Manfred R (2015): (Table 2) Turbidite events in the northern study area and their occurrence across cores [dataset]. PANGAEA, https://doi.org/10.1594/PANGAEA.853961, 
+	In supplement to: Bernhardt, A et al. (2015): Turbidite paleoseismology along the active continental margin of Chile – Feasible or not? Quaternary Science Reviews, 120, 71-92, https://doi.org/10.1016/j.quascirev.2015.04.001
+Project(s):	Bundesanstalt für Geowissenschaften und Rohstoffe, Hannover (BGR)
+	Center for Marine Environmental Sciences (MARUM) (URI: https://www.marum.de/en/)
+Coverage:	MEDIAN LATITUDE: -30.142498 * MEDIAN LONGITUDE: -71.977455 * SOUTH-BOUND LATITUDE: -30.360000 * WEST-BOUND LONGITUDE: -72.066160 * NORTH-BOUND LATITUDE: -29.716660 * EAST-BOUND LONGITUDE: -71.868660
+	DATE/TIME START: 1995-06-04T00:00:00 * DATE/TIME END: 2001-04-14T16:39:00
+	MINIMUM DEPTH, sediment/rock: 0.798 m * MAXIMUM DEPTH, sediment/rock: 6.380 m
+Event(s):	GeoB3368-2 * LATITUDE: -30.360000 * LONGITUDE: -71.958333 * DATE/TIME: 1995-06-04T00:00:00 * ELEVATION: -3238.0 m * RECOVERY: 4.62 m * LOCATION: South-East Pacific * CAMPAIGN: SO102/2 (CHIPAL) * BASIS: Sonne (URI: https://en.wikipedia.org/wiki/RV_Sonne) * METHOD/DEVICE: Gravity corer (Kiel type) (SL)
+	GeoB3369-1 * LATITUDE: -30.360000 * LONGITUDE: -72.016667 * DATE/TIME: 1995-06-05T00:00:00 * ELEVATION: -3457.0 m * RECOVERY: 5.52 m * LOCATION: South-East Pacific * CAMPAIGN: SO102/2 (CHIPAL) * BASIS: Sonne (URI: https://en.wikipedia.org/wiki/RV_Sonne) * METHOD/DEVICE: Gravity corer (Kiel type) (SL)
+	GeoB7136-2 * LATITUDE: -29.716660 * LONGITUDE: -72.066160 * DATE/TIME: 2001-04-13T21:50:00 * ELEVATION: -3189.0 m * RECOVERY: 7.36 m * LOCATION: off Chile * CAMPAIGN: SO156/2 (PUCK) * BASIS: Sonne (URI: https://en.wikipedia.org/wiki/RV_Sonne) * METHOD/DEVICE: Gravity corer (Kiel type) (SL)
+	GeoB7138-2 * LATITUDE: -30.133330 * LONGITUDE: -71.868660 * DATE/TIME: 2001-04-14T16:39:00 * ELEVATION: -2733.0 m * RECOVERY: 6.4 m * LOCATION: off Chile * CAMPAIGN: SO156/2 (PUCK) * BASIS: Sonne (URI: https://en.wikipedia.org/wiki/RV_Sonne) * METHOD/DEVICE: Gravity corer (Kiel type) (SL)
+Parameter(s):	Event label (Event) * PI: Bernhardt, Anne
+	DEPTH, sediment/rock [m] (Depth sed) * GEOCODE * PI: Bernhardt, Anne
+	Comment (Comment) * PI: Bernhardt, Anne * COMMENT: Turbidite event
+	Occurrence (Occur) * PI: Bernhardt, Anne
+License:	Creative Commons Attribution 3.0 Unported (CC-BY-3.0) (URI: https://creativecommons.org/licenses/by/3.0/)
+Size:	80 data points
+*/
+Event	Depth sed [m]	Comment	Occur
+GeoB7136-2	0.798	T1	x
+GeoB7136-2	1.360	T2	x
+GeoB7136-2	1.950	T3	x
+GeoB7136-2	2.645	T4	x
+GeoB7136-2	3.070	T5	x
+GeoB7136-2	3.710	T6 A	x
+GeoB7136-2		T6B	
+GeoB7136-2	4.715	T7	x
+GeoB7136-2	5.960	T8	x
+GeoB7136-2	6.380	T9	x
+GeoB7136-2		T10	End of core
+GeoB7136-2		T11	End of core
+GeoB7138-2	1.180	T1	x
+GeoB7138-2	1.675	T2	x
+GeoB7138-2	1.865	T3	x
+GeoB7138-2	2.100	T4	x
+GeoB7138-2	2.220	T5	x
+GeoB7138-2	2.530	T6 A	x
+GeoB7138-2	2.605	T6B	x
+GeoB7138-2	2.805	T7	x
+GeoB7138-2	3.200	T8	x
+GeoB7138-2	3.440	T9	x
+GeoB7138-2	4.135	T10	x
+GeoB7138-2	4.500	T11	x
+GeoB3368-2	0.945	T1	x
+GeoB3368-2	1.535	T2	x
+GeoB3368-2		T3	
+GeoB3368-2		T4	
+GeoB3368-2		T5	
+GeoB3368-2		T6 A	
+GeoB3368-2		T6B	
+GeoB3368-2	2.305	T7	x
+GeoB3368-2		T8	
+GeoB3368-2		T9	
+GeoB3368-2	3.280	T10	x
+GeoB3368-2		T11	
+GeoB3369-1		T1	
+GeoB3369-1	2.300	T2	x
+GeoB3369-1		T3	
+GeoB3369-1		T4	
+GeoB3369-1		T5	
+GeoB3369-1		T6 A	
+GeoB3369-1	3.120	T6B	x
+GeoB3369-1		T7	
+GeoB3369-1	3.330	T8	x
+GeoB3369-1		T9	
+GeoB3369-1	3.985	T10	x
+GeoB3369-1	4.130	T11	x

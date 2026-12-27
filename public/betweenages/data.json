@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "title": "层间 / Between Ages",
+  "core": "GeoB7138-2",
+  "coreLocation": {
+    "latitude": -30.13333,
+    "longitude": -71.86866,
+    "location": "off Chile"
+  },
+  "authors": [
+    "Bernhardt, Anne",
+    "Melnick, Daniel",
+    "Hebbeln, Dierk",
+    "Lückge, Andreas",
+    "Strecker, Manfred R"
+  ],
+  "associatedArticle": {
+    "title": "Turbidite paleoseismology along the active continental margin of Chile – Feasible or not?",
+    "journal": "Quaternary Science Reviews",
+    "volume": 120,
+    "pages": "71-92",
+    "doi": "10.1016/j.quascirev.2015.04.001"
+  },
+  "license": {
+    "name": "Creative Commons Attribution 3.0 Unported",
+    "identifier": "CC-BY-3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0/"
+  },
+  "calibration": {
+    "curve": "Marine13",
+    "software": "CALIB 7.0",
+    "curveCitation": "Reimer et al. (2013), IntCal13 and Marine13 Radiocarbon Age Calibration Curves 0–50,000 Years cal BP",
+    "reservoirCorrection": {
+      "deltaR": 61,
+      "uncertainty": 50,
+      "unit": "years",
+      "sourceCitation": "Ingram, B. L.; Southon, J. R. (1996): Reservoir Ages in Eastern Pacific Coastal and Estuarine Waters. Radiocarbon, 38(3), 573–582.",
+      "sourceDoi": "10.1017/S0033822200030101"
+    },
+    "archiveStatement": "Radiocarbon ages acquired during this study. Ages were calibrated using the MARINE 13 calibration curve (Reimer et al., 2013) and Calib 7.0 radiocarbon calibration program (Stuiver and Reimer, 1993). For Marine reservoir correction, the values with Delta R 61 +/- 50 yrs of Ingram and Southon (1996) were used."
+  },
+  "datasets": {
+    "ages": {
+      "title": "(Appendix A) Radiocarbon ages of sediment cores along the continental margin of Chile",
+      "published": "2015-10-15",
+      "doiRegistered": "2015-11-18",
+      "doi": "10.1594/PANGAEA.853962",
+      "sourcePage": "https://doi.pangaea.de/10.1594/PANGAEA.853962",
+      "downloadUrl": "https://doi.pangaea.de/10.1594/PANGAEA.853962?format=textfile",
+      "file": "data/ages.tsv",
+      "mediaType": "text/tab-separated-values; charset=UTF-8",
+      "dataPoints": 626,
+      "bytes": 12501,
+      "sha256": "51be097d8b95dd23c0a77098980f6a6a0f64224f86a46c45eb9f633312d81d9d",
+      "accessedAt": "2026-12-27T05:16:44.022210Z"
+    },
+    "events": {
+      "title": "(Table 2) Turbidite events in the northern study area and their occurrence across cores",
+      "published": "2015-10-15",
+      "doiRegistered": "2015-11-12",
+      "doi": "10.1594/PANGAEA.853961",
+      "sourcePage": "https://doi.pangaea.de/10.1594/PANGAEA.853961",
+      "downloadUrl": "https://doi.pangaea.de/10.1594/PANGAEA.853961?format=textfile",
+      "file": "data/events.tsv",
+      "mediaType": "text/tab-separated-values; charset=UTF-8",
+      "dataPoints": 80,
+      "bytes": 3624,
+      "sha256": "d4bc6469757a460bf24f89c3b88e123cd86fdc4a46e4fb814c4e397b4eb7db37",
+      "accessedAt": "2026-12-27T05:16:45.372614Z"
+    }
+  },
+  "selectedRecords": {
+    "controlPointCount": 10,
+    "eventPointCount": 12,
+    "controlIntervalSource": "Age dated min/max columns labelled lower/upper, 95.4% (2s); unrounded cal ka BP values",
+    "referenceAgeSource": "Med Prob age [ka BP]",
+    "eventLabelSource": "Comment field in the event table, preserving the literal published label",
+    "controlIdRule": "Derived stable locator ages.tsv:<sourceRow>; the table contains no unique sample identifier",
+    "sourceRowRule": "Original TSV physical line number, one-based, including metadata and header lines"
+  },
+  "comparisonNote": {
+    "citation": "Garrett, E. et al. (2020): Holocene relative sea-level change along the tectonically active Chilean coast. Quaternary Science Reviews, 236, 106281.",
+    "doi": "10.1016/j.quascirev.2020.106281",
+    "detail": "This later regional sea-level assessment describes contrasting Valparaíso ΔR values of 61±50 and 313±76 years and uses their weighted mean 137±164 years for locations south of 28.5°S. Its application has a different study context; it documents a calibration sensitivity requiring explicit attribution and review, not an automatic replacement for the source file's Marine13/CALIB 7.0/ΔR values."
+  }
+}

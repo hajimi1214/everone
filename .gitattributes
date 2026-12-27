@@ -12,3 +12,4 @@ public/keytravel/data.json -text
 public/hotspotledger/data.csv -text
 public/unbound/source.xml -text
 public/twolights/data/* -text
+public/betweenages/data/*.tsv -text

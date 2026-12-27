@@ -331,6 +331,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'twolights/' + entry.name);
   productionModules.push(...twolightsFiles);
+  const betweenagesFiles = (await readdir(path.join(publicRoot, 'betweenages'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'betweenages/' + entry.name);
+  productionModules.push(...betweenagesFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -375,6 +379,14 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'twolights/data/CIE_std_illum_A_1nm.csv', 'twolights/data/CIE_std_illum_A_1nm.csv_metadata_v2.json',
     'twolights/data/CIE_std_illum_D65.csv', 'twolights/data/CIE_std_illum_D65.csv_metadata_v2.json',
     'twolights/data/CIE_xyz_1931_2deg.csv', 'twolights/data/CIE_xyz_1931_2deg.csv_metadata.json']) {
+    manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  }
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('betweenages/')).sort(), [
+    'betweenages/app.mjs', 'betweenages/data.json', 'betweenages/data/ages.tsv', 'betweenages/data/events.tsv',
+    'betweenages/engine.mjs', 'betweenages/index.html', 'betweenages/source.mjs', 'betweenages/styles.css'
+  ]);
+  for (const asset of ['betweenages/data.json', 'betweenages/data/ages.tsv', 'betweenages/data/events.tsv',
+    'betweenages/index.html', 'betweenages/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
