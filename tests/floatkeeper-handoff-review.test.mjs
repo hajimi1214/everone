@@ -31,6 +31,22 @@ function structureDiffs(result) {
   return result.structure.filter(item => !item.same).map(item => item.id);
 }
 
+function matrixWif(cells) {
+  const columns = cells[0].length;
+  return makeWif({threading: Array.from({length: columns}, (_unused, index) => index + 1),
+    tieup: Array.from({length: columns}, (_unused, index) => [index + 1]),
+    treadling: cells.map(row => row.flatMap((value, index) => value ? [index + 1] : [])),
+    shafts: columns, colors: false});
+}
+
+function mapCells(cells, {transposed, reversePicks, reverseEnds}) {
+  let mapped = cells.map(row => [...row]);
+  if (reversePicks) mapped.reverse();
+  if (reverseEnds) mapped = mapped.map(row => row.toReversed());
+  if (transposed) mapped = mapped[0].map((_unused, column) => mapped.map(row => row[column]));
+  return mapped;
+}
+
 test('完全相同与仅注释变化不改变按原顺序重建的组织或已解析颜色', () => {
   const source = makeWif();
   const exact = createWifHandoffReview(source, source);
@@ -67,6 +83,83 @@ test('动作改变返回精确交点数、零基行号和含端点连续经线�
   const reversed = createWifHandoffReview(makeWif(), makeWif({threading: [2, 2, 1, 1]}));
   assert.equal(reversed.sameCrossings, false);
   assert.equal(reversed.changedCells, 8);
+});
+
+test('direction diagnostics enumerate original order, both reflections and axis swap without changing strict adoption', () => {
+  const cells = [[1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0]];
+  const source = matrixWif(cells);
+  const hypotheses = [
+    {id: 'source-order', transposed: false, reversePicks: false, reverseEnds: false},
+    {id: 'reverse-picks', transposed: false, reversePicks: true, reverseEnds: false},
+    {id: 'reverse-ends', transposed: false, reversePicks: false, reverseEnds: true},
+    {id: 'reverse-both', transposed: false, reversePicks: true, reverseEnds: true},
+    {id: 'transpose', transposed: true, reversePicks: false, reverseEnds: false},
+    {id: 'transpose-reverse-picks', transposed: true, reversePicks: true, reverseEnds: false},
+    {id: 'transpose-reverse-ends', transposed: true, reversePicks: false, reverseEnds: true},
+    {id: 'transpose-reverse-both', transposed: true, reversePicks: true, reverseEnds: true},
+  ];
+  const expectedGrids = [
+    [[1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0]],
+    [[1, 1, 0, 0], [0, 1, 1, 0], [1, 0, 0, 1]],
+    [[1, 0, 0, 1], [0, 1, 1, 0], [0, 0, 1, 1]],
+    [[0, 0, 1, 1], [0, 1, 1, 0], [1, 0, 0, 1]],
+    [[1, 0, 1], [0, 1, 1], [0, 1, 0], [1, 0, 0]],
+    [[1, 0, 1], [1, 1, 0], [0, 1, 0], [0, 0, 1]],
+    [[1, 0, 0], [0, 1, 0], [0, 1, 1], [1, 0, 1]],
+    [[0, 0, 1], [0, 1, 0], [1, 1, 0], [1, 0, 1]],
+  ];
+  assert.equal(new Set(expectedGrids.map(grid => JSON.stringify(grid))).size, 8);
+  for (const hypothesis of hypotheses) {
+    const expected = expectedGrids[hypotheses.indexOf(hypothesis)];
+    assert.deepEqual(mapCells(cells, hypothesis), expected);
+    const returned = matrixWif(expected);
+    const result = createWifHandoffReview(source, returned);
+    assert.equal(result.orientationHypotheses.length, 8);
+    assert.equal(new Set(result.orientationHypotheses.map(candidate => candidate.id)).size, 8);
+    for (let index = 0; index < expectedGrids.length; index += 1) {
+      const template = expectedGrids[index];
+      const expectedScore = template.length !== expected.length ? null
+        : template.flat().filter((cell, position) => cell !== expected.flat()[position]).length;
+      assert.equal(result.orientationHypotheses[index].changedCells, expectedScore);
+    }
+    const match = result.orientationHypotheses.find(candidate => candidate.id === hypothesis.id);
+    assert.equal(match.compatibleDimensions, true);
+    assert.equal(match.changedCells, 0, hypothesis.id);
+    assert.equal(result.sameCrossings, hypothesis.transposed ? null : hypothesis.id === 'source-order');
+    if (hypothesis.transposed) {
+      assert.equal(result.after.columns, 3);
+      assert.equal(result.after.rows, 4);
+    }
+    assert.match(result.html, /有限方向假设 · 只读/u);
+    assert.match(result.html, /不证明 WIF、踏板、穿综方向或实际织机物理等价/u);
+  }
+  const identity = createWifHandoffReview(source, source);
+  assert.equal(identity.sameCrossings, true);
+  assert.equal(identity.orientationHypotheses.find(candidate => candidate.id === 'source-order').changedCells, 0);
+  assert.equal(identity.orientationHypotheses[5].label, '原梭序倒置后轴互换');
+  assert.equal(identity.orientationHypotheses[6].label, '原经序倒置后轴互换');
+  const square = [[1, 0, 0, 0], [1, 1, 0, 1], [0, 0, 1, 1], [1, 0, 0, 1]];
+  const squareSource = matrixWif(square);
+  for (const hypothesis of hypotheses) {
+    const returnedCells = mapCells(square, hypothesis);
+    returnedCells[1][2] = 1 - returnedCells[1][2];
+    const result = createWifHandoffReview(squareSource, matrixWif(returnedCells));
+    for (const candidate of result.orientationHypotheses) {
+      const expected = mapCells(square, candidate).flat();
+      const mismatch = returnedCells.flat().filter((cell, index) => cell !== expected[index]).length;
+      assert.equal(candidate.changedCells, mismatch);
+    }
+  }
+});
+
+test('direction search does not align unrelated dimensions or enable them for adoption', () => {
+  const source = makeWif({treadling: [[1], [2], [], [1, 2]]});
+  const unrelated = makeWif({threading: [1, 2], treadling: [[1], [2], [1], [2]]});
+  const result = createWifHandoffReview(source, unrelated);
+  assert.equal(result.sameCrossings, null);
+  assert.equal(result.changedCells, null);
+  assert.equal(result.orientationHypotheses.filter(candidate => candidate.compatibleDimensions).length, 0);
+  assert.match(result.html, /原尺寸及其轴互换形式均不吻合/u);
 });
 
 test('集合内部顺序无关，但综号或踏板重编号仍是结构变化', () => {

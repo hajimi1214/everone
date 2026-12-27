@@ -314,6 +314,26 @@ test('different-size handoff scans remain exportable but cannot be adopted as a 
   assert.equal(await ui.download('download-current'), makeWif('Base'));
 });
 
+test('reversed CAD drawdown gets a read-only orientation clue without making transformed adoption possible', async () => {
+  const ui = createUI();
+  const source = makeWif('Orientation warning', 24);
+  const reversed = source.replace(/(\[TREADLING\]\n)([\s\S]*?)(\n\[NOTES\])/u,
+    (_match, header, body, ending) => header + body.split('\n').reverse()
+      .map((line, index) => (index + 1) + '=' + line.slice(line.indexOf('=') + 1)).join('\n') + ending);
+  await ui.open('orientation-source.wif', source);
+  await ui.open('orientation-return.wif', reversed, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /576 个交点不同/u);
+  assert.equal(ui.get('handoff-orientation').textContent.includes('最低 0 / 576 个不同交点'), true);
+  assert.equal(ui.get('handoff-orientation-rows').children.length, 8);
+  assert.equal(ui.get('handoff-orientation-rows').children[1].textContent, '回导梭序倒置0');
+  assert.match(ui.get('handoff-orientation').textContent, /不改变原坐标核对或采用条件/u);
+  assert.equal(ui.get('adopt-handoff').disabled, false);
+  await ui.click('adopt-handoff');
+  assert.equal(ui.get('handoff-results').hidden, true);
+  assert.equal(ui.get('handoff-orientation').textContent, '');
+  assert.equal(ui.get('handoff-orientation-rows').children.length, 0);
+});
+
 test('adopting a reviewed WIF asks to preserve existing unsaved work before replacing anything', async () => {
   const ui = createUI();
   const source = makeWif('Unexported original');

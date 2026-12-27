@@ -353,6 +353,9 @@ function renderHandoff() {
   if (!snapshot) {
     if (renderedHandoff) {
       byId('handoff-rows').replaceChildren(); byId('handoff-structure').replaceChildren();
+      byId('handoff-summary').textContent = ''; byId('handoff-orientation').textContent = '';
+      byId('handoff-orientation-rows').replaceChildren();
+      byId('handoff-float-rows').replaceChildren(); byId('handoff-count').textContent = '';
     }
     renderedHandoff = null; return;
   }
@@ -366,6 +369,30 @@ function renderHandoff() {
   byId('handoff-summary').textContent = '当前已采用稿 ' + dimensions(review.before) + ' → 回导稿 '
     + dimensions(review.after) + '：' + verdict + (review.sameText ? ' 两份 UTF-8 解码文本相同。' : ' 两份文件文本不同。');
   byId('handoff-summary').dataset.match = String(review.sameCrossings === true);
+  const hypotheses = review.orientationHypotheses.filter(entry => entry.compatibleDimensions);
+  if (review.sameCrossings === true) {
+    byId('handoff-orientation').textContent = '原梭／经顺序已经逐格相同；方向网格评分不改变原顺序结论。';
+  } else if (!hypotheses.length) {
+    byId('handoff-orientation').textContent = '尺寸与轴互换尺寸均不吻合，未作方向假设比较。';
+  } else {
+    const minimum = Math.min(...hypotheses.map(entry => entry.changedCells));
+    const best = hypotheses.filter(entry => entry.changedCells === minimum);
+    const count = review.before.rows * review.before.columns;
+    const saving = review.changedCells === null ? ''
+      : minimum < review.changedCells ? '；比原顺序少 ' + (review.changedCells - minimum) + ' 个不同交点'
+        : '；未比原顺序减少不同交点';
+    byId('handoff-orientation').textContent = '只读方向线索：八种原／倒序及轴互换假设中最低 '
+      + minimum + ' / ' + count + ' 个不同交点' + saving + '。最低假设' + (best.length > 1 ? '并列：' : '：')
+      + best.map(entry => entry.label).join('、') + '；不作转换，也不改变原坐标核对或采用条件。';
+  }
+  const orientationRows = byId('handoff-orientation-rows'); orientationRows.replaceChildren();
+  for (const entry of review.orientationHypotheses) {
+    const row = document.createElement('tr');
+    for (const value of [entry.label, entry.compatibleDimensions ? entry.changedCells.toLocaleString('zh-CN') : '尺寸不适用']) {
+      const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+    }
+    orientationRows.append(row);
+  }
   const floatComparison = review.floatComparison;
   byId('handoff-float-heading').textContent = '同一浮长上限下的全稿对照 · F = ' + floatComparison.limit;
   const floatTable = byId('handoff-float-rows'); floatTable.replaceChildren();

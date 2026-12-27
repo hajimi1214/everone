@@ -149,6 +149,8 @@
       <p id="handoff-status" class="muted" role="status">选择目标 CAD 重新导出的 WIF；当前稿不会被替换。</p>
       <div id="handoff-results" hidden>
         <p id="handoff-summary" role="status"></p>
+        <p id="handoff-orientation" class="muted"></p>
+        <details class="orientation-detail"><summary>查看八种方向假设的逐格计数</summary><p class="muted">只检验原顺序、梭／经倒序及经纬轴互换；不检验平移、周期移位、正反面取补或综号重排。转置只重排二值交点，不对照配色或转换穿综。并列不是自动方向判断，零差异不是机台等价证明。</p><div class="change-table" role="region" aria-label="方向假设计数，可横向滚动" tabindex="0"><table><thead><tr><th scope="col">回导坐标假设</th><th scope="col">不同交点</th></tr></thead><tbody id="handoff-orientation-rows"></tbody></table></div></details>
         <ul id="handoff-structure" class="handoff-structure" aria-label="WIF 结构核对"></ul>
         <h3 id="handoff-float-heading">同一浮长上限下的全稿对照</h3>
         <div class="change-table handoff-table" role="region" aria-label="回导前后浮长指标" tabindex="0"><table><thead><tr><th scope="col">指标</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead><tbody id="handoff-float-rows"></tbody></table></div>
