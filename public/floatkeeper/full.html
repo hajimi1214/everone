@@ -83,6 +83,15 @@
       <p id="detail-readout" class="selection-readout" aria-live="polite"></p><p id="color-readout" class="color-readout" hidden><span><i id="warp-color-swatch"></i>这根经线 <b id="warp-color-value"></b></span><span><i id="weft-color-swatch"></i>这一梭 <b id="weft-color-value"></b></span></p><p id="detail-help" class="muted">点选两图任意交点同步定位；方向键移动，Shift + 方向键每次 8 格。行从上向下为文件梭号，列从左向右为经线；上缘标综号（多综以 + 连接），右缘标踏板或受动综片。关闭标注查看原始平涂配色，不改变分析或 WIF。颜色不是纱线材质、光泽或成布模拟。</p>
     </section>
 
+    <section class="panel region-protection" aria-labelledby="region-title">
+      <div class="panel-heading"><div><p class="eyebrow">KEEP THE MOTIF</p><h2 id="region-title">这块花纹，先别动</h2></div><span class="region-key"><i aria-hidden="true"></i>琥珀色框 · 保护块</span></div>
+      <p class="muted">只保留框内的经纬交点，不必锁死整梭。先在大图或放大图点选一个交点，再记为起角；另选一个交点后记为止角，或直接填写范围。起止都包含在内。</p>
+      <div class="region-shortcuts"><button id="region-first" class="button ghost" type="button" disabled>当前交点作起角</button><button id="region-last" class="button ghost" type="button" disabled>当前交点作止角</button><button id="region-window" class="button ghost" type="button" disabled>填入当前放大窗口</button></div>
+      <form id="region-form" class="region-form"><label>起梭<input id="region-start-row" type="number" min="1" max="1" value="1" required disabled /></label><label>止梭<input id="region-end-row" type="number" min="1" max="1" value="1" required disabled /></label><label>起经<input id="region-start-column" type="number" min="1" max="1" value="1" required disabled /></label><label>止经<input id="region-end-column" type="number" min="1" max="1" value="1" required disabled /></label><button id="protect-region" class="button secondary" type="submit" disabled>保护这块组织</button></form>
+      <p id="region-status" class="muted" role="status">尚无保护块。最多 64 块；相交区域只计一次。</p><ol id="protected-regions" class="protected-regions" aria-label="已保护的组织块"></ol>
+      <p class="muted">保护约束本工具的自动、定点及手工修补；若撤销或采用回导稿会改变保护交点，须先解除相应保护。保护从当前稿开始，不证明此前未改。工程 JSON 会保留范围，WIF 不携带保护；关闭标注可暂时隐藏框。</p>
+    </section>
+
     <section class="panel repair-panel" aria-labelledby="repair-title">
       <div class="panel-heading"><div><p class="eyebrow">05 / 修补</p><h2 id="repair-title">限定能动的梭</h2></div><span class="plain-badge">完整稿 · 非周期</span></div>
       <div class="repair-settings">
@@ -119,7 +128,7 @@
     </section>
 
     <section class="panel export-panel" aria-labelledby="export-title">
-      <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
+      <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭、保护块和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
       <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载当前 WIF</button><button id="download-liftplan" class="button secondary" type="button" disabled>另存当前稿为提综 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
       <p class="muted export-format-note">“另存提综”将当前稿每梭踏板转换为原编号受动综片，生成仅含 LIFTPLAN 的独立文件；升综仍是升起，沉综仍是沉下，不冒充统一的向上杠杆表。原稿和工程不变。目标软件须自行检查方向、空动作与编号。</p>
       <section id="adacad-handoff" class="handoff-panel" aria-labelledby="adacad-handoff-title" hidden>

@@ -219,6 +219,41 @@ test('fully masked shaft removals are unchanged cells and cannot manufacture an 
   }
 });
 
+test('protected blocks allow actual unprotected shaft changes despite multi-shaft overlap on the same pick', () => {
+  for (const risingShed of [true, false]) {
+    const model = makeModel({threading: [[1, 2], 1, 2, [2, 1]],
+      liftplan: [[1, 2], [1, 2], [1, 2], [1], [2]], shafts: 2, risingShed});
+    const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
+      {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
+    const settings = {startPick: 0, endPick: 0, maxChanges: 1};
+    const result = suggestLiftplanRepair(model, 1, {...settings, protectedRegions});
+    assert.deepEqual(result.changes, [{row: 0, before: [1, 2], after: [1], changedCells: 1}]);
+    assert.equal(result.cells[2], 1 - model.cells[2]);
+    for (const column of [0, 1, 3]) assert.equal(result.cells[column], model.cells[column]);
+    checkCandidate(model, result, 1);
+    const blocked = suggestLiftplanRepair(model, 1, {...settings, protectedRegions: [...protectedRegions,
+      {startRow: 0, endRow: 0, startColumn: 2, endColumn: 2}]});
+    assert.equal(blocked.status, 'unchanged');
+    assert.deepEqual(blocked.cells, model.cells);
+    const add = makeModel({threading: [[1, 2], 2, 3, 3, 1], liftplan: [[1]], shafts: 3, risingShed});
+    const added = suggestLiftplanRepair(add, 2, {maxChanges: 1, protectedRegions: [
+      {startRow: 0, endRow: 0, startColumn: 0, endColumn: 0}]});
+    assert.deepEqual(added.changes, [{row: 0, before: [1], after: [1, 2], changedCells: 1}]);
+    assert.equal(added.cells[0], add.cells[0]);
+    checkCandidate(add, added, 2);
+    assert.deepEqual(suggestLiftplanRepair(model, 1, {...settings, protectedRegions: []}),
+      suggestLiftplanRepair(model, 1, settings));
+  }
+});
+
+test('liftplan protection validates every rectangle before a zero-step return', () => {
+  const model = sourceDesign();
+  for (const protectedRegions of [null, [{startRow: 0, endRow: model.rows, startColumn: 0, endColumn: 0}],
+    [{startRow: 0, endRow: 0, startColumn: 0, endColumn: model.columns}]]) {
+    assert.throws(() => suggestLiftplanRepair(model, 2, {maxChanges: 0, protectedRegions}), /保护组织块/u);
+  }
+});
+
 test('empty liftplans are valid source rows and valid shaft-removal candidates in either shed direction', () => {
   for (const risingShed of [true, false]) {
     const add = makeModel({threading: [1, 2, 1, 2], liftplan: [[1], [], [1]], shafts: 2, risingShed});

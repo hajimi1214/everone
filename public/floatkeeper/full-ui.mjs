@@ -1,6 +1,7 @@
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
 import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
+import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -8,7 +9,7 @@ const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source',
   review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(),
-  lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
+  lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8,
@@ -97,6 +98,9 @@ async function loadSource(source, settings, operation) {
 function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
   state.lockedPicks = new Set(settings.lockedPicks ?? []);
+  state.protectedRegions = validateProtectedRegions(settings.protectedRegions ?? [], result.model.columns, result.model.rows);
+  state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
+  for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) byId(id).value = 1;
   state.detailWindow = null; state.detailFits.clear();
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
@@ -156,6 +160,12 @@ function assessment(analysis) {
 function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
+  for (const id of ['region-first', 'region-last', 'region-window', 'region-start-row', 'region-end-row',
+    'region-start-column', 'region-end-column', 'protect-region']) byId(id).disabled = !idle || state.preview;
+  byId('protect-region').disabled ||= state.protectedRegions.length >= 64;
+  for (const item of byId('protected-regions').children) {
+    item.children[1].disabled = !idle; item.children[2].disabled = !idle;
+  }
   byId('source-file').disabled = Boolean(state.pending);
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   byId('source-color-option').disabled = !state.colors?.available;
@@ -450,6 +460,23 @@ function detailFrame() {
   return state.detailWindow;
 }
 
+function drawProtectedRegions(context, frame, left, top, scale) {
+  if (!state.overlays) return;
+  for (const region of state.protectedRegions) {
+    const row = Math.max(region.startRow, frame.row); const column = Math.max(region.startColumn, frame.column);
+    const lastRow = Math.min(region.endRow + 1, frame.row + frame.rows);
+    const lastColumn = Math.min(region.endColumn + 1, frame.column + frame.columns);
+    if (lastRow <= row || lastColumn <= column) continue;
+    const horizontal = left + (column - frame.column) * scale; const vertical = top + (row - frame.row) * scale;
+    const width = (lastColumn - column) * scale; const height = (lastRow - row) * scale;
+    context.fillStyle = 'rgba(197,135,43,0.14)'; context.fillRect(horizontal, vertical, width, height);
+    context.setLineDash([4, 3]); context.strokeStyle = '#fff8e9'; context.lineWidth = 4;
+    context.strokeRect(horizontal, vertical, width, height);
+    context.strokeStyle = '#a96317'; context.lineWidth = 2; context.strokeRect(horizontal, vertical, width, height);
+    context.setLineDash([]);
+  }
+}
+
 function tracedTarget() {
   return state.traceTarget ?? selectedTarget();
 }
@@ -532,6 +559,7 @@ function drawDetailChart(id, image, frame) {
   context.fillRect(selectedX, top, scale, chartHeight); context.fillRect(left, selectedY, chartWidth, scale);
   context.strokeStyle = '#fff'; context.lineWidth = 3; context.strokeRect(selectedX, selectedY, scale, scale);
   context.strokeStyle = '#192f24'; context.lineWidth = 1; context.strokeRect(selectedX, selectedY, scale, scale);
+  drawProtectedRegions(context, frame, left, top, scale);
   drawTargetTrace(context, image.model, frame, left, top, scale);
   context.font = '10px system-ui'; context.textAlign = 'center'; context.fillStyle = '#52624e';
   context.fillText('经 / 综', left - 12, top - 24);
@@ -596,6 +624,7 @@ function drawDetail() {
     return picks ? '踏板 ' + (picks.join(' + ') || '无') : '受动综片 ' + (lift.join(' + ') || '无');
   };
   byId('detail-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · ' + (state.face ? '背面' : '正面') + '：当前' + crossing(state.model.cells[index]) + '，' + action(state.model) + (candidate ? ' → 候选' + crossing(candidate.model.cells[index]) + '，' + action(candidate.model) : '') + (state.lockedPicks.has(state.row) ? '。这一梭已保护。' : '。');
+  if (state.protectedMask[index]) byId('detail-readout').textContent += '此交点在保护块内。';
 }
 
 function draw() {
@@ -624,6 +653,7 @@ function draw() {
   const cellX = left + (state.column + 0.5) * scale; const cellY = top + (state.row + 0.5) * scale;
   context.strokeStyle = '#fff'; context.lineWidth = 3; context.strokeRect(cellX - Math.max(3, scale / 2), cellY - Math.max(3, scale / 2), Math.max(6, scale), Math.max(6, scale));
   context.strokeStyle = '#182e22'; context.lineWidth = 1; context.strokeRect(cellX - Math.max(3, scale / 2), cellY - Math.max(3, scale / 2), Math.max(6, scale), Math.max(6, scale));
+  drawProtectedRegions(context, {row: 0, column: 0, rows: model.rows, columns: model.columns}, left, top, scale);
   drawTargetTrace(context, model, {row: 0, column: 0, rows: model.rows, columns: model.columns}, left, top, scale);
   const local = canvasContext(byId('line-grid'));
   const length = state.axis === 'weft' ? model.columns : model.rows; const position = state.axis === 'weft' ? state.column : state.row;
@@ -846,6 +876,57 @@ function candidateUI() {
   }
 }
 
+function regionLabel(region) {
+  return '第 ' + (region.startRow + 1) + '–' + (region.endRow + 1) + ' 梭 × 第 '
+    + (region.startColumn + 1) + '–' + (region.endColumn + 1) + ' 根经线';
+}
+
+function updateProtection(regions) {
+  state.protectedRegions = validateProtectedRegions(regions, state.model.columns, state.model.rows);
+  state.protectedMask = protectedCellMask(state.protectedRegions, state.model.columns, state.model.rows);
+  state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
+  state.candidate = null; state.preview = false; invalidateRaster(); render();
+}
+
+function ensureProtected(model, action) {
+  if (!state.protectedRegions.length) return;
+  const change = countProtectedChanges(state.model, model, state.protectedRegions);
+  if (change.count) throw new RangeError(action + '会改变 ' + change.count + ' 个保护交点，首处为第 '
+    + (change.first.row + 1) + ' 梭、第 ' + (change.first.column + 1) + ' 根经线。请先解除相应保护；当前稿未改。');
+}
+
+function renderProtectedRegions() {
+  for (const ending of ['start', 'end']) {
+    byId('region-' + ending + '-row').max = state.model?.rows ?? 1;
+    byId('region-' + ending + '-column').max = state.model?.columns ?? 1;
+  }
+  if (state.renderedProtectedRegions === state.protectedRegions) return;
+  state.renderedProtectedRegions = state.protectedRegions;
+  const count = state.protectedMask.reduce((total, value) => total + value, 0);
+  byId('region-status').textContent = '已保护 ' + state.protectedRegions.length + ' 块、' + count
+    + ' 个交点（重叠只计一次）。最多 64 块；只保留当前二值交织关系，不推断成布花纹。';
+  byId('protected-regions').replaceChildren(...state.protectedRegions.map((region, index) => {
+    const item = document.createElement('li'); const label = document.createElement('span');
+    label.textContent = (index + 1) + '. ' + regionLabel(region);
+    const locate = document.createElement('button'); locate.type = 'button'; locate.className = 'button ghost';
+    locate.textContent = '定位'; locate.setAttribute('aria-label', '定位保护块 ' + (index + 1));
+    locate.addEventListener('click', () => {
+      if (state.busy || state.pending) return;
+      state.row = region.startRow; state.column = region.startColumn; state.detailWindow = null;
+      state.selectedViolation = -1; state.traceTarget = null; render(); byId('detail-current').focus();
+    });
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'button ghost';
+    remove.textContent = '解除'; remove.setAttribute('aria-label', '解除保护块 ' + (index + 1));
+    remove.addEventListener('click', () => {
+      if (state.busy || state.pending) return;
+      updateProtection(state.protectedRegions.filter((_region, position) => position !== index));
+      byId('protect-region').focus();
+      say('已解除这一块保护，当前 WIF 未改；旧候选已清除。');
+    });
+    item.append(label, locate, remove); return item;
+  }));
+}
+
 function renderPickEditor() {
   if (!state.model) return;
   const lifting = state.model.mode === 'liftplan';
@@ -894,7 +975,8 @@ function renderReview() {
 
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
-    startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks]});
+    startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
+    protectedRegions: state.protectedRegions});
 }
 
 async function reviewChanges() {
@@ -914,6 +996,7 @@ async function reviewChanges() {
 
 function render() {
   settingsUI();
+  renderProtectedRegions();
   renderSourceColors();
   renderAdaCadHandoff();
   renderHandoff();
@@ -955,7 +1038,7 @@ async function searchTarget() {
   const operation = begin('正在枚举该段相关梭的原生动作；当前稿不变…');
   try {
     const {targetSearch} = await request({type: 'target', source: state.source, limit: state.limit,
-      startPick: state.start, endPick: state.end, lockedPicks: [...state.lockedPicks], target}, operation);
+      startPick: state.start, endPick: state.end, lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, target}, operation);
     if (operation !== state.operation) return;
     if (!targetSearch?.target || !Array.isArray(targetSearch.options)) throw new Error('单梭修法未完整返回。');
     state.targetSearch = targetSearch; render();
@@ -969,11 +1052,12 @@ async function repair(edit = null, targeted = null) {
   const operation = begin(edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
     const result = validResponse(await request({type: edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
-      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks], ...edit}, operation));
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
+      protectedRegions: state.protectedRegions, ...edit}, operation));
     if (operation !== state.operation) return;
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
-    if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); }
+    if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '这份候选'); }
     if (targeted) {
       const {search, option} = targeted; const span = search.target;
       if (candidate.beforePenalty !== search.beforePenalty || candidate.afterPenalty !== option.afterPenalty
@@ -1005,6 +1089,7 @@ async function acceptCandidate() {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges};
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
+    ensureProtected(result.model, '采用候选');
     state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
@@ -1019,6 +1104,7 @@ async function undoAdoption() {
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
+    ensureProtected(result.model, '撤销');
     state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
@@ -1032,10 +1118,14 @@ async function adoptHandoff() {
     || !handoff.review.sameDimensions) return;
   const operation = begin('正在重新解析已核对的回导稿；当前稿尚未替换…');
   const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
-    lockedPicks: [...state.lockedPicks], originalSource: state.original};
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, originalSource: state.original};
   try {
     const result = await loadSource(handoff.returnedSource, settings, operation);
     if (operation !== state.operation) return;
+    ensureProtected(result.model, '采用回导稿');
+    createFullProject({source: handoff.returnedSource, originalSource: state.original, limit: state.limit,
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions});
     if (hasUnexportedWork()) {
       state.pending = {result, source: handoff.returnedSource, name: handoff.returnedName, settings, handoffAdoption: true};
       renderReplacement(); say('回导稿已复核，但当前工程仍有未导出工作。请先保留当前、下载工程或明确放弃。');
@@ -1067,6 +1157,39 @@ byId('cancel-task').addEventListener('click', () => {
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
 byId('search-target').addEventListener('click', searchTarget);
+for (const [id, ending] of [['region-first', 'start'], ['region-last', 'end']]) byId(id).addEventListener('click', () => {
+  if (!state.model || state.busy || state.pending || state.preview) return;
+  byId('region-' + ending + '-row').value = state.row + 1;
+  byId('region-' + ending + '-column').value = state.column + 1;
+  say('已将第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线填为'
+    + (ending === 'start' ? '起角' : '止角') + '；点击“保护这块组织”才生效。');
+});
+byId('region-window').addEventListener('click', () => {
+  if (!state.model || state.busy || state.pending || state.preview) return;
+  const frame = detailFrame();
+  byId('region-start-row').value = frame.row + 1; byId('region-end-row').value = frame.row + frame.rows;
+  byId('region-start-column').value = frame.column + 1; byId('region-end-column').value = frame.column + frame.columns;
+  say('已填入当前放大窗口；检查范围后点击“保护这块组织”才生效。');
+});
+byId('region-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!state.model || state.busy || state.pending || state.preview) return;
+  try {
+    const values = ['start-row', 'end-row', 'start-column', 'end-column'].map(ending => {
+      const raw = byId('region-' + ending).value.trim();
+      if (!/^[0-9]+$/u.test(raw)) throw new RangeError('保护范围须填写稿内的整数梭号与经线号。');
+      return Number(raw) - 1;
+    });
+    const region = {startRow: Math.min(values[0], values[1]), endRow: Math.max(values[0], values[1]),
+      startColumn: Math.min(values[2], values[3]), endColumn: Math.max(values[2], values[3])};
+    validateProtectedRegions([region], state.model.columns, state.model.rows);
+    if (state.protectedRegions.some(existing => Object.keys(region).every(key => region[key] === existing[key]))) {
+      say('这块范围已经保护，没有重复添加。'); return;
+    }
+    updateProtection([...state.protectedRegions, region]);
+    say('已保护' + regionLabel(region) + '；同梭区外仍可按原生动作修补。旧候选已清除，当前 WIF 未改。');
+  } catch (error) { say(error.message + ' 保护与当前稿保持不变。', true); }
+});
 byId('preview-pick').addEventListener('click', () => {
   const raw = byId('pick-treadles').value.trim();
   const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];

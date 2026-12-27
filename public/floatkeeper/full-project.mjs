@@ -1,4 +1,5 @@
 import {parseWholeWif} from './whole-wif.mjs';
+import {validateProtectedRegions} from './protected-regions.mjs';
 
 export const MAX_PROJECT_BYTES = 3 * 1024 * 1024;
 
@@ -7,6 +8,8 @@ const encoder = new TextEncoder();
 const stateFields = ['source', 'originalSource', 'limit', 'startPick', 'endPick', 'maxChanges', 'lockedPicks'];
 const projectFields = ['format', 'version', ...stateFields];
 const legacyFields = projectFields.filter(key => key !== 'originalSource' && key !== 'lockedPicks');
+const regionStateFields = [...stateFields, 'protectedRegions'];
+const regionProjectFields = [...projectFields, 'protectedRegions'];
 
 function fields(input, required) {
   if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype
@@ -77,8 +80,14 @@ function validateState(state) {
   const endPick = integer(state.endPick, startPick, current.rows - 1, '最后可改梭号');
   const maxChanges = integer(state.maxChanges, 0, 8, '最大修改步数');
   const lockedPicks = protectedPicks(state.lockedPicks, current.rows);
+  const protectedRegions = Object.hasOwn(state, 'protectedRegions')
+    ? validateProtectedRegions(state.protectedRegions, current.columns, current.rows) : [];
   const record = {format: 'everday-full-weave', version: 2, source: state.source, originalSource: state.originalSource,
     limit, startPick, endPick, maxChanges, lockedPicks};
+  if (protectedRegions.length) {
+    record.version = 3;
+    record.protectedRegions = protectedRegions;
+  }
   projectSize(JSON.stringify(record));
   return record;
 }
@@ -89,13 +98,14 @@ export function readFullProject(raw) {
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const input = fields(raw, version === 1 ? legacyFields : projectFields);
-  if (input.format !== 'everday-full-weave' || (input.version !== 1 && input.version !== 2)) {
-    throw new TypeError('只接受 everday-full-weave v1 或 v2 完整工程。');
+  const input = fields(raw, version === 1 ? legacyFields : version === 3 ? regionProjectFields : projectFields);
+  if (input.format !== 'everday-full-weave' || ![1, 2, 3].includes(input.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2 或 v3 完整工程。');
   }
   return validateState(input.version === 1 ? {...input, originalSource: input.source, lockedPicks: []} : input);
 }
 
 export function createFullProject(state) {
-  return validateState(fields(state, stateFields));
+  const hasRegions = state && typeof state === 'object' && Object.hasOwn(state, 'protectedRegions');
+  return validateState(fields(state, hasRegions ? regionStateFields : stateFields));
 }

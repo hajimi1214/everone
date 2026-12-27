@@ -1,3 +1,5 @@
+import {protectedCellMask} from './protected-regions.mjs';
+
 export const TARGET_REPAIR_MAX_CANDIDATE_EVALUATIONS = 250000;
 export const TARGET_REPAIR_MAX_CROSSING_VISITS = 128000000;
 
@@ -120,7 +122,7 @@ function readTarget(input, model, analysis) {
 
 function readOptions(input, rows) {
   record(input, '搜索选项');
-  const allowed = ['startPick', 'endPick', 'lockedPicks'];
+  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions'];
   if (Reflect.ownKeys(input).some(key => !allowed.includes(key))) throw new TypeError('搜索选项含未知字段。');
   const start = integer(input.startPick === undefined ? 0 : input.startPick, 0, rows - 1, '首个可改梭号');
   const end = integer(input.endPick === undefined ? rows - 1 : input.endPick, start, rows - 1, '最后可改梭号');
@@ -266,6 +268,8 @@ export function findTargetRepairs(modelInput, analysisInput, targetInput, option
   if (!Array.isArray(analysisInput.violations)) throw new TypeError('整稿分析缺少稠密浮段列表。');
   const {target, limit, beforePenalty} = readTarget(targetInput, model, analysisInput);
   const {start, end, lockedPicks} = readOptions(optionsInput, model.rows);
+  const protectedCells = protectedCellMask(optionsInput.protectedRegions === undefined ? [] : optionsInput.protectedRegions,
+    model.columns, model.rows);
   const locked = new Set(lockedPicks);
   const firstRow = target.axis === 'warp' ? Math.max(start, target.start) : Math.max(start, target.line);
   const lastRow = target.axis === 'warp' ? Math.min(end, target.start + target.length - 1) : Math.min(end, target.line);
@@ -298,12 +302,17 @@ export function findTargetRepairs(modelInput, analysisInput, targetInput, option
       const nextRow = drawRow(model, picks, model.mode === 'liftplan');
       let changedCells = 0;
       let verticalDelta = 0;
+      let protectedChange = false;
       for (let column = 0; column < model.columns; column += 1) {
         if (nextRow[column] === model.cells[offset + column]) continue;
+        if (protectedCells[offset + column]) {
+          protectedChange = true;
+          break;
+        }
         changedCells += 1;
         verticalDelta += deltas[offset + column];
       }
-      if (!changedCells) continue;
+      if (protectedChange || !changedCells) continue;
       if (target.axis === 'warp' && nextRow[target.line] === target.value) continue;
       const scored = scoreRow(nextRow, limit, target.axis === 'weft' ? target.start : 0,
         target.axis === 'weft' ? target.start + target.length : 0, target.value);

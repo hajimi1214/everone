@@ -96,6 +96,38 @@ function sourceDesign() {
     treadling: [[3], [3], [3], [1], [2], [1, 2]]});
 }
 
+test('protected blocks keep actual crossings while permitting masked multi-shaft changes in the same pick', () => {
+  for (const risingShed of [true, false]) {
+    const model = makeModel({threading: [[1, 2], 1, 2, [2, 1]], tieup: [[1, 2], [1], [2]],
+      treadling: [[1], [1], [1], [2], [3]], risingShed});
+    const saved = structuredClone(model);
+    const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
+      {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
+    const settings = {startPick: 0, endPick: 0, maxChanges: 1};
+    const result = suggestTreadlingRepair(model, 1, {...settings, protectedRegions});
+    assert.deepEqual(result.changes, [{row: 0, before: [1], after: [2], changedCells: 1}]);
+    assert.equal(result.cells[2], 1 - model.cells[2]);
+    for (const column of [0, 1, 3]) assert.equal(result.cells[column], model.cells[column]);
+    assert.equal(result.afterPenalty, penalty(result.cells, model.columns, model.rows, 1));
+    const blocked = suggestTreadlingRepair(model, 1, {...settings, protectedRegions: [...protectedRegions,
+      {startRow: 0, endRow: 0, startColumn: 2, endColumn: 2}]});
+    assert.equal(blocked.status, 'unchanged');
+    assert.deepEqual(blocked.cells, model.cells);
+    assert.deepEqual(blocked.changes, []);
+    assert.deepEqual(suggestTreadlingRepair(model, 1, {...settings, protectedRegions: []}),
+      suggestTreadlingRepair(model, 1, settings));
+    assert.deepEqual(model, saved);
+  }
+});
+
+test('invalid protected blocks are rejected even when the treadling change budget is zero', () => {
+  const model = sourceDesign();
+  for (const protectedRegions of [null, [{startRow: 0, endRow: model.rows, startColumn: 0, endColumn: 0}],
+    [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 0, extra: true}]]) {
+    assert.throws(() => suggestTreadlingRepair(model, 2, {maxChanges: 0, protectedRegions}), /保护组织块/u);
+  }
+});
+
 test('one bounded WIF treadling edit reduces exact nonperiodic warp-and-weft overlength', () => {
   const model = sourceDesign();
   const before = structuredClone(model);

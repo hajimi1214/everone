@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
 import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
+import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
@@ -161,10 +162,11 @@ function createUI() {
   assert.match(source, importLine);
   const script = source.replace(importLine, 'const {$1} = project;\n')
     .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'document', 'window', 'Worker', 'Option', 'URL',
+    .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -651,4 +653,109 @@ test('float evidence shows bounded pages and filter changes do not replace the d
   assert.match(ui.get('candidate-float-count').textContent, /0 \/ 0 组/u);
   assert.match(ui.get('candidate-float-summary').textContent, /分合有变 64 组/u);
   assert.equal(await ui.download('download-current'), source);
+});
+
+test('local motif protection permits changes outside the block in the same pick and resumes from a project', async () => {
+  const ui = createUI();
+  const source = makeWif('Keep motif', 6);
+  await ui.open('motif.wif', source);
+  await ui.dispatch('region-form', 'submit');
+  assert.match(ui.get('region-status').textContent, /1 块、1 个交点/u);
+  assert.equal(ui.get('pick-treadles').disabled, false);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.match(ui.get('task-status').textContent, /保护/u);
+  assert.equal(ui.get('candidate-panel').hidden, true);
+  assert.equal(await ui.download('download-current'), source);
+  ui.get('pick-treadles').value = '1,2';
+  await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(ui.get('protect-region').disabled, true);
+  await ui.click('accept-candidate');
+  const revised = parseWholeWif(await ui.download('download-current'));
+  const original = parseWholeWif(source);
+  assert.equal(revised.cells[0], original.cells[0]);
+  assert.notEqual(revised.cells[1], original.cells[1]);
+  const text = await ui.download('download-project');
+  const saved = JSON.parse(text);
+  assert.equal(saved.version, 3);
+  assert.deepEqual(saved.protectedRegions, [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 0}]);
+  const reopened = createUI();
+  await reopened.open('motif-project.json', text);
+  assert.match(reopened.get('region-status').textContent, /1 块、1 个交点/u);
+  assert.match(reopened.get('detail-readout').textContent, /保护块内/u);
+  assert.equal(await reopened.download('download-original'), source);
+  reopened.get('pick-treadles').value = '2';
+  await reopened.click('preview-pick');
+  assert.match(reopened.get('task-status').textContent, /保护/u);
+  assert.equal(await reopened.download('download-current'), await ui.download('download-current'));
+});
+
+test('protection unions overlap, keeps invalid edits separate and clears stale candidates when released', async () => {
+  const ui = createUI();
+  const source = makeWif('Overlapping blocks', 6);
+  await ui.open('overlap.wif', source);
+  ui.get('region-end-row').value = '2'; ui.get('region-end-column').value = '2';
+  await ui.dispatch('region-form', 'submit');
+  ui.get('region-start-row').value = '2'; ui.get('region-start-column').value = '2';
+  ui.get('region-end-row').value = '3'; ui.get('region-end-column').value = '3';
+  await ui.dispatch('region-form', 'submit');
+  assert.match(ui.get('region-status').textContent, /2 块、7 个交点/u);
+  await ui.dispatch('region-form', 'submit');
+  assert.equal(ui.get('protected-regions').children.length, 2);
+  ui.get('region-end-row').value = '99';
+  await ui.dispatch('region-form', 'submit');
+  assert.equal(ui.get('protected-regions').children.length, 2);
+  assert.equal(await ui.download('download-current'), source);
+  ui.get('protected-regions').children[0].children[2].click();
+  await ui.dispatch('canvas-scale', 'change');
+  assert.match(ui.get('region-status').textContent, /1 块、4 个交点/u);
+  ui.get('protected-regions').children[0].children[2].click();
+  await ui.dispatch('canvas-scale', 'change');
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  await ui.click('view-current');
+  await ui.click('region-window');
+  await ui.dispatch('region-form', 'submit');
+  assert.match(ui.get('region-status').textContent, /1 块、36 个交点/u);
+  assert.equal(ui.get('candidate-panel').hidden, true);
+  assert.equal(JSON.parse(await ui.download('download-project')).protectedRegions.length, 1);
+});
+
+test('undo and reviewed return adoption cannot silently change newly protected crossings', async () => {
+  const ui = createUI();
+  const source = makeWif('Protected history', 6);
+  await ui.open('history.wif', source);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  await ui.dispatch('region-form', 'submit');
+  await ui.click('undo-adoption');
+  assert.match(ui.get('task-status').textContent, /撤销会改变 1 个保护交点/u);
+  assert.equal(await ui.download('download-current'), current);
+  await ui.open('returned-original.wif', source, 'handoff-file');
+  await ui.click('adopt-handoff');
+  assert.match(ui.get('task-status').textContent, /采用回导稿会改变 1 个保护交点/u);
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(await ui.download('download-current'), current);
+  ui.get('protected-regions').children[0].children[2].click();
+  await ui.dispatch('canvas-scale', 'change');
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('a coordinate-matching return with a new loom structure cannot leave an unsavable original/current project', async () => {
+  const ui = createUI();
+  const source = makeWif('Changed representation', 6);
+  const returned = source.replace('TIEUP=yes\nTREADLING=yes', 'LIFTPLAN=yes')
+    .replace('[TIEUP]\n1=1\n2=2\n[TREADLING]', '[LIFTPLAN]');
+  assert.deepEqual(parseWholeWif(returned).cells, parseWholeWif(source).cells);
+  await ui.open('source.wif', source);
+  await ui.open('returned-liftplan.wif', returned, 'handoff-file');
+  await ui.click('adopt-handoff');
+  assert.match(ui.get('task-status').textContent, /表示模式须一致/u);
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(await ui.download('download-original'), source);
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(JSON.parse(await ui.download('download-project')).source, source);
 });

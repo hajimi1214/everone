@@ -8,8 +8,18 @@ import {createFullReview} from './full-review.mjs';
 import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
+import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
+
+function assertProtectedUnchanged(before, after, regions) {
+  if (!regions.length) return;
+  const {count, first} = countProtectedChanges(before, after, regions);
+  if (count) {
+    throw new RangeError('保护组织块内第 ' + (first.row + 1) + ' 梭、第 ' + (first.column + 1)
+      + ' 根经线的交点不可更改，保留原稿。');
+  }
+}
 
 self.addEventListener('message', ({data}) => {
   try {
@@ -30,10 +40,12 @@ self.addEventListener('message', ({data}) => {
     const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');
+    const protectedRegions = validateProtectedRegions(data.protectedRegions === undefined ? [] : data.protectedRegions,
+      model.columns, model.rows);
     const analysis = scanWholeDraft(drawdown(model), limit);
     if (data.type === 'target') {
       const targetSearch = findTargetRepairs(model, analysis, data.target, {startPick: data.startPick,
-        endPick: data.endPick, lockedPicks: data.lockedPicks});
+        endPick: data.endPick, lockedPicks: data.lockedPicks, protectedRegions});
       self.postMessage({id: data.id, targetSearch});
       return;
     }
@@ -57,6 +69,7 @@ self.addEventListener('message', ({data}) => {
       picks[data.row] = data.picks;
       const editedSource = replace(data.source, picks);
       const edited = parseWholeWif(editedSource);
+      assertProtectedUnchanged(model, edited, protectedRegions);
       const changedCells = edited.cells.slice(data.row * model.columns, (data.row + 1) * model.columns)
         .filter((value, column) => value !== model.cells[data.row * model.columns + column]).length;
       const editedAnalysis = scanWholeDraft(drawdown(edited), limit);
@@ -66,8 +79,9 @@ self.addEventListener('message', ({data}) => {
         changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
           after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
     } else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
-      endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks});
+      endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
     if (result.status === 'liftplan-only') {
+      assertProtectedUnchanged(model, {...drawdown(model), cells: result.cells}, protectedRegions);
       self.postMessage({id: data.id, model, analysis, colors, candidate: result});
       return;
     }
@@ -77,6 +91,7 @@ self.addEventListener('message', ({data}) => {
       || candidateModel.cells.some((value, index) => value !== result.cells[index])) {
       throw new Error('候选 WIF 重放与计算结果不一致，保留原稿。');
     }
+    assertProtectedUnchanged(model, candidateModel, protectedRegions);
     const comparison = compareFloatChanges(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,

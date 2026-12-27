@@ -1,5 +1,6 @@
 import {scanWholeDraft} from './whole-analysis.mjs';
 import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+import {protectedCellMask} from './protected-regions.mjs';
 
 export const WHOLE_LIFTPLAN_REPAIR_MAX_CANDIDATE_EVALUATIONS = 250000;
 const maximumDimension = WHOLE_WIF_LIMITS.dimension;
@@ -97,7 +98,7 @@ function validateModel(input) {
 
 function readOptions(options, rows) {
   record(options, '修补选项');
-  const allowed = ['startPick', 'endPick', 'maxChanges', 'lockedPicks'];
+  const allowed = ['startPick', 'endPick', 'maxChanges', 'lockedPicks', 'protectedRegions'];
   if (Reflect.ownKeys(options).some(key => !allowed.includes(key))) throw new TypeError('修补选项含未知字段。');
   const start = integer(options.startPick === undefined ? 0 : options.startPick, 0, rows - 1, '首个可改梭号');
   const end = integer(options.endPick === undefined ? rows - 1 : options.endPick, start, rows - 1, '最后可改梭号');
@@ -173,6 +174,8 @@ export function suggestLiftplanRepair(model, limit, options = {}) {
   const validated = validateModel(model);
   integer(limit, 1, maximumDimension, '浮长上限');
   const {start, end, maxChanges, lockedPicks} = readOptions(options, validated.rows);
+  const protectedCells = protectedCellMask(options.protectedRegions === undefined ? [] : options.protectedRegions,
+    validated.columns, validated.rows);
   const unavailable = new Set(lockedPicks);
   let editableCount = 0;
   for (let row = start; row <= end; row += 1) {
@@ -214,7 +217,7 @@ export function suggestLiftplanRepair(model, limit, options = {}) {
         candidateEvaluations += 1;
         const changedColumns = shaftColumns[shaft - 1].filter(column =>
           affectedCounts[column] === (selected.has(shaft) ? 1 : 0));
-        if (!changedColumns.length) continue;
+        if (!changedColumns.length || changedColumns.some(column => protectedCells[offset + column])) continue;
         let verticalDelta = 0;
         for (const column of changedColumns) {
           rowCells[column] = 1 - rowCells[column];

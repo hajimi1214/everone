@@ -98,7 +98,7 @@ function renderFloatChanges(comparison) {
 }
 
 function renderReview(review, name) {
-  const {comparison, rows, actionLabel, risingShed, columns, picks, lockedPicks} = review;
+  const {comparison, rows, actionLabel, risingShed, columns, picks, lockedPicks, protectedRegions} = review;
   const title = escapeHtml(name);
   const actionChanges = rows.filter(row => !sameActions(row.before, row.after)).length;
   const metrics = [
@@ -112,6 +112,9 @@ function renderReview(review, name) {
   const metricRows = metrics.map(([label, before, after]) => `<tr><th scope="row">${label}</th><td>${before}</td><td>${after}</td></tr>`).join('');
   const changeRows = rows.map(row => `<tr><th scope="row">${row.pick}</th><td>${actionsText(row.before)}</td><td>${actionsText(row.after)}</td><td>${row.changedCells}</td><td class="range">${rangesText(row.changedEnds)}</td><td>${row.protected ? '已保护' : '未标记'}</td></tr>`).join('');
   const protectedText = lockedPicks.length ? lockedPicks.map(row => row + 1).join('、') : '无';
+  const regionRows = protectedRegions.map((region, index) => '<tr><th scope="row">' + (index + 1)
+    + '</th><td>第 ' + (region.startRow + 1) + '–' + (region.endRow + 1) + ' 梭</td><td>第 '
+    + (region.startColumn + 1) + '–' + (region.endColumn + 1) + ' 根经线</td></tr>').join('');
   const modeText = actionLabel === '踏板'
     ? '踏法模式（TIEUP + TREADLING）：动作列使用原踏板编号集合。'
     : '原生 LIFTPLAN 模式：动作列使用原受动综片编号集合，' + (risingShed ? '表示升起的综片。' : '表示沉下的综片，不是最终升起的综片。');
@@ -185,6 +188,12 @@ ${renderFloatChanges(comparison)}
 <h2>当前保护梭</h2>
 <p>${protectedText}（共 ${lockedPicks.length} 梭）</p>
 <p>保护只代表当前标记，不代表这些梭在历史上从未修改；有累计变化的保护梭仍列入明细。</p>
+<h2>当前保护花块</h2>
+<p>共 ${protectedRegions.length} 块，以下列出全部矩形。梭号与经线编号从 1 起，起止均含尾；相交花块分别保留。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="当前保护花块完整坐标"><table class="protected-regions">
+<thead><tr><th scope="col">块号</th><th scope="col">起止梭号</th><th scope="col">起止经线</th></tr></thead>
+<tbody>${regionRows || '<tr><td colspan="3">无当前保护花块。</td></tr>'}</tbody></table></div>
+<p>保护值以每次操作开始时的当前稿为基准，而非最初原稿。当前保护不代表这些位置自最初原稿起从未修改；花块内已有累计变化仍列入明细。</p>
 <p class="muted">本清单不是所有 WIF 文本元数据的差异，不含原 WIF、作者、路径或 Notes 原文。它只记录二元交织模型的累计修订，不构成最优性、物理性能或机台适用证明。</p>
 <p class="muted">可用浏览器 Ctrl+P 打印，纸张建议 A4。</p>
 </main>
@@ -216,6 +225,7 @@ export function createFullReview(project, name = '未命名织稿') {
       protected: protectedPicks.has(row)});
   }
   const review = {comparison, rows, actionLabel: lifting ? '受动综片' : '踏板', risingShed: after.risingShed,
-    columns: after.columns, picks: after.rows, lockedPicks: [...validated.lockedPicks]};
+    columns: after.columns, picks: after.rows, lockedPicks: [...validated.lockedPicks],
+    protectedRegions: (validated.protectedRegions ?? []).map(region => ({...region}))};
   return {...review, html: renderReview(review, name)};
 }

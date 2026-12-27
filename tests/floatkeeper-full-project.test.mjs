@@ -150,6 +150,66 @@ test('extra fields, saved candidates and late failures never mutate state or eva
   assert.deepEqual(state, before);
 });
 
+test('v3 round-trip preserves overlapping inclusive protected regions and both WIF sources', () => {
+  const originalSource = makeWif();
+  const picks = parseWholeWif(originalSource).treadling;
+  picks[1] = [1];
+  const source = replaceTreadling(originalSource, picks);
+  const state = {...makeState(source), originalSource, protectedRegions: [
+    {startRow: 0, endRow: 2, startColumn: 0, endColumn: 2},
+    {startRow: 1, endRow: 4, startColumn: 2, endColumn: 3},
+  ]};
+  const record = createFullProject(state);
+  const expected = {format: 'everday-full-weave', version: 3, ...state};
+  assert.deepEqual([record, readFullProject(record), readFullProject(JSON.stringify(record))],
+    [expected, expected, expected]);
+});
+
+test('v3 save and object restore detach both the region array and each rectangle', () => {
+  const region = {startRow: 0, endRow: 4, startColumn: 0, endColumn: 3};
+  const extra = {startRow: 2, endRow: 2, startColumn: 1, endColumn: 1};
+  const state = {...makeState(), protectedRegions: [{...region}]};
+  const record = createFullProject(state);
+  const reopened = readFullProject(record);
+  state.protectedRegions.push(extra);
+  record.protectedRegions[0].startRow = 1;
+  reopened.protectedRegions[0].endColumn = 2;
+  assert.deepEqual([state.protectedRegions, record.protectedRegions, reopened.protectedRegions],
+    [[region, extra], [{...region, startRow: 1}], [{...region, endColumn: 2}]]);
+});
+
+test('absent or empty protected regions keep v2 and legacy reads do not add an empty field', () => {
+  const state = makeState();
+  const expected = {format: 'everday-full-weave', version: 2, ...state};
+  const legacy = {format: 'everday-full-weave', version: 1, source: state.source,
+    limit: state.limit, startPick: state.startPick, endPick: state.endPick, maxChanges: state.maxChanges};
+  assert.deepEqual([createFullProject(state), createFullProject({...state, protectedRegions: []}),
+    readFullProject(expected), readFullProject(legacy)], [expected, expected, expected, expected]);
+});
+
+test('v3 validates region bounds and strict fields without evaluating protected-region accessors', () => {
+  const region = {startRow: 0, endRow: 4, startColumn: 0, endColumn: 3};
+  const state = {...makeState(), protectedRegions: [region]};
+  const record = createFullProject(state);
+  for (const protectedRegions of [undefined, null, [{...region, endRow: 5}],
+    [{...region, endColumn: 4}], [{...region, candidate: true}]]) {
+    assert.throws(() => createFullProject({...state, protectedRegions}));
+    assert.throws(() => readFullProject({...record, protectedRegions}));
+  }
+  const missingRegions = {...record};
+  delete missingRegions.protectedRegions;
+  for (const invalid of [missingRegions, {...record, version: 2}, {...record, candidate: {}}]) {
+    assert.throws(() => readFullProject(invalid));
+  }
+  let invoked = false;
+  const descriptor = {enumerable: true, get() { invoked = true; return [region]; }};
+  const accessorState = Object.defineProperty({...state}, 'protectedRegions', descriptor);
+  const accessorRecord = Object.defineProperty({...record}, 'protectedRegions', descriptor);
+  assert.throws(() => createFullProject(accessorState), /数据字段/u);
+  assert.throws(() => readFullProject(accessorRecord), /数据字段/u);
+  assert.equal(invoked, false);
+});
+
 test('ignored local real WIF sources reopen without embedding them or replacing the original with a candidate', context => {
   const paths = ['bronson-original.wif', 'bronson-revised.wif'].map(name => new URL('../artifacts/local/' + name, import.meta.url));
   const available = paths.filter(path => existsSync(path));

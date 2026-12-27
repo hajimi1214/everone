@@ -85,6 +85,39 @@ test('累计两次采用相对原稿列全，并在撤回后排除已恢复的�
   assert.deepEqual(project, snapshot);
 });
 
+test('v3 累计报告分离当前保护花块，花块内历史改格仍按原稿累计', () => {
+  const originalSource = makeWif();
+  const source = replaceTreadling(originalSource, [[2], [2], [1], [2]]);
+  const protectedRegions = [
+    {startRow: 0, endRow: 1, startColumn: 0, endColumn: 2},
+    {startRow: 1, endRow: 3, startColumn: 1, endColumn: 3},
+  ];
+  const project = makeProject(originalSource, source, {protectedRegions});
+  const snapshot = structuredClone(project);
+  const review = createFullReview(project);
+  const unprotected = createFullReview(makeProject(originalSource, source));
+  assert.deepEqual({regions: review.protectedRegions, rows: review.rows, comparison: review.comparison},
+    {regions: protectedRegions, rows: unprotected.rows, comparison: unprotected.comparison});
+  review.protectedRegions[0].endColumn = 1;
+  review.protectedRegions.pop();
+  assert.deepEqual(project, snapshot);
+});
+
+test('v3 HTML 完整列出从 1 起且含首尾的花块矩形，说明每次操作保护当前稿而非原稿', () => {
+  const project = makeProject(makeWif(), undefined, {protectedRegions: [
+    {startRow: 0, endRow: 2, startColumn: 1, endColumn: 3},
+    {startRow: 3, endRow: 3, startColumn: 0, endColumn: 0},
+  ]});
+  const {html} = createFullReview(JSON.stringify(project));
+  const table = html.split('<table class="protected-regions">')[1].split('</table>')[0];
+  assert.equal([...table.matchAll(/<th scope="row">/gu)].length, 2);
+  assert.match(table, /<th scope="row">1<\/th><td>第 1–3 梭<\/td><td>第 2–4 根经线<\/td>/u);
+  assert.match(table, /<th scope="row">2<\/th><td>第 4–4 梭<\/td><td>第 1–1 根经线<\/td>/u);
+  assert.match(html, /梭号与经线编号从 1 起，起止均含尾/u);
+  assert.match(html, /保护值以每次操作开始时的当前稿为基准，而非最初原稿/u);
+  assert.match(html, /当前保护不代表这些位置自最初原稿起从未修改；花块内已有累计变化仍列入明细/u);
+});
+
 test('多综掩蔽保留动作变化零格行，动作排序不产生变化且空动作明确为无', () => {
   const originalSource = makeWif({threading: [[1, 2], [1, 2], [1, 2], [1, 2]],
     actions: [[1], [1, 2], [1], []]});

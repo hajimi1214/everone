@@ -102,7 +102,8 @@ function best(candidates, keys) {
   })[0];
 }
 
-function bruteSearch(model, analysis, target, {startPick = 0, endPick = model.rows - 1, lockedPicks = []} = {}) {
+function bruteSearch(model, analysis, target,
+  {startPick = 0, endPick = model.rows - 1, lockedPicks = [], protectedRegions = []} = {}) {
   const candidates = [];
   let evaluations = 0;
   let editablePicks = 0;
@@ -114,6 +115,9 @@ function bruteSearch(model, analysis, target, {startPick = 0, endPick = model.ro
     for (const picks of actions(model, row)) {
       evaluations += 1;
       const cells = trialCells(model, row, picks);
+      if (cells.some((value, index) => value !== model.cells[index] && protectedRegions.some(region =>
+        row >= region.startRow && row <= region.endRow
+        && index % model.columns >= region.startColumn && index % model.columns <= region.endColumn))) continue;
       const changedCells = cells.reduce((sum, value, index) => sum + Number(value !== model.cells[index]), 0);
       const remaining = remainingRun(model, cells, target);
       if (!changedCells || remaining >= target.length) continue;
@@ -159,7 +163,9 @@ test('independent full-scan oracle agrees on asymmetric rising/sinking tieup and
       for (const limit of [1, 2]) {
         const analysis = freeze(analyze(model, limit));
         for (const target of analysis.violations) {
-          for (const settings of [{}, {startPick: 1, endPick: 5, lockedPicks: [2, 6]}]) {
+          for (const settings of [{}, {startPick: 1, endPick: 5, lockedPicks: [2, 6]},
+            {lockedPicks: [6], protectedRegions: [{startRow: 0, endRow: 2, startColumn: 0, endColumn: 1},
+              {startRow: 1, endRow: 5, startColumn: 1, endColumn: 3}]}]) {
             freeze(settings);
             const result = findTargetRepairs(model, analysis, target, settings);
             assert.deepEqual(result, bruteSearch(model, analysis, target, settings));
@@ -188,6 +194,35 @@ test('warp candidates must change the selected crossing, including masked multi-
       assert.ok(result.evaluations > 0);
       assert.equal(result.shorteningCount, 0);
       assert.deepEqual(result.options, []);
+    }
+  }
+});
+
+test('targeted protection filters crossings rather than locking an entire eligible pick', () => {
+  for (const mode of ['tieup', 'liftplan']) {
+    for (const risingShed of [true, false]) {
+      const model = makeModel({threading: [[1, 2], 1, 2, [2, 1]], shafts: 2, risingShed,
+        ...(mode === 'tieup' ? {tieup: [[1, 2], [1], [2]], treadling: [[1]]} : {liftplan: [[1, 2]]})});
+      const analysis = analyze(model, 2);
+      const target = analysis.violations[0];
+      const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
+        {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
+      const result = findTargetRepairs(model, analysis, target, {protectedRegions});
+      assert.deepEqual(result, bruteSearch(model, analysis, target, {protectedRegions}));
+      assert.equal(result.editablePicks, 1);
+      assert.equal(result.shorteningCount, 1);
+      assert.deepEqual(result.options, [{row: 0, picks: mode === 'tieup' ? [2] : [1],
+        changedCells: 1, remaining: 2, afterPenalty: 0, kind: 'shortest'}]);
+      const blocked = findTargetRepairs(model, analysis, target, {protectedRegions: [...protectedRegions,
+        {startRow: 0, endRow: 0, startColumn: 2, endColumn: 2}]});
+      assert.equal(blocked.editablePicks, 1);
+      assert.equal(blocked.evaluations, result.evaluations);
+      assert.equal(blocked.shorteningCount, 0);
+      assert.deepEqual(blocked.options, []);
+      assert.deepEqual(findTargetRepairs(model, analysis, target, {protectedRegions: []}),
+        findTargetRepairs(model, analysis, target));
+      assert.throws(() => findTargetRepairs(model, analysis, target, {lockedPicks: [0],
+        protectedRegions: [{startRow: 0, endRow: 1, startColumn: 0, endColumn: 0}]}), /保护组织块/u);
     }
   }
 });

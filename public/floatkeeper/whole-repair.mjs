@@ -1,3 +1,5 @@
+import {protectedCellMask} from './protected-regions.mjs';
+
 export const WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS = 250000;
 const MAX_DIMENSION = 512;
 const MAX_SHAFTS = 512;
@@ -189,7 +191,8 @@ function beforeCandidate(first, second) {
   return first.selection.treadles.length < second.selection.treadles.length;
 }
 
-export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, maxChanges = 8, lockedPicks = []} = {}) {
+export function suggestTreadlingRepair(model, limit,
+  {startPick = 0, endPick, maxChanges = 8, lockedPicks = [], protectedRegions = []} = {}) {
   const validated = validateModel(model);
   integer(limit, 1, MAX_DIMENSION, '浮长上限');
   const start = integer(startPick, 0, validated.rows - 1, '首个可改梭号');
@@ -199,6 +202,7 @@ export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, ma
     || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= validated.rows)
     || new Set(lockedPicks).size !== lockedPicks.length) throw new RangeError('保护梭须为不重复的有效梭号。');
   const protectedRows = new Set(lockedPicks);
+  const protectedCells = protectedCellMask(protectedRegions, validated.columns, validated.rows);
   const beforePenalty = scoreCells(validated.cells, validated.columns, validated.rows, limit);
   if (validated.treadling === null) {
     return {status: 'liftplan-only', treadling: null, cells: [...validated.cells], changes: [], beforePenalty, afterPenalty: beforePenalty};
@@ -231,12 +235,17 @@ export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, ma
       for (const selection of selections) {
         let changedCells = 0;
         let verticalDelta = 0;
+        let protectedChange = false;
         for (let column = 0; column < columns; column += 1) {
           if (cells[offset + column] === selection.rowCells[column]) continue;
+          if (protectedCells[offset + column]) {
+            protectedChange = true;
+            break;
+          }
           changedCells += 1;
           verticalDelta += deltas[deltaOffset + column];
         }
-        if (!changedCells) continue;
+        if (protectedChange || !changedCells) continue;
         const afterPenalty = penalty - oldRowPenalty + selection.rowPenalty + verticalDelta;
         if (afterPenalty >= penalty) continue;
         const candidate = {row, selection, changedCells, afterPenalty};

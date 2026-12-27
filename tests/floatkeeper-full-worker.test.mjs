@@ -74,6 +74,80 @@ test('both manual and automatic requests respect hard protected picks', () => {
   assert.match(send({type: 'repair', lockedPicks: [1, 1]}).error, /保护梭/);
 });
 
+function protectedSource(mode, risingShed) {
+  return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+    ...(mode === 'tieup' ? ['TIEUP=yes', 'TREADLING=yes'] : ['LIFTPLAN=yes']),
+    '[WEAVING]', 'Shafts=2', 'Treadles=' + (mode === 'tieup' ? 3 : 0), 'Rising Shed=' + risingShed,
+    '[WARP]', 'Threads=4', '[WEFT]', 'Threads=1', '[THREADING]', '1=1,2', '2=1', '3=2', '4=2,1',
+    ...(mode === 'tieup' ? ['[TIEUP]', '1=1,2', '2=1', '3=2', '[TREADLING]', '1=1']
+      : ['[LIFTPLAN]', '1=1,2']), ''].join('\n');
+}
+
+test('manual worker previews reject protected crossings after reconstruction but allow masked same-pick edits', () => {
+  for (const mode of ['tieup', 'liftplan']) {
+    for (const risingShed of [true, false]) {
+      const input = protectedSource(mode, risingShed);
+      const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
+        {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
+      const request = {type: 'edit', source: input, limit: 2, row: 0, protectedRegions};
+      const rejected = send({...request, picks: mode === 'tieup' ? [3] : [2]});
+      assert.match(rejected.error, /保护组织块.*第 1 梭、第 2 根经线/u);
+      assert.equal(rejected.candidate, undefined);
+      const result = send({...request, picks: mode === 'tieup' ? [2] : [1]});
+      assert.equal(result.error, undefined);
+      assert.equal(result.candidate.comparison.changedCellCount, 1);
+      assert.equal(result.candidate.model.cells[2], 1 - result.model.cells[2]);
+      for (const column of [0, 1, 3]) assert.equal(result.candidate.model.cells[column], result.model.cells[column]);
+      assert.deepEqual(parseWholeWif(result.candidate.source).cells, result.candidate.model.cells);
+      assert.equal(result.candidate.model.risingShed, risingShed);
+      assert.deepEqual(parseWholeWif(input).cells, result.model.cells);
+    }
+  }
+});
+
+test('worker repair and target requests both enforce block protection without returning new default fields', () => {
+  for (const mode of ['tieup', 'liftplan']) {
+    const input = protectedSource(mode, true);
+    const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
+      {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
+    const repaired = send({type: 'repair', source: input, limit: 2, maxChanges: 1, protectedRegions});
+    assert.equal(repaired.error, undefined);
+    assert.equal(repaired.candidate.afterPenalty, 0);
+    assert.equal(repaired.candidate.comparison.changedCellCount, 1);
+    for (const column of [0, 1, 3]) assert.equal(repaired.candidate.model.cells[column], repaired.model.cells[column]);
+    const target = repaired.analysis.violations[0];
+    const targeted = send({type: 'target', source: input, limit: 2, target, protectedRegions});
+    assert.equal(targeted.error, undefined);
+    assert.equal(targeted.targetSearch.options.length, 1);
+    assert.deepEqual(targeted.targetSearch.options[0].picks, mode === 'tieup' ? [2] : [1]);
+    const blockedRegions = [...protectedRegions, {startRow: 0, endRow: 0, startColumn: 2, endColumn: 2}];
+    const blocked = send({type: 'repair', source: input, limit: 2, maxChanges: 1, protectedRegions: blockedRegions});
+    assert.equal(blocked.error, undefined);
+    assert.equal(blocked.candidate.source, input);
+    assert.deepEqual(blocked.candidate.changes, []);
+    const noTarget = send({type: 'target', source: input, limit: 2, target, protectedRegions: blockedRegions});
+    assert.equal(noTarget.error, undefined);
+    assert.deepEqual(noTarget.targetSearch.options, []);
+    assert.deepEqual(send({type: 'repair', source: input, limit: 2, maxChanges: 1, protectedRegions: []}),
+      send({type: 'repair', source: input, limit: 2, maxChanges: 1}));
+  }
+});
+
+test('worker rejects invalid protected blocks before returning manual, repair or target candidates', () => {
+  const input = protectedSource('tieup', true);
+  const model = parseWholeWif(input);
+  const target = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, 2).violations[0];
+  for (const protectedRegions of [null, [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 4}],
+    Array.from({length: 65}, () => ({startRow: 0, endRow: 0, startColumn: 0, endColumn: 0}))]) {
+    for (const type of ['edit', 'repair', 'target']) {
+      const result = send({type, source: input, limit: 2, row: 0, picks: [2], target, protectedRegions});
+      assert.match(result.error, /保护组织块/u);
+      assert.equal(result.candidate, undefined);
+      assert.equal(result.targetSearch, undefined);
+    }
+  }
+});
+
 test('invalid manual inputs and unknown operations do not return an adoptable candidate', () => {
   for (const data of [{row: -1, picks: [1]}, {row: 0, picks: [3]}, {row: 0, picks: [1, 1]}]) {
     const result = send({type: 'edit', ...data});
