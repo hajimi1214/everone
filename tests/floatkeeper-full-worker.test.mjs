@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 
 const source = [
   '[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
@@ -21,6 +22,33 @@ function send(data) {
   finally { globalThis.self = saved; }
 }
 globalThis.self = previous;
+
+test('WIF handoff separately reanalyzes both exact grids under the same requested float limit', () => {
+  const modified = source.replace('1=1\n2=2', '1=1\n2=1');
+  const result = send({type: 'handoff', source, returnedSource: modified, limit: 1});
+  assert.equal(result.error, undefined);
+  const metrics = input => {
+    const {columns, rows, cells} = parseWholeWif(input);
+    return scanWholeDraft({columns, rows, cells}, 1);
+  };
+  const expectedBefore = metrics(source);
+  const expectedReturned = metrics(modified);
+  assert.equal(result.handoff.floatComparison.limit, 1);
+  for (const [key, value] of Object.entries({
+    valid: expectedBefore.valid,
+    violationCount: expectedBefore.violationCount,
+    longestWarp: expectedBefore.longestWarp,
+    longestWeft: expectedBefore.longestWeft,
+    warpViolationCount: expectedBefore.violations.filter(span => span.axis === 'warp').length,
+    weftViolationCount: expectedBefore.violations.filter(span => span.axis === 'weft').length,
+    excessLengthSum: expectedBefore.violations.reduce((sum, span) => sum + span.length - 1, 0)
+  })) assert.equal(result.handoff.floatComparison.before[key], value);
+  assert.equal(result.handoff.floatComparison.returned.violationCount, expectedReturned.violationCount);
+  assert.equal(result.handoff.floatComparison.returned.excessLengthSum,
+    expectedReturned.violations.reduce((sum, span) => sum + span.length - 1, 0));
+  assert.match(result.handoff.html, /同一浮长上限下的全稿对照（F = 1）/u);
+  assert.match(result.handoff.html, /经纬向可能重复计入同一交点/u);
+});
 
 test('manual pick previews may worsen floats but round-trip exact treadling without applying the source', () => {
   const result = send({type: 'edit', row: 1, picks: [1]});

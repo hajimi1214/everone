@@ -139,7 +139,17 @@ test('尺寸不同返回 null 并拒绝按索引局部或截断对比', () => {
   assert.equal(result.sameCrossings, null);
   assert.equal(result.changedCells, null);
   assert.deepEqual(result.changedRows, []);
+  assert.equal(result.floatComparison.limit, 3);
+  assert.equal(result.floatComparison.before.violationCount, 0);
+  assert.equal(result.floatComparison.returned.violationCount, 0);
   assert.match(result.html, /未逐格比较/u);
+});
+
+test('invalid float caps are rejected before returning a handoff review', () => {
+  const source = makeWif();
+  assert.throws(() => createWifHandoffReview(source, source, 0), /1–64 格/u);
+  assert.throws(() => createWifHandoffReview(source, source, 65), /1–64 格/u);
+  assert.throws(() => createWifHandoffReview(source, source, 1.5), /1–64 格/u);
 });
 
 test('回导 WIF 任意解析失败均整体抛错且报告不外泄源文本', () => {

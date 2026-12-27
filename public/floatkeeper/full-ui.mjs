@@ -310,6 +310,27 @@ function renderHandoff() {
   byId('handoff-summary').textContent = '当前已采用稿 ' + dimensions(review.before) + ' → 回导稿 '
     + dimensions(review.after) + '：' + verdict + (review.sameText ? ' 两份 UTF-8 解码文本相同。' : ' 两份文件文本不同。');
   byId('handoff-summary').dataset.match = String(review.sameCrossings === true);
+  const floatComparison = review.floatComparison;
+  byId('handoff-float-heading').textContent = '同一浮长上限下的全稿对照 · F = ' + floatComparison.limit;
+  const floatTable = byId('handoff-float-rows'); floatTable.replaceChildren();
+  const floatMetrics = [
+    ['超长浮线段', 'violationCount'],
+    ['超限段总超出交点数', 'excessLengthSum'],
+    ['最长经向连续段', 'longestWarp'],
+    ['最长纬向连续段', 'longestWeft'],
+    ['超长经段 / 纬段', 'orientation'],
+    ['达到本次 F 上限', 'valid'],
+  ];
+  for (const [label, key] of floatMetrics) {
+    const row = document.createElement('tr');
+    const values = [label, ...[floatComparison.before, floatComparison.returned].map(result => {
+      if (key === 'orientation') return result.warpViolationCount + ' / ' + result.weftViolationCount;
+      if (key === 'valid') return result.valid ? '是' : '否';
+      const value = result[key]; return value === null ? '不定' : value;
+    })];
+    for (const value of values) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+    floatTable.append(row);
+  }
   const structure = byId('handoff-structure'); structure.replaceChildren();
   for (const entry of review.structure) {
     const item = document.createElement('li');
@@ -355,7 +376,7 @@ async function checkHandoff(file) {
     const returnedSource = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
     if (operation !== state.operation) return;
     sourceSize(returnedSource);
-    const {handoff} = await request({type: 'handoff', source: state.source, returnedSource}, operation);
+    const {handoff} = await request({type: 'handoff', source: state.source, returnedSource, limit: state.limit}, operation);
     if (operation !== state.operation) return;
     if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
       || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');

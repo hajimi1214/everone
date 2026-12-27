@@ -222,6 +222,9 @@ test('returned WIF is checked without adopting it, and changing the current sour
   await ui.open('returned.wif', returned, 'handoff-file');
   assert.match(ui.get('handoff-summary').textContent, /24 个交点不同，涉及 1 梭/u);
   assert.match(ui.get('handoff-structure').textContent, /未知线程：48 → 48/u);
+  assert.match(ui.get('handoff-float-heading').textContent, /F = 3/u);
+  assert.equal(ui.get('handoff-float-rows').children.length, 6);
+  assert.deepEqual(ui.get('handoff-float-rows').children[0].children.map(cell => cell.textContent), ['超长浮线段', '0', '0']);
   assert.equal(ui.get('candidate-panel').hidden, false);
   assert.equal(await ui.download('download-current'), source);
   const firstDifference = ui.get('handoff-rows').children[0];

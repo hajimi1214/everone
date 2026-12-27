@@ -1,4 +1,5 @@
 import {readWifColors} from './source-colors.mjs';
+import {scanWholeDraft} from './whole-analysis.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
 const reportRowLimit = 200;
@@ -70,6 +71,16 @@ function compareCrossings(before, after) {
   return {sameDimensions, sameCrossings: changedCells === 0, changedCells, changedRows};
 }
 
+function summarizeFloats(model, limit) {
+  const result = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  const warp = result.violations.filter(span => span.axis === 'warp');
+  const weft = result.violations.filter(span => span.axis === 'weft');
+  const excessLengthSum = result.violations.reduce((sum, span) => sum + span.length - limit, 0);
+  return {valid: result.valid, violationCount: result.violationCount,
+    longestWarp: result.longestWarp, longestWeft: result.longestWeft, excessLengthSum,
+    warpViolationCount: warp.length, weftViolationCount: weft.length};
+}
+
 function formatRange({start, end}) {
   return start === end ? String(start + 1) : (start + 1) + '–' + (end + 1);
 }
@@ -93,7 +104,7 @@ function unknownColors({warp, weft}) {
   return warp.filter(color => color === null).length + weft.filter(color => color === null).length;
 }
 
-function renderReport(review) {
+function renderBaseReport(review) {
   const {before, after, sameText, sameCrossings, changedCells, changedRows, structure} = review;
   const conclusion = sameCrossings === null ? '尺寸不同，未逐格比较。' : sameCrossings
     ? '同尺寸，逐格组织相同（0 个交点变化）。'
@@ -119,8 +130,30 @@ td{overflow-wrap:anywhere}tr{break-inside:avoid}
 </main></body></html>`;
 }
 
+function renderFloatComparison({limit, before, returned}) {
+  const rows = [
+    ['超长浮线段', before.violationCount, returned.violationCount],
+    ['超限段总超出交点数', before.excessLengthSum, returned.excessLengthSum],
+    ['最长经向连续段', before.longestWarp, returned.longestWarp],
+    ['最长纬向连续段', before.longestWeft, returned.longestWeft],
+    ['超长经段 / 纬段', before.warpViolationCount + ' / ' + before.weftViolationCount,
+      returned.warpViolationCount + ' / ' + returned.weftViolationCount],
+    ['达到本次 F 上限', before.valid ? '是' : '否', returned.valid ? '是' : '否'],
+  ].map(([label, first, second]) => '<tr><th scope="row">' + label + '</th><td>' + first + '</td><td>' + second + '</td></tr>').join('');
+  return '<section><h2>同一浮长上限下的全稿对照（F = ' + limit + '）</h2>' +
+    '<table><thead><tr><th scope="col">指标</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody></table>' +
+    '<p>按同一上限分别扫描两个完整组织；连续段不跨文件首尾。超限段总超出交点数为每条超长段的（长度 − F）之和，经纬向可能重复计入同一交点，不是独立改格数。扫描不是材料或织机验证。</p></section>';
+}
+
+function renderReport(review) {
+  return renderBaseReport(review).replace('<section><h2>变化梭</h2>',
+    renderFloatComparison(review.floatComparison) + '<section><h2>变化梭</h2>');
+}
+
 /** Review two complete WIF texts in source order; data coordinates are zero-based and inclusive. */
-export function createWifHandoffReview(source, returnedSource) {
+export function createWifHandoffReview(source, returnedSource, limit = 3) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长上限须为 1–64 格。');
   const before = parseWholeWif(source);
   const after = parseWholeWif(returnedSource);
   const beforeColors = readWifColors(source);
@@ -128,6 +161,7 @@ export function createWifHandoffReview(source, returnedSource) {
   const review = {
     before: summarizeDraft(before), after: summarizeDraft(after), sameText: source === returnedSource,
     ...compareCrossings(before, after), structure: compareStructure(before, after, beforeColors, afterColors),
+    floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},
   };
   return {...review, html: renderReport(review)};
 }

@@ -14,7 +14,7 @@ const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 self.addEventListener('message', ({data}) => {
   try {
     if (data.type === 'handoff') {
-      self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource)});
+      self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource, data.limit ?? 3)});
       return;
     }
     if (data.type === 'liftplan-export') {
