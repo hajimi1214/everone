@@ -22,6 +22,23 @@ The resulting interval includes the internal connectivity threshold and excludes
 
 With the default 30-minute window and 2 km radius, the 268-row largest group persists on **[0.9938748261211855, 16.014806320378508) km**. Below the lower endpoint it has 267+1 disconnected members; the first outward edge is CSV lines **26200–26268**, with zero UTC-minute difference. At 30 minutes / 0.5 km, CSV lines **34–36** persist on **[0.3974705405791493, 0.6122731315651954) km**. The first merge joins line **35** to outside line **33**. A local browser worker reproduces both intervals and the exact bridge rows; neither interval was inferred by interpolating slider presets. MST/cut properties are established graph theory, not a new fire-clustering algorithm.
 
+## Whole time–radius membership region
+
+The fifth panel holds the selected **entire baseline member set** fixed while varying both rules. `region.mjs` independently selects that baseline through the same validated group query as the radius-only calculation. Its declared domain is every integer UTC time window from 0 through 180 minutes and every continuous positive radius up to and including 20 km. It is not a grid of sampled radii. Actual pairwise UTC differences are all the activation times; between them the graph is unchanged. At each activation, Kruskal's internal minimum spanning tree gives the connectivity bottleneck B(t), while the shortest eligible member-to-outsider edge gives D(t). The set is exactly one whole component iff B(t) ≤ r < D(t), intersected with 0 < r ≤ 20. Disconnected internal graphs have no feasible radius; no external edge within the spatial cap only makes 20 km inclusive, not infinity.
+
+Adjacent integer-window ranges with identical two bounds are coalesced. Their stored tree is valid at the range start and hence throughout the range; their strict-lower partition is updated through the range end and hence proves the lower bound throughout. When the internal graph is disconnected, the stored partition separates it even at the 20 km cap at the range end. Each range also retains an outward bridge when one exists. All memberships, trees, partitions, bridges, domain and work bounds travel in `membershipRegion` in the evidence JSON. Rounded display endpoints are never fed back as adopted rules. A table row can select a range and replay its start using a valid representative radius; for an impossible range the replay explicitly uses the old radius to observe changed membership, not to claim preservation.
+
+On the frozen source's default 268-row group (source ID 25949 / CSV line 25951), the entire result has two ranges:
+
+| Integer time window | Internal B(t), km | First outward D(t), km | Same 268 members |
+| --- | --- | --- | --- |
+| 0–99 minutes | ≈0.9938748261211855 | ≈16.014806320378508 | Radius in [B, D) |
+| 100–180 minutes | ≈0.9938748261211855 | ≈0.01863018074852572 | Impossible at every allowed radius |
+
+The internal bottleneck is CSV lines 26206–26212; its strict-lower cut has 267+1 members. At 100 minutes, CSV line 26080 at 10:00 UTC can first connect to outside line 39816 at 11:40 UTC, just about 18.63 metres away. Excluding that row needs r < 18.63 m, but retaining all original members needs r ≥ 993.87 m: no radius can satisfy both. At 2 km the original engine replays 268 rows at 99 minutes and 461 at 100 minutes. This is a conclusion about a frozen finite graph and its rules, not reidentified fires or evidence of fire growth. JavaScript runtimes can differ in the final floating-point digit; the current calculation/export owns the full numerical value.
+
+The whole-region lane accepts at most 200,000 potential unordered internal pairs and 2,000,000 external spatial-bucket candidate checks, returning `work-limit` without partial ranges otherwise. Six focused tests compare all 181 integer windows and both sides of actual distance thresholds to independent small full-graph traversals, including a constructed member set that exists, becomes impossible, and exists again as time increases. The real-source replay anchors the operation; it does not make a general prevalence or novelty claim. The two bounds use established MST/cut graph properties, not a new multiparameter-persistence algorithm.
+
 ## Why it exists
 
 FIRMS maps are excellent for locating active-fire and thermal-anomaly detections, but a map dot is easy to read as a confirmed fire. The useful new operation here is not another map: it is the visible conversion from detection rows to a candidate grouping, with the conversion rule in the foreground and the source rows still recoverable. Changing the rule changes only the grouping, never the frozen source.

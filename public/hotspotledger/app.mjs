@@ -12,6 +12,8 @@ let edgePage = 0;
 let busy = true;
 let dirtyRules = false;
 let stability = null;
+let membershipRegion = null;
+let selectedRegionSlab = null;
 
 function fmt(value, digits = 2) { return Number.isFinite(value) ? value.toFixed(digits) : '—'; }
 function fmtTime(minutes) { return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0'); }
@@ -21,9 +23,11 @@ function setState(message, state = '') { byId('source-state').textContent = mess
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character])); }
 function setBusy(value) {
   busy = value;
-  for (const id of ['time-window', 'radius', 'reanalyze', 'export', 'trace', 'stability', 'adopt-minimum', 'adopt-next']) byId(id).disabled = value;
+  for (const id of ['time-window', 'radius', 'reanalyze', 'export', 'trace', 'stability', 'adopt-minimum', 'adopt-next', 'region', 'region-recompute']) byId(id).disabled = value;
   byId('export').disabled = value || dirtyRules;
   byId('stability').disabled = value || dirtyRules;
+  byId('region').disabled = value || dirtyRules;
+  byId('region-recompute').disabled = value || dirtyRules || !selectedRegionSlab;
   byId('reanalyze').textContent = value ? '正在重算…' : '按此规则重算';
 }
 
@@ -94,6 +98,85 @@ function drawGroup() {
   context.fillText('N ↑ · ' + (stability?.status === 'ready' ? '内部最小生成树 · 下界前切分配色' : '局部经纬度展开') + ' · ' + members.length + ' 点 / ' + tree.length + ' 连接', 18, 26);
 }
 
+function drawRegion() {
+  const canvas = byId('region-plot');
+  canvas.width = Math.max(240, Math.round(canvas.clientWidth));
+  canvas.height = canvas.width < 500 ? 300 : 380;
+  const context = canvas.getContext('2d');
+  const left = 58; const right = canvas.width - 24; const top = 28; const bottom = canvas.height - 45;
+  const x = minute => left + (minute / 180) * (right - left);
+  const y = radius => bottom - (Math.min(20, Math.max(0, radius)) / 20) * (bottom - top);
+  context.fillStyle = '#faf6ec'; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = '#c8bdaa'; context.lineWidth = 1;
+  for (const minute of canvas.width < 500 ? [0, 60, 120, 180] : [0, 30, 60, 90, 120, 150, 180]) {
+    context.beginPath(); context.moveTo(x(minute), top); context.lineTo(x(minute), bottom); context.stroke();
+    context.fillStyle = '#726c60'; context.font = '14px sans-serif'; context.fillText(String(minute), x(minute) - 8, bottom + 23);
+  }
+  for (const radius of [0, 5, 10, 15, 20]) {
+    context.beginPath(); context.moveTo(left, y(radius)); context.lineTo(right, y(radius)); context.stroke();
+    context.fillText(String(radius), 20, y(radius) + 5);
+  }
+  context.fillStyle = '#726c60'; context.fillText('时间窗 / min', right - 85, canvas.height - 9);
+  context.save(); context.translate(14, top + 72); context.rotate(-Math.PI / 2); context.fillText('半径 / km', 0, 0); context.restore();
+  if (!membershipRegion) return;
+  for (const slab of membershipRegion.slabs) {
+    const x1 = x(slab.timeFromMinutes);
+    const x2 = x(Math.min(180, slab.timeThroughMinutes + 1));
+    const lower = Number.isFinite(slab.minimumRadiusKm) ? slab.minimumRadiusKm : 20;
+    const upper = slab.nextMergeRadiusKm === null ? 20 : slab.nextMergeRadiusKm;
+    context.fillStyle = slab.canPersist ? 'rgba(36, 112, 104, .48)' : 'rgba(163, 68, 50, .35)';
+    context.fillRect(x1, slab.canPersist ? y(upper) : top, Math.max(1, x2 - x1), slab.canPersist ? Math.max(1, y(lower) - y(upper)) : bottom - top);
+    context.strokeStyle = slab.canPersist ? '#247068' : '#a34432';
+    context.beginPath();
+    if (slab.canPersist) { context.moveTo(x1, y(lower)); context.lineTo(x2, y(lower)); context.moveTo(x1, y(upper)); context.lineTo(x2, y(upper)); }
+    else { context.moveTo(x1, top); context.lineTo(x2, bottom); context.moveTo(x1, bottom); context.lineTo(x2, top); }
+    context.stroke();
+  }
+  context.strokeStyle = '#25231e'; context.lineWidth = 1.5; context.strokeRect(left, top, right - left, bottom - top);
+}
+
+function regionText(slab) {
+  const prefix = '时间窗 ' + slab.timeFromMinutes + '–' + slab.timeThroughMinutes + ' 分钟：';
+  if (slab.minimumRadiusKm === null) return prefix + '不存在能保持同一批成员的半径；即使在 20 km 上限，原成员仍无法内部连全。';
+  if (slab.canPersist) return prefix + '保持同一批成员的半径为 ' + regionInterval(slab) + ' km。半径必须为正；内部下界包含，首次并组上界不包含，无外桥时只保证到 20 km（含）。';
+  return prefix + '不存在能保持同一批成员的半径；内部需要 ≥ ' + fmt(slab.minimumRadiusKm, 8) + ' km，而外部在 ' + fmt(slab.nextMergeRadiusKm, 8) + ' km 处已并入，二者不能同时满足。';
+}
+
+function regionInterval(slab) {
+  return (slab.minimumRadiusKm === 0 ? '(' : '[') + fmt(slab.minimumRadiusKm, 8) + ', ' + (slab.nextMergeRadiusKm === null ? '20]' : fmt(slab.nextMergeRadiusKm, 8) + ')');
+}
+
+function renderRegionSlab() {
+  const slab = selectedRegionSlab;
+  if (!slab) return;
+  const bridge = slab.bridge ? 'CSV 第 ' + (slab.bridge.from + 2) + ' → 第 ' + (slab.bridge.to + 2) + ' 行，' + fmt(slab.bridge.distanceKm, 8) + ' km，时间差 ' + slab.bridge.minutesApart + ' 分钟。' : '20 km 搜索上限内没有符合时间窗的外部桥。';
+  byId('region-detail').textContent = regionText(slab) + ' 只保留严格小于下界的内部边时，片区成员数为 ' + (slab.lowerComponents.length ? slab.lowerComponents.map(group => group.length).join(' / ') : '无需切分') + '；' + bridge + ' 这些是有限图证据，不是物理火区。';
+  byId('region-recompute').disabled = busy || dirtyRules || !slab;
+  byId('region-recompute-state').textContent = slab.canPersist ? '将采用该段起点和一个严格低于首次并组上界的完整数值半径；只有无外桥时可取 20 km 上限。' : '该段无可行半径；将采用起点时间与当前半径，观察成员变化，而不是伪造保持结果。';
+}
+
+function renderRegion() {
+  byId('region-result').hidden = membershipRegion?.status !== 'ready';
+  if (!membershipRegion || membershipRegion.status !== 'ready') {
+    byId('region-state').textContent = '本组超过有限成对计算预算，未给出部分可行域。当前候选组与已有证据仍保留。';
+    return;
+  }
+  const first = membershipRegion.slabs[0];
+  selectedRegionSlab = first;
+  byId('region-state').textContent = '已检查 0–180 分钟全部整数时间窗；共 ' + membershipRegion.slabs.length + ' 段，内部边 ' + membershipRegion.internalEdgeCount.toLocaleString('en-US') + ' 条，外部候选检查 ' + membershipRegion.externalChecks.toLocaleString('en-US') + ' 次。';
+  const body = byId('region-table').querySelector('tbody');
+  body.replaceChildren();
+  membershipRegion.slabs.forEach((slab, index) => {
+    const row = document.createElement('tr'); row.tabIndex = 0; row.dataset.regionIndex = index;
+    row.innerHTML = '<td>' + slab.timeFromMinutes + '–' + slab.timeThroughMinutes + '</td><td>' + (slab.minimumRadiusKm === null ? '—' : fmt(slab.minimumRadiusKm, 8)) + '</td><td>' + (slab.nextMergeRadiusKm === null ? '> 20' : fmt(slab.nextMergeRadiusKm, 8)) + '</td><td>' + (slab.canPersist ? '有：' + regionInterval(slab) : '无') + '</td><td>' + (slab.bridge ? (slab.bridge.from + 2) + ' → ' + (slab.bridge.to + 2) : '—') + '</td>';
+    row.addEventListener('click', () => { if (busy || dirtyRules) return; selectedRegionSlab = slab; document.querySelectorAll('#region-table tr[data-region-index]').forEach(item => item.classList.toggle('selected', item === row)); renderRegionSlab(); });
+    row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); row.click(); } });
+    body.append(row);
+  });
+  body.querySelector('tr')?.classList.add('selected');
+  drawRegion(); renderRegionSlab();
+}
+
 function renderSourceRows() {
   const visible = selected.sourceRows.slice(rowPage * pageSize, (rowPage + 1) * pageSize);
   const body = byId('source-rows').querySelector('tbody');
@@ -130,6 +213,9 @@ function selectGroup(group, followRow = null) {
   rowPage = Math.floor(group.sourceRows.indexOf(pinnedRow) / pageSize);
   edgePage = 0;
   stability = null;
+  membershipRegion = null; selectedRegionSlab = null;
+  byId('region-result').hidden = true; byId('region-recompute').disabled = true;
+  byId('region-state').textContent = '本组尚未计算时间—半径可行域；固定成员后，检查全部 181 个整数时间窗和连续正半径。';
   byId('stability-result').hidden = true;
   byId('stability-state').textContent = '本组尚未计算半径保持区间；计算只使用同一份已核验源文件。';
   byId('trace-line').value = pinnedRow + 2;
@@ -205,6 +291,7 @@ function exportResult() {
   if (busy || byId('export').disabled || !result) return;
   const output = { format: 'everone-hotspot-ledger-v1', source: manifest, rule: { ...result.settings, distance: 'great-circle, spherical Earth radius 6371 km', linkage: 'connected components; pairwise limits do not bound group extent' }, sourceRowConvention: 'IDs are zero-based data records; CSV line number = ID + 2 including header.', rawDetectionRows: result.rowCount, satelliteTimeSlices: result.slices, candidateEvents: result.events, followedSourceRow: pinnedRow, boundary: 'Candidate connected components over source detection rows; not fire counts, fire perimeters, burned area, propagation, or safety information.' };
   if (stability?.status === 'ready') output.radiusStability = stability;
+  if (membershipRegion?.status === 'ready') output.membershipRegion = membershipRegion;
   const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -265,6 +352,7 @@ function main() {
     if (event.data.type === 'loaded') { rows = event.data.rows; byId('trace-line').max = rows.length + 1; setBusy(false); analyze(); return; }
     if (event.data.type === 'result') { const previous = result; result = event.data.result; dirtyRules = false; byId('workspace').hidden = false; setBusy(false); render(previous); return; }
     if (event.data.type === 'stability-result') { stability = event.data.result; setBusy(false); renderStability(); return; }
+    if (event.data.type === 'region-result') { membershipRegion = event.data.result; setBusy(false); renderRegion(); return; }
     if (event.data.type === 'error') { setState('计算失败：' + event.data.message, 'error'); setBusy(false); byId('export').disabled = true; }
   };
   fetch('./data.csv', { cache: 'no-store' }).then(async response => {
@@ -278,7 +366,7 @@ function main() {
 
 byId('reanalyze').addEventListener('click', analyze);
 byId('export').addEventListener('click', exportResult);
-for (const id of ['time-window', 'radius']) byId(id).addEventListener('change', () => { dirtyRules = true; stability = null; byId('stability-result').hidden = true; byId('stability').disabled = true; byId('export').disabled = true; byId('rule-state').textContent = '规则草稿已改；下方仍是上次结果，请重算后再导出。'; byId('stability-state').textContent = '规则草稿已改，请先重算当前候选组。'; drawGroup(); });
+for (const id of ['time-window', 'radius']) byId(id).addEventListener('change', () => { dirtyRules = true; stability = null; membershipRegion = null; selectedRegionSlab = null; byId('region-result').hidden = true; byId('region').disabled = true; byId('region-recompute').disabled = true; byId('region-state').textContent = '规则草稿已改，请先重算当前候选组。'; byId('stability-result').hidden = true; byId('stability').disabled = true; byId('export').disabled = true; byId('rule-state').textContent = '规则草稿已改；下方仍是上次结果，请重算后再导出。'; byId('stability-state').textContent = '规则草稿已改，请先重算当前候选组。'; drawGroup(); });
 byId('trace').addEventListener('click', () => {
   const line = Number(byId('trace-line').value);
   if (!Number.isInteger(line) || line < 2 || line > rows.length + 1) { byId('trace-state').textContent = '请输入 2–' + (rows.length + 1) + ' 之间的整数 CSV 行号。'; return; }
@@ -296,4 +384,25 @@ byId('stability').addEventListener('click', () => {
 });
 byId('adopt-minimum').addEventListener('click', () => adoptRadius(stability?.minimumRadiusKm));
 byId('adopt-next').addEventListener('click', () => adoptRadius(stability?.nextMergeRadiusKm));
+byId('region').addEventListener('click', () => {
+  if (busy || dirtyRules || !selected) return;
+  membershipRegion = null; selectedRegionSlab = null; byId('region-result').hidden = true;
+  setBusy(true); byId('region-state').textContent = '正在检查全部时间临界点与内外边界；原检测与当前成员不变。';
+  worker.postMessage({ type: 'region', sourceRowId: pinnedRow, options: { ...result.settings } });
+});
+byId('region-recompute').addEventListener('click', () => {
+  if (busy || dirtyRules || !selectedRegionSlab || membershipRegion?.status !== 'ready') return;
+  const slab = selectedRegionSlab;
+  const upper = slab.nextMergeRadiusKm ?? 20;
+  let radius = result.settings.radiusKm;
+  if (slab.canPersist && (radius < slab.minimumRadiusKm || (slab.nextMergeRadiusKm !== null && radius >= upper))) radius = slab.minimumRadiusKm > 0 ? slab.minimumRadiusKm : upper / 2;
+  for (const [id, value, label] of [['time-window', slab.timeFromMinutes, slab.timeFromMinutes + ' 分钟（区间起点）'], ['radius', radius, fmt(radius, 6) + ' km（完整数值）']]) {
+    const control = byId(id);
+    let choice = [...control.options].find(option => option.value === String(value));
+    if (!choice) { control.querySelector('option[data-region]')?.remove(); choice = document.createElement('option'); choice.dataset.region = 'true'; choice.value = String(value); choice.textContent = label; control.append(choice); }
+    control.value = choice.value;
+  }
+  analyze();
+});
+window.addEventListener('resize', () => { if (membershipRegion?.status === 'ready') drawRegion(); });
 main();

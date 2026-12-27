@@ -1,4 +1,4 @@
-const VERSION = '9a5fe0c5e4ad';
+const VERSION = 'eebe62fc17b4';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -81,6 +81,7 @@ const ASSETS = [
   './hotspotledger/data.json',
   './hotspotledger/engine.mjs',
   './hotspotledger/index.html',
+  './hotspotledger/region.mjs',
   './hotspotledger/stability.mjs',
   './hotspotledger/styles.css',
   './hotspotledger/worker.mjs',

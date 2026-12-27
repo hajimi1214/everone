@@ -46,6 +46,20 @@
               <p class="evidence-note">只在固定样本与时间窗、半径不超过 20 km 的球面数值规则内成立。距离显示作十进制舍入，完整数值随 JSON 导出。区间不衡量测量误差、物理稳定性、模型优劣或真实事件身份。</p>
             </div>
           </section>
+          <section class="radius-stability region-panel" aria-labelledby="region-title">
+            <p class="eyebrow">05 / WHEN THE RULE ITSELF BREAKS THE GROUP</p>
+            <h3 id="region-title">把时间窗也放进来。</h3>
+            <p class="evidence-note">固定这次选中的全部原行，检查 0–180 分钟的全部整数时间窗，以及大于 0、不超过 20 km 的连续半径：内部要先连全，外部又不能先并入。这里显示的是有限数值图上的可行区域，不是火灾身份或物理稳定性。</p>
+            <button id="region" type="button">计算时间—半径可行域</button>
+            <p id="region-state" class="comparison" role="status">选择候选组后计算；这项计算只针对当前组，不扫描全部组。</p>
+            <div id="region-result" hidden>
+              <canvas id="region-plot" width="1000" height="380" role="img" aria-label="时间窗与半径的成员保持可行域图"></canvas>
+              <p class="evidence-note">横轴是整数时间窗（分钟），纵轴是半径（公里）。蓝绿色区域是能保留同一批原行的规则；砖红色整列表示没有可行半径（连通与排外要求冲突，或 20 km 内仍未连通）。其余留白也不保留原组。正的连通下界包含，首次并组上界不包含；没有外桥时只检查到 20 km（含）。表中小数已舍入，完整数值在 JSON 中。</p>
+              <div class="table-wrap"><table id="region-table"><caption>完整时间段 · 端点含义与证据</caption><thead><tr><th>时间窗 / min</th><th>连全下界 / km</th><th>首次并组 / km</th><th>是否有可行半径</th><th>外部桥 / CSV 行</th></tr></thead><tbody></tbody></table></div>
+              <p id="region-detail" class="comparison" role="status">点击时间段查看内部下界、切分片区与外部桥。</p>
+              <div class="actions"><button id="region-recompute" type="button">用此时间段的代表规则重算</button><p id="region-recompute-state" role="status"></p></div>
+            </div>
+          </section>
         </section>
         <div class="actions"><button id="export" type="button" class="primary">导出全部组与连接证据 JSON ↓</button><p id="export-state" role="status"></p></div>
       </section>

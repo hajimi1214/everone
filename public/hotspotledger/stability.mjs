@@ -97,7 +97,7 @@ function nextBridge(entries, members, memberIds, timeWindowMinutes, searchCapKm)
   return bridge;
 }
 
-export function analyzeRadiusStability(rows, sourceRowId, options = {}) {
+export function prepareStabilityQuery(rows, sourceRowId, options = {}) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Radius stability options must be an object.');
   if (!Number.isInteger(sourceRowId) || sourceRowId < 0) throw new RangeError('sourceRowId must be a nonnegative integer.');
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 150000) throw new RangeError('FIRMS row count is outside the bounded experiment.');
@@ -112,6 +112,11 @@ export function analyzeRadiusStability(rows, sourceRowId, options = {}) {
   if (!ids.has(sourceRowId)) throw new RangeError('sourceRowId is not present in the input.');
   const current = analyzeRows(rows, settings).events.find(event => event.sourceRows.includes(sourceRowId));
   const sourceRows = [...current.sourceRows].sort((first, second) => first - second);
+  return { settings, sourceRows };
+}
+
+export function analyzeRadiusStability(rows, sourceRowId, options = {}) {
+  const { settings, sourceRows } = prepareStabilityQuery(rows, sourceRowId, options);
   const result = { status: 'work-limit', settings, sourceRowId, sourceRows, minimumRadiusKm: null, nextMergeRadiusKm: null, searchCapKm: settings.searchCapKm, cohesionEdges: [], lowerComponents: [], bridge: null };
   if (sourceRows.length * (sourceRows.length - 1) / 2 > MAX_INTERNAL_PAIRS) return result;
   const entries = prepareRows(rows);
