@@ -1,11 +1,12 @@
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
+import {traceFloatTarget} from './target-trace.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source',
-  review: null, targetSearch: null,
+  review: null, targetSearch: null, traceTarget: null,
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -96,7 +97,7 @@ function commit(result, source, name, settings) {
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
-  state.colors = result.colors ?? null; state.review = null; state.targetSearch = null;
+  state.colors = result.colors ?? null; state.review = null; state.targetSearch = null; state.traceTarget = null;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   invalidateRaster(); render();
@@ -304,6 +305,64 @@ function detailFrame() {
   return state.detailWindow;
 }
 
+function tracedTarget() {
+  return state.traceTarget ?? selectedTarget();
+}
+
+function spanBounds(span) {
+  return span.axis === 'warp'
+    ? {row: span.start, column: span.line, rows: span.length, columns: 1}
+    : {row: span.line, column: span.start, rows: 1, columns: span.length};
+}
+
+function outsideFrame(span, frame) {
+  const bounds = spanBounds(span);
+  return bounds.row < frame.row || bounds.column < frame.column
+    || bounds.row + bounds.rows > frame.row + frame.rows
+    || bounds.column + bounds.columns > frame.column + frame.columns;
+}
+
+function drawTargetTrace(context, model, frame, left, top, scale) {
+  const target = tracedTarget();
+  if (!target || !state.overlays) return;
+  const outline = (span, dashed) => {
+    const bounds = spanBounds(span);
+    const row = Math.max(bounds.row, frame.row); const column = Math.max(bounds.column, frame.column);
+    const endRow = Math.min(bounds.row + bounds.rows, frame.row + frame.rows);
+    const endColumn = Math.min(bounds.column + bounds.columns, frame.column + frame.columns);
+    if (row >= endRow || column >= endColumn) return;
+    const inset = dashed ? 0 : Math.min(3, Math.max(0, (scale - 2) / 6));
+    const horizontal = left + (column - frame.column) * scale + inset;
+    const vertical = top + (row - frame.row) * scale + inset;
+    const width = (endColumn - column) * scale - inset * 2; const height = (endRow - row) * scale - inset * 2;
+    context.setLineDash(dashed ? [4, 3] : []);
+    context.strokeStyle = '#fff'; context.lineWidth = dashed ? 3 : 4;
+    context.strokeRect(horizontal, vertical, width, height);
+    context.strokeStyle = dashed ? '#7753a5' : '#087e89'; context.lineWidth = dashed ? 1.5 : 2;
+    context.strokeRect(horizontal, vertical, width, height);
+    if (!dashed) {
+      const warp = span.axis === 'warp';
+      const before = warp ? row > bounds.row : column > bounds.column;
+      const after = warp ? endRow < bounds.row + bounds.rows : endColumn < bounds.column + bounds.columns;
+      const arrowSize = Math.min(4, Math.max(2, scale / 3));
+      for (const [continued, end] of [[before, false], [after, true]]) {
+        if (!continued) continue;
+        const tipX = warp ? horizontal + width / 2 : horizontal + (end ? width : 0);
+        const tipY = warp ? vertical + (end ? height : 0) : vertical + height / 2;
+        const direction = end ? -1 : 1;
+        context.beginPath();
+        context.moveTo(tipX + (warp ? -arrowSize : direction * arrowSize), tipY + (warp ? direction * arrowSize : -arrowSize));
+        context.lineTo(tipX, tipY);
+        context.lineTo(tipX + (warp ? arrowSize : direction * arrowSize), tipY + (warp ? direction * arrowSize : arrowSize));
+        context.stroke();
+      }
+    }
+    context.setLineDash([]);
+  };
+  outline(target, true);
+  for (const span of traceFloatTarget(model, target).segments) outline(span, false);
+}
+
 function drawDetailChart(id, image, frame) {
   const canvas = byId(id);
   state.detailFits.delete(id);
@@ -328,6 +387,7 @@ function drawDetailChart(id, image, frame) {
   context.fillRect(selectedX, top, scale, chartHeight); context.fillRect(left, selectedY, chartWidth, scale);
   context.strokeStyle = '#fff'; context.lineWidth = 3; context.strokeRect(selectedX, selectedY, scale, scale);
   context.strokeStyle = '#192f24'; context.lineWidth = 1; context.strokeRect(selectedX, selectedY, scale, scale);
+  drawTargetTrace(context, image.model, frame, left, top, scale);
   context.font = '10px system-ui'; context.textAlign = 'center'; context.fillStyle = '#52624e';
   context.fillText('经 / 综', left - 12, top - 24);
   const columnStride = Math.max(1, Math.ceil(24 / scale));
@@ -351,7 +411,10 @@ function drawDetailChart(id, image, frame) {
     const label = picks.length ? picks.join('+') : '—';
     context.textAlign = 'left'; context.fillText(label.length > 7 ? label.slice(0, 6) + '…' : label, left + chartWidth + 7, top + (row + .5) * scale + 3);
   }
-  canvas.setAttribute('aria-label', (id === 'detail-current' ? '当前稿' : '候选') + '二维局部组织，第 ' + (frame.row + 1) + '–' + (frame.row + frame.rows) + ' 梭，第 ' + (frame.column + 1) + '–' + (frame.column + frame.columns) + ' 根经线；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。');
+  const target = tracedTarget();
+  const trace = target ? traceFloatTarget(image.model, target) : null;
+  canvas.setAttribute('aria-label', (id === 'detail-current' ? '当前稿' : '候选') + '二维局部组织，第 ' + (frame.row + 1) + '–' + (frame.row + frame.rows) + ' 梭，第 ' + (frame.column + 1) + '–' + (frame.column + frame.columns) + ' 根经线；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。'
+    + (trace ? '跟踪' + spanLabel(target) + '；同面最长剩余 ' + trace.longest + ' 格。' : ''));
 }
 
 function drawDetail() {
@@ -367,6 +430,19 @@ function drawDetail() {
     }
   }
   byId('detail-range').textContent = '窗口：第 ' + (frame.row + 1) + '–' + (frame.row + frame.rows) + ' 梭 · 第 ' + (frame.column + 1) + '–' + (frame.column + frame.columns) + ' 根经线' + (candidate ? ' · 此窗口内改 ' + changes + ' 格（不是全稿总数）' : '。预览候选后，在相同窗口并排比较。');
+  const target = tracedTarget();
+  byId('target-trace-readout').hidden = !target;
+  if (target) {
+    const currentTrace = traceFloatTarget(state.model, target);
+    const candidateTrace = candidate ? traceFloatTarget(candidate.model, target) : null;
+    const clipped = [target, ...currentTrace.segments, ...(candidateTrace?.segments ?? [])].some(span => outsideFrame(span, frame));
+    const front = target.axis === 'warp' ? target.value === 1 : target.value === 0;
+    byId('target-trace-readout').textContent = '跟踪' + spanLabel(target) + '。当前同面最长 ' + currentTrace.longest + ' 格'
+      + (candidateTrace ? ' → 候选 ' + candidateTrace.longest + ' 格（' + candidateTrace.segments.length + ' 段仍与原位置相交）' : '') + '。'
+      + (state.overlays ? '紫色虚框为原位置，青色实框为同面残段；达标后仍保留。' : '标注已关闭，跟踪数值保留。')
+      + (clipped ? '目标或残段向窗口外延续；箭头标出残段延续，不是断点。' : '')
+      + (front === state.face ? '当前显示另一面；线框仅标记所跟踪面的投影位置。' : '');
+  }
   const index = state.row * state.model.columns + state.column;
   const crossing = value => Boolean(value) !== state.face ? '经上' : '纬上';
   const action = model => {
@@ -403,6 +479,7 @@ function draw() {
   const cellX = left + (state.column + 0.5) * scale; const cellY = top + (state.row + 0.5) * scale;
   context.strokeStyle = '#fff'; context.lineWidth = 3; context.strokeRect(cellX - Math.max(3, scale / 2), cellY - Math.max(3, scale / 2), Math.max(6, scale), Math.max(6, scale));
   context.strokeStyle = '#182e22'; context.lineWidth = 1; context.strokeRect(cellX - Math.max(3, scale / 2), cellY - Math.max(3, scale / 2), Math.max(6, scale), Math.max(6, scale));
+  drawTargetTrace(context, model, {row: 0, column: 0, rows: model.rows, columns: model.columns}, left, top, scale);
   const local = canvasContext(byId('line-grid'));
   const length = state.axis === 'weft' ? model.columns : model.rows; const position = state.axis === 'weft' ? state.column : state.row;
   const count = Math.min(24, length); const start = Math.max(0, Math.min(length - count, position - Math.floor(count / 2)));
@@ -420,6 +497,9 @@ function draw() {
 function scheduleDraw() { if (drawFrame === null) drawFrame = requestAnimationFrame(draw); }
 
 function jumpTo(span, index = -1) {
+  state.traceTarget = {...span};
+  state.face = span.axis === 'warp' ? span.value === 0 : span.value === 1;
+  state.detailWindow = null; invalidateRaster();
   state.axis = span.axis;
   if (span.axis === 'warp') { state.column = span.line; state.row = span.start; } else { state.row = span.line; state.column = span.start; }
   state.selectedViolation = index; render();
@@ -436,20 +516,6 @@ function selectedTarget() {
   const position = state.axis === 'warp' ? state.row : state.column;
   return state.analysis.violations.find(span => span.axis === state.axis && span.line === line
     && position >= span.start && position < span.start + span.length) ?? null;
-}
-
-function remainingTargetLength(model, span) {
-  const warp = span.axis === 'warp';
-  const length = warp ? model.rows : model.columns;
-  const cell = position => model.cells[warp ? position * model.columns + span.line : span.line * model.columns + position];
-  let longest = 0;
-  let start = 0;
-  for (let position = 0; position <= length; position += 1) {
-    if (position < length && cell(position) === span.value) continue;
-    if (start < span.start + span.length && position > span.start) longest = Math.max(longest, position - start);
-    start = position + 1;
-  }
-  return longest;
 }
 
 const targetLabels = {'shortest': '目标段最短', 'least-change': '改格更少', 'non-worsening': '全稿罚分不升'};
@@ -688,7 +754,9 @@ async function repair(edit = null, targeted = null) {
       if (candidate.beforePenalty !== search.beforePenalty || candidate.afterPenalty !== option.afterPenalty
         || candidate.changes.length !== 1 || candidate.changes[0].row !== option.row
         || candidate.comparison.changedCellCount !== option.changedCells
-        || remainingTargetLength(candidate.model, span) !== option.remaining) throw new Error('单梭修法未通过全稿复算。');
+        || traceFloatTarget(candidate.model, span).longest !== option.remaining) throw new Error('单梭修法未通过全稿复算。');
+      state.traceTarget = {...span};
+      state.face = span.axis === 'warp' ? span.value === 0 : span.value === 1;
       const offset = option.row * state.model.columns;
       state.row = option.row; state.axis = span.axis;
       state.column = span.axis === 'warp' ? span.line : span.start + candidate.model.cells
@@ -726,7 +794,7 @@ async function undoAdoption() {
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -805,8 +873,8 @@ byId('replace-confirm').addEventListener('click', () => {
 });
 for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; state.selectedViolation = -1; invalidateRaster(); render(); });
 for (const [id, face] of [['face-front', false], ['face-back', true]]) byId(id).addEventListener('click', () => { state.face = face; invalidateRaster(); render(); });
-for (const [id, axis] of [['axis-weft', 'weft'], ['axis-warp', 'warp']]) byId(id).addEventListener('click', () => { state.axis = axis; render(); });
-byId('line-number').addEventListener('input', (event) => { if (state.axis === 'weft') state.row = Number(event.target.value) - 1; else state.column = Number(event.target.value) - 1; state.selectedViolation = -1; render(); });
+for (const [id, axis] of [['axis-weft', 'weft'], ['axis-warp', 'warp']]) byId(id).addEventListener('click', () => { state.axis = axis; state.traceTarget = null; render(); });
+byId('line-number').addEventListener('input', (event) => { if (state.axis === 'weft') state.row = Number(event.target.value) - 1; else state.column = Number(event.target.value) - 1; state.selectedViolation = -1; state.traceTarget = null; render(); });
 byId('bad-line').addEventListener('change', (event) => { if (event.target.value === '') return; const line = Number(event.target.value); const analysis = currentView().analysis; const index = analysis.violations.findIndex((span) => span.axis === state.axis && span.line === line); if (index >= 0) jumpTo(analysis.violations[index], index); });
 for (const [id, step] of [['previous-violation', -1], ['next-violation', 1]]) byId(id).addEventListener('click', () => {
   const spans = currentView().analysis?.violations; if (!spans?.length) return;
@@ -817,7 +885,7 @@ for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(
   if (state.busy || !state.model) return;
   state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
   if (state.start > state.end) { if (id === 'start-pick') state.end = state.start; else state.start = state.end; }
-  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null; invalidateRaster(); render();
+  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null; state.traceTarget = null; invalidateRaster(); render();
   state.editRevision += 1;
   say(state.analysis.limit !== state.limit ? '上限已更改；图上仍为上次 F=' + state.analysis.limit + ' 的诊断，请点击“分析全稿”更新。' : '修补范围或预算已更新，旧候选已清除。当前 WIF 未改。');
 });
@@ -831,7 +899,7 @@ byId('detail-locate').addEventListener('submit', event => {
   if (!state.model || state.busy || !event.currentTarget.reportValidity()) return;
   const row = Number(byId('detail-row').value) - 1; const column = Number(byId('detail-column').value) - 1;
   if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row >= state.model.rows || column >= state.model.columns) return;
-  state.row = row; state.column = column; state.detailWindow = null; state.selectedViolation = -1; render();
+  state.row = row; state.column = column; state.detailWindow = null; state.selectedViolation = -1; state.traceTarget = null; render();
   byId('detail-current').focus();
 });
 for (const id of ['detail-current', 'detail-candidate']) byId(id).addEventListener('click', event => {
@@ -841,21 +909,21 @@ for (const id of ['detail-current', 'detail-candidate']) byId(id).addEventListen
   const horizontal = event.clientX - bounds.left - fit.left; const vertical = event.clientY - bounds.top - fit.top;
   if (horizontal < 0 || vertical < 0 || horizontal >= fit.width || vertical >= fit.height) return;
   state.row = fit.row + Math.floor(vertical / fit.scale); state.column = fit.column + Math.floor(horizontal / fit.scale);
-  state.preview = id === 'detail-candidate'; state.selectedViolation = -1; render();
+  state.preview = id === 'detail-candidate'; state.selectedViolation = -1; state.traceTarget = null; render();
 });
 byId('full-grid').addEventListener('click', (event) => {
   if (!state.model || !state.fit) return;
   const bounds = event.currentTarget.getBoundingClientRect(); const horizontal = event.clientX - bounds.left; const vertical = event.clientY - bounds.top;
   const {left, top, scale, width, height} = state.fit;
   if (horizontal < left || horizontal >= left + width || vertical < top || vertical >= top + height) return;
-  state.column = Math.min(state.model.columns - 1, Math.floor((horizontal - left) / scale)); state.row = Math.min(state.model.rows - 1, Math.floor((vertical - top) / scale)); state.selectedViolation = -1; render();
+  state.column = Math.min(state.model.columns - 1, Math.floor((horizontal - left) / scale)); state.row = Math.min(state.model.rows - 1, Math.floor((vertical - top) / scale)); state.selectedViolation = -1; state.traceTarget = null; render();
 });
 byId('line-grid').addEventListener('click', (event) => {
   if (!state.model || !state.local) return;
   const bounds = event.currentTarget.getBoundingClientRect(); const offset = Math.floor((event.clientX - bounds.left - 6) / state.local.cellWidth);
   if (offset < 0 || offset >= state.local.count) return;
   if (state.axis === 'weft') state.column = state.local.start + offset; else state.row = state.local.start + offset;
-  state.selectedViolation = -1; render();
+  state.selectedViolation = -1; state.traceTarget = null; render();
 });
 for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate']) byId(id).addEventListener('keydown', (event) => {
   if (!state.model || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
@@ -872,7 +940,7 @@ for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate'
     if (event.key === 'Home') state.column = 0;
     if (event.key === 'End') state.column = state.model.columns - 1;
   }
-  state.selectedViolation = -1; render();
+  state.selectedViolation = -1; state.traceTarget = null; render();
 });
 if (typeof ResizeObserver === 'function') { const observer = new ResizeObserver(scheduleDraw); for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate']) observer.observe(byId(id)); }
 window.addEventListener('resize', scheduleDraw);

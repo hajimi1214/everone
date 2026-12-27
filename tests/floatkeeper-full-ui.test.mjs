@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
+import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
@@ -157,10 +158,11 @@ function createUI() {
   }
   const importLine = /^import \{([^}]+)\} from '\.\/full-project\.mjs';\r?\n/u;
   assert.match(source, importLine);
-  const script = source.replace(importLine, 'const {$1} = project;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'document', 'window', 'Worker', 'Option', 'URL',
+  const script = source.replace(importLine, 'const {$1} = project;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl',
-    '"use strict";\n' + script)(project, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -408,6 +410,10 @@ test('a selected sinking-shed float goes through exact preview, adoption, and or
   await ui.open('sinking.wif', source);
   assert.equal(ui.get('repair').disabled, false);
   await ui.click('axis-warp');
+  ui.get('line-violations').children[0].children[0].click();
+  await ui.dispatch('canvas-scale', 'change');
+  assert.equal(ui.get('face-back').getAttribute('aria-pressed'), 'true');
+  assert.match(ui.get('target-trace-readout').textContent, /背面经浮.*连续 6 格/u);
   await ui.click('search-target');
   assert.equal(ui.get('task-status').dataset.tone, 'normal', ui.get('task-status').textContent);
   assert.equal(ui.get('target-results').hidden, false);
@@ -429,7 +435,17 @@ test('a selected sinking-shed float goes through exact preview, adoption, and or
   assert.match(ui.get('candidate-details').textContent, /这段最长剩余 3 格/u);
   assert.equal(ui.get('detail-row').value, String(targetPick));
   assert.equal(ui.get('detail-column').value, '1');
+  assert.equal(ui.get('target-trace-readout').hidden, false);
+  assert.match(ui.get('target-trace-readout').textContent, /当前同面最长 6 格 → 候选 3 格（2 段/u);
+  assert.match(ui.get('detail-candidate').getAttribute('aria-label'), /同面最长剩余 3 格/u);
   await ui.click('accept-candidate');
+  assert.match(ui.get('target-trace-readout').textContent, /当前同面最长 3 格/u);
+  assert.doesNotMatch(ui.get('target-trace-readout').textContent, /→ 候选/u);
+  await ui.click('face-front');
+  assert.match(ui.get('target-trace-readout').textContent, /当前显示另一面/u);
+  ui.get('detail-overlays').checked = false;
+  await ui.dispatch('detail-overlays', 'change');
+  assert.match(ui.get('target-trace-readout').textContent, /标注已关闭，跟踪数值保留/u);
   assert.equal(ui.get('target-results').hidden, true);
   assert.equal(ui.get('search-target').disabled, true);
   const revised = source.replace('[TREADLING]\n' + Array.from({length:6}, (_unused, row) => (row + 1) + '=1').join('\n'),
@@ -437,6 +453,20 @@ test('a selected sinking-shed float goes through exact preview, adoption, and or
   assert.equal(await ui.download('download-current'), revised);
   assert.equal(await ui.download('download-original'), source);
   await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('a long selected float discloses continuation outside the local chart instead of a false endpoint', async () => {
+  const ui = createUI();
+  const original = makeWif('Long float', 48);
+  const source = original.replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u, (_match, header, _picks, next) =>
+    header + Array.from({length: 48}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('long-float.wif', source);
+  await ui.click('axis-warp');
+  ui.get('line-violations').children[0].children[0].click();
+  await ui.dispatch('canvas-scale', 'change');
+  assert.match(ui.get('target-trace-readout').textContent, /连续 48 格/u);
+  assert.match(ui.get('target-trace-readout').textContent, /向窗口外延续.*不是断点/u);
   assert.equal(await ui.download('download-current'), source);
 });
 
