@@ -12,7 +12,7 @@ test('archived series has four surviving rules at one time, not 54 detections', 
   const raw = JSON.parse(await readFile(new URL('../public/survivaltime/data/levels.json', import.meta.url), 'utf8'));
   const model = modelFrom(raw.data.map(row => Math.round(Number(row.v) * 1000)));
   const result = analyzeRuleFamily(model);
-  assert.deepEqual(result.summary, { total: 54, detected: 4, notReached: 50, unsupported: 0, alreadyAbove: 0, firstTimes: ['2023-08-30 12:48'] });
+  assert.deepEqual(result.summary, { total: 54, detected: 4, notReached: 50, unsupported: 0, firstTimes: ['2023-08-30 12:48'] });
   assert.deepEqual(result.rules.filter(rule => rule.first).map(rule => rule.id), ['w1-s1-p0', 'w1-s2-p0', 'w1-s5-p3', 'w1-s10-p8']);
   assert.equal(model.rows[368].millimetres, 3257);
   for (const rule of result.rules) {
@@ -46,6 +46,7 @@ test('whole-window support keeps the original sampling phase and exact integer c
   assert.equal(mean.first.divisor, 3);
   assert.equal(mean.previous, null);
   assert.equal(mean.prefixMaximum, null);
+  assert.equal(result.summary.total, result.summary.detected + result.summary.notReached + result.summary.unsupported);
   const phased = result.rules.find(rule => rule.id === 'w7-s5-p0');
   assert.equal(phased.coverage.firstIndex, 5);
   assert.equal(phased.coverage.lastIndex, 5);
