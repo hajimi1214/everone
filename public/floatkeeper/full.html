@@ -55,6 +55,13 @@
         <p id="line-empty" class="muted">打开 WIF 查看起点及长度。</p>
         <ul id="line-violations" class="violation-list" aria-label="选中线的超长段"></ul>
         <div class="inspect-actions"><button id="previous-violation" class="button ghost" type="button" disabled>← 上一段</button><button id="next-violation" class="button ghost" type="button" disabled>下一段 →</button></div>
+        <section class="target-repair" aria-labelledby="target-title">
+          <h3 id="target-title">修这一段浮线</h3>
+          <p id="target-context" class="muted">点选当前稿的一段超长浮线。</p>
+          <button id="search-target" class="button secondary" type="button" disabled>比较单梭修法</button>
+          <div id="target-results" hidden><p id="target-summary" role="status"></p><ul id="target-options" class="target-options" aria-label="单梭修法预览选项"></ul></div>
+          <p class="muted">跟踪原浮线同一面的剩余段；新增反面或其他线的浮长计入全稿罚分。一梭可缩短，不代表全稿达标。</p>
+        </section>
         <section class="pick-editor" aria-labelledby="pick-edit-title">
           <h3 id="pick-edit-title">这一梭，由你决定</h3>
           <p id="pick-edit-context" class="muted">选中交点后，编辑它所在梭的踏法或提综。</p>
@@ -102,10 +109,11 @@
 
     <section class="panel export-panel" aria-labelledby="export-title">
       <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
-      <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载当前 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
+      <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载当前 WIF</button><button id="download-liftplan" class="button secondary" type="button" disabled>另存当前稿为提综 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
+      <p class="muted export-format-note">“另存提综”将当前稿每梭踏板转换为原编号受动综片，生成仅含 LIFTPLAN 的独立文件；升综仍是升起，沉综仍是沉下，不冒充统一的向上杠杆表。原稿和工程不变。目标软件须自行检查方向、空动作与编号。</p>
     </section>
 
-    <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补支持常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code> 升综 WIF。单一 <code>[LIFTPLAN]</code> 支持原生提综预览与修补，保留升综或沉综语义，不生成系综或踏板。双表示文件仍只读诊断，避免改动一份表示却留下矛盾的另一份。候选仅替换原动作章节的改动行，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。候选是有限局部改进，不保证消除全部超长段，也不保证最优。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>
+    <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补支持常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code>，提综修补支持单一 <code>[LIFTPLAN]</code>。两种表示分别保留原升综或沉综语义，不生成新系综或踏板。双表示文件仍只读诊断，避免改动一份表示却留下矛盾的另一份。候选仅替换原动作章节的改动行，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。候选是有限局部改进，不保证消除全部超长段，也不保证最优。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>
   </main>
   <footer><span>EVERDAY LAB / FLOATKEEPER</span><a href="../index.html">回到实验室 ↗</a></footer>
 </body>

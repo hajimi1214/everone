@@ -5,7 +5,7 @@ const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source',
-  review: null,
+  review: null, targetSearch: null,
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -96,7 +96,7 @@ function commit(result, source, name, settings) {
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
-  state.colors = result.colors ?? null; state.review = null;
+  state.colors = result.colors ?? null; state.review = null; state.targetSearch = null;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   invalidateRaster(); render();
@@ -137,7 +137,7 @@ function currentView() {
 
 function repairable(model = state.model) {
   return Boolean(model && (model.mode === 'liftplan' && Array.isArray(model.liftplan)
-    || model.risingShed === true && model.mode === 'tieup' && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
+    || model.mode === 'tieup' && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
 }
 
 function assessment(analysis) {
@@ -155,9 +155,19 @@ function controls() {
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
+  const target = selectedTarget();
+  byId('search-target').disabled = !idle || !target;
+  byId('target-context').textContent = !loaded ? '点选当前稿的一段超长浮线。'
+    : !repairable() ? '双表示稿不改逐梭动作。'
+      : state.preview ? '搜索以当前稿为准；切回当前稿可选择另一段。'
+        : state.analysis.limit !== state.limit ? '上限已更改，请先重新分析全稿。'
+          : target ? spanLabel(target) + '。仅检索选区内未保护的一梭；不会自动采用。'
+            : '在超长段列表点选一段，或将光标移到该段内。';
+  for (const option of byId('target-options').children) option.lastElementChild.disabled = !idle || state.preview;
   byId('download-original').disabled = !loaded;
   byId('download-project').disabled = !idle;
   byId('download-current').disabled = !idle;
+  byId('download-liftplan').disabled = !idle;
   byId('review').disabled = !idle || state.model?.mode === 'both';
   byId('review-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示稿可继续诊断和下载；累计清单暂只支持单一踏法或单一提综表示。'
@@ -179,7 +189,7 @@ function controls() {
   byId('next-violation').disabled = !idle || !hasViolations;
   for (const [id, pressed] of [['view-current', !state.preview], ['view-candidate', state.preview], ['face-front', !state.face], ['face-back', state.face], ['axis-weft', state.axis === 'weft'], ['axis-warp', state.axis === 'warp']]) byId(id).setAttribute('aria-pressed', String(pressed));
   byId('repair-eligibility').textContent = !loaded ? '载入后，可诊断全稿与选择候选范围。'
-    : !repairable() ? '只读诊断模式：双表示或非升综踏板稿不改逐梭动作；原稿仍可下载。'
+    : !repairable() ? '只读诊断模式：双表示稿不改逐梭动作；原稿仍可下载。'
       : state.model.mode === 'liftplan' ? '保留穿综和原生 LIFTPLAN；每个可改梭只加或删一片综，联合检查经纬浮长。有限贪心，不保证全部达标。'
         : '保留穿综和系综，仅在指定梭范围内寻找局部踏法改进；不保证全部达标。';
   const lifting = state.model?.mode === 'liftplan';
@@ -420,6 +430,69 @@ function spanLabel(span) {
   return (front ? '正面' : '背面') + kind + '浮：从第 ' + (span.start + 1) + (span.axis === 'warp' ? ' 梭' : ' 根经线') + '起，连续 ' + span.length + ' 格';
 }
 
+function selectedTarget() {
+  if (!repairable() || state.preview || state.analysis.limit !== state.limit) return null;
+  const line = state.axis === 'warp' ? state.column : state.row;
+  const position = state.axis === 'warp' ? state.row : state.column;
+  return state.analysis.violations.find(span => span.axis === state.axis && span.line === line
+    && position >= span.start && position < span.start + span.length) ?? null;
+}
+
+function remainingTargetLength(model, span) {
+  const warp = span.axis === 'warp';
+  const length = warp ? model.rows : model.columns;
+  const cell = position => model.cells[warp ? position * model.columns + span.line : span.line * model.columns + position];
+  let longest = 0;
+  let start = 0;
+  for (let position = 0; position <= length; position += 1) {
+    if (position < length && cell(position) === span.value) continue;
+    if (start < span.start + span.length && position > span.start) longest = Math.max(longest, position - start);
+    start = position + 1;
+  }
+  return longest;
+}
+
+const targetLabels = {'shortest': '目标段最短', 'least-change': '改格更少', 'non-worsening': '全稿罚分不升'};
+
+function renderTargetSearch() {
+  if (state.targetSearch && !state.preview) {
+    const selected = selectedTarget(); const target = state.targetSearch.target;
+    if (!selected || selected.axis !== target.axis || selected.line !== target.line
+      || selected.start !== target.start || selected.length !== target.length || selected.value !== target.value) {
+      state.targetSearch = null;
+    }
+  }
+  if (state.renderedTargetSearch === state.targetSearch) return;
+  const search = state.targetSearch;
+  state.renderedTargetSearch = search;
+  byId('target-results').hidden = !search;
+  const list = byId('target-options'); list.replaceChildren();
+  if (!search) return;
+  byId('target-summary').textContent = spanLabel(search.target) + '。检查 ' + search.editablePicks + ' 个可改梭、'
+    + search.evaluations.toLocaleString('zh-CN') + ' 个单梭动作；'
+    + (search.shorteningCount ? search.shorteningCount.toLocaleString('zh-CN') + ' 个动作可缩短，显示有代表性的方案。'
+      : search.editablePicks ? '该动作范围内没有能缩短它的单梭改法。' : '目标不在可改梭范围内，或相关梭均已保护。');
+  for (const option of search.options) {
+    const card = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = targetLabels[option.kind] + ' · 第 ' + (option.row + 1) + ' 梭';
+    const effect = document.createElement('p'); effect.className = 'muted';
+    effect.textContent = '原浮线最长剩余 ' + option.remaining + ' 格（' + (option.remaining <= search.limit ? '原段不再超长' : '原段仍超长')
+      + '），改 ' + option.changedCells + ' 格。';
+    const tradeoff = document.createElement('p'); tradeoff.className = 'muted target-tradeoff';
+    tradeoff.dataset.worse = String(option.afterPenalty > search.beforePenalty);
+    tradeoff.textContent = '全稿超限罚分 ' + search.beforePenalty + ' → ' + option.afterPenalty
+      + (option.afterPenalty > search.beforePenalty ? '（上升）' : '') + '。';
+    const preview = document.createElement('button'); preview.type = 'button'; preview.className = 'button ghost';
+    preview.textContent = '预览第 ' + (option.row + 1) + ' 梭 · ' + targetLabels[option.kind];
+    preview.addEventListener('click', () => {
+      if (state.busy || state.pending || state.targetSearch !== search) return;
+      void repair({row: option.row, picks: option.picks}, {search, option});
+    });
+    card.append(title, effect, tradeoff, preview); list.append(card);
+  }
+}
+
 function inspect() {
   if (!state.model) return;
   const {model, analysis} = currentView(); const weft = state.axis === 'weft'; const line = weft ? state.row : state.column;
@@ -461,7 +534,9 @@ function candidateUI() {
     : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
-  const method = candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
+  const method = candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
+    + ' 格；只改一梭，不代表其他浮线达标。'
+    : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
     + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
@@ -552,6 +627,7 @@ function render() {
   settingsUI();
   renderSourceColors();
   renderReview();
+  renderTargetSearch();
   renderReplacement();
   const hasCandidate = Boolean(state.candidate?.model);
   byId('detail-candidate-panel').hidden = !hasCandidate;
@@ -582,7 +658,22 @@ async function analyze() {
   finish(operation);
 }
 
-async function repair(edit = null) {
+async function searchTarget() {
+  const target = selectedTarget();
+  if (!target || state.busy || state.pending) return;
+  const operation = begin('正在枚举该段相关梭的原生动作；当前稿不变…');
+  try {
+    const {targetSearch} = await request({type: 'target', source: state.source, limit: state.limit,
+      startPick: state.start, endPick: state.end, lockedPicks: [...state.lockedPicks], target}, operation);
+    if (operation !== state.operation) return;
+    if (!targetSearch?.target || !Array.isArray(targetSearch.options)) throw new Error('单梭修法未完整返回。');
+    state.targetSearch = targetSearch; render();
+    say(targetSearch.options.length ? '已找到单梭修法；可以比较该段剩余长度与全稿罚分。' : '限定单梭动作搜索完成；当前稿未改。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+async function repair(edit = null, targeted = null) {
   if (!state.model || state.busy || !repairable()) return;
   const operation = begin(edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
@@ -592,11 +683,25 @@ async function repair(edit = null) {
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
     if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); }
+    if (targeted) {
+      const {search, option} = targeted; const span = search.target;
+      if (candidate.beforePenalty !== search.beforePenalty || candidate.afterPenalty !== option.afterPenalty
+        || candidate.changes.length !== 1 || candidate.changes[0].row !== option.row
+        || candidate.comparison.changedCellCount !== option.changedCells
+        || remainingTargetLength(candidate.model, span) !== option.remaining) throw new Error('单梭修法未通过全稿复算。');
+      const offset = option.row * state.model.columns;
+      state.row = option.row; state.axis = span.axis;
+      state.column = span.axis === 'warp' ? span.line : span.start + candidate.model.cells
+        .slice(offset + span.start, offset + span.start + span.length).findIndex((value, index) => value !== state.model.cells[offset + span.start + index]);
+      state.detailWindow = null;
+      candidate.target = {span, remaining: option.remaining};
+    }
     state.model = result.model; state.analysis = result.analysis; state.candidate = candidate;
     state.preview = Boolean(candidate.model); state.selectedViolation = -1; invalidateRaster(); render();
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。' : '候选已计算，未采用。' + assessment(candidate.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
+  if (targeted) byId('detail-current').focus();
 }
 
 async function acceptCandidate() {
@@ -607,7 +712,7 @@ async function acceptCandidate() {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges};
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
-    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null;
+    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -621,7 +726,7 @@ async function undoAdoption() {
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -639,6 +744,7 @@ byId('source-file').addEventListener('change', (event) => { const file = event.t
 byId('cancel-task').addEventListener('click', () => { state.operation += 1; stopWorker(); state.busy = false; say('已取消；当前载入稿和已有原稿保持不变。'); controls(); });
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
+byId('search-target').addEventListener('click', searchTarget);
 byId('preview-pick').addEventListener('click', () => {
   const raw = byId('pick-treadles').value.trim();
   const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
@@ -649,7 +755,7 @@ byId('lock-pick').addEventListener('click', () => {
   if (state.busy || !repairable()) return;
   if (state.lockedPicks.has(state.row)) state.lockedPicks.delete(state.row);
   else state.lockedPicks.add(state.row);
-  state.editRevision += 1; state.review = null;
+  state.editRevision += 1; state.review = null; state.targetSearch = null;
   state.candidate = null; state.preview = false; invalidateRaster(); render();
   say('保护梭已更新；旧候选已清除，当前 WIF 未改。');
 });
@@ -657,6 +763,19 @@ byId('accept-candidate').addEventListener('click', acceptCandidate);
 byId('undo-adoption').addEventListener('click', undoAdoption);
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
+byId('download-liftplan').addEventListener('click', async () => {
+  if (!state.source || state.busy || state.pending) return;
+  const operation = begin('正在将已采用当前稿转换为单一提综表示；原稿与当前稿不变…');
+  try {
+    const {converted} = await request({type: 'liftplan-export', source: state.source}, operation);
+    if (operation !== state.operation) return;
+    sourceSize(converted?.source);
+    download(converted.source, 'text/plain;charset=utf-8', '-liftplan.wif');
+    say('已另存 ' + converted.rows + ' 梭提综 WIF；' + (converted.risingShed ? '升综动作表示升起' : '沉综动作表示沉下')
+      + '，' + converted.emptyPicks + ' 梭为空动作。原稿、当前稿与未采用候选均未改变；请在目标软件核对。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+});
 byId('review').addEventListener('click', reviewChanges);
 byId('download-review').addEventListener('click', () => {
   if (!state.busy && !state.pending && state.review) download(state.review.html, 'text/html;charset=utf-8', '-changes.html');
@@ -698,7 +817,7 @@ for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(
   if (state.busy || !state.model) return;
   state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
   if (state.start > state.end) { if (id === 'start-pick') state.end = state.start; else state.start = state.end; }
-  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; invalidateRaster(); render();
+  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null; invalidateRaster(); render();
   state.editRevision += 1;
   say(state.analysis.limit !== state.limit ? '上限已更改；图上仍为上次 F=' + state.analysis.limit + ' 的诊断，请点击“分析全稿”更新。' : '修补范围或预算已更新，旧候选已清除。当前 WIF 未改。');
 });

@@ -4,21 +4,33 @@ import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
 import {readWifColors} from './source-colors.mjs';
 import {createFullReview} from './full-review.mjs';
+import {findTargetRepairs} from './target-repair.mjs';
+import {convertToLiftplan} from './liftplan-export.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'liftplan-export') {
+      self.postMessage({id: data.id, converted: convertToLiftplan(data.source)});
+      return;
+    }
     if (data.type === 'review') {
       self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
       return;
     }
-    if (!['load', 'analyze', 'repair', 'edit'].includes(data.type)) throw new RangeError('未知的全稿操作。');
+    if (!['load', 'analyze', 'repair', 'edit', 'target'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');
     const analysis = scanWholeDraft(drawdown(model), limit);
+    if (data.type === 'target') {
+      const targetSearch = findTargetRepairs(model, analysis, data.target, {startPick: data.startPick,
+        endPick: data.endPick, lockedPicks: data.lockedPicks});
+      self.postMessage({id: data.id, targetSearch});
+      return;
+    }
     if (data.type === 'load' || data.type === 'analyze') {
       self.postMessage({id: data.id, model, analysis, colors});
       return;

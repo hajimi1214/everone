@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
+import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -49,6 +50,7 @@ class Element {
   get value() { return this.currentValue; }
   set value(value) { this.currentValue = String(value); }
   get options() { return this.children; }
+  get lastElementChild() { return this.children.at(-1) ?? null; }
   get textContent() { return this.content + this.children.map(child => child.textContent).join(''); }
   set textContent(value) { this.replaceChildren(); this.content = String(value); }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
@@ -397,4 +399,66 @@ test('cumulative review excludes pending candidates, survives project reopening 
   await ui.click('review');
   await ui.download('download-review');
   assert.equal(ui.beforeUnload().defaultPrevented, true);
+});
+
+test('a selected sinking-shed float goes through exact preview, adoption, and original-preserving export', async () => {
+  const ui = createUI();
+  const source = makeWif('Sinking target', 6).replace('Rising Shed=yes', 'Rising Shed=no')
+    .replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2\n5=1\n6=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1\n5=1\n6=1');
+  await ui.open('sinking.wif', source);
+  assert.equal(ui.get('repair').disabled, false);
+  await ui.click('axis-warp');
+  await ui.click('search-target');
+  assert.equal(ui.get('task-status').dataset.tone, 'normal', ui.get('task-status').textContent);
+  assert.equal(ui.get('target-results').hidden, false);
+  assert.match(ui.get('target-options').textContent, /最长剩余 3 格（原段不再超长）/u);
+  const targetRow = ui.get('detail-row').value;
+  const targetColumn = ui.get('detail-column').value;
+  ui.get('detail-column').value = targetColumn === '6' ? '1' : '6';
+  await ui.dispatch('detail-locate', 'submit');
+  assert.equal(ui.get('target-results').hidden, true);
+  ui.get('detail-row').value = targetRow;
+  ui.get('detail-column').value = targetColumn;
+  await ui.dispatch('detail-locate', 'submit');
+  await ui.click('search-target');
+  assert.equal(ui.get('target-results').hidden, false);
+  assert.equal(await ui.download('download-current'), source);
+  const targetPick = Number(/预览第 (\d+) 梭/u.exec(ui.get('target-options').children[0].lastElementChild.textContent)[1]);
+  ui.get('target-options').children[0].lastElementChild.click();
+  await ui.dispatch('canvas-scale', 'change');
+  assert.match(ui.get('candidate-details').textContent, /这段最长剩余 3 格/u);
+  assert.equal(ui.get('detail-row').value, String(targetPick));
+  assert.equal(ui.get('detail-column').value, '1');
+  await ui.click('accept-candidate');
+  assert.equal(ui.get('target-results').hidden, true);
+  assert.equal(ui.get('search-target').disabled, true);
+  const revised = source.replace('[TREADLING]\n' + Array.from({length:6}, (_unused, row) => (row + 1) + '=1').join('\n'),
+    '[TREADLING]\n' + Array.from({length:6}, (_unused, row) => (row + 1) + '=' + (row + 1 === targetPick ? 2 : 1)).join('\n'));
+  assert.equal(await ui.download('download-current'), revised);
+  assert.equal(await ui.download('download-original'), source);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('liftplan export converts only the adopted draft without clearing project protection or applying preview', async () => {
+  const ui = createUI();
+  const source = makeWif('Liftplan handoff', 6);
+  await ui.open('handoff.wif', source);
+  await adoptFirstPick(ui);
+  const current = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  ui.get('pick-treadles').value = '1';
+  await ui.click('preview-pick');
+  const output = await ui.download('download-liftplan');
+  assert.equal(ui.downloads.at(-1).name, 'handoff-liftplan.wif');
+  const model = parseWholeWif(output);
+  assert.equal(model.mode, 'liftplan');
+  assert.equal(model.treadles, 0);
+  assert.deepEqual(model.cells, parseWholeWif(current).cells);
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(await ui.download('download-original'), source);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  const reopened = createUI();
+  await reopened.open('handoff-liftplan.wif', output);
+  assert.match(reopened.get('source-meta').textContent, /原生提综/u);
 });
