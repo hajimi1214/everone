@@ -14,6 +14,12 @@
 
 1918 年 11 月 7 日，报纸把“战争结束”印上版头；美国国会图书馆的事件时间线说，真正的停战要到 11 月 11 日才生效。四张馆藏题名、五个日期格，把“印出来”与“发生了”拆成两条可以同时看的时间线。不是舆论调查，也不是报纸准确率排名。
 
+## 火点不是火灾数 / Hotspot Ledger — 把检测合并成证据链
+
+[打开火点账本](https://hajimi1214.github.io/everone/hotspotledger/index.html) · [源文件、合并规则与边界](docs/HOTSPOTLEDGER.md)
+
+把 NASA FIRMS 的 74,605 条 VIIRS/S-NPP 热异常检测分成三层：原始行、观测分钟组合、按明确时间窗与空间半径形成的候选事件组。沿连接证据树回到 CSV 原行；改规则后继续跟踪同一检测，看到它被并入或拆出什么组。全部组和连接证据可导出 JSON；候选组不是火灾数、火场边界或安全判断。
+
 ## 异手 / Otherhand — 一条进度，经过两种真实速度
 
 [打开异手](https://hajimi1214.github.io/everone/otherhand/index.html) · [档案、空间对齐与边界](docs/OTHERHAND.md)

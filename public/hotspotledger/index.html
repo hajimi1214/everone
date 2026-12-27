@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eee7d8">
+    <meta name="description" content="把 NASA FIRMS 热异常检测逐行合并成可审计的候选事件，不把火点数当成火灾数。">
+    <title>火点不是火灾数 / Hotspot Ledger — EVERONE</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header class="topbar"><a href="../index.html">EVERONE</a><span>本地科学切片 / NASA FIRMS</span><a href="#limits">边界 ↓</a></header>
+    <main>
+      <section class="intro"><div><p class="eyebrow">THERMAL ANOMALY · EVIDENCE GROUPING</p><h1>火点不是<br><span>火灾数。</span></h1></div><div class="question"><p class="english">HOTSPOT LEDGER</p><h2>一行卫星检测，<br>能代表一场火吗？</h2><p>从同一份 NASA FIRMS VIIRS 样本出发，把原始检测行、卫星时次和空间—时间邻接形成的候选事件分开计数。</p></div></section>
+      <section class="panel source-panel"><div class="head"><div><p class="eyebrow">01 / FROZEN SOURCE</p><h2>先验明这份目录。</h2></div><span id="source-state" role="status">正在核验官方 CSV…</span></div><p class="source-copy">NASA FIRMS 官方教学样本：VIIRS / S-NPP，2023 年 7 月 12 日；检测记录实际覆盖 00:03—19:50 UTC，并非完整一天。74,605 条记录混合 Collection 2 的 NRT 与 URT 处理版本；它们是像元检测，不是确认火灾。</p><a class="source-link" href="https://firms.modaps.eosdis.nasa.gov/content/academy/" rel="noreferrer">FIRMS 数据学院与字段说明 ↗</a> · <a class="source-link" href="./data.csv" download>本地原始 CSV ↓</a> · <a class="source-link" href="./data.json" download>来源与 SHA-256 ↓</a></section>
+      <section id="workspace" class="panel" hidden>
+        <div class="head"><div><p class="eyebrow">02 / CHANGE THE RULE, NOT THE SOURCE</p><h2>把“附近”写清楚。</h2></div><span id="rule-state" role="status"></span></div>
+        <div class="controls"><label>时间窗<select id="time-window" aria-label="候选事件时间窗"><option value="0">同一时刻</option><option value="10">±10 分钟</option><option value="30" selected>±30 分钟</option><option value="60">±60 分钟</option></select></label><label>空间半径<select id="radius" aria-label="候选事件空间半径"><option value="0.5">0.5 km</option><option value="1">1 km</option><option value="2" selected>2 km</option><option value="5">5 km</option></select></label><button id="reanalyze" type="button" class="primary">按此规则重算</button></div>
+        <div class="metrics"><article><small>原始检测行</small><strong id="raw-count">—</strong><span>源文件里的记录数</span></article><article><small>观测分钟组合</small><strong id="slice-count">—</strong><span>日期 × UTC 分钟标签 × 卫星代号</span></article><article><small>候选事件组</small><strong id="event-count">—</strong><span>按当前规则连通</span></article><article><small>最大组</small><strong id="largest-count">—</strong><span id="largest-detail">尚未计算</span></article></div>
+        <p id="comparison" class="comparison" role="status"></p>
+        <div class="plot-wrap"><div class="plot-head"><h3>全球候选组分布</h3><p>每点是一个候选组中心；不是火场边界，也不是底图。</p></div><canvas id="plot" width="1100" height="420" role="img" aria-label="候选事件中心的经纬度散点图"></canvas><p id="plot-detail" class="plot-detail" role="status" aria-live="polite">点击表格行查看证据组的空间与时间摘要。</p></div>
+        <div class="table-wrap"><table id="events-table"><caption>候选事件组 · 按成员检测数排序 · confidence l/n/h 是质量类别，不是火灾概率</caption><thead><tr><th>组</th><th>检测行</th><th>中心</th><th>UTC 时段</th><th>成员最大 FRP / MW</th><th>置信类别</th></tr></thead><tbody></tbody></table></div>
+        <section class="evidence" aria-labelledby="evidence-title">
+          <div class="head"><div><p class="eyebrow">03 / WHY THESE ROWS BELONG TOGETHER</p><h2 id="evidence-title">顺着连接，回到原行。</h2></div></div>
+          <p id="selected-summary" class="source-copy" role="status"></p>
+          <p id="chain-summary" class="comparison"></p>
+          <canvas id="group-plot" width="1000" height="400" role="img" aria-label="所选候选组的检测点与连通证据树"></canvas>
+          <p class="evidence-note">每条灰线是一对满足当前时间窗与球面距离条件的检测；只画足以连通全组的一棵树，不是全部近邻。橙色点是跟踪原行。局部图按经纬度展开，不是测绘底图；连线不是火势传播、道路或火场边界。</p>
+          <div class="controls trace-controls"><label for="trace-line">跟踪 CSV 行号（表头为第 1 行）<input id="trace-line" type="number" min="2" max="74606" step="1" value="2"></label><button id="trace" type="button">定位这一行的候选组</button></div>
+          <p id="trace-state" class="evidence-note" role="status">选择后，重算会继续跟踪这一原行，而不是把临时组编号当作固定事件身份。</p>
+          <div class="table-wrap"><table id="source-rows"><caption>所选组的原始检测字段 · 非全部 CSV 字段</caption><thead><tr><th>CSV 行号</th><th>UTC</th><th>纬度 / 经度</th><th>卫星</th><th>FRP / MW</th><th>置信度 / 昼夜</th></tr></thead><tbody></tbody></table></div>
+          <div class="pager"><button id="previous-rows" type="button">上一页</button><span id="rows-page" role="status"></span><button id="next-rows" type="button">下一页</button></div>
+          <div class="table-wrap"><table id="witness-edges"><caption>连通树的有效边 · CSV 数据行号 · 距离与 UTC 时差</caption><thead><tr><th>来源行</th><th>相邻行</th><th>球面距离 / km</th><th>UTC 时差 / min</th></tr></thead><tbody></tbody></table></div>
+          <div class="pager"><button id="previous-edges" type="button">上一页连接</button><span id="edges-page" role="status"></span><button id="next-edges" type="button">下一页连接</button></div>
+        </section>
+        <div class="actions"><button id="export" type="button" class="primary">导出全部组与连接证据 JSON ↓</button><p id="export-state" role="status"></p></div>
+      </section>
+      <section id="limits" class="limits"><div><p class="eyebrow">A DETECTION IS NOT A FIRE</p><h2>把数量拆开，<br>才能看见假设。</h2></div><div><p>一个检测位置是像元中心，像元内可有小而强或较宽的燃烧活动；云与浓烟可能造成漏检，热烟羽等可能误检。农业燃烧可以是真实热检测，只是不等同于野火。本样本没有热源类型列。多个像元可能来自同一场火，一组像元也可能跨来源和观测分钟，因此原始行数与候选组数都不是已确认火灾数。</p><p>“候选事件组”是一个透明、可改变的连通规则：每对相连记录在所选 UTC 时间窗与球面距离内，连通分量沿中间行传递；整组跨度可以超过单条连接阈值。它不是 NASA 官方事件识别，也不是消防业务定义。改变规则会改变分组，不会改变源检测。本样本内，按 0.5 km 半径，CSV 第 34、35、36 行在同一分钟形成 A—B—C 链，A—C 距离约 0.793 km，仍会经 B 同组。</p><p>FRP 是像元火辐射功率估计，成员最大值和字段之和都不是火灾过程摘要。本作品按组求和的 FRP 可能跨观测时刻；它不代表某一时刻总功率，也不是累计辐射能量。NRT 与 URT 会被后续发布替换，未来重新下载未必还是本档案。</p><p class="source-note">NASA VIIRS Collection 2 <a href="https://modaps.modaps.eosdis.nasa.gov/services/about/products/viirs-land-c2-nrt/vnp14imgtdl_nrt.html" rel="noreferrer">字段说明 ↗</a> · <a href="https://firms.modaps.eosdis.nasa.gov/content/academy/" rel="noreferrer">FIRMS 数据学院 ↗</a> · <a href="https://firms.modaps.eosdis.nasa.gov/api/area/" rel="noreferrer">当前 API / 处理说明 ↗</a>。本地 CSV 与 SHA-256 核对不等于 NASA 为本页分组算法背书。</p></div></section>
+    </main>
+    <footer><a href="../index.html">← EVERONE 作品集</a><span>火点不是火灾数 · Hotspot Ledger</span><span>本机归档 · 无服务</span></footer>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
