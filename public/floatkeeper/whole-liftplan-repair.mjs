@@ -60,8 +60,12 @@ function validateModel(input) {
   const shafts = integer(input.shafts, 1, maximumDimension, '综片数');
   const treadles = integer(input.treadles, 0, maximumDimension, '踏板数');
   if (typeof input.risingShed !== 'boolean') throw new TypeError('必须明确升综或沉综方向。');
-  const threading = denseCopy(input.threading, columns, '穿综', (shaft, column) =>
-    integer(shaft, 1, shafts, '第 ' + (column + 1) + ' 列的综号'));
+  const threading = denseCopy(input.threading, columns, '穿综', (entry, column) => {
+    const label = '第 ' + (column + 1) + ' 列穿综';
+    if (!Array.isArray(entry)) return [integer(entry, 1, shafts, label + ' 综号')];
+    if (!entry.length) throw new TypeError(label + ' 至少须有一片综。');
+    return selectionCopy(entry, shafts, label);
+  });
   const liftplan = denseCopy(input.liftplan, rows, '提综', (selection, row) =>
     selectionCopy(selection, shafts, '第 ' + (row + 1) + ' 梭提综'));
   const effectiveLiftplan = denseCopy(input.effectiveLiftplan, rows, '有效提综', (selection, row) =>
@@ -81,7 +85,8 @@ function validateModel(input) {
       throw new TypeError('第 ' + (row + 1) + ' 梭的原提综与有效提综不一致。');
     }
     for (let column = 0; column < columns; column += 1) {
-      const value = Number(input.risingShed ? selected.has(threading[column]) : !selected.has(threading[column]));
+      const raised = threading[column].some(shaft => selected.has(shaft));
+      const value = Number(input.risingShed ? raised : !raised);
       if (cells[row * columns + column] !== value) {
         throw new TypeError('原组织与第 ' + (row + 1) + ' 梭的穿综、提综重建不一致。');
       }
@@ -96,7 +101,7 @@ function readOptions(options, rows) {
   if (Reflect.ownKeys(options).some(key => !allowed.includes(key))) throw new TypeError('修补选项含未知字段。');
   const start = integer(options.startPick === undefined ? 0 : options.startPick, 0, rows - 1, '首个可改梭号');
   const end = integer(options.endPick === undefined ? rows - 1 : options.endPick, start, rows - 1, '最后可改梭号');
-  const maxChanges = integer(options.maxChanges === undefined ? 8 : options.maxChanges, 0, maximumDimension, '最大修改行数');
+  const maxChanges = integer(options.maxChanges === undefined ? 8 : options.maxChanges, 0, 8, '最大修改行数');
   const sourceLocks = options.lockedPicks === undefined ? [] : options.lockedPicks;
   if (!Array.isArray(sourceLocks) || sourceLocks.length > rows) throw new RangeError('保护梭须为不重复的有效梭号。');
   const lockedPicks = denseCopy(sourceLocks, sourceLocks.length, '保护梭', row => integer(row, 0, rows - 1, '保护梭'));
@@ -183,7 +188,9 @@ export function suggestLiftplanRepair(model, limit, options = {}) {
   const beforePenalty = scanWholeDraft({columns, rows, cells}, limit).violations
     .reduce((total, span) => total + span.length - limit, 0);
   const shaftColumns = Array.from({length: shafts}, () => []);
-  for (let column = 0; column < columns; column += 1) shaftColumns[validated.threading[column] - 1].push(column);
+  for (let column = 0; column < columns; column += 1) {
+    for (const shaft of validated.threading[column]) shaftColumns[shaft - 1].push(column);
+  }
   const changes = [];
   let penalty = beforePenalty;
   let candidateEvaluations = 0;
@@ -197,21 +204,27 @@ export function suggestLiftplanRepair(model, limit, options = {}) {
       const deltaOffset = (row - start) * columns;
       const rowCells = cells.slice(offset, offset + columns);
       const oldRowPenalty = scoreLine(rowCells, limit);
+      const selected = new Set(liftplan[row]);
+      const affectedCounts = new Uint16Array(columns);
+      for (const shaft of selected) {
+        for (const column of shaftColumns[shaft - 1]) affectedCounts[column] += 1;
+      }
       candidateEvaluations += 1;
       for (let shaft = 1; shaft <= shafts; shaft += 1) {
         candidateEvaluations += 1;
-        const affectedColumns = shaftColumns[shaft - 1];
-        if (!affectedColumns.length) continue;
+        const changedColumns = shaftColumns[shaft - 1].filter(column =>
+          affectedCounts[column] === (selected.has(shaft) ? 1 : 0));
+        if (!changedColumns.length) continue;
         let verticalDelta = 0;
-        for (const column of affectedColumns) {
+        for (const column of changedColumns) {
           rowCells[column] = 1 - rowCells[column];
           verticalDelta += deltas[deltaOffset + column];
         }
         const afterPenalty = penalty - oldRowPenalty + scoreLine(rowCells, limit) + verticalDelta;
-        for (const column of affectedColumns) rowCells[column] = 1 - rowCells[column];
+        for (const column of changedColumns) rowCells[column] = 1 - rowCells[column];
         if (afterPenalty >= penalty) continue;
-        const candidate = {row, shaft, after: toggleSelection(liftplan[row], shaft),
-          changedCells: affectedColumns.length, afterPenalty};
+        const candidate = {row, after: toggleSelection(liftplan[row], shaft), changedColumns,
+          changedCells: changedColumns.length, afterPenalty};
         if (best === null || beforeCandidate(candidate, best)) best = candidate;
       }
     }
@@ -220,7 +233,7 @@ export function suggestLiftplanRepair(model, limit, options = {}) {
       break;
     }
     const before = liftplan[best.row];
-    for (const column of shaftColumns[best.shaft - 1]) {
+    for (const column of best.changedColumns) {
       const index = best.row * columns + column;
       cells[index] = 1 - cells[index];
     }

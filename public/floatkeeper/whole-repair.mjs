@@ -16,9 +16,15 @@ function integer(value, minimum, maximum, label) {
 
 function denseCopy(values, length, label, read) {
   if (!Array.isArray(values) || values.length !== length) throw new RangeError(label + ' 长度不符。');
+  if (Object.getPrototypeOf(values) !== Array.prototype || Reflect.ownKeys(values).length !== length + 1) {
+    throw new TypeError(label + ' 不能包含空项或额外字段。');
+  }
   return Array.from({length}, (_unused, index) => {
-    if (!Object.hasOwn(values, index)) throw new TypeError(label + ' 不能包含空项。');
-    return read(values[index], index);
+    const descriptor = Object.getOwnPropertyDescriptor(values, String(index));
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError(label + ' 不能包含空项或访问器。');
+    }
+    return read(descriptor.value, index);
   });
 }
 
@@ -117,7 +123,10 @@ function drawRow(model, selection) {
   for (const treadle of selection) {
     for (const shaft of model.tieup[treadle - 1]) affected[shaft] = 1;
   }
-  return Uint8Array.from(model.threading, shaft => model.risingShed ? affected[shaft] : 1 - affected[shaft]);
+  return Uint8Array.from(model.threading, entry => {
+    const raised = entry.some(shaft => affected[shaft]);
+    return Number(model.risingShed ? raised : !raised);
+  });
 }
 
 function validateModel(input) {
@@ -127,7 +136,12 @@ function validateModel(input) {
   const shafts = integer(input.shafts, 1, MAX_SHAFTS, '综片数');
   const treadles = integer(input.treadles, 0, MAX_TREADLES, '踏板数');
   if (typeof input.risingShed !== 'boolean') throw new TypeError('必须明确升综方向。');
-  const threading = denseCopy(input.threading, columns, '穿综', (shaft, index) => integer(shaft, 1, shafts, '第 ' + (index + 1) + ' 列的综号'));
+  const threading = denseCopy(input.threading, columns, '穿综', (entry, column) => {
+    const label = '第 ' + (column + 1) + ' 列穿综';
+    if (!Array.isArray(entry)) return [integer(entry, 1, shafts, label + ' 综号')];
+    if (!entry.length) throw new TypeError(label + ' 至少须有一片综。');
+    return selectionCopy(entry, shafts, label);
+  });
   const cells = denseCopy(input.cells, columns * rows, '组织图', (value, index) => {
     if (value !== 0 && value !== 1) throw new TypeError('交点 ' + index + ' 必须为 0 或 1。');
     return value;
@@ -180,7 +194,7 @@ export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, ma
   integer(limit, 1, MAX_DIMENSION, '浮长上限');
   const start = integer(startPick, 0, validated.rows - 1, '首个可改梭号');
   const end = integer(endPick === undefined ? validated.rows - 1 : endPick, start, validated.rows - 1, '最后可改梭号');
-  const changeCap = integer(maxChanges, 0, MAX_DIMENSION, '最大修改步数');
+  const changeCap = integer(maxChanges, 0, 8, '最大修改步数');
   if (!Array.isArray(lockedPicks) || Object.keys(lockedPicks).length !== lockedPicks.length
     || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= validated.rows)
     || new Set(lockedPicks).size !== lockedPicks.length) throw new RangeError('保护梭须为不重复的有效梭号。');

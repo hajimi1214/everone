@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
+import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {suggestLiftplanRepair} from '../public/floatkeeper/whole-liftplan-repair.mjs';
+import {suggestTreadlingRepair} from '../public/floatkeeper/whole-repair.mjs';
 import {parseWholeWif, replaceTreadling, replaceLiftplan, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
 
 const threading = [1, 2, 3, 4, 1, 2];
@@ -9,7 +12,7 @@ const treadling = [[1], [2], [1, 2], [], [3]];
 const liftplan = [[1, 3], [2, 4], [1, 2, 3, 4], [], []];
 
 function makeWif({mode = 'tieup', risingShed = true, ending = '\n', warp = 6, weft = 5,
-  contentsExtra = '', sectionsExtra = ''} = {}) {
+  threading: warpThreading = threading, contentsExtra = '', sectionsExtra = ''} = {}) {
   const enabled = ['WEAVING', 'WARP', 'WEFT', 'THREADING'];
   if (mode !== 'liftplan') enabled.push('TIEUP', 'TREADLING');
   if (mode !== 'tieup') enabled.push('LIFTPLAN');
@@ -20,7 +23,10 @@ function makeWif({mode = 'tieup', risingShed = true, ending = '\n', warp = 6, we
     ['WARP', 'Threads=' + warp + '\nUnits=Inches\nSpacing=0.007'],
     ['WEFT', 'Threads=' + weft + '\nUnits=Inches\nSpacing=0.007'],
     ['NOTES', '1=This WIF has a note that says WIF Version 1.2'],
-    ['THREADING', Array.from({length: warp}, (_unused, index) => (index + 1) + '=' + threading[index % threading.length]).join('\n')],
+    ['THREADING', Array.from({length: warp}, (_unused, index) => {
+      const entry = warpThreading[index % warpThreading.length];
+      return (index + 1) + '=' + (Array.isArray(entry) ? entry.join(',') : entry);
+    }).join('\n')],
     ['TIEUP', tieup.map((entry, index) => (index + 1) + '=' + (entry.length ? entry.join(',') : '0')).join('\n')],
     ['TREADLING', Array.from({length: weft}, (_unused, index) => {
       const entry = treadling[index % treadling.length];
@@ -39,12 +45,12 @@ function makeWif({mode = 'tieup', risingShed = true, ending = '\n', warp = 6, we
   return ending === '\n' ? normalized : normalized.replaceAll('\n', ending);
 }
 
-function withoutTreadlingData(text) {
-  let inTreadling = false;
+function withoutActionData(text, sectionName = 'TREADLING') {
+  let inActions = false;
   return text.split(/(?<=\n)/u).filter(line => {
     const section = /^\[([^\]]+)\]/u.exec(line.trim());
-    if (section) inTreadling = section[1].toUpperCase() === 'TREADLING';
-    return !(inTreadling && /^\s*\d+\s*=/u.test(line));
+    if (section) inActions = section[1].toUpperCase() === sectionName;
+    return !(inActions && /^\s*\d+\s*=/u.test(line));
   }).join('');
 }
 
@@ -65,6 +71,67 @@ test('parses a sinking shed without reversing pick or end order', () => {
   const parsed = parseWholeWif(makeWif({risingShed: false}));
   assert.deepEqual(parsed.cells, liftplan.flatMap(row => threading.map(shaft => Number(!row.includes(shaft)))));
   assert.equal(parsed.risingShed, false);
+});
+
+test('multi-shaft threading uses any affected shaft in tie-up, liftplan and dual representations', () => {
+  const threading = [[1, 2], 2, [3, 1], 4, [2, 4], 1];
+  const risingCells = [
+    1, 0, 1, 0, 0, 1,
+    1, 1, 0, 1, 1, 0,
+    1, 1, 1, 1, 1, 1,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0
+  ];
+  for (const mode of ['tieup', 'liftplan', 'both']) {
+    for (const risingShed of [true, false]) {
+      const source = makeWif({mode, risingShed, threading});
+      const parsed = parseWholeWif(source);
+      assert.deepEqual(parsed.threading, threading);
+      assert.equal(typeof parsed.threading[1], 'number');
+      assert.deepEqual(parsed.cells, risingShed ? risingCells : risingCells.map(value => 1 - value));
+      assert.deepEqual(parsed.effectiveLiftplan, liftplan);
+      parsed.threading[0].push(4);
+      assert.deepEqual(parseWholeWif(source).threading, threading);
+    }
+  }
+});
+
+test('multi-shaft replacements preserve the entire source except the changed action literal', () => {
+  const threading = [[1, 2], 2, [3, 1], 4, [2, 4], 1];
+  for (const mode of ['tieup', 'liftplan']) {
+    for (const risingShed of [true, false]) {
+      const action = mode === 'tieup' ? 'TREADLING' : 'LIFTPLAN';
+      const literal = mode === 'tieup' ? '1' : '1,3';
+      const replacement = mode === 'tieup' ? '2' : '2,4';
+      const source = '\uFEFF' + makeWif({mode, risingShed, threading, ending: '\r\n'})
+        .replace('[THREADING]\r\n1=1,2\r\n', '[THREADING]\r\n01 \t= 2, 1\t ; 穿综原注释\r\n')
+        .replace('[' + action + ']\r\n1=' + literal + '\r\n',
+          '[' + action + ']\r\n01 \t= ' + literal + ' \t; 原动作\r\n');
+      const original = parseWholeWif(source);
+      const picks = (mode === 'tieup' ? original.treadling : original.liftplan).map(pick => [...pick]);
+      const replace = mode === 'tieup' ? replaceTreadling : replaceLiftplan;
+      assert.equal(replace(source, picks), source);
+      picks[0] = mode === 'tieup' ? [2] : [2, 4];
+      const output = replace(source, picks);
+      assert.deepEqual(Buffer.from(output), Buffer.from(source.replace(
+        '01 \t= ' + literal + ' \t; 原动作', '01 \t= ' + replacement + ' \t; 原动作')));
+      const parsed = parseWholeWif(output);
+      assert.deepEqual(parsed.threading, original.threading);
+      assert.deepEqual(parsed.cells.slice(0, 6), risingShed ? [1, 1, 0, 1, 1, 0] : [0, 0, 1, 0, 0, 1]);
+      assert.deepEqual(parsed.cells.slice(6), original.cells.slice(6));
+    }
+  }
+});
+
+test('rejects empty, duplicate and out-of-range threading lists without weakening single-shaft validation', () => {
+  for (const mode of ['tieup', 'liftplan']) {
+    const source = makeWif({mode});
+    for (const entry of ['', '0', '0,1', '1,1', '01,1', '5', '1,5', '1,', ',1', '1,,2', '-1,2', '1.5,2']) {
+      const invalid = source.replace('[THREADING]\n1=1\n', '[THREADING]\n1=' + entry + '\n');
+      assert.throws(() => parseWholeWif(invalid), undefined, mode + ': ' + entry);
+    }
+    assert.throws(() => parseWholeWif(source.replace('5=1\n6=2\n', '5=1\n')), /经线 6/u);
+  }
 });
 
 test('parses liftplan rows independently and retains null for absent WIF representations', () => {
@@ -89,7 +156,7 @@ test('replaces treadle rows, re-parses the result, and preserves every non-tread
   picks[3] = [1];
   const output = replaceTreadling(source, picks);
   assert.notEqual(output, source);
-  assert.equal(withoutTreadlingData(output), withoutTreadlingData(source));
+  assert.equal(withoutActionData(output), withoutActionData(source));
   assert.deepEqual(parseWholeWif(output).treadling, picks);
   assert.deepEqual(parseWholeWif(output).cells, tieup.flatMap((_row, _index) => []).concat(
     picks.flatMap(pick => {
@@ -189,6 +256,43 @@ test('replays ignored local Bronson WIF files when available without embedding t
   picks[0] = [picks[0][0] === 1 ? 2 : 1];
   const rewritten = replaceTreadling(originalText, picks);
   assert.deepEqual(parseWholeWif(rewritten).treadling, picks);
-  assert.equal(withoutTreadlingData(rewritten), withoutTreadlingData(originalText));
+  assert.equal(withoutActionData(rewritten), withoutActionData(originalText));
   assert.throws(() => replaceTreadling(revisedText, revised.liftplan), /TREADLING/u);
+});
+
+test('replays in-memory multi-shaft variants of real local WIF sources through both repair lanes', t => {
+  const fixtures = [
+    {name: 'bronson-original.wif', actions: 'treadling', suggest: suggestTreadlingRepair, replace: replaceTreadling},
+    {name: 'bronson-revised.wif', actions: 'liftplan', suggest: suggestLiftplanRepair, replace: replaceLiftplan}
+  ];
+  const paths = fixtures.map(fixture => new URL('../artifacts/local/' + fixture.name, import.meta.url));
+  if (paths.some(path => !existsSync(path))) {
+    t.skip('本机忽略目录中的真实 WIF 不随仓库提交。');
+    return;
+  }
+  for (const [index, fixture] of fixtures.entries()) {
+    const originalText = readFileSync(paths[index], 'utf8');
+    const source = originalText.replace(/(\[THREADING\][ \t]*(?:\r\n|\r|\n)1=)(\d+)/iu,
+      (_match, prefix, shaft) => prefix + shaft + ',' + (Number(shaft) === 1 ? 2 : 1));
+    assert.notEqual(source, originalText);
+    const model = parseWholeWif(source);
+    const saved = structuredClone(model);
+    assert.ok(Array.isArray(model.threading[0]));
+    const expectedCells = model.effectiveLiftplan.flatMap(selection => model.threading.map(entry =>
+      Number([].concat(entry).some(shaft => selection.includes(shaft)) === model.risingShed)));
+    assert.deepEqual(model.cells, expectedCells);
+    const result = fixture.suggest(model, 3, {maxChanges: 1});
+    assert.equal(result.status, 'improved');
+    assert.equal(result.changes.length, 1);
+    const output = fixture.replace(source, result[fixture.actions]);
+    const reparsed = parseWholeWif(output);
+    assert.deepEqual(reparsed.threading, model.threading);
+    assert.deepEqual(reparsed.cells, result.cells);
+    assert.deepEqual(reparsed[fixture.actions], result[fixture.actions]);
+    const sectionName = fixture.actions.toUpperCase();
+    assert.deepEqual(Buffer.from(withoutActionData(output, sectionName)), Buffer.from(withoutActionData(source, sectionName)));
+    const scan = scanWholeDraft({columns: model.columns, rows: model.rows, cells: result.cells}, 3);
+    assert.equal(result.afterPenalty, scan.violations.reduce((sum, span) => sum + span.length - 3, 0));
+    assert.deepEqual(model, saved);
+  }
 });

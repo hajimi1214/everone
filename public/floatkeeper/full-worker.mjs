@@ -2,6 +2,7 @@ import {parseWholeWif, replaceTreadling, replaceLiftplan} from './whole-wif.mjs'
 import {scanWholeDraft, compareWholeDraft} from './whole-analysis.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
+import {readWifColors} from './source-colors.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -9,11 +10,12 @@ self.addEventListener('message', ({data}) => {
   try {
     if (!['load', 'analyze', 'repair', 'edit'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
+    const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');
     const analysis = scanWholeDraft(drawdown(model), limit);
     if (data.type === 'load' || data.type === 'analyze') {
-      self.postMessage({id: data.id, model, analysis});
+      self.postMessage({id: data.id, model, analysis, colors});
       return;
     }
     const lockedPicks = data.lockedPicks ?? [];
@@ -43,7 +45,7 @@ self.addEventListener('message', ({data}) => {
     } else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks});
     if (result.status === 'liftplan-only') {
-      self.postMessage({id: data.id, model, analysis, candidate: result});
+      self.postMessage({id: data.id, model, analysis, colors, candidate: result});
       return;
     }
     const source = result.changes.length ? replace(data.source, lifting ? result.liftplan : result.treadling) : data.source;
@@ -53,7 +55,7 @@ self.addEventListener('message', ({data}) => {
       throw new Error('候选 WIF 重放与计算结果不一致，保留原稿。');
     }
     const comparison = compareWholeDraft(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
-    self.postMessage({id: data.id, model, analysis, candidate: {model: candidateModel,
+    self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,
       beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status}});
   } catch (error) {

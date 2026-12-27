@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {suggestTreadlingRepair, WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS} from '../public/floatkeeper/whole-repair.mjs';
+import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 function makeModel({threading, tieup, treadling, risingShed = true}) {
   const cells = [];
   for (const selected of treadling) {
     const lifted = new Set(selected.flatMap(treadle => tieup[treadle - 1]));
-    for (const shaft of threading) {
-      const raised = lifted.has(shaft);
+    for (const entry of threading) {
+      const raised = [].concat(entry).some(shaft => lifted.has(shaft));
       cells.push(Number(risingShed ? raised : !raised));
     }
   }
@@ -33,8 +35,8 @@ function pattern(model, picks) {
   const cells = [];
   for (const selected of picks) {
     const lifted = new Set(selected.flatMap(treadle => model.tieup[treadle - 1]));
-    for (const shaft of model.threading) {
-      const raised = lifted.has(shaft);
+    for (const entry of model.threading) {
+      const raised = [].concat(entry).some(shaft => lifted.has(shaft));
       cells.push(Number(model.risingShed ? raised : !raised));
     }
   }
@@ -162,6 +164,63 @@ test('sinking shed and unchanged source direction preserve the exact WIF cell co
   assert.equal(suggestTreadlingRepair(sinking, 2, {maxChanges: 1}).changes.length <= 1, true);
 });
 
+test('multi-shaft treadling changes only crossings not covered by another affected shaft', () => {
+  for (const risingShed of [true, false]) {
+    const model = makeModel({threading: [[1, 2], 1, 2, [2, 1]], tieup: [[1], [2], [1, 2]],
+      treadling: [[3], [3], [3], [1], [2]], risingShed});
+    const saved = structuredClone(model);
+    const result = suggestTreadlingRepair(model, 1, {startPick: 0, endPick: 0, maxChanges: 1});
+    assert.deepEqual(result.changes, [{row: 0, before: [3], after: [1], changedCells: 1}]);
+    assert.deepEqual(result.cells, pattern(model, result.treadling));
+    assert.deepEqual(result.cells.slice(0, 4), risingShed ? [1, 1, 0, 1] : [0, 0, 1, 0]);
+    assert.equal(result.cells[0], model.cells[0]);
+    assert.equal(result.cells[3], model.cells[3]);
+    const scan = scanWholeDraft({columns: model.columns, rows: model.rows, cells: result.cells}, 1);
+    assert.equal(result.afterPenalty, scan.violations.reduce((sum, span) => sum + span.length - 1, 0));
+    assert.deepEqual(model, saved);
+  }
+});
+
+test('multi-shaft WIF treadling repairs reparse with the same threading and exact scan score', () => {
+  for (const risingShed of [true, false]) {
+    const source = '[WIF]\nVersion=1.1\n[CONTENTS]\nWEAVING=yes\nWARP=yes\nWEFT=yes\n'
+      + 'THREADING=yes\nTIEUP=yes\nTREADLING=yes\n[WEAVING]\nShafts=4\nTreadles=4\nRising Shed='
+      + (risingShed ? 'yes' : 'no') + '\n[WARP]\nThreads=6\n[WEFT]\nThreads=6\n'
+      + '[THREADING]\n1=1,2\n2=2\n3=1\n4=3,4\n5=4\n6=2,3\n'
+      + '[TIEUP]\n1=1\n2=2\n3=3\n4=1,2,3,4\n[TREADLING]\n1=4\n2=4\n3=4\n4=1\n5=2\n6=1,2\n';
+    const model = parseWholeWif(source);
+    const saved = structuredClone(model);
+    const result = suggestTreadlingRepair(model, 2, {maxChanges: 3, lockedPicks: [5]});
+    assert.equal(result.status, 'improved');
+    assert.ok(result.changes.length <= 3);
+    const output = replaceTreadling(source, result.treadling);
+    const reparsed = parseWholeWif(output);
+    assert.deepEqual(reparsed.threading, model.threading);
+    assert.deepEqual(reparsed.tieup, model.tieup);
+    assert.equal(reparsed.risingShed, risingShed);
+    assert.deepEqual(reparsed.cells, result.cells);
+    assert.equal(output.slice(0, output.indexOf('[TREADLING]')), source.slice(0, source.indexOf('[TREADLING]')));
+    const picks = model.treadling.map(pick => [...pick]);
+    let previousCells = [...model.cells];
+    let previousPenalty = result.beforePenalty;
+    for (const change of result.changes) {
+      assert.notEqual(change.row, 5);
+      assert.deepEqual(picks[change.row], change.before);
+      picks[change.row] = [...change.after];
+      const cells = pattern(model, picks);
+      const scan = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, 2);
+      const nextPenalty = scan.violations.reduce((sum, span) => sum + span.length - 2, 0);
+      assert.ok(nextPenalty < previousPenalty);
+      assert.equal(change.changedCells, cells.reduce((sum, value, index) => sum + Number(value !== previousCells[index]), 0));
+      previousCells = cells;
+      previousPenalty = nextPenalty;
+    }
+    assert.equal(result.afterPenalty, previousPenalty);
+    assert.deepEqual(result.cells, previousCells);
+    assert.deepEqual(model, saved);
+  }
+});
+
 test('exhaustive equal-penalty alternatives use fewer crossings and deterministic pick ordering', () => {
   const model = makeModel({threading: [2, 1, 4, 1, 1], tieup: [[3], [2, 3], [2, 4], [1]],
     treadling: [[3], [1, 2], [3, 4], [1, 4], [2]]});
@@ -222,6 +281,58 @@ test('incremental candidate scoring matches a full window scan for every small s
   }
 });
 
+test('multi-shaft incremental treadling scoring matches independently rebuilt neighbours in both directions', () => {
+  const combinations = [[1], [2], [3], [2, 1]];
+  for (const threading of [[[1, 2], 2, [3, 1], 3], [[1, 2, 3], [2, 1], [3], 1]]) {
+    for (let sample = 0; sample < combinations.length ** 3; sample += 1) {
+      const treadling = Array.from({length: 3}, (_unused, row) =>
+        combinations[Math.floor(sample / combinations.length ** row) % combinations.length]);
+      for (const risingShed of [true, false]) {
+        const model = makeModel({threading, tieup: [[1], [2], [3]], treadling, risingShed});
+        for (const limit of [1, 2, 3]) {
+          const expected = independentOneStep(model, limit, 0, model.rows - 1).best;
+          const result = suggestTreadlingRepair(model, limit, {maxChanges: 1});
+          assert.deepEqual(result.cells, pattern(model, result.treadling));
+          const scan = scanWholeDraft({columns: model.columns, rows: model.rows, cells: result.cells}, limit);
+          assert.equal(result.afterPenalty, scan.violations.reduce((sum, span) => sum + span.length - limit, 0));
+          assert.equal(result.beforePenalty, penalty(model.cells, model.columns, model.rows, limit));
+          if (expected) {
+            const {afterPenalty, ...change} = expected;
+            assert.deepEqual(result.changes, [change]);
+            assert.equal(result.afterPenalty, afterPenalty);
+          } else {
+            assert.equal(result.status, 'unchanged');
+            assert.deepEqual(result.changes, []);
+            assert.deepEqual(result.cells, model.cells);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('validates dense multi-shaft threading before search and does not execute array accessors', () => {
+  const model = sourceDesign();
+  const singletonArrays = {...model, threading: model.threading.map(shaft => [shaft])};
+  assert.deepEqual(suggestTreadlingRepair(singletonArrays, 2, {maxChanges: 0}).cells, model.cells);
+  const extra = [1, 2]; extra.extra = 3;
+  const symbol = [1, 2]; symbol[Symbol('extra')] = 3;
+  const hidden = [1, 2]; Object.defineProperty(hidden, '0', {enumerable: false});
+  for (const entry of [[], [1, 1], [0, 1], [1, 5], ['1', 2], [1, 1.5], [1, NaN], [1, undefined],
+    new Array(2), new Uint8Array([1, 2]), null, extra, symbol, hidden, Object.setPrototypeOf([1, 2], null)]) {
+    const invalid = structuredClone(model);
+    invalid.threading[invalid.columns - 1] = entry;
+    assert.throws(() => suggestTreadlingRepair(invalid, 2, {startPick: 0, endPick: 0, maxChanges: 0}));
+  }
+  let accessed = false;
+  const entry = [1, 2];
+  Object.defineProperty(entry, '0', {enumerable: true, get() { accessed = true; return 1; }});
+  const invalid = structuredClone(model);
+  invalid.threading[0] = entry;
+  assert.throws(() => suggestTreadlingRepair(invalid, 2, {maxChanges: 0}), /访问器/u);
+  assert.equal(accessed, false);
+});
+
 test('192 × 386 and 512 × 512 drafts fit the bounded eight-step sweep; liftplan-only forms do not', () => {
   for (const [columns, rows] of [[192, 386], [512, 512]]) {
     const threading = Array.from({length: columns}, (_unused, column) => column % 4 + 1);
@@ -257,6 +368,7 @@ test('rejects inconsistent WIF data, malformed ranges and searches exceeding the
   assert.throws(() => suggestTreadlingRepair(inconsistent, 2), /不能包含空项/);
   assert.throws(() => suggestTreadlingRepair(model, 2, {startPick: 4, endPick: 3}), /最后可改梭号/);
   assert.throws(() => suggestTreadlingRepair(model, 2, {maxChanges: 999}), /最大修改步数/);
+  assert.throws(() => suggestTreadlingRepair(model, 2, {maxChanges: 9}), /最大修改步数/);
   assert.throws(() => suggestTreadlingRepair(model, 0), /浮长上限/);
   const wideCandidates = makeModel({threading: [1, 2, 3, 4], tieup: Array.from({length: 256}, (_unused, index) => [index % 4 + 1]),
     treadling: Array.from({length: 256}, (_unused, index) => [index % 256 + 1])});

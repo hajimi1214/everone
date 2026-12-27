@@ -34,9 +34,11 @@
         <div class="view-controls" aria-label="组织视图">
           <div class="segmented" role="group" aria-label="稿件版本"><button id="view-current" type="button" aria-pressed="true" disabled>当前稿</button><button id="view-candidate" type="button" aria-pressed="false" disabled>候选</button></div>
           <div class="segmented" role="group" aria-label="织物正反面"><button id="face-front" type="button" aria-pressed="true" disabled>正面</button><button id="face-back" type="button" aria-pressed="false" disabled>背面</button></div>
+          <label class="density">配色 <select id="color-mode" aria-label="组织配色" disabled><option id="source-color-option" value="source">原稿纱线色</option><option value="structure">结构蓝白</option></select></label>
         </div>
         <div class="canvas-frame"><canvas id="full-grid" tabindex="0" aria-label="完整组织图" aria-describedby="grid-help"></canvas><div id="grid-empty" class="grid-empty"><span class="empty-mark" aria-hidden="true"></span><p>将一份 WIF 放上工作台</p><small>全稿载入后，点选任意交点开始定位。</small></div></div>
-        <div class="legend" aria-label="图例"><span><i class="warp"></i>当前面经线在上</span><span><i class="weft"></i>当前面纬线在上</span><span id="violation-legend"><i class="violation"></i>超长段</span><span id="change-legend" hidden><i class="change"></i>候选改格</span></div>
+        <div class="legend" aria-label="图例"><span id="warp-legend"><i class="warp"></i>当前面经线在上</span><span id="weft-legend"><i class="weft"></i>当前面纬线在上</span><span id="source-color-legend" hidden>按当前面交点归属显示原稿色</span><span id="violation-legend"><i class="violation"></i>超长段</span><span id="change-legend" hidden><i class="change"></i>候选改格</span></div>
+        <p id="source-color-status" class="muted">原稿配色在载入后读取；不会补造缺失的纱线色。</p>
         <p id="grid-help" class="muted">点选画布，或聚焦后用方向键移动交点。显示格是二值拓扑，不是织物比例；行列从文件的第 1 梭／第 1 根经线开始。</p>
         <dl class="summary" aria-label="当前视图诊断"><div><dt>经向最长</dt><dd id="longest-warp">—</dd></div><div><dt>纬向最长</dt><dd id="longest-weft">—</dd></div><div><dt>超长段</dt><dd id="violation-count">—</dd></div><div><dt>涉及交点</dt><dd id="violating-cells">—</dd></div></dl>
       </article>
@@ -70,7 +72,7 @@
       <form id="detail-locate" class="detail-navigation"><label>第几梭<input id="detail-row" type="number" min="1" max="1" value="1" required disabled /></label><label>第几根经线<input id="detail-column" type="number" min="1" max="1" value="1" required disabled /></label><button id="detail-go" class="button secondary" type="submit" disabled>定位交点</button><button id="detail-center" class="button ghost" type="button" disabled>居中选点</button><label class="detail-overlay"><input id="detail-overlays" type="checkbox" checked />标注浮长与改格</label></form>
       <p id="detail-range" class="muted">打开 WIF 后，这里保留二维花块，而不只是一条格带。</p>
       <div id="detail-views" class="detail-views"><figure><figcaption><span>当前稿</span><small>仅比较，不在画布上改格</small></figcaption><canvas id="detail-current" tabindex="0" aria-label="当前稿二维局部组织" aria-describedby="detail-help detail-range"></canvas></figure><figure id="detail-candidate-panel" hidden><figcaption><span>候选 · 尚未采用</span><small>与左图使用同一坐标和比例</small></figcaption><canvas id="detail-candidate" tabindex="0" aria-label="候选二维局部组织" aria-describedby="detail-help detail-range"></canvas></figure></div>
-      <p id="detail-readout" class="selection-readout" aria-live="polite"></p><p id="detail-help" class="muted">点选两图任意交点同步定位；方向键移动，Shift + 方向键每次 8 格。行从上向下为文件梭号，列从左向右为经线；上缘标综号，右缘标踏板。关闭标注看花块本身，不改变分析或 WIF。预览后出现并排对照。</p>
+      <p id="detail-readout" class="selection-readout" aria-live="polite"></p><p id="color-readout" class="color-readout" hidden><span><i id="warp-color-swatch"></i>这根经线 <b id="warp-color-value"></b></span><span><i id="weft-color-swatch"></i>这一梭 <b id="weft-color-value"></b></span></p><p id="detail-help" class="muted">点选两图任意交点同步定位；方向键移动，Shift + 方向键每次 8 格。行从上向下为文件梭号，列从左向右为经线；上缘标综号（多综以 + 连接），右缘标踏板或受动综片。关闭标注查看原始平涂配色，不改变分析或 WIF。颜色不是纱线材质、光泽或成布模拟。</p>
     </section>
 
     <section class="panel repair-panel" aria-labelledby="repair-title">

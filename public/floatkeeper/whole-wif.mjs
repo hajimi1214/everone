@@ -103,7 +103,10 @@ function weaveCells(threading, affectedShafts, risingShed) {
   const cells = [];
   for (const shafts of affectedShafts) {
     const affected = new Set(shafts);
-    for (const shaft of threading) cells.push(Number(risingShed ? affected.has(shaft) : !affected.has(shaft)));
+    for (const entry of threading) {
+      const raised = Array.isArray(entry) ? entry.some(shaft => affected.has(shaft)) : affected.has(entry);
+      cells.push(Number(risingShed ? raised : !raised));
+    }
   }
   return cells;
 }
@@ -138,8 +141,8 @@ function readWhole(text) {
   const rows = integer(value(sections.get('WEFT'), 'THREADS'), 1, maximum, '[WEFT].Threads');
   const warnings = [];
   const threading = lists(sections.get('THREADING'), columns, shafts, warnings).map((entry, index) => {
-    if (entry.length !== 1) invalid('经线 ' + (index + 1) + ' 必须明确且只穿一片综；不猜测空穿或多重穿综。');
-    return entry[0];
+    if (!entry.length) invalid('经线 ' + (index + 1) + ' 必须明确穿入至少一片综；不猜测空穿。');
+    return entry.length === 1 ? entry[0] : entry;
   });
   const hasTreadling = enabled.has('TREADLING');
   const hasTieup = enabled.has('TIEUP');

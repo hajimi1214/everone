@@ -3,7 +3,7 @@ import test from 'node:test';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {suggestLiftplanRepair, WHOLE_LIFTPLAN_REPAIR_MAX_CANDIDATE_EVALUATIONS}
   from '../public/floatkeeper/whole-liftplan-repair.mjs';
-import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 
 function makeWif({threading, liftplan, risingShed = true, shafts = 4, tieup = null}) {
   const entries = selections => selections.map((selection, index) =>
@@ -13,7 +13,8 @@ function makeWif({threading, liftplan, risingShed = true, shafts = 4, tieup = nu
     + '[WEAVING]\nShafts=' + shafts + '\nTreadles=' + (tieup?.length ?? 0)
     + '\nRising Shed=' + (risingShed ? 'yes' : 'no')
     + '\n[WARP]\nThreads=' + threading.length + '\n[WEFT]\nThreads=' + liftplan.length
-    + '\n[THREADING]\n' + threading.map((shaft, index) => (index + 1) + '=' + shaft).join('\n')
+    + '\n[THREADING]\n' + threading.map((entry, index) =>
+      (index + 1) + '=' + (Array.isArray(entry) ? entry.join(',') : entry)).join('\n')
     + (tieup === null ? '' : '\n[TIEUP]\n' + entries(tieup))
     + '\n[LIFTPLAN]\n' + entries(liftplan) + '\n';
 }
@@ -30,7 +31,10 @@ function sourceDesign(risingShed = true) {
 function pattern(model, liftplan) {
   return liftplan.flatMap(selection => {
     const selected = new Set(selection);
-    return model.threading.map(shaft => Number(model.risingShed ? selected.has(shaft) : !selected.has(shaft)));
+    return model.threading.map(entry => {
+      const raised = [].concat(entry).some(shaft => selected.has(shaft));
+      return Number(model.risingShed ? raised : !raised);
+    });
   });
 }
 
@@ -173,6 +177,48 @@ test('sinking-shed candidates complement rising cells and preserve the same dete
   assert.deepEqual(reparsed.cells, result.cells);
 });
 
+test('multi-shaft toggles change only crossings not masked by another affected shaft', () => {
+  for (const risingShed of [true, false]) {
+    const remove = makeModel({threading: [[1, 2], 1, 2, [2, 1]],
+      liftplan: [[1, 2], [1, 2], [1, 2], [1], [2]], shafts: 2, risingShed});
+    const removed = suggestLiftplanRepair(remove, 1, {startPick: 0, endPick: 0, maxChanges: 1});
+    assert.deepEqual(removed.changes, [{row: 0, before: [1, 2], after: [1], changedCells: 1}]);
+    assert.equal(removed.cells[0], remove.cells[0]);
+    assert.equal(removed.cells[3], remove.cells[3]);
+    checkCandidate(remove, removed, 1);
+    const add = makeModel({threading: [[1, 2], 2, 3, 3, 1], liftplan: [[1]], shafts: 3, risingShed});
+    const added = suggestLiftplanRepair(add, 2, {maxChanges: 1});
+    assert.deepEqual(added.changes, [{row: 0, before: [1], after: [1, 2], changedCells: 1}]);
+    assert.equal(added.cells[0], add.cells[0]);
+    checkCandidate(add, added, 2);
+    for (const [model, result] of [[remove, removed], [add, added]]) {
+      const source = makeWif(model);
+      const saved = structuredClone(model);
+      const output = replaceLiftplan(source, result.liftplan);
+      const reparsed = parseWholeWif(output);
+      assert.deepEqual(reparsed.cells, result.cells);
+      assert.deepEqual(reparsed.threading, model.threading);
+      assert.equal(reparsed.risingShed, risingShed);
+      assert.equal(output.slice(0, output.indexOf('[LIFTPLAN]')), source.slice(0, source.indexOf('[LIFTPLAN]')));
+      assert.deepEqual(model, saved);
+    }
+  }
+});
+
+test('fully masked shaft removals are unchanged cells and cannot manufacture an improvement', () => {
+  for (const risingShed of [true, false]) {
+    const model = makeModel({threading: [[1, 2], [2, 1]], liftplan: [[1], [1, 2], [2]], shafts: 2, risingShed});
+    const result = suggestLiftplanRepair(model, 1, {startPick: 1, endPick: 1, maxChanges: 1});
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.search.stopReason, 'local-minimum');
+    assert.deepEqual(result.changes, []);
+    assert.deepEqual(result.cells, model.cells);
+    assert.deepEqual(result.liftplan, model.liftplan);
+    assert.ok(result.beforePenalty > 0);
+    checkCandidate(model, result, 1);
+  }
+});
+
 test('empty liftplans are valid source rows and valid shaft-removal candidates in either shed direction', () => {
   for (const risingShed of [true, false]) {
     const add = makeModel({threading: [1, 2, 1, 2], liftplan: [[1], [], [1]], shafts: 2, risingShed});
@@ -191,7 +237,7 @@ test('empty liftplans are valid source rows and valid shaft-removal candidates i
 
 test('candidates stay one shaft from each original row and each row can be adopted at most once', () => {
   const model = sourceDesign();
-  const result = suggestLiftplanRepair(model, 1, {maxChanges: 512});
+  const result = suggestLiftplanRepair(model, 1, {maxChanges: 8});
   assert.ok(result.changes.length > 1);
   assert.ok(result.changes.length <= model.rows);
   checkCandidate(model, result, 1);
@@ -297,6 +343,29 @@ test('every small original-row neighbour reconstructs the same cells and full-sc
   }
 });
 
+test('multi-shaft incremental liftplan scoring matches full-scan greedy neighbours in both shed directions', () => {
+  const originals = [[], [2, 1], [3, 2, 1], [2]];
+  for (const threading of [[[1, 2], 2, [1, 3], 3], [[1, 2, 3], [2, 1], [3], 1]]) {
+    for (let sample = 0; sample < originals.length ** 3; sample += 1) {
+      const liftplan = Array.from({length: 3}, (_unused, row) =>
+        originals[Math.floor(sample / originals.length ** row) % originals.length]);
+      for (const risingShed of [true, false]) {
+        const model = makeModel({threading, liftplan, risingShed});
+        const saved = structuredClone(model);
+        for (const limit of [1, 2, 3]) {
+          const options = {maxChanges: 2, lockedPicks: sample % 2 ? [0] : []};
+          const expected = independentGreedy(model, limit, options);
+          const result = suggestLiftplanRepair(model, limit, options);
+          for (const key of ['liftplan', 'cells', 'changes', 'afterPenalty']) assert.deepEqual(result[key], expected[key]);
+          checkCandidate(model, result, limit);
+          assert.deepEqual(makeModel({...model, liftplan: result.liftplan}).cells, result.cells);
+        }
+        assert.deepEqual(model, saved);
+      }
+    }
+  }
+});
+
 test('the exact 250000-candidate boundary is allowed and excess budgets reject before search', () => {
   assert.equal(WHOLE_LIFTPLAN_REPAIR_MAX_CANDIDATE_EVALUATIONS, 250000);
   const within = makeModel({threading: [1], liftplan: Array.from({length: 500}, () => [1]), shafts: 499});
@@ -381,11 +450,33 @@ test('rejects inconsistent or malformed liftplan-only models even outside the ed
   assert.equal(accessed, false);
 });
 
+test('validates dense multi-shaft threading before searching and rejects accessors without reading them', () => {
+  const model = sourceDesign();
+  const singletonArrays = {...model, threading: model.threading.map(shaft => [shaft])};
+  assert.deepEqual(suggestLiftplanRepair(singletonArrays, 2, {maxChanges: 0}).cells, model.cells);
+  const extra = [1, 2]; extra.extra = 3;
+  const symbol = [1, 2]; symbol[Symbol('extra')] = 3;
+  const hidden = [1, 2]; Object.defineProperty(hidden, '0', {enumerable: false});
+  for (const entry of [[], [1, 1], [0, 1], [1, 5], ['1', 2], [1, 1.5], [1, NaN], [1, undefined],
+    new Array(2), new Uint8Array([1, 2]), null, extra, symbol, hidden, Object.setPrototypeOf([1, 2], null)]) {
+    const invalid = structuredClone(model);
+    invalid.threading[invalid.columns - 1] = entry;
+    assert.throws(() => suggestLiftplanRepair(invalid, 2, {startPick: 0, endPick: 0, maxChanges: 0}));
+  }
+  let accessed = false;
+  const entry = [1, 2];
+  Object.defineProperty(entry, '0', {enumerable: true, get() { accessed = true; return 1; }});
+  const invalid = structuredClone(model);
+  invalid.threading[0] = entry;
+  assert.throws(() => suggestLiftplanRepair(invalid, 2, {maxChanges: 0}), /访问器/u);
+  assert.equal(accessed, false);
+});
+
 test('rejects malformed options, row protection lists and noninteger limits', () => {
   const model = sourceDesign();
   for (const limit of [0, -1, 1.5, 513, NaN, Infinity, '2']) assert.throws(() => suggestLiftplanRepair(model, limit), /浮长上限/u);
   const invalidOptions = [null, [], {startPick: -1}, {startPick: 6}, {startPick: 4, endPick: 3},
-    {endPick: 6}, {endPick: 1.5}, {maxChanges: -1}, {maxChanges: 513}, {maxChanges: 1.5},
+    {endPick: 6}, {endPick: 1.5}, {maxChanges: -1}, {maxChanges: 9}, {maxChanges: 513}, {maxChanges: 1.5},
     {lockedPicks: null}, {lockedPicks: [0, 0]}, {lockedPicks: [-1]}, {lockedPicks: [6]},
     {lockedPicks: [1.5]}, {lockedPicks: ['1']}, {lockedPicks: new Array(1)}, {unknown: true}];
   for (const options of invalidOptions) assert.throws(() => suggestLiftplanRepair(model, 2, options));

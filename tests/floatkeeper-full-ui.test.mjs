@@ -33,6 +33,7 @@ class Element {
     this.attributes = new Map();
     this.listeners = new Map();
     this.dataset = {};
+    this.style = {};
     this.disabled = false;
     this.hidden = false;
     this.checked = false;
@@ -89,6 +90,7 @@ class Element {
       'fillText', 'setLineDash', 'strokeRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke']
       .map(name => [name, () => {}]));
     this.context.createImageData = (width, height) => ({data: new Uint8ClampedArray(width * height * 4)});
+    this.context.putImageData = image => { this.ownerDocument.rasters.push(new Uint8ClampedArray(image.data)); };
     return this.context;
   }
 }
@@ -102,7 +104,7 @@ function createUI() {
   const frames = new Map();
   let nextFrame = 0;
   const document = {
-    downloads: [], blobs: new Map(),
+    downloads: [], blobs: new Map(), rasters: [],
     getElementById(id) { return elements.get(id) ?? null; },
     createElement(tagName) { return new Element(tagName, document); }
   };
@@ -175,7 +177,7 @@ function createUI() {
     await settle();
   }
   return {
-    get, click, downloads: document.downloads,
+    get, click, downloads: document.downloads, rasters: document.rasters,
     async open(name, text) {
       const bytes = new TextEncoder().encode(text);
       get('source-file').files = [{name, size: bytes.byteLength, async arrayBuffer() { return bytes.buffer; }}];
@@ -310,4 +312,51 @@ test('numeric location and shifted arrows synchronize both two-dimensional candi
   await ui.dispatch('detail-candidate', 'keydown', {key: 'ArrowDown', shiftKey: true});
   assertLocation(13, 14);
   assert.equal(ui.beforeUnload().defaultPrevented, false);
+});
+
+test('source colours render the selected face without changing the WIF, score or project-export state', async () => {
+  const ui = createUI();
+  const source = makeWif('Coloured source', 6)
+    .replace('NOTES=yes', 'NOTES=yes\nCOLOR PALETTE=yes\nCOLOR TABLE=yes')
+    .replace('[WARP]\nThreads=6', '[WARP]\nThreads=6\nColor=1')
+    .replace('[WEFT]\nThreads=6', '[WEFT]\nThreads=6\nColor=2')
+    + '[COLOR PALETTE]\nEntries=2\nRange=0,255\n[COLOR TABLE]\n1=3,33,63\n2=233,203,173\n';
+  await ui.open('colour.wif', source);
+  ui.get('detail-overlays').checked = false;
+  await ui.dispatch('detail-overlays', 'change');
+  assert.equal(ui.get('color-mode').value, 'source');
+  assert.equal(ui.get('warp-color-value').textContent, '#03213f');
+  assert.equal(ui.get('weft-color-value').textContent, '#e9cbad');
+  assert.deepEqual([...ui.rasters.at(-1).slice(0, 8)], [3, 33, 63, 255, 233, 203, 173, 255]);
+  const diagnostic = ui.get('violation-count').textContent;
+  await ui.click('face-back');
+  assert.deepEqual([...ui.rasters.at(-1).slice(0, 8)], [233, 203, 173, 255, 3, 33, 63, 255]);
+  ui.get('color-mode').value = 'structure';
+  await ui.dispatch('color-mode', 'change');
+  assert.equal(ui.get('color-readout').hidden, true);
+  assert.deepEqual([...ui.rasters.at(-1).slice(0, 8)], [241, 235, 220, 255, 40, 73, 106, 255]);
+  assert.equal(ui.get('violation-count').textContent, diagnostic);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('multi-shaft source context survives manual adoption, protection and project reopening', async () => {
+  const ui = createUI();
+  const original = makeWif('Multi-shaft source', 6).replace('[THREADING]\n1=1', '[THREADING]\n1=2,1');
+  const edited = original.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  await ui.open('multi.wif', original);
+  assert.match(ui.get('selection-readout').textContent, /来源综号 2 \+ 1/u);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.match(ui.get('detail-readout').textContent, /当前经上.*候选经上/u);
+  await ui.click('accept-candidate');
+  await ui.click('lock-pick');
+  const saved = await ui.download('download-project');
+  const reopened = createUI();
+  await reopened.open('multi-project.json', saved);
+  assert.match(reopened.get('selection-readout').textContent, /来源综号 2 \+ 1/u);
+  assert.equal(reopened.get('lock-pick').getAttribute('aria-pressed'), 'true');
+  assert.equal(await reopened.download('download-original'), original);
+  assert.equal(await reopened.download('download-current'), edited);
+  assert.equal(reopened.beforeUnload().defaultPrevented, false);
 });

@@ -4,6 +4,7 @@ const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
+  colors: null, colorMode: 'source',
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -94,6 +95,7 @@ function commit(result, source, name, settings) {
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
+  state.colors = result.colors ?? null;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   invalidateRaster(); render();
@@ -148,7 +150,8 @@ function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
   byId('source-file').disabled = Boolean(state.pending);
-  for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays']) byId(id).disabled = !idle;
+  for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode']) byId(id).disabled = !idle;
+  byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
   byId('download-original').disabled = !loaded;
@@ -203,10 +206,39 @@ function settingsUI() {
 
 function invalidateRaster() { state.raster = null; }
 
+function sourceColorsShown() { return state.colorMode === 'source' && state.colors?.available; }
+
+function colorLiteral(color) {
+  return color ? '#' + color.map(value => value.toString(16).padStart(2, '0')).join('') : '未提供 / 无法读取';
+}
+
+function renderSourceColors() {
+  const source = sourceColorsShown();
+  byId('color-mode').value = source ? 'source' : 'structure';
+  byId('warp-legend').hidden = Boolean(source); byId('weft-legend').hidden = Boolean(source);
+  byId('source-color-legend').hidden = !source;
+  byId('color-readout').hidden = !source;
+  if (!state.model) return;
+  const colors = state.colors;
+  let message = !colors?.available ? '未读到可用原稿色，使用结构蓝白；没有补造纱线色。'
+    : !source ? '当前为结构蓝白；可切换原稿纱线色，显示设置不改变 WIF。'
+      : (colors.complete ? '已读取全部经纬原稿色。' : '原稿配色不完整，缺色交点用中性灰。')
+        + (state.overlays ? '浮长和改格叠加会染色；关闭标注可看未叠加 RGB。' : '显示未经标注染色的原稿 RGB 平涂。');
+  if (colors?.warnings.length) message += ' ' + colors.warnings.join(' ');
+  byId('source-color-status').textContent = message;
+  for (const [axis, position] of [['warp', state.column], ['weft', state.row]]) {
+    const color = colors?.[axis]?.[position] ?? null;
+    byId(axis + '-color-swatch').style.backgroundColor = color ? colorLiteral(color) : '#b2b2b2';
+    byId(axis + '-color-value').textContent = colorLiteral(color);
+  }
+}
+
 function raster(model = currentView().model, analysis = currentView().analysis) {
   state.raster ??= new Map();
   const cached = state.raster.get(model);
-  if (cached && cached.analysis === analysis && cached.face === state.face && cached.overlays === state.overlays) return cached;
+  const source = sourceColorsShown();
+  if (cached && cached.analysis === analysis && cached.face === state.face && cached.overlays === state.overlays
+    && cached.sourceColors === source && cached.colors === state.colors) return cached;
   const mask = new Uint8Array(model.cells.length);
   for (const span of state.overlays ? analysis.violations : []) {
     const length = span.axis === 'warp' ? model.rows : model.columns;
@@ -220,14 +252,16 @@ function raster(model = currentView().model, analysis = currentView().analysis) 
   const image = context.createImageData(model.columns, model.rows);
   for (let index = 0; index < model.cells.length; index += 1) {
     const dark = Boolean(model.cells[index]) !== state.face;
-    let color = dark ? [40, 73, 106] : [241, 235, 220];
-    if (mask[index]) color = dark ? [142, 67, 49] : [226, 167, 130];
-    if (state.overlays && model !== state.model && model.cells[index] !== state.model.cells[index]) color = dark ? [158, 104, 26] : [246, 194, 93];
+    let color = source ? (dark ? state.colors.warp[index % model.columns] : state.colors.weft[Math.floor(index / model.columns)]) ?? [178, 178, 178]
+      : dark ? [40, 73, 106] : [241, 235, 220];
+    let overlay = mask[index] ? dark ? [142, 67, 49] : [226, 167, 130] : null;
+    if (state.overlays && model !== state.model && model.cells[index] !== state.model.cells[index]) overlay = dark ? [158, 104, 26] : [246, 194, 93];
+    if (overlay) color = source ? color.map((value, component) => Math.round(.55 * value + .45 * overlay[component])) : overlay;
     const pixel = index * 4;
     image.data[pixel] = color[0]; image.data[pixel + 1] = color[1]; image.data[pixel + 2] = color[2]; image.data[pixel + 3] = 255;
   }
   context.putImageData(image, 0, 0);
-  const result = {model, analysis, face: state.face, overlays: state.overlays, canvas: imageCanvas, image};
+  const result = {model, analysis, face: state.face, overlays: state.overlays, sourceColors: source, colors: state.colors, canvas: imageCanvas, image};
   state.raster.set(model, result);
   return result;
 }
@@ -286,7 +320,8 @@ function drawDetailChart(id, image, frame) {
     if (column % columnStride !== 0 && sourceColumn !== state.column && column !== frame.columns - 1) continue;
     context.fillStyle = sourceColumn === state.column ? '#172f21' : '#697663';
     context.fillText(String(sourceColumn + 1), left + (column + .5) * scale, top - 24);
-    context.fillText(String(image.model.threading[sourceColumn]), left + (column + .5) * scale, top - 8);
+    const threading = image.model.threading[sourceColumn];
+    context.fillText(Array.isArray(threading) ? threading.join('+') : String(threading), left + (column + .5) * scale, top - 8, Math.max(4, scale * columnStride - 2));
   }
   context.textAlign = 'left'; context.fillStyle = '#52624e'; context.fillText(image.model.treadling ? '踏板' : '提综', left + chartWidth + 7, top - 8);
   const rowStride = Math.max(1, Math.ceil(14 / scale));
@@ -386,7 +421,7 @@ function inspect() {
   byId('line-label').textContent = weft ? '纬梭' : '经线'; byId('line-readout').textContent = (line + 1) + ' / ' + (weft ? model.rows : model.columns);
   const value = model.cells[state.row * model.columns + state.column]; const raised = Boolean(value) !== state.face; const picks = model.treadling?.[state.row];
   byId('selection-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · '
-    + (state.face ? '背面' : '正面') + (raised ? '经上' : '纬上') + '。来源综号 ' + (model.threading?.[state.column] ?? '—')
+    + (state.face ? '背面' : '正面') + (raised ? '经上' : '纬上') + '。来源综号 ' + ([model.threading?.[state.column]].flat().join(' + ') || '—')
     + (Array.isArray(picks) ? '；踏板 ' + (picks.length ? picks.join(' + ') : '无') : '；受动综片 ' + (model.effectiveLiftplan[state.row].join(' + ') || '无'));
   byId('full-grid').setAttribute('aria-label', '完整组织图，' + model.columns + ' 经线、' + model.rows + ' 梭；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。方向键移动。');
   const badLines = new Map();
@@ -422,7 +457,8 @@ function candidateUI() {
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
   const method = candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
-    + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method + '橙色格为候选与当前稿不同之处。'
+    + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
+    + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
     + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生逐梭动作改动，不提供采用。');
   for (const change of candidate.changes) {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
@@ -463,6 +499,7 @@ function renderPickEditor() {
 
 function render() {
   settingsUI();
+  renderSourceColors();
   renderReplacement();
   const hasCandidate = Boolean(state.candidate?.model);
   byId('detail-candidate-panel').hidden = !hasCandidate;
@@ -611,6 +648,7 @@ for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(
   say(state.analysis.limit !== state.limit ? '上限已更改；图上仍为上次 F=' + state.analysis.limit + ' 的诊断，请点击“分析全稿”更新。' : '修补范围或预算已更新，旧候选已清除。当前 WIF 未改。');
 });
 byId('canvas-scale').addEventListener('change', scheduleDraw);
+byId('color-mode').addEventListener('change', () => { state.colorMode = byId('color-mode').value; invalidateRaster(); render(); });
 byId('detail-size').addEventListener('change', () => { state.detailSize = Number(byId('detail-size').value); state.detailWindow = null; scheduleDraw(); });
 byId('detail-overlays').addEventListener('change', () => { state.overlays = byId('detail-overlays').checked; invalidateRaster(); render(); });
 byId('detail-center').addEventListener('click', () => { state.detailWindow = null; scheduleDraw(); });
