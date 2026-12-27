@@ -1,4 +1,4 @@
-const VERSION = '54425cd399c7';
+const VERSION = '11a3ac3201bc';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -92,6 +92,12 @@ const ASSETS = [
   './mapmargin/source.json',
   './mapmargin/styles.css',
   './mapmargin/worker.mjs',
+  './unbound/app.mjs',
+  './unbound/data.json',
+  './unbound/engine.mjs',
+  './unbound/index.html',
+  './unbound/source.xml',
+  './unbound/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',

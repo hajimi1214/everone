@@ -323,6 +323,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'mapmargin/' + entry.name);
   productionModules.push(...mapmarginFiles);
+  const unboundFiles = (await readdir(path.join(publicRoot, 'unbound'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'unbound/' + entry.name);
+  productionModules.push(...unboundFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -352,6 +356,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('fourdays/')).sort(), ['fourdays/app.mjs', 'fourdays/index.html', 'fourdays/records.mjs', 'fourdays/styles.css']);
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('hotspotledger/')).sort(), ['hotspotledger/app.mjs', 'hotspotledger/data.csv', 'hotspotledger/data.json', 'hotspotledger/engine.mjs', 'hotspotledger/index.html', 'hotspotledger/region.mjs', 'hotspotledger/stability.mjs', 'hotspotledger/styles.css', 'hotspotledger/worker.mjs']);
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('mapmargin/')).sort(), ['mapmargin/app.mjs', 'mapmargin/data.json', 'mapmargin/engine.mjs', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css', 'mapmargin/worker.mjs']);
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('unbound/')).sort(), ['unbound/app.mjs', 'unbound/data.json', 'unbound/engine.mjs', 'unbound/index.html', 'unbound/source.xml', 'unbound/styles.css']);
+  for (const asset of ['unbound/data.json', 'unbound/index.html', 'unbound/source.xml', 'unbound/styles.css']) {
+    manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  }
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }

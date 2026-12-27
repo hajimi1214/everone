@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "LJS 479",
+  "title": "Moral and medical miscellany.",
+  "repository": "Kislak Center for Special Collections, Rare Books and Manuscripts",
+  "source": {
+    "url": "https://openn.library.upenn.edu/Data/0001/ljs479/data/ljs479_TEI.xml",
+    "catalogUrl": "https://openn.library.upenn.edu/Data/0001/html/ljs479.html",
+    "sha256": "d6a95e56cc0b73485e0e3bf2afdd7e6ef6c04c0f094636f29dad0446ff4d613c",
+    "bytes": 22807,
+    "modified": "2023-03-15",
+    "metadataLicense": "CC0 1.0 Universal",
+    "metadataLicenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+    "imageRights": "Public Domain Mark 1.0 Universal",
+    "imageRightsUrl": "http://creativecommons.org/publicdomain/mark/1.0/"
+  },
+  "evidence": {
+    "extentText": "18 leaves : 225 x 150 (147 x 100) mm bound to 230 x 155 mm",
+    "foliationText": "Parchment, ii (modern) + 18 + ii (modern); 1-2⁴ 3¹⁰; 11-12, 19-20, 22, 24, 27, 29, 42-50, early foliation in ink, upper right recto; [1-18], modern foliation in pencil, lower right recto. References in this record are to modern foliation. One example of a catchword (f. 4v), not followed by the corresponding gathering.",
+    "summaryText": "Leaves from a variety of works, mostly concerned with virtues and vices, previously part of a larger miscellany. Leaves from the same work are often not sequential and are not necessarily bound in order. Most of the volume consists of leaves from the early 14th-century Fiore di virtù (f. 1r-7r), including the end of the text, and a treatise on the cardinal virtues elsewhere titled Expositione sopra le quatro virtudi extracte del Maximo Valerio e d'altri decti de filosofi (f. 8v-16v), again including the end of the text. Bolognese physician Taddeo Alderotti's Libello per conservare sanita del corpo (a brief work on personal health and hygiene), an excerpt from Alderotti's translation of the Secretum secretorum (parole tracte de Regimine principum), and the beginning of the entry on the life of Christ from Robert Grosseteste's translation of the Suda lexicon are also present.",
+    "earlyNumbers": [11, 12, 19, 20, 22, 24, 27, 29, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+    "modernLeafCount": 18,
+    "modernSurfaces": [
+      "1r", "1v", "2r", "2v", "3r", "3v", "4r", "4v", "5r", "5v", "6r", "6v",
+      "7r", "7v", "8r", "8v", "9r", "9v", "10r", "10v", "11r", "11v", "12r", "12v",
+      "13r", "13v", "14r", "14v", "15r", "15v", "16r", "16v", "17r", "17v", "18r", "18v"
+    ],
+    "correspondence": null,
+    "countCaution": "目录记载18叶、现代叶号1–18，但所列早期叶号展开仅17个；计数差本身不能确定哪一叶未编号、缺失或旧新号对应。早期号只表示目录列号，不自动补号、判缺或建立早期与现代叶号映射。"
+  }
+}

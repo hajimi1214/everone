@@ -1,5 +1,11 @@
 # Creation journal
 
+## 悬叶 / Unbound
+
+**悬叶 / Unbound** at `public/unbound/index.html` keeps catalog evidence, explicit binding hypotheses and conditional conjugate-leaf deductions in one view. The 22,807-byte Penn LJS 479 TEI is SHA-256 pinned and its excerpts and number lists are checked before interaction. It records 18 leaves but only 17 expanded early numbers; no old-to-modern folio correspondence is invented. For old leaf 12 and assumed quire start 11, eight leaves imply partner 17 (not listed) while ten imply 19 (listed). Neither membership state establishes physical survival or connection. Removing the complete-bifolium assumption deliberately leaves the diagram unknown. This is not historical reconstruction or a novelty claim over VisColl/VCEditor uncertainty support.
+
+The two editable nested-sheet diagrams export as self-contained SVG with source/assumption metadata and as a complete JSON witness. Actual local browser checks exercised both default results, unknown and outside-quire states, invalid-draft export gating, both downloads and 320px internal-only plot scrolling, with no console errors. The downloaded JSON and SVG metadata reproduce the source fingerprint, 17/19 partners, full assumptions and explicit null correspondence. Core tests pass 24/24; the full workspace passes 1,469/1,469. The next valuable evidence is a catalog-backed old/new folio concordance or physical conjugacy observation that can contradict a hypothesis; adding more unconstrained arithmetic presets is not the goal.
+
 ## 余地 / Map Margin
 
 **余地 / Map Margin** is a local landmark-revision budget instrument at `public/mapmargin/index.html`. It freezes a 6,919-byte CC0 Allmaps coordinate annotation for a 1921 Manhattan aerial-survey map, verifies its SHA-256 before use, and never downloads the underlying map image. A user moves one of 13 landmarks along a proposed EPSG:3857 projected-metre vector and asks how much of that revision can be accepted before 978 finite, remote mask-grid vertices exceed a chosen 10-metre budget. Three independent fits—TPS and affine MLS with α=1/2—share the same source pairs and return a limiting grid witness plus a separate first zero-area triangle along the edit path.

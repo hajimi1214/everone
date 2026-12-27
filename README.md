@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 悬叶 / Unbound — 一张叶，还连着哪一张
+
+[打开装订假设仪器](https://hajimi1214.github.io/everone/unbound/index.html) · [史料与条件推导](docs/UNBOUND.md)
+
+对同一份 Penn LJS 479 手稿目录，分别假设原始一帖八叶或十叶：旧叶 12 的条件对应叶从 17 变成 19。每条连接带着假设，目录“未列”保持为未列，不自动变成实物缺叶；放开完整双叶前提，连接保持未知。纸帖图与带来源指纹的证据均可导出，不建立旧号与现代叶面的映射，不作历史复原。
+
 ## 下一版不带蓝色 / No Blue in the Next Edition — 这一夜可以跟谁走
 
 [开始读这篇原创短篇](https://hajimi1214.github.io/everone/nextedition/index.html) · [视点、时间线与阅读边界](docs/NEXTEDITION.md)
