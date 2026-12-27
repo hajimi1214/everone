@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1d4f75">
+    <title>下一版不带蓝色 / No Blue in the Next Edition</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <div class="paper-shell">
+      <header class="site-header" aria-label="作品信息">
+        <p class="imprint">EVERONE <span>/ 纸页小说</span></p>
+        <p class="edition-mark" aria-label="下一版不带蓝色"><span>下一版</span><span>NO BLUE</span></p>
+      </header>
+
+      <main id="book">
+        <section id="intro-panel" class="front-matter" aria-labelledby="intro-title">
+          <p class="overline">互动短篇 · 八个时刻</p>
+          <h1 id="intro-title">下一版不带蓝色</h1>
+          <p class="english-title">No Blue in the Next Edition</p>
+          <p class="lede">明早印店交还钥匙。夜校毕业册已经印好，封面却少了一个名字。你跟谁走，只改变视野，不改变这夜发生的事。</p>
+
+          <div class="front-actions" aria-label="开始阅读">
+            <button id="start-reading" class="button button-primary" type="button">开始阅读</button>
+            <label class="file-action" for="resume-file">
+              <span>从书签续读</span>
+              <input id="resume-file" type="file" accept="application/json,.json">
+            </label>
+            <button id="save-reading" class="button button-quiet" type="button">保存书签</button>
+          </div>
+          <p id="notice" class="notice" role="status" aria-live="polite">阅读进度只在这次打开的页面里停留；没有自动保存。</p>
+        </section>
+
+        <section id="reading-panel" class="reading-panel" hidden aria-labelledby="moment-title">
+          <header class="moment-heading">
+            <div class="moment-meta">
+              <p id="moment-index" class="overline">第 1 / 8 个时刻</p>
+              <p id="moment-time" class="moment-time">23:10</p>
+            </div>
+            <h2 id="moment-title">装订线外</h2>
+          </header>
+
+          <div class="reading-layout">
+            <aside class="book-spine" aria-label="本次阅读路线">
+              <details class="route-fold">
+                <summary>阅读路线 <span>route</span></summary>
+                <nav id="route-map" aria-label="八个时刻的阅读路线"></nav>
+              </details>
+            </aside>
+
+            <section class="page-stage" aria-label="当前页">
+              <div id="perspective-options" class="perspective-options" role="group" aria-label="选择这一刻的视角"></div>
+
+              <article id="passage" class="passage" tabindex="-1" aria-labelledby="passage-label">
+                <p id="passage-label" class="page-label">夜校 · 23:10 · 一页</p>
+                <div id="passage-body" class="passage-body"></div>
+              </article>
+
+              <div id="reading-note" class="reading-note">
+                <p>页边批注会在这里出现。</p>
+              </div>
+
+              <div class="reading-controls" aria-label="翻页控制">
+                <button id="back" class="button button-quiet" type="button">上一时刻</button>
+                <button id="read-other" class="button button-quiet" type="button">翻看同刻另一页</button>
+                <button id="continue" class="button button-primary" type="button">下一时刻</button>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="ending-panel" class="ending-panel" hidden aria-labelledby="ending-heading">
+          <p class="overline">尾页 · 交还钥匙以后</p>
+          <h2 id="ending-heading">书脊合上了，蓝色还在纸里。</h2>
+          <div id="epilogue" class="epilogue"></div>
+          <p id="ending-summary" class="ending-summary"></p>
+          <div class="ending-actions">
+            <button id="read-missed" class="button button-primary" type="button">补读未读页</button>
+            <button id="restart" class="button button-quiet" type="button">从头再读</button>
+            <button id="export-book" class="button button-quiet" type="button">带走这次阅读 HTML</button>
+          </div>
+
+          <details id="complete-text" class="complete-text">
+            <summary>补读尚未翻过的页</summary>
+            <div id="all-pages"></div>
+          </details>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <p>事实边界：这是一篇完全虚构的互动短篇。阅读选择只改变所读页面；无计时、无得分，本机无自动存储。</p>
+        <p class="footer-mark">EVERONE · NO BLUE IN THE NEXT EDITION</p>
+      </footer>
+    </div>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

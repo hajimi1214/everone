@@ -1,5 +1,11 @@
 # Creation journal
 
+## 下一版不带蓝色 / No Blue in the Next Edition
+
+**下一版不带蓝色** is a complete original Chinese interactive short story, not a general branching-fiction engine. Eight fixed moments each have one page from printmaker 沈岚 and one from proof-reader 沈禾. The reader chooses what to see first; the event line and characters' decisions do not branch. The night concerns a blue drawing of a night-school bench, a graduation list with one fewer name, a cropped signature and a shop closing. A new typeset credit sheet gives the drawing and dimensions separate sources without pretending that attendance, authorship and responsibility are one question. The morning coda leaves the list unchanged and the press closed. All people, places and events are fictional; no participant evidence or narrative-algorithm novelty is claimed.
+
+The complete text is public/nextedition/story.mjs, the page is public/nextedition/index.html, and docs/NEXTEDITION.md records reading boundaries. Bookmark JSON and standalone selected-page HTML are explicit downloads; state is not automatically saved. Final-colophon boundaries appear in both app and export. This work opens a distinct literary line inside EVERONE without making the creative goal finite. The two independent tool-gap searches this session were NO-GO: current PDF-annotation and plotter workflows already covered the investigated tasks.
+
 ## 分笺 / Note Fork
 
 **分笺** is a conservative local content comparison for one common-base archival note/image export and two branch exports, not a Tropy sync or generic project merge. The fixed source evidence is now sharper than the initial pitch: Tropy 1.17.3 drops entity IDs, and two equal rectangles cannot establish that two historical notes belong to the same record. The tool requires matching source checksum/dimensions, built-in templates, complete rectangle+image transforms and one stable unique geometry for each location. Explicit user confirmation is required for same origin/no region movement or swaps. Geometry is only a *location address*, not an entity identity; ordered note arrays and tag arrays are indivisible. Unsupported native constructs reject instead of disappearing. The report omits each machine's photo path; report decisions can contain sensitive notes, so files remain manual local handoffs.

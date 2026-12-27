@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 下一版不带蓝色 / No Blue in the Next Edition — 这一夜可以跟谁走
+
+[开始读这篇原创短篇](https://hajimi1214.github.io/everone/nextedition/index.html) · [视点、时间线与阅读边界](docs/NEXTEDITION.md)
+
+小印刷店收摊前一夜，结业册的封面上少了一个画图人的名字。八个固定时刻，每刻两页；读者只选择先靠近谁，不改变人物的选择。可以回头、翻看另一页、补读漏页，也可带走一份独立阅读 HTML。完全虚构，没有计时、得分和自动存储。
+
 ## 异手 / Otherhand — 一条进度，经过两种真实速度
 
 [打开异手](https://hajimi1214.github.io/everone/otherhand/index.html) · [档案、空间对齐与边界](docs/OTHERHAND.md)
