@@ -5,6 +5,7 @@ const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source',
+  review: null,
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -95,7 +96,7 @@ function commit(result, source, name, settings) {
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
-  state.colors = result.colors ?? null;
+  state.colors = result.colors ?? null; state.review = null;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   invalidateRaster(); render();
@@ -157,6 +158,11 @@ function controls() {
   byId('download-original').disabled = !loaded;
   byId('download-project').disabled = !idle;
   byId('download-current').disabled = !idle;
+  byId('review').disabled = !idle || state.model?.mode === 'both';
+  byId('review-eligibility').textContent = state.model?.mode === 'both'
+    ? '双表示稿可继续诊断和下载；累计清单暂只支持单一踏法或单一提综表示。'
+    : '从文件第 1 梭开始编号；清单包含全部已采用修订，不受本次自动搜索选区限制。';
+  byId('download-review').disabled = !idle || !state.review;
   byId('undo-adoption').disabled = !idle || !state.previous;
   const locked = state.lockedPicks.has(state.row);
   byId('lock-pick').disabled = !idle || !repairable();
@@ -497,9 +503,55 @@ function renderPickEditor() {
   }));
 }
 
+function renderReview() {
+  if (state.renderedReview === state.review) return;
+  state.renderedReview = state.review;
+  const review = state.review;
+  byId('review-results').hidden = !review;
+  byId('review-rows').replaceChildren();
+  if (!review) return;
+  const {comparison} = review;
+  byId('review-summary').textContent = '原稿 → 已采用当前稿：动作或交点有变 ' + review.rows.length + ' 梭；其中交点改变 '
+    + comparison.changedRowCount + ' 梭、' + comparison.changedCellCount + ' 格。超长段 '
+    + comparison.before.violationCount + ' → ' + comparison.after.violationCount + '。' + assessment(comparison.after);
+  byId('review-before-action').textContent = '原稿' + review.actionLabel;
+  byId('review-after-action').textContent = '当前' + review.actionLabel;
+  byId('review-empty').hidden = review.rows.length > 0;
+  for (const change of review.rows) {
+    const row = document.createElement('tr');
+    const ranges = change.changedEnds.map(([first, last]) => first === last ? String(first) : first + '–' + last).join('、');
+    for (const value of [change.pick, change.before.join(' + ') || '无', change.after.join(' + ') || '无',
+      change.changedCells, ranges || '无交点改变', change.protected ? '是（当前）' : '—']) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    byId('review-rows').append(row);
+  }
+}
+
+function projectRecord() {
+  return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
+    startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks]});
+}
+
+async function reviewChanges() {
+  if (!state.model || state.busy || state.pending) return;
+  const operation = begin('正在核对最初原稿与已采用当前稿；不把未采用候选混入清单…');
+  try {
+    const result = await request({type: 'review', project: projectRecord(), name: state.name}, operation);
+    if (operation !== state.operation) return;
+    if (!result.review?.comparison || !Array.isArray(result.review.rows) || typeof result.review.html !== 'string') {
+      throw new Error('累计修订清单未完整返回。');
+    }
+    state.review = result.review; render();
+    say('已生成原稿到当前稿的累计修订清单；未采用候选不列入。' + assessment(result.review.comparison.after));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 function render() {
   settingsUI();
   renderSourceColors();
+  renderReview();
   renderReplacement();
   const hasCandidate = Boolean(state.candidate?.model);
   byId('detail-candidate-panel').hidden = !hasCandidate;
@@ -555,7 +607,7 @@ async function acceptCandidate() {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges};
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
-    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1;
+    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -569,7 +621,7 @@ async function undoAdoption() {
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -597,7 +649,7 @@ byId('lock-pick').addEventListener('click', () => {
   if (state.busy || !repairable()) return;
   if (state.lockedPicks.has(state.row)) state.lockedPicks.delete(state.row);
   else state.lockedPicks.add(state.row);
-  state.editRevision += 1;
+  state.editRevision += 1; state.review = null;
   state.candidate = null; state.preview = false; invalidateRaster(); render();
   say('保护梭已更新；旧候选已清除，当前 WIF 未改。');
 });
@@ -605,11 +657,14 @@ byId('accept-candidate').addEventListener('click', acceptCandidate);
 byId('undo-adoption').addEventListener('click', undoAdoption);
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
+byId('review').addEventListener('click', reviewChanges);
+byId('download-review').addEventListener('click', () => {
+  if (!state.busy && !state.pending && state.review) download(state.review.html, 'text/html;charset=utf-8', '-changes.html');
+});
 function downloadProject() {
   if (!state.model || state.busy) return;
   try {
-    const project = createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
-      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks]});
+    const project = projectRecord();
     const text = JSON.stringify(project, null, 2) + String.fromCharCode(10);
     if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 3 MiB，请分开下载两份 WIF。');
     download(text, 'application/json;charset=utf-8', '-project.json');
@@ -643,7 +698,7 @@ for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(
   if (state.busy || !state.model) return;
   state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
   if (state.start > state.end) { if (id === 'start-pick') state.end = state.start; else state.start = state.end; }
-  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; invalidateRaster(); render();
+  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; invalidateRaster(); render();
   state.editRevision += 1;
   say(state.analysis.limit !== state.limit ? '上限已更改；图上仍为上次 F=' + state.analysis.limit + ' 的诊断，请点击“分析全稿”更新。' : '修补范围或预算已更新，旧候选已清除。当前 WIF 未改。');
 });

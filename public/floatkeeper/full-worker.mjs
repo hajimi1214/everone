@@ -3,11 +3,16 @@ import {scanWholeDraft, compareWholeDraft} from './whole-analysis.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
 import {readWifColors} from './source-colors.mjs';
+import {createFullReview} from './full-review.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'review') {
+      self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
+      return;
+    }
     if (!['load', 'analyze', 'repair', 'edit'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const colors = readWifColors(data.source);

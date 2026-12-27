@@ -92,8 +92,16 @@
       </section>
     </section>
 
+    <section class="panel review-panel" aria-labelledby="review-title">
+      <div class="panel-heading"><div><p class="eyebrow">06 / 累计核对</p><h2 id="review-title">从最初原稿，到这份当前稿</h2></div><button id="review" class="button secondary" type="button" disabled>核对全部修订</button></div>
+      <p class="muted">逐梭列出多次采用后的累计动作与改格经线范围，不只看最近一步。未采用候选不列入；保护标记只表示当前设置，不证明此前未改。</p>
+      <p id="review-eligibility" class="muted">打开本机稿件后可生成。</p>
+      <div id="review-results" hidden><p id="review-summary" role="status"></p><p id="review-empty" class="muted">两稿的动作集合与交点相同；未比较其他 WIF 文本或元数据。</p><div class="change-table review-table" role="region" aria-label="累计修订明细，可横向滚动" tabindex="0"><table><thead><tr><th scope="col">梭号</th><th id="review-before-action" scope="col">原稿动作</th><th id="review-after-action" scope="col">当前动作</th><th scope="col">改格</th><th scope="col">改变的经线编号</th><th scope="col">保护</th></tr></thead><tbody id="review-rows"></tbody></table></div></div>
+      <div class="review-actions"><p class="muted">清单 HTML 可在离线浏览器查看，并用浏览器打印。它不是完整 WIF 文本差异、机台指令、通过证书或工程备份。</p><button id="download-review" class="button ghost" type="button" disabled>下载修订清单 HTML</button></div>
+    </section>
+
     <section class="panel export-panel" aria-labelledby="export-title">
-      <div><p class="eyebrow">06 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
+      <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
       <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载当前 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
     </section>
 
