@@ -5,6 +5,7 @@ import * as project from '../public/floatkeeper/full-project.mjs';
 import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
+import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
@@ -163,10 +164,11 @@ function createUI() {
   const script = source.replace(importLine, 'const {$1} = project;\n')
     .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n')
     .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'document', 'window', 'Worker', 'Option', 'URL',
+    .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -204,7 +206,7 @@ function createUI() {
   };
 }
 
-async function downloadAfterAsyncAction(ui, id) {
+async function downloadAfterAsyncAction(ui, id, asBytes = false) {
   const count = ui.downloads.length;
   assert.equal(ui.get(id).disabled, false);
   ui.get(id).click();
@@ -212,7 +214,23 @@ async function downloadAfterAsyncAction(ui, id) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
   assert.equal(ui.downloads.length, count + 1);
-  return ui.downloads.at(-1).blob.text();
+  return asBytes ? Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer()) : ui.downloads.at(-1).blob.text();
+}
+
+function storedZipEntries(bytes) {
+  const entries = new Map();
+  let offset = 0;
+  while (bytes.readUInt32LE(offset) === 0x04034b50) {
+    assert.equal(bytes.readUInt16LE(offset + 8), 0);
+    const size = bytes.readUInt32LE(offset + 18);
+    const nameLength = bytes.readUInt16LE(offset + 26);
+    const extraLength = bytes.readUInt16LE(offset + 28);
+    const name = bytes.subarray(offset + 30, offset + 30 + nameLength).toString('utf8');
+    const start = offset + 30 + nameLength + extraLength;
+    entries.set(name, bytes.subarray(start, start + size));
+    offset = start + size;
+  }
+  return entries;
 }
 
 async function adoptFirstPick(ui) {
@@ -249,6 +267,46 @@ test('pick-sheet downloads use the complete adopted draft, never a preview or th
   assert.equal(await ui.download('download-original'), original);
   assert.equal(ui.beforeUnload().defaultPrevented, true);
   assert.match(ui.get('task-status').textContent, /全部 6 梭及 6 根经线/u);
+});
+
+test('one local ZIP pairs the adopted complete WIF with its mapped sheet without saving or adopting a preview', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('download-handoff-package').disabled, true);
+  const original = makeWif('Private WIF identity', 6);
+  await ui.open('private-input.wif', original);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  assert.notEqual(current, original);
+  ui.get('start-pick').value = '2';
+  await ui.dispatch('start-pick', 'input');
+  ui.get('end-pick').value = '3';
+  await ui.dispatch('end-pick', 'input');
+  await ui.click('sheet-order-reverse');
+  const sheet = await ui.download('download-pick-sheet');
+  ui.get('pick-treadles').value = '1';
+  await ui.click('preview-pick');
+  const archive = await downloadAfterAsyncAction(ui, 'download-handoff-package', true);
+  assert.equal(ui.downloads.at(-1).blob.type, 'application/zip');
+  assert.match(ui.downloads.at(-1).name, /-handoff\.zip$/u);
+  const entries = storedZipEntries(archive);
+  assert.deepEqual([...entries.keys()], ['current.wif', 'pick-sheet.html', 'manifest.json']);
+  assert.equal(entries.get('current.wif').toString('utf8'), current);
+  assert.equal(entries.get('pick-sheet.html').toString('utf8'), sheet);
+  assert.equal((sheet.match(/data-pick="[0-9]+"/gu) ?? []).length, 6);
+  const manifest = JSON.parse(entries.get('manifest.json').toString('utf8'));
+  assert.deepEqual(manifest.shaftOrder, [2, 1]);
+  assert.equal(manifest.risingShed, true);
+  assert.equal(entries.get('manifest.json').includes('Private WIF identity'), false);
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.match(ui.get('task-status').textContent, /ZIP 不含工程/u);
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(await ui.download('download-original'), original);
+  const count = ui.downloads.length;
+  ui.get('sheet-shaft-order').value = '2,2';
+  await ui.click('download-handoff-package');
+  assert.equal(ui.downloads.length, count);
+  assert.match(ui.get('task-status').textContent, /完整置换/u);
 });
 
 test('returned WIF is checked without adopting it, and changing the current source invalidates the result', async () => {

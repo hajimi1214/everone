@@ -98,7 +98,8 @@ export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = 
   const [wifHash, sheetHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes)]);
   const manifest = {
     format: 'everone-floatkeeper-handoff', version: 1,
-    files: {'current.wif': {sha256: wifHash}, 'pick-sheet.html': {sha256: sheetHash}},
+    files: {'current.wif': {bytes: wifBytes.length, sha256: wifHash},
+      'pick-sheet.html': {bytes: sheetBytes.length, sha256: sheetHash}},
     shaftOrder: order, risingShed,
     semantics: {
       shaftOrder: 'user-declared WIF shaft IDs from weaver side to back beam; null means undeclared',

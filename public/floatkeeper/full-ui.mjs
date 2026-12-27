@@ -2,6 +2,7 @@ import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-proj
 import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
+import {createHandoffPackage} from './handoff-package.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -238,6 +239,7 @@ function controls() {
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
   byId('download-pick-sheet').disabled = !idle;
+  byId('download-handoff-package').disabled = !idle;
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
@@ -1244,7 +1246,7 @@ async function adoptHandoff() {
 
 function download(contents, type, suffix) {
   const stem = (state.name || 'floatkeeper').replace(/[.](wif|json)$/i, '');
-  const blob = new Blob([encoder.encode(contents)], {type}); const url = URL.createObjectURL(blob);
+  const blob = new Blob([typeof contents === 'string' ? encoder.encode(contents) : contents], {type}); const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = stem + suffix; document.body.append(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
@@ -1371,14 +1373,16 @@ byId('sheet-order-clear').addEventListener('click', () => {
   if (state.busy || state.pending) return;
   byId('sheet-shaft-order').value = ''; renderSheetOrder();
 });
-byId('download-pick-sheet').addEventListener('click', async () => {
+async function downloadPickSheet(packaged = false) {
   if (!state.source || state.busy || state.pending) return;
   let shaftOrder;
   try { shaftOrder = readSheetOrder(); }
   catch (error) { say(error.message + ' 阅读单未下载，当前稿保持不变。', true); return; }
-  const operation = begin('正在将已采用当前稿的全部梭与穿综整理成阅读单；不使用预览候选…');
+  const currentWif = state.source;
+  const operation = begin(packaged ? '正在把已采用当前 WIF 与同稿阅读单打包；不包含预览候选或工程…'
+    : '正在将已采用当前稿的全部梭与穿综整理成阅读单；不使用预览候选…');
   try {
-    const {sheet} = await request({type: 'pick-sheet', source: state.source, limit: state.limit,
+    const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: state.limit,
       ...(shaftOrder ? {shaftOrder} : {})}, operation);
     if (operation !== state.operation) return;
     if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows
@@ -1388,14 +1392,23 @@ byId('download-pick-sheet').addEventListener('click', async () => {
       || sheet.machineOrder.some((shaft, index) => shaft !== shaftOrder[index]) : sheet.machineOrder !== null) {
       throw new Error('阅读单综位声明与当前选择不一致，未下载。');
     }
-    download(sheet.html, 'text/html;charset=utf-8', '-pick-sheet.html');
-    say('已导出当前稿全部 ' + sheet.rows + ' 梭及 ' + sheet.columns + ' 根经线的独立阅读单；原编号'
+    if (packaged) {
+      const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html,
+        shaftOrder: shaftOrder ?? null, risingShed: sheet.risingShed});
+      if (operation !== state.operation) return;
+      download(archive, 'application/zip', '-handoff.zip');
+    } else download(sheet.html, 'text/html;charset=utf-8', '-pick-sheet.html');
+    say((packaged ? '已打包 current.wif、pick-sheet.html 与 SHA-256 校验清单；解压后使用。阅读单含 '
+      : '已导出当前稿全部 ') + sheet.rows + ' 梭及 ' + sheet.columns + ' 根经线；原编号'
       + (sheet.risingShed ? '列出应抬起的综片' : '列出应沉下的综片')
       + (shaftOrder ? '，另按你声明的机台综位阅读，原 WIF 编号对照随单附上' : '')
-      + '。不含未采用候选，不改变工程保存状态；请核对自己的综号方向后使用。');
+      + '。不含未采用候选，不改变工程保存状态；请核对自己的综号方向后使用。'
+      + (packaged ? ' WIF 保留源备注；分享前自行检查。ZIP 不含工程，校验码也不是织造或身份认证。' : ''));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
-});
+}
+byId('download-pick-sheet').addEventListener('click', () => { void downloadPickSheet(); });
+byId('download-handoff-package').addEventListener('click', () => { void downloadPickSheet(true); });
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });

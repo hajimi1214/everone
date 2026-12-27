@@ -1,4 +1,4 @@
-const VERSION = 'b225112a50b0';
+const VERSION = '29e35605e448';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -46,6 +46,7 @@ const ASSETS = [
   './floatkeeper/float-changes.mjs',
   './floatkeeper/adacad-preflight.mjs',
   './floatkeeper/handoff-review.mjs',
+  './floatkeeper/handoff-package.mjs',
   './floatkeeper/liftplan-export.mjs',
   './floatkeeper/pick-sheet.mjs',
   './floatkeeper/full-project.mjs',

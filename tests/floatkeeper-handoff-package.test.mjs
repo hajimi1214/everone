@@ -102,8 +102,8 @@ test('stores exactly three UTF-8 entries with complete ZIP headers, offsets and 
   assert.deepEqual(manifest, {
     format: 'everone-floatkeeper-handoff', version: 1,
     files: {
-      'current.wif': {sha256: sha256(Buffer.from(currentWif, 'utf8'))},
-      'pick-sheet.html': {sha256: sha256(Buffer.from(sheetHtml, 'utf8'))}
+      'current.wif': {bytes: Buffer.byteLength(currentWif), sha256: sha256(Buffer.from(currentWif, 'utf8'))},
+      'pick-sheet.html': {bytes: Buffer.byteLength(sheetHtml), sha256: sha256(Buffer.from(sheetHtml, 'utf8'))}
     },
     shaftOrder: null, risingShed: true,
     semantics: {
@@ -141,8 +141,8 @@ test('matches published CRC32 and SHA-256 vectors and accepts empty string paylo
   assert.equal(files.get('pick-sheet.html').checksum, 0);
   assert.equal(files.get('pick-sheet.html').data.length, 0);
   assert.deepEqual(readManifest(files).files, {
-    'current.wif': {sha256: '15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
-    'pick-sheet.html': {sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}
+    'current.wif': {bytes: 9, sha256: '15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
+    'pick-sheet.html': {bytes: 0, sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}
   });
 });
 
