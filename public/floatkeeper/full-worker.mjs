@@ -1,6 +1,7 @@
-import {parseWholeWif, replaceTreadling} from './whole-wif.mjs';
+import {parseWholeWif, replaceTreadling, replaceLiftplan} from './whole-wif.mjs';
 import {scanWholeDraft, compareWholeDraft} from './whole-analysis.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
+import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -20,29 +21,32 @@ self.addEventListener('message', ({data}) => {
       || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)
       || new Set(lockedPicks).size !== lockedPicks.length) throw new RangeError('保护梭列表无效。');
     let result;
+    const lifting = model.mode === 'liftplan';
+    const replace = lifting ? replaceLiftplan : replaceTreadling;
+    const actions = lifting ? model.liftplan : model.treadling;
     if (data.type === 'edit') {
-      if (model.mode !== 'tieup') throw new RangeError('只有单一系综与踏法表示可以改踏法。');
+      if (!['tieup', 'liftplan'].includes(model.mode)) throw new RangeError('只编辑单一踏法或单一提综表示，不改双表示。');
       if (!Number.isSafeInteger(data.row) || data.row < 0 || data.row >= model.rows) throw new RangeError('手工梭号超出织稿。');
       if (lockedPicks.includes(data.row)) throw new RangeError('这梭已保护，请先解除保护。');
-      const picks = model.treadling.map(pick => [...pick]);
+      const picks = actions.map(pick => [...pick]);
       picks[data.row] = data.picks;
-      const editedSource = replaceTreadling(data.source, picks);
+      const editedSource = replace(data.source, picks);
       const edited = parseWholeWif(editedSource);
       const changedCells = edited.cells.slice(data.row * model.columns, (data.row + 1) * model.columns)
         .filter((value, column) => value !== model.cells[data.row * model.columns + column]).length;
       const editedAnalysis = scanWholeDraft(drawdown(edited), limit);
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
-      result = {status: 'manual', treadling: edited.treadling, cells: edited.cells,
+      result = {status: 'manual', treadling: edited.treadling, liftplan: edited.liftplan, cells: edited.cells,
         beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
-        changes: editedSource === data.source ? [] : [{row: data.row, before: model.treadling[data.row],
-          after: edited.treadling[data.row], changedCells}]};
-    } else result = suggestTreadlingRepair(model, limit, {startPick: data.startPick,
+        changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
+          after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
+    } else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks});
     if (result.status === 'liftplan-only') {
       self.postMessage({id: data.id, model, analysis, candidate: result});
       return;
     }
-    const source = result.changes.length ? replaceTreadling(data.source, result.treadling) : data.source;
+    const source = result.changes.length ? replace(data.source, lifting ? result.liftplan : result.treadling) : data.source;
     const candidateModel = parseWholeWif(source);
     if (candidateModel.columns !== model.columns || candidateModel.rows !== model.rows
       || candidateModel.cells.some((value, index) => value !== result.cells[index])) {

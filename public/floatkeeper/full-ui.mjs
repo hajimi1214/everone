@@ -5,6 +5,8 @@ const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
+  detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
+  editRevision: 0, exportedRevision: 0, pending: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -88,6 +90,8 @@ async function loadSource(source, settings, operation) {
 function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
   state.lockedPicks = new Set(settings.lockedPicks ?? []);
+  state.detailWindow = null; state.detailFits.clear();
+  state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
@@ -109,6 +113,14 @@ async function openFile(file) {
       : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
     const result = await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
+    if (hasUnexportedWork()) {
+      state.pending = {result, source: settings.source, name: file.name, settings};
+      renderReplacement();
+      say('新文件已验证，但尚未替换。请先保留当前工程，或明确放弃。');
+      finish(operation);
+      byId('replace-cancel').focus();
+      return;
+    }
     commit(result, settings.source, file.name, settings);
     say('已完整载入 ' + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。' + assessment(result.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -121,8 +133,8 @@ function currentView() {
 }
 
 function repairable(model = state.model) {
-  return Boolean(model && model.risingShed === true && model.mode !== 'both' && model.mode !== 'liftplan'
-    && Array.isArray(model.tieup) && Array.isArray(model.treadling));
+  return Boolean(model && (model.mode === 'liftplan' && Array.isArray(model.liftplan)
+    || model.risingShed === true && model.mode === 'tieup' && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
 }
 
 function assessment(analysis) {
@@ -134,8 +146,9 @@ function assessment(analysis) {
 
 function controls() {
   const loaded = Boolean(state.model);
-  const idle = loaded && !state.busy;
-  for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current']) byId(id).disabled = !idle;
+  const idle = loaded && !state.busy && !state.pending;
+  byId('source-file').disabled = Boolean(state.pending);
+  for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays']) byId(id).disabled = !idle;
   byId('cancel-task').hidden = !state.busy;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
   byId('download-original').disabled = !loaded;
@@ -157,8 +170,27 @@ function controls() {
   byId('next-violation').disabled = !idle || !hasViolations;
   for (const [id, pressed] of [['view-current', !state.preview], ['view-candidate', state.preview], ['face-front', !state.face], ['face-back', state.face], ['axis-weft', state.axis === 'weft'], ['axis-warp', state.axis === 'warp']]) byId(id).setAttribute('aria-pressed', String(pressed));
   byId('repair-eligibility').textContent = !loaded ? '载入后，可诊断全稿与选择候选范围。'
-    : !repairable() ? '只读诊断模式：仅 LIFTPLAN、双表示或非升综稿不改踏法；原稿仍可下载。'
-      : '保留穿综和系综，仅在指定梭范围内寻找局部踏法改进；不保证全部达标。';
+    : !repairable() ? '只读诊断模式：双表示或非升综踏板稿不改逐梭动作；原稿仍可下载。'
+      : state.model.mode === 'liftplan' ? '保留穿综和原生 LIFTPLAN；每个可改梭只加或删一片综，联合检查经纬浮长。有限贪心，不保证全部达标。'
+        : '保留穿综和系综，仅在指定梭范围内寻找局部踏法改进；不保证全部达标。';
+  const lifting = state.model?.mode === 'liftplan';
+  byId('pick-action-label').textContent = lifting ? '受动综片编号（逗号分隔，留空表示无动作）' : '踏板编号（逗号分隔，留空表示不踩）';
+  byId('current-action-heading').textContent = lifting ? '当前受动综片' : '当前踏板';
+  byId('candidate-action-heading').textContent = lifting ? '候选受动综片' : '候选踏板';
+  byId('repair').textContent = lifting ? '找提综候选' : '找踏法候选';
+}
+
+function hasUnexportedWork() {
+  return Boolean(state.model && state.editRevision !== state.exportedRevision);
+}
+
+function renderReplacement() {
+  byId('replace-panel').hidden = !state.pending;
+  if (!state.pending) return;
+  const unexported = hasUnexportedWork();
+  byId('replace-details').textContent = '当前“' + state.name + (unexported ? '”有尚未导出的改动或设置。' : '”的工程已发起下载。')
+    + '新文件“' + state.pending.name + '”已验证成功；选择前不会替换任何稿件。';
+  byId('replace-confirm').textContent = unexported ? '放弃当前未导出工作，打开新文件' : '已发起工程下载，打开新文件';
 }
 
 function settingsUI() {
@@ -171,11 +203,12 @@ function settingsUI() {
 
 function invalidateRaster() { state.raster = null; }
 
-function raster() {
-  const {model, analysis} = currentView();
-  if (state.raster && state.raster.model === model && state.raster.analysis === analysis && state.raster.face === state.face) return state.raster;
+function raster(model = currentView().model, analysis = currentView().analysis) {
+  state.raster ??= new Map();
+  const cached = state.raster.get(model);
+  if (cached && cached.analysis === analysis && cached.face === state.face && cached.overlays === state.overlays) return cached;
   const mask = new Uint8Array(model.cells.length);
-  for (const span of analysis.violations) {
+  for (const span of state.overlays ? analysis.violations : []) {
     const length = span.axis === 'warp' ? model.rows : model.columns;
     for (let offset = 0; offset < span.length; offset += 1) {
       const position = (span.start + offset) % length;
@@ -189,13 +222,14 @@ function raster() {
     const dark = Boolean(model.cells[index]) !== state.face;
     let color = dark ? [40, 73, 106] : [241, 235, 220];
     if (mask[index]) color = dark ? [142, 67, 49] : [226, 167, 130];
-    if (state.preview && model.cells[index] !== state.model.cells[index]) color = dark ? [158, 104, 26] : [246, 194, 93];
+    if (state.overlays && model !== state.model && model.cells[index] !== state.model.cells[index]) color = dark ? [158, 104, 26] : [246, 194, 93];
     const pixel = index * 4;
     image.data[pixel] = color[0]; image.data[pixel + 1] = color[1]; image.data[pixel + 2] = color[2]; image.data[pixel + 3] = 255;
   }
   context.putImageData(image, 0, 0);
-  state.raster = {model, analysis, face: state.face, canvas: imageCanvas, image};
-  return state.raster;
+  const result = {model, analysis, face: state.face, overlays: state.overlays, canvas: imageCanvas, image};
+  state.raster.set(model, result);
+  return result;
 }
 
 function canvasContext(canvas) {
@@ -208,9 +242,94 @@ function canvasContext(canvas) {
   return {context, width: bounds.width, height: bounds.height};
 }
 
+function detailFrame() {
+  const columns = Math.min(state.detailSize, state.model.columns);
+  const rows = Math.min(state.detailSize, state.model.rows);
+  const previous = state.detailWindow;
+  let row = previous?.rows === rows ? previous.row : -1;
+  let column = previous?.columns === columns ? previous.column : -1;
+  if (row < 0 || state.row < row || state.row >= row + rows) row = Math.max(0, Math.min(state.model.rows - rows, state.row - Math.floor(rows / 2)));
+  if (column < 0 || state.column < column || state.column >= column + columns) column = Math.max(0, Math.min(state.model.columns - columns, state.column - Math.floor(columns / 2)));
+  state.detailWindow = {row, column, rows, columns};
+  return state.detailWindow;
+}
+
+function drawDetailChart(id, image, frame) {
+  const canvas = byId(id);
+  state.detailFits.delete(id);
+  const {context, width, height} = canvasContext(canvas);
+  const scale = Math.min((width - 100) / frame.columns, (height - 60) / frame.rows);
+  if (scale <= 0) return;
+  const left = 36 + (width - 100 - frame.columns * scale) / 2;
+  const top = 43 + (height - 60 - frame.rows * scale) / 2;
+  const chartWidth = frame.columns * scale;
+  const chartHeight = frame.rows * scale;
+  state.detailFits.set(id, {left, top, scale, width: chartWidth, height: chartHeight, ...frame});
+  context.drawImage(image.canvas, frame.column, frame.row, frame.columns, frame.rows, left, top, chartWidth, chartHeight);
+  if (scale >= 5) {
+    context.strokeStyle = 'rgba(245,248,240,0.3)'; context.lineWidth = .5; context.beginPath();
+    for (let column = 0; column <= frame.columns; column += 1) { context.moveTo(left + column * scale, top); context.lineTo(left + column * scale, top + chartHeight); }
+    for (let row = 0; row <= frame.rows; row += 1) { context.moveTo(left, top + row * scale); context.lineTo(left + chartWidth, top + row * scale); }
+    context.stroke();
+  }
+  const selectedX = left + (state.column - frame.column) * scale;
+  const selectedY = top + (state.row - frame.row) * scale;
+  context.fillStyle = 'rgba(255,255,255,0.13)';
+  context.fillRect(selectedX, top, scale, chartHeight); context.fillRect(left, selectedY, chartWidth, scale);
+  context.strokeStyle = '#fff'; context.lineWidth = 3; context.strokeRect(selectedX, selectedY, scale, scale);
+  context.strokeStyle = '#192f24'; context.lineWidth = 1; context.strokeRect(selectedX, selectedY, scale, scale);
+  context.font = '10px system-ui'; context.textAlign = 'center'; context.fillStyle = '#52624e';
+  context.fillText('经 / 综', left - 12, top - 24);
+  const columnStride = Math.max(1, Math.ceil(24 / scale));
+  for (let column = 0; column < frame.columns; column += 1) {
+    const sourceColumn = column + frame.column;
+    if (column % columnStride !== 0 && sourceColumn !== state.column && column !== frame.columns - 1) continue;
+    context.fillStyle = sourceColumn === state.column ? '#172f21' : '#697663';
+    context.fillText(String(sourceColumn + 1), left + (column + .5) * scale, top - 24);
+    context.fillText(String(image.model.threading[sourceColumn]), left + (column + .5) * scale, top - 8);
+  }
+  context.textAlign = 'left'; context.fillStyle = '#52624e'; context.fillText(image.model.treadling ? '踏板' : '提综', left + chartWidth + 7, top - 8);
+  const rowStride = Math.max(1, Math.ceil(14 / scale));
+  for (let row = 0; row < frame.rows; row += 1) {
+    const sourceRow = row + frame.row;
+    if (state.lockedPicks.has(sourceRow)) { context.fillStyle = '#254cf1'; context.fillRect(left - 5, top + row * scale, 3, Math.max(2, scale)); }
+    if (row % rowStride !== 0 && sourceRow !== state.row && row !== frame.rows - 1) continue;
+    context.fillStyle = sourceRow === state.row ? '#172f21' : '#697663'; context.textAlign = 'right';
+    context.fillText(String(sourceRow + 1), left - 9, top + (row + .5) * scale + 3);
+    const picks = image.model.treadling?.[sourceRow] ?? image.model.effectiveLiftplan[sourceRow];
+    const label = picks.length ? picks.join('+') : '—';
+    context.textAlign = 'left'; context.fillText(label.length > 7 ? label.slice(0, 6) + '…' : label, left + chartWidth + 7, top + (row + .5) * scale + 3);
+  }
+  canvas.setAttribute('aria-label', (id === 'detail-current' ? '当前稿' : '候选') + '二维局部组织，第 ' + (frame.row + 1) + '–' + (frame.row + frame.rows) + ' 梭，第 ' + (frame.column + 1) + '–' + (frame.column + frame.columns) + ' 根经线；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。');
+}
+
+function drawDetail() {
+  const frame = detailFrame();
+  drawDetailChart('detail-current', raster(state.model, state.analysis), frame);
+  const candidate = state.candidate?.model ? state.candidate : null;
+  if (candidate) drawDetailChart('detail-candidate', raster(candidate.model, candidate.analysis), frame);
+  let changes = 0;
+  if (candidate) for (let row = frame.row; row < frame.row + frame.rows; row += 1) {
+    for (let column = frame.column; column < frame.column + frame.columns; column += 1) {
+      const index = row * state.model.columns + column;
+      if (state.model.cells[index] !== candidate.model.cells[index]) changes += 1;
+    }
+  }
+  byId('detail-range').textContent = '窗口：第 ' + (frame.row + 1) + '–' + (frame.row + frame.rows) + ' 梭 · 第 ' + (frame.column + 1) + '–' + (frame.column + frame.columns) + ' 根经线' + (candidate ? ' · 此窗口内改 ' + changes + ' 格（不是全稿总数）' : '。预览候选后，在相同窗口并排比较。');
+  const index = state.row * state.model.columns + state.column;
+  const crossing = value => Boolean(value) !== state.face ? '经上' : '纬上';
+  const action = model => {
+    const picks = model.treadling?.[state.row];
+    const lift = model.effectiveLiftplan[state.row];
+    return picks ? '踏板 ' + (picks.join(' + ') || '无') : '受动综片 ' + (lift.join(' + ') || '无');
+  };
+  byId('detail-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · ' + (state.face ? '背面' : '正面') + '：当前' + crossing(state.model.cells[index]) + '，' + action(state.model) + (candidate ? ' → 候选' + crossing(candidate.model.cells[index]) + '，' + action(candidate.model) : '') + (state.lockedPicks.has(state.row) ? '。这一梭已保护。' : '。');
+}
+
 function draw() {
   drawFrame = null;
   if (!state.model) return;
+  drawDetail();
   const image = raster(); const {model} = image;
   const main = canvasContext(byId('full-grid'));
   const scale = Math.min((main.width - 48) / model.columns, (main.height - 43) / model.rows);
@@ -268,7 +387,7 @@ function inspect() {
   const value = model.cells[state.row * model.columns + state.column]; const raised = Boolean(value) !== state.face; const picks = model.treadling?.[state.row];
   byId('selection-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · '
     + (state.face ? '背面' : '正面') + (raised ? '经上' : '纬上') + '。来源综号 ' + (model.threading?.[state.column] ?? '—')
-    + (Array.isArray(picks) ? '；踏板 ' + (picks.length ? picks.join(' + ') : '无') : '；使用提综计划');
+    + (Array.isArray(picks) ? '；踏板 ' + (picks.length ? picks.join(' + ') : '无') : '；受动综片 ' + (model.effectiveLiftplan[state.row].join(' + ') || '无'));
   byId('full-grid').setAttribute('aria-label', '完整组织图，' + model.columns + ' 经线、' + model.rows + ' 梭；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。方向键移动。');
   const badLines = new Map();
   for (const span of analysis.violations) if (span.axis === state.axis) badLines.set(span.line, (badLines.get(span.line) ?? 0) + 1);
@@ -289,7 +408,8 @@ function inspect() {
 
 function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
-  byId('change-legend').hidden = !state.preview || !candidate?.model; byId('candidate-changes').replaceChildren();
+  byId('violation-legend').hidden = !state.overlays;
+  byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model; byId('candidate-changes').replaceChildren();
   if (!candidate) return;
   if (candidate.status === 'liftplan-only' || !candidate.model || typeof candidate.source !== 'string') {
     byId('candidate-summary').textContent = '仅 LIFTPLAN：只读诊断，不生成可采用的踏法候选。';
@@ -300,13 +420,22 @@ function candidateUI() {
     : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
-  const method = candidate.status === 'manual' ? '手工踏法预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
+  const method = candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method + '橙色格为候选与当前稿不同之处。'
-    + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生踏法改动，不提供采用。');
+    + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生逐梭动作改动，不提供采用。');
   for (const change of candidate.changes) {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
-    button.addEventListener('click', () => { state.preview = true; state.axis = 'weft'; state.row = change.row; invalidateRaster(); render(); }); cell.append(button); row.append(cell);
+    button.addEventListener('click', () => {
+      if (state.busy || state.pending) return;
+      state.preview = true; state.axis = 'weft'; state.row = change.row; state.selectedViolation = -1;
+      const offset = change.row * state.model.columns;
+      const column = state.model.cells.slice(offset, offset + state.model.columns)
+        .findIndex((value, index) => value !== candidate.model.cells[offset + index]);
+      if (column >= 0) state.column = column;
+      state.detailWindow = null;
+      render(); byId('detail-current').focus();
+    }); cell.append(button); row.append(cell);
     for (const value of [change.before.length ? change.before.join(' + ') : '无', change.after.length ? change.after.join(' + ') : '无', change.changedCells]) { const entry = document.createElement('td'); entry.textContent = String(value); row.append(entry); }
     byId('candidate-changes').append(row);
   }
@@ -314,12 +443,13 @@ function candidateUI() {
 
 function renderPickEditor() {
   if (!state.model) return;
-  const local = state.model.treadling?.[state.row];
+  const lifting = state.model.mode === 'liftplan';
+  const local = lifting ? state.model.liftplan[state.row] : state.model.treadling?.[state.row];
   if (state.pickEditorRow !== state.row || state.pickEditorModel !== state.model) {
     byId('pick-treadles').value = local?.join(',') ?? '';
     state.pickEditorRow = state.row; state.pickEditorModel = state.model;
   }
-  byId('pick-edit-context').textContent = '第 ' + (state.row + 1) + ' 梭 · 当前 ' + (local?.length ? local.join(' + ') : '无踏法')
+  byId('pick-edit-context').textContent = '第 ' + (state.row + 1) + ' 梭 · 当前' + (lifting ? '受动综片 ' : '踏板 ') + (local?.length ? local.join(' + ') : '无')
     + (state.lockedPicks.has(state.row) ? ' · 已保护' : '');
   byId('locked-summary').textContent = '已保护 ' + state.lockedPicks.size + ' 梭；保护覆盖自动搜索选区。';
   const list = byId('locked-picks');
@@ -333,9 +463,15 @@ function renderPickEditor() {
 
 function render() {
   settingsUI();
+  renderReplacement();
+  const hasCandidate = Boolean(state.candidate?.model);
+  byId('detail-candidate-panel').hidden = !hasCandidate;
+  byId('detail-views').classList.toggle('has-candidate', hasCandidate);
+  byId('detail-row').max = state.model?.rows ?? 1; byId('detail-row').value = state.row + 1;
+  byId('detail-column').max = state.model?.columns ?? 1; byId('detail-column').value = state.column + 1;
   if (state.model) {
     const {model, analysis} = currentView(); byId('grid-empty').hidden = true; byId('source-name').textContent = state.name;
-    byId('source-meta').textContent = model.columns + ' 根经线 × ' + model.rows + ' 梭 · ' + model.shafts + ' 综 · ' + model.treadles + ' 踏板 · '
+    byId('source-meta').textContent = model.columns + ' 根经线 × ' + model.rows + ' 梭 · ' + model.shafts + ' 综 · ' + (model.mode === 'liftplan' ? '原生提综（踏板不参与）' : model.treadles + ' 踏板') + ' · '
       + (model.risingShed ? '升综' : '沉综') + ' · ' + (state.preview ? '候选预览，尚未采用' : state.source !== state.original ? '当前为已编辑稿' : '原稿');
     byId('longest-warp').textContent = analysis.longestWarp === null ? '不定' : analysis.longestWarp + ' 格';
     byId('longest-weft').textContent = analysis.longestWeft === null ? '不定' : analysis.longestWeft + ' 格';
@@ -359,7 +495,7 @@ async function analyze() {
 
 async function repair(edit = null) {
   if (!state.model || state.busy || !repairable()) return;
-  const operation = begin(edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找踏法候选；当前稿不变，可取消…');
+  const operation = begin(edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
     const result = validResponse(await request({type: edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks], ...edit}, operation));
@@ -382,7 +518,7 @@ async function acceptCandidate() {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges};
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
-    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis;
+    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -396,7 +532,7 @@ async function undoAdoption() {
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -417,13 +553,14 @@ byId('repair').addEventListener('click', () => { void repair(); });
 byId('preview-pick').addEventListener('click', () => {
   const raw = byId('pick-treadles').value.trim();
   const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
-  if (tokens.some(token => !/^[0-9]+$/u.test(token))) { say('踏板须用逗号分隔的正整数编号。', true); return; }
+  if (tokens.some(token => !/^[0-9]+$/u.test(token))) { say('编号须用逗号分隔的正整数。', true); return; }
   void repair({row: state.row, picks: tokens.map(Number)});
 });
 byId('lock-pick').addEventListener('click', () => {
   if (state.busy || !repairable()) return;
   if (state.lockedPicks.has(state.row)) state.lockedPicks.delete(state.row);
   else state.lockedPicks.add(state.row);
+  state.editRevision += 1;
   state.candidate = null; state.preview = false; invalidateRaster(); render();
   say('保护梭已更新；旧候选已清除，当前 WIF 未改。');
 });
@@ -431,7 +568,7 @@ byId('accept-candidate').addEventListener('click', acceptCandidate);
 byId('undo-adoption').addEventListener('click', undoAdoption);
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
-byId('download-project').addEventListener('click', () => {
+function downloadProject() {
   if (!state.model || state.busy) return;
   try {
     const project = createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
@@ -439,7 +576,21 @@ byId('download-project').addEventListener('click', () => {
     const text = JSON.stringify(project, null, 2) + String.fromCharCode(10);
     if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 3 MiB，请分开下载两份 WIF。');
     download(text, 'application/json;charset=utf-8', '-project.json');
+    state.exportedRevision = state.editRevision; renderReplacement();
+    say('已发起当前工程下载；请确认文件已落盘。未采用候选与撤销记录不在工程中。');
   } catch (error) { say(error.message, true); }
+}
+byId('download-project').addEventListener('click', downloadProject);
+byId('replace-save').addEventListener('click', downloadProject);
+byId('replace-cancel').addEventListener('click', () => {
+  state.pending = null; renderReplacement(); controls();
+  say('已取消打开新文件；当前稿、原稿、保护梭和上次采用的撤销仍保留。');
+});
+byId('replace-confirm').addEventListener('click', () => {
+  if (!state.pending || state.busy) return;
+  const {result, source, name, settings} = state.pending;
+  commit(result, source, name, settings);
+  say('已按你的选择打开新文件。' + assessment(state.analysis));
 });
 for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; state.selectedViolation = -1; invalidateRaster(); render(); });
 for (const [id, face] of [['face-front', false], ['face-back', true]]) byId(id).addEventListener('click', () => { state.face = face; invalidateRaster(); render(); });
@@ -456,9 +607,30 @@ for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(
   state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
   if (state.start > state.end) { if (id === 'start-pick') state.end = state.start; else state.start = state.end; }
   state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; invalidateRaster(); render();
+  state.editRevision += 1;
   say(state.analysis.limit !== state.limit ? '上限已更改；图上仍为上次 F=' + state.analysis.limit + ' 的诊断，请点击“分析全稿”更新。' : '修补范围或预算已更新，旧候选已清除。当前 WIF 未改。');
 });
 byId('canvas-scale').addEventListener('change', scheduleDraw);
+byId('detail-size').addEventListener('change', () => { state.detailSize = Number(byId('detail-size').value); state.detailWindow = null; scheduleDraw(); });
+byId('detail-overlays').addEventListener('change', () => { state.overlays = byId('detail-overlays').checked; invalidateRaster(); render(); });
+byId('detail-center').addEventListener('click', () => { state.detailWindow = null; scheduleDraw(); });
+byId('detail-locate').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!state.model || state.busy || !event.currentTarget.reportValidity()) return;
+  const row = Number(byId('detail-row').value) - 1; const column = Number(byId('detail-column').value) - 1;
+  if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row >= state.model.rows || column >= state.model.columns) return;
+  state.row = row; state.column = column; state.detailWindow = null; state.selectedViolation = -1; render();
+  byId('detail-current').focus();
+});
+for (const id of ['detail-current', 'detail-candidate']) byId(id).addEventListener('click', event => {
+  const fit = state.detailFits.get(id);
+  if (!state.model || !fit || state.busy) return;
+  const bounds = event.currentTarget.getBoundingClientRect();
+  const horizontal = event.clientX - bounds.left - fit.left; const vertical = event.clientY - bounds.top - fit.top;
+  if (horizontal < 0 || vertical < 0 || horizontal >= fit.width || vertical >= fit.height) return;
+  state.row = fit.row + Math.floor(vertical / fit.scale); state.column = fit.column + Math.floor(horizontal / fit.scale);
+  state.preview = id === 'detail-candidate'; state.selectedViolation = -1; render();
+});
 byId('full-grid').addEventListener('click', (event) => {
   if (!state.model || !state.fit) return;
   const bounds = event.currentTarget.getBoundingClientRect(); const horizontal = event.clientX - bounds.left; const vertical = event.clientY - bounds.top;
@@ -473,23 +645,25 @@ byId('line-grid').addEventListener('click', (event) => {
   if (state.axis === 'weft') state.column = state.local.start + offset; else state.row = state.local.start + offset;
   state.selectedViolation = -1; render();
 });
-for (const id of ['full-grid', 'line-grid']) byId(id).addEventListener('keydown', (event) => {
+for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate']) byId(id).addEventListener('keydown', (event) => {
   if (!state.model || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
+  const distance = event.shiftKey ? 8 : 1;
   if (id === 'line-grid') {
     const key = state.axis === 'weft' ? 'column' : 'row'; const length = state.axis === 'weft' ? state.model.columns : state.model.rows;
     state[key] = event.key === 'Home' ? 0 : event.key === 'End' ? length - 1 : Math.max(0, Math.min(length - 1, state[key] + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1)));
   } else {
-    if (event.key === 'ArrowLeft') state.column = Math.max(0, state.column - 1);
-    if (event.key === 'ArrowRight') state.column = Math.min(state.model.columns - 1, state.column + 1);
-    if (event.key === 'ArrowUp') state.row = Math.max(0, state.row - 1);
-    if (event.key === 'ArrowDown') state.row = Math.min(state.model.rows - 1, state.row + 1);
+    if (event.key === 'ArrowLeft') state.column = Math.max(0, state.column - distance);
+    if (event.key === 'ArrowRight') state.column = Math.min(state.model.columns - 1, state.column + distance);
+    if (event.key === 'ArrowUp') state.row = Math.max(0, state.row - distance);
+    if (event.key === 'ArrowDown') state.row = Math.min(state.model.rows - 1, state.row + distance);
     if (event.key === 'Home') state.column = 0;
     if (event.key === 'End') state.column = state.model.columns - 1;
   }
   state.selectedViolation = -1; render();
 });
-if (typeof ResizeObserver === 'function') { const observer = new ResizeObserver(scheduleDraw); observer.observe(byId('full-grid')); observer.observe(byId('line-grid')); }
+if (typeof ResizeObserver === 'function') { const observer = new ResizeObserver(scheduleDraw); for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate']) observer.observe(byId(id)); }
 window.addEventListener('resize', scheduleDraw);
+window.addEventListener('beforeunload', event => { if (hasUnexportedWork()) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('pagehide', () => { state.operation += 1; stopWorker(); if (drawFrame !== null) cancelAnimationFrame(drawFrame); });
 render();

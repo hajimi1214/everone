@@ -183,26 +183,31 @@ function matchingPicks(left, right) {
     && pick.every((treadle, index) => treadle === right[row][index]));
 }
 
-export function replaceTreadling(text, picks) {
+function replaceActions(text, picks, kind) {
   const { parsed, lines, sections } = readWhole(text);
-  if (parsed.liftplan !== null) invalid('存在已启用的 [LIFTPLAN]；拒绝单独替换 [TREADLING] 以免双表示冲突。');
-  if (parsed.treadling === null || parsed.tieup === null) invalid('仅支持原文件已启用 [TIEUP]+[TREADLING] 的替换。');
+  const lifting = kind === 'LIFTPLAN';
+  if (!lifting && parsed.liftplan !== null) invalid('存在已启用的 [LIFTPLAN]；拒绝单独替换 [TREADLING] 以免双表示冲突。');
+  if (lifting && parsed.mode !== 'liftplan') invalid('仅支持单一 [LIFTPLAN] 的提综替换，不改写双表示。');
+  if (!lifting && (parsed.treadling === null || parsed.tieup === null)) invalid('仅支持原文件已启用 [TIEUP]+[TREADLING] 的替换。');
+  const original = lifting ? parsed.liftplan : parsed.treadling;
+  const maximum = lifting ? parsed.shafts : parsed.treadles;
+  const label = lifting ? '综片' : '踏板';
   const normalized = denseArray(picks, parsed.rows, 'picks').map((pick, row) => {
-    if (!Array.isArray(pick) || pick.length > parsed.treadles) invalid('第 ' + (row + 1) + ' 梭须为有限踏板数组。');
+    if (!Array.isArray(pick) || pick.length > maximum) invalid('第 ' + (row + 1) + ' 梭须为有限' + label + '数组。');
     const entries = denseArray(pick, pick.length, '第 ' + (row + 1) + ' 梭');
-    if (entries.some(treadle => !Number.isSafeInteger(treadle) || treadle < 1 || treadle > parsed.treadles)) {
-      throw new RangeError('踏板编号须为 1–' + parsed.treadles + '；空动作请使用 []。');
+    if (entries.some(number => !Number.isSafeInteger(number) || number < 1 || number > maximum)) {
+      throw new RangeError(label + '编号须为 1–' + maximum + '；空动作请使用 []。');
     }
-    if (new Set(entries).size !== entries.length) invalid('同一梭不能重复选择同一踏板。');
+    if (new Set(entries).size !== entries.length) invalid('同一梭不能重复选择同一' + label + '。');
     return entries;
   });
-  if (matchingPicks(normalized, parsed.treadling)) return text;
-  const section = sections.get('TREADLING');
+  if (matchingPicks(normalized, original)) return text;
+  const section = sections.get(kind);
   const edits = [];
   const missing = [];
   const newline = lines[section.header].newline || lines.find(line => line.newline)?.newline || '\n';
   for (const [row, pick] of normalized.entries()) {
-    if (matchingPicks([pick], [parsed.treadling[row]])) continue;
+    if (matchingPicks([pick], [original[row]])) continue;
     const entry = section.entries.get(String(row + 1));
     const literal = pick.length ? pick.join(',') : '0';
     if (!entry) {
@@ -231,8 +236,12 @@ export function replaceTreadling(text, picks) {
   }
   const confirmed = parseWholeWif(output);
   const expectedCells = weaveCells(parsed.threading,
-    normalized.map(pick => [...new Set(pick.flatMap(treadle => parsed.tieup[treadle - 1]))]), parsed.risingShed);
-  if (confirmed.treadling === null || !matchingPicks(confirmed.treadling, normalized)
-    || confirmed.cells.some((cell, index) => cell !== expectedCells[index])) invalid('踏法替换未通过完整重解析确认。');
+    lifting ? normalized : normalized.map(pick => [...new Set(pick.flatMap(treadle => parsed.tieup[treadle - 1]))]), parsed.risingShed);
+  const actions = lifting ? confirmed.liftplan : confirmed.treadling;
+  if (actions === null || !matchingPicks(actions, normalized)
+    || confirmed.cells.some((cell, index) => cell !== expectedCells[index])) invalid('逐梭替换未通过完整重解析确认。');
   return output;
 }
+
+export function replaceTreadling(text, picks) { return replaceActions(text, picks, 'TREADLING'); }
+export function replaceLiftplan(text, picks) { return replaceActions(text, picks, 'LIFTPLAN'); }

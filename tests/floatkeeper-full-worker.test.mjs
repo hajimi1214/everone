@@ -51,3 +51,26 @@ test('invalid manual inputs and unknown operations do not return an adoptable ca
   }
   assert.match(send({type: 'unknown'}).error, /未知/);
 });
+
+test('liftplan-only previews preserve the native mode, source sections and sinking-shed meaning', () => {
+  const liftSource = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+    'THREADING=yes', 'LIFTPLAN=yes', 'NOTES=yes', '[WEAVING]', 'Shafts=12', 'Treadles=0', 'Rising Shed=no',
+    '[WARP]', 'Threads=4', '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '2=12', '3=1', '4=12',
+    '[LIFTPLAN]', '1=1', '2=12', '3=1', '4=12', '[NOTES]', '1=retain native liftplan', ''].join('\n');
+  const result = send({type: 'edit', source: liftSource, row: 1, picks: [1, 12]});
+  assert.equal(result.error, undefined);
+  assert.equal(result.candidate.model.mode, 'liftplan');
+  assert.equal(result.candidate.model.treadling, null);
+  assert.deepEqual(result.candidate.model.cells.slice(4, 8), [0, 0, 0, 0]);
+  assert.equal(result.candidate.source, liftSource.replace('2=12\n3=1\n4=12\n[NOTES]', '2=1,12\n3=1\n4=12\n[NOTES]'));
+  assert.deepEqual(result.model.liftplan[1], [12]);
+  assert.match(send({type: 'edit', source: liftSource, row: 1, picks: [1], lockedPicks: [1]}).error, /已保护/u);
+  const blank = send({type: 'edit', source: liftSource, row: 1, picks: []});
+  assert.equal(blank.error, undefined);
+  assert.deepEqual(blank.candidate.model.liftplan[1], []);
+  assert.deepEqual(blank.candidate.model.cells.slice(4, 8), [1, 1, 1, 1]);
+  const automatic = send({type: 'repair', source: result.candidate.source, maxChanges: 2, lockedPicks: [0, 1, 2, 3]});
+  assert.equal(automatic.error, undefined);
+  assert.deepEqual(automatic.candidate.changes, []);
+  assert.equal(automatic.candidate.source, result.candidate.source);
+});

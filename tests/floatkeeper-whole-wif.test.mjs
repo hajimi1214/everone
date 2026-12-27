@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parseWholeWif, replaceTreadling, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTreadling, replaceLiftplan, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
 
 const threading = [1, 2, 3, 4, 1, 2];
 const tieup = [[1, 3], [2, 4], []];
@@ -117,6 +117,34 @@ test('inserts missing sparse TREADLING rows but leaves unrelated sparse data int
   assert.deepEqual(parseWholeWif(output).treadling, picks);
   assert.match(output, /4=2/u);
   assert.match(output, /5=3/u);
+});
+
+test('native liftplan edits preserve source numbering, comments, line endings and all unrelated bytes', () => {
+  for (const risingShed of [true, false]) {
+    const source = makeWif({mode: 'liftplan', risingShed, ending: '\r\n'})
+      .replace('Shafts=4', 'Shafts=12').replace('1=1,3\r\n', '1=1,3 ; source comment\r\n');
+    const original = parseWholeWif(source);
+    const picks = original.liftplan.map(pick => [...pick]); picks[0] = [2, 12]; picks[1] = [];
+    const output = replaceLiftplan(source, picks);
+    const parsed = parseWholeWif(output);
+    assert.deepEqual(parsed.liftplan, picks);
+    assert.equal(parsed.mode, 'liftplan'); assert.equal(parsed.treadling, null);
+    assert.equal(output, source.replace('1=1,3 ; source comment', '1=2,12 ; source comment').replace('2=2,4', '2=0'));
+    assert.deepEqual(parsed.cells, picks.flatMap(pick => original.threading.map(shaft => Number(pick.includes(shaft) === risingShed))));
+    assert.equal(replaceLiftplan(source, original.liftplan), source);
+    assert.throws(() => replaceLiftplan(source, [[13], ...picks.slice(1)]), /1–12/u);
+  }
+  assert.throws(() => replaceLiftplan(makeWif({mode: 'both'}), liftplan), /双表示/u);
+  assert.throws(() => replaceLiftplan(makeWif(), liftplan), /LIFTPLAN/u);
+});
+
+test('liftplan replacement inserts sparse empty-action rows without altering source metadata', () => {
+  const source = makeWif({mode: 'liftplan'}).replace('4=0\n5=0\n', '5=0\n');
+  const picks = parseWholeWif(source).liftplan; picks[3] = [4];
+  const output = replaceLiftplan(source, picks);
+  assert.deepEqual(parseWholeWif(output).liftplan, picks);
+  assert.match(output, /4=4/u);
+  assert.equal(output.replace('5=0\n4=4\n[COLOR TABLE]', '5=0\n[COLOR TABLE]'), source);
 });
 
 test('accepts the complete 512 by 512 boundary and rejects larger WIF dimensions', () => {
