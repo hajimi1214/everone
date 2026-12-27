@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="100mm" viewBox="0 0 200 100">
+  <title>合缝 / 两片十进制毫米纸样</title>
+  <desc>两片第 0 边均长 80.5 mm。轮廓按路径中心线读取，描边宽度不是材料边距或切缝宽度。这是合成几何样本，不是实体装配验证。</desc>
+  <g fill="none" stroke="#384c43" stroke-width="0.25">
+    <g transform="translate(9.125 12.375)">
+      <polygon id="first-piece" points="0.125,0.125 80.625,0.125 80.625,32.625 58.625,32.625 58.625,6.625 49.125,6.625 49.125,32.625 0.125,32.625" />
+    </g>
+    <g transform="translate(108.75 16.25)">
+      <path id="second-piece" d="M 80.5 0 h -80.5 v 28.5 h 19.25 v -22 h 9.5 v 22 H 80.5 Z" />
+    </g>
+  </g>
+</svg>

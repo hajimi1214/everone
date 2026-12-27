@@ -1,6 +1,7 @@
 import {continuousLayout} from './continuous.mjs';
 
 const EPS = 1e-8;
+const COORDINATE_SCALE = 1000;
 
 export const SAMPLE = {
   format: 'everone-matchseam', version: 2,
@@ -25,6 +26,14 @@ function whole(value, minimum, maximum, label) {
   return value;
 }
 
+function gridCoordinate(value, label) {
+  if (!Number.isFinite(value) || value < 0 || value > 190
+    || Math.round(value * COORDINATE_SCALE) / COORDINATE_SCALE !== value) {
+    fail(`${label}须为 0–190 mm，最多三位小数。`);
+  }
+  return Math.round(value * COORDINATE_SCALE);
+}
+
 function setting(value, minimum, maximum, label) {
   if (!Number.isFinite(value) || value < minimum || value > maximum || Math.round(value * 10) / 10 !== value) {
     fail(`${label}须为 ${minimum}–${maximum} mm，最多一位小数。`);
@@ -41,7 +50,7 @@ function intersects([start, end], [otherStart, otherEnd]) {
   const second = turn(start, end, otherEnd);
   const third = turn(otherStart, otherEnd, start);
   const fourth = turn(otherStart, otherEnd, end);
-  return (first * second < 0 && third * fourth < 0)
+  return (Math.sign(first) * Math.sign(second) < 0 && Math.sign(third) * Math.sign(fourth) < 0)
     || (first === 0 && hasPoint(start, end, otherStart)) || (second === 0 && hasPoint(start, end, otherEnd))
     || (third === 0 && hasPoint(otherStart, otherEnd, start)) || (fourth === 0 && hasPoint(otherStart, otherEnd, end));
 }
@@ -51,7 +60,7 @@ function validatePiece(piece, index) {
   if (!piece || !Array.isArray(piece.points) || piece.points.length < 3 || piece.points.length > 20) fail(`${name} 片须有 3–20 个顶点。`);
   const points = Array.from(piece.points, point => {
     if (!Array.isArray(point) || point.length !== 2) fail(`${name} 片的顶点须为 [x,y]。`);
-    return [whole(point[0], 0, 190, '横坐标'), whole(point[1], 0, 190, '纵坐标')];
+    return [gridCoordinate(point[0], '横坐标'), gridCoordinate(point[1], '纵坐标')];
   });
   if (new Set(points.map(point => point.join(','))).size !== points.length) fail(`${name} 片有重复顶点。`);
   const edges = edgesOf(points);
@@ -64,7 +73,8 @@ function validatePiece(piece, index) {
     }
   }
   if (!edges.reduce((area, [start, end]) => area + cross(start, end), 0)) fail(`${name} 片的内部面积为零。`);
-  return {edge: whole(piece.edge, 0, points.length - 1, '缝边序号'), points};
+  return {edge: whole(piece.edge, 0, points.length - 1, '缝边序号'),
+    points: points.map(point => point.map(coordinate => coordinate / COORDINATE_SCALE))};
 }
 
 export function validateProject(project) {
@@ -104,12 +114,16 @@ function contains(point, edges) {
 export function seamFrame(piece) {
   const edges = edgesOf(piece.points);
   const [start, end] = edges[piece.edge];
-  const direction = delta(start, end);
-  const lengthSquared = square(direction);
+  const gridPoints = piece.points.map(point => point.map(coordinate => gridCoordinate(coordinate, '轮廓坐标')));
+  const gridEdges = edgesOf(gridPoints);
+  const gridDirection = delta(...gridEdges[piece.edge]);
+  const gridLengthSquared = square(gridDirection);
+  const direction = gridDirection.map(coordinate => coordinate / COORDINATE_SCALE);
+  const lengthSquared = gridLengthSquared / COORDINATE_SCALE ** 2;
   const length = Math.sqrt(lengthSquared);
-  const winding = Math.sign(edges.reduce((area, [from, to]) => area + cross(from, to), 0));
+  const winding = Math.sign(gridEdges.reduce((area, [from, to]) => area + cross(from, to), 0));
   const normal = [-direction[1] * winding / length, direction[0] * winding / length];
-  return {edges, start, end, direction, length, lengthSquared, normal};
+  return {edges, start, end, direction, length, lengthSquared, gridLengthSquared, normal};
 }
 
 export function inspect(frame, fraction, offset, clearance) {
@@ -157,7 +171,7 @@ export function analyzeProject(input) {
   const project = validateProject(input);
   const frames = project.pieces.map(seamFrame);
   const lengths = frames.map(frame => frame.length);
-  if (frames[0].lengthSquared !== frames[1].lengthSquared) return {project, frames, lengths, status: 'mismatch', sites: [], marks: []};
+  if (frames[0].gridLengthSquared !== frames[1].gridLengthSquared) return {project, frames, lengths, status: 'mismatch', sites: [], marks: []};
   const {offset, clearance, divisions, reverse, count} = project;
   const sites = Array.from({length: divisions - 1}, (_, index) => {
     const tick = index + 1;

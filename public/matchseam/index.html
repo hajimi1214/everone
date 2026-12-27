@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#eee7d8" />
   <meta name="color-scheme" content="light" />
-  <meta name="description" content="为两片不同轮廓寻找一行共同的孔中心。在等长配缝边上，同时检查两片边距，并在有限格位中缩小最大间距。" />
+  <meta name="description" content="带入两片 SVG 直线轮廓，保留毫米尺寸，在等长配缝边上同时留足边距，以格点或连续区间寻找共同孔中心。" />
   <title>合缝 / Matchseam — 两片纸，一行共同的落点</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="module" src="./app.mjs"></script>
@@ -39,6 +39,19 @@
             <span class="unit-note">尺寸单位 / mm</span>
           </div>
           <p id="edge-help" class="interaction-note">点选轮廓上的配缝边；也可用 Tab 聚焦各边，按 Enter 或空格选择。</p>
+          <details class="svg-import">
+            <summary>带入自己的 SVG 轮廓 <span lang="en">/ REAL-SIZE INPUT</span></summary>
+            <p class="field-help" id="svg-help">只读两个闭合直线轮廓：polygon 或单条 M/L/H/V/Z 路径，可有平移、缩放或矩阵变换。根节点须有毫米宽高和等比例 viewBox；单片最多 20 点、宽高不超过 190 mm，换算后须落在 0.001 mm 坐标格。不支持曲线、孔洞、文字、CSS、裁切或引用；不猜测、拉伸或取整。</p>
+            <label class="file-field" for="open-svg">选择本机 SVG<input id="open-svg" type="file" accept="image/svg+xml,.svg" aria-describedby="svg-help" /></label>
+            <a href="./two-pieces.svg" download="matchseam-two-pieces.svg" class="field-help">下载受支持的双片 SVG 样例 ↗</a>
+            <p id="svg-status" class="field-help" role="status" aria-live="polite">读取只在本机进行。先看转换结果，再决定是否替换当前两片。</p>
+            <div id="svg-preview" hidden>
+              <svg id="svg-preview-board" viewBox="0 0 200 60" role="img" aria-label="待采用的两片 SVG 毫米轮廓，统一比例预览"></svg>
+              <p id="svg-dimensions" class="field-help"></p>
+              <p class="field-help">每片只平移到自己的原点，保留轮廓与毫米尺寸；忽略填色和描边宽度，只取路径中心线。采用后请重新选配缝边及对应方向。只替换轮廓，不改当前边距、孔数和计算模式。</p>
+              <div class="import-actions"><button id="adopt-svg" type="button">采用这两片轮廓</button><button id="cancel-svg" type="button">丢弃预览</button></div>
+            </div>
+          </details>
 
           <div class="pieces">
             <figure class="piece-card piece-card-a">
@@ -153,7 +166,7 @@
           <p id="project-help" class="field-help">JSON 文件只在本机读取。完整校验通过后才替换当前工程。</p>
           <fieldset class="contour-editor">
             <legend>直接编辑两片的轮廓点</legend>
-            <p id="points-help" class="field-help">每行一个 x,y；整数毫米，顺着轮廓绕一圈。点位校验和重算完成后再同时替换。</p>
+            <p id="points-help" class="field-help">每行一个 x,y；毫米，最多三位小数，顺着轮廓绕一圈。点位校验和重算完成后再同时替换。</p>
             <label for="points-a">第一片 / A</label><textarea id="points-a" rows="6" spellcheck="false" autocomplete="off" aria-describedby="points-help"></textarea>
             <label for="points-b">第二片 / B</label><textarea id="points-b" rows="6" spellcheck="false" autocomplete="off" aria-describedby="points-help"></textarea>
             <button id="apply-points" type="button">应用两片的新轮廓</button>
@@ -163,7 +176,7 @@
             <p>保存两片轮廓、所选边、对应方向、内退距离、最小边距、等分数和孔数。重新打开时按这些输入重算，不采用文件里的旧答案。</p>
             <dl id="project-schema" class="schema">
               <div><dt>格式</dt><dd><code>everone-matchseam</code> · v2，旧 v1 按格点模式打开</dd></div>
-              <div><dt>轮廓</dt><dd>两片简单多边形，各 3–20 个顶点；整数坐标为 0–190 mm。</dd></div>
+              <div><dt>轮廓</dt><dd>两片简单多边形，各 3–20 个顶点；坐标为 0–190 mm，最多三位小数。</dd></div>
               <div><dt>选边</dt><dd>每片一个从 0 开始的边序号；配对边须等长。</dd></div>
             </dl>
           </details>

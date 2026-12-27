@@ -1,5 +1,6 @@
 import {analyzeProject, SAMPLE} from './engine.mjs';
 import {makeSheet} from './sheet.mjs';
+import {parseSvgPieces, MAX_SVG_BYTES} from './svg-import.mjs';
 
 const $ = id => document.getElementById(id);
 const fields = ['offset', 'clearance', 'divisions', 'count', 'minimumSpacing'];
@@ -7,6 +8,8 @@ const names = ['A', 'B'];
 let solved = analyzeProject(SAMPLE);
 let revision = 0;
 let invalidDraft = false;
+let pendingSvg = null;
+let svgRevision = 0;
 
 function svg(tag, attributes = {}, content) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -188,7 +191,7 @@ $('apply-points').addEventListener('click', () => {
         const pair = row.trim().split(/[,，\s]+/u);
         if (pair.length !== 2 || pair.some(value => value === '')) throw new RangeError(names[side] + ' 片第 ' + (index + 1) + ' 行须写作 x,y。');
         const point = pair.map(Number);
-        if (point.some(value => !Number.isInteger(value))) throw new RangeError(names[side] + ' 片第 ' + (index + 1) + ' 行不是两个整数。');
+        if (point.some(value => !Number.isFinite(value))) throw new RangeError(names[side] + ' 片第 ' + (index + 1) + ' 行不是两个有效数值。');
         return point;
       });
       return {...solved.project.pieces[side], points};
@@ -219,6 +222,63 @@ $('open-project').addEventListener('change', async event => {
     $('status').textContent = '已打开项目并用轮廓重算，未采用文件里的旧答案。';
   } catch (error) {
     if (reading === revision) $('status').textContent = '未替换项目：' + error.message;
+  }
+});
+
+function clearSvgPreview(message) {
+  svgRevision += 1;
+  pendingSvg = null;
+  $('svg-preview').hidden = true;
+  $('svg-preview-board').replaceChildren();
+  $('svg-status').textContent = message;
+}
+
+$('open-svg').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  clearSvgPreview('正在校验 SVG 的毫米尺寸与两片完整轮廓。');
+  const reading = svgRevision;
+  try {
+    if (file.size > MAX_SVG_BYTES) throw new RangeError('SVG 超过允许的文件大小。');
+    const parsed = parseSvgPieces(await file.text());
+    if (reading !== svgRevision) return;
+    pendingSvg = parsed.pieces;
+    const sizes = pendingSvg.map(piece => [0, 1].map(axis => Math.max(...piece.points.map(point => point[axis]))));
+    const gap = 12;
+    const height = Math.max(...sizes.map(size => size[1]));
+    const board = $('svg-preview-board');
+    board.setAttribute('viewBox', [-4, -4, sizes[0][0] + sizes[1][0] + gap + 8, height + 8].join(' '));
+    pendingSvg.forEach((piece, index) => {
+      board.append(svg('polygon', {class: 'outline', points: piece.points.map(point => point.join(',')).join(' '),
+        transform: 'translate(' + (index ? sizes[0][0] + gap : 0) + ' 0)'}));
+    });
+    const dimension = value => new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 3}).format(value) + ' mm';
+    $('svg-dimensions').textContent = sizes.map((size, index) => names[index] + '：' + size.map(dimension).join(' × ') + '，' + pendingSvg[index].points.length + ' 个顶点').join('；');
+    $('svg-preview').hidden = false;
+    $('svg-status').textContent = '完整校验通过；图为统一比例预览，当前工程尚未替换。';
+  } catch (error) {
+    if (reading === svgRevision) clearSvgPreview('未替换任何轮廓：' + error.message);
+  }
+});
+
+$('cancel-svg').addEventListener('click', () => clearSvgPreview('已丢弃待采用轮廓，当前工程未改变。'));
+$('adopt-svg').addEventListener('click', () => {
+  if (!pendingSvg) return;
+  if (invalidDraft) {
+    $('svg-status').textContent = '请先修正当前参数；未替换任何轮廓。';
+    return;
+  }
+  try {
+    const next = analyzeProject({...solved.project, pieces: pendingSvg});
+    revision += 1;
+    solved = next;
+    syncFields();
+    render();
+    clearSvgPreview('已采用两片毫米轮廓，其他参数保持不变。');
+    $('status').textContent = '已带入 SVG 轮廓。请核对两片配缝边与 X/Y 对端；未自动寻找或拉伸边。';
+  } catch (error) {
+    $('svg-status').textContent = '未替换任何轮廓：' + error.message;
   }
 });
 

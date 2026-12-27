@@ -260,10 +260,17 @@ code { font-family: var(--mono); font-size: .67rem; }
   .board-key i { forced-color-adjust: none; }
 }
 
+.svg-import { margin-block: 1rem; padding: .8rem; border: 1px solid var(--rule); background: var(--paper); }
+.svg-import summary { cursor: pointer; font-size: .83rem; font-weight: 600; }
+.svg-import summary span { color: var(--muted); font: .65rem var(--mono); }
+#svg-preview-board { display: block; width: 100%; max-height: 240px; margin-top: 1rem; overflow: visible; }
+#svg-preview-board .outline { stroke-width: .4; vector-effect: non-scaling-stroke; }
+.import-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+
 @media print {
   body { background: #fff; }
   .workshop { width: 100%; }
-  .masthead, .settings-sheet, .handoff-sheet, .footer, .skip-link { display: none; }
+  .masthead, .settings-sheet, .handoff-sheet, .footer, .skip-link, .svg-import { display: none; }
   .introduction { grid-template-columns: 1fr; padding-block: 15px; }
   .intro-note { display: none; }
   .opening { font-size: 1rem; }
