@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="在本机检查完整 WIF 组织稿、定位超长浮线，在保留穿综和系综的前提下预览踏法修补。" />
+  <title>补纬 · 全稿 WIF 工作台 | EVERDAY Lab</title>
+  <link rel="stylesheet" href="./full-ui.css" />
+  <script type="module" src="./full-ui.mjs"></script>
+</head>
+<body>
+  <header class="site-bar">
+    <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>EVERDAY <span>LAB</span></a>
+    <nav aria-label="工作台导航"><a href="#draft-workbench">全稿工作台</a><a href="./index.html">旧模式 · 小周期 ↗</a></nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">FLOATKEEPER / FULL-DRAFT WORKBENCH</p><h1 id="page-title">补纬<span>全稿工作台</span></h1><p class="lede">在完整组织稿中找到超长浮线，再决定哪几梭可以改。穿综、系综和其他来源章节不动；先看对照，再采用。</p></div>
+      <div class="intro-meta"><span><i></i> 文件仅在本机处理</span><span>WIF ≤ 512 KiB</span><span>不截断、不提取周期</span></div>
+    </section>
+    <section class="file-band" aria-labelledby="input-title">
+      <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF，或重新打开本工作台保存的工程 JSON。</p></div>
+      <div class="file-actions"><label for="source-file" class="button primary">打开 WIF 或工程</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,application/json,text/plain" aria-label="打开本机 WIF 或工程 JSON" /><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button></div>
+      <p class="source-link">没有稿件？可从 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a> 自行取得来源 WIF，再选择本机文件。本页不捆绑、不自动获取样例。</p>
+    </section>
+    <p id="task-status" class="task-status" role="status" aria-live="polite">打开一个文件即可开始。</p>
+
+    <section id="draft-workbench" class="workbench" aria-label="全稿工作台">
+      <article class="panel draft-panel">
+        <div class="panel-heading"><div><p class="eyebrow">02 / 全稿</p><h2>组织概览</h2></div><label class="density">显示密度 <select id="canvas-scale" aria-label="画布显示密度"><option value="2">自动 · 最高 2×</option><option value="1">1×</option></select></label></div>
+        <div class="view-controls" aria-label="组织视图">
+          <div class="segmented" role="group" aria-label="稿件版本"><button id="view-current" type="button" aria-pressed="true" disabled>当前稿</button><button id="view-candidate" type="button" aria-pressed="false" disabled>候选</button></div>
+          <div class="segmented" role="group" aria-label="织物正反面"><button id="face-front" type="button" aria-pressed="true" disabled>正面</button><button id="face-back" type="button" aria-pressed="false" disabled>背面</button></div>
+        </div>
+        <div class="canvas-frame"><canvas id="full-grid" tabindex="0" aria-label="完整组织图" aria-describedby="grid-help"></canvas><div id="grid-empty" class="grid-empty"><span class="empty-mark" aria-hidden="true"></span><p>将一份 WIF 放上工作台</p><small>全稿载入后，点选任意交点开始定位。</small></div></div>
+        <div class="legend" aria-label="图例"><span><i class="warp"></i>当前面经线在上</span><span><i class="weft"></i>当前面纬线在上</span><span><i class="violation"></i>超长段</span><span id="change-legend" hidden><i class="change"></i>候选改格</span></div>
+        <p id="grid-help" class="muted">点选画布，或聚焦后用方向键移动交点。显示格是二值拓扑，不是织物比例；行列从文件的第 1 梭／第 1 根经线开始。</p>
+        <dl class="summary" aria-label="当前视图诊断"><div><dt>经向最长</dt><dd id="longest-warp">—</dd></div><div><dt>纬向最长</dt><dd id="longest-weft">—</dd></div><div><dt>超长段</dt><dd id="violation-count">—</dd></div><div><dt>涉及交点</dt><dd id="violating-cells">—</dd></div></dl>
+      </article>
+
+      <aside class="panel inspection" aria-labelledby="inspect-title">
+        <div class="panel-heading"><div><p class="eyebrow">03 / 定位</p><h2 id="inspect-title">读一条线</h2></div></div>
+        <div class="segmented axis-control" role="group" aria-label="检查方向"><button id="axis-weft" type="button" aria-pressed="true" disabled>纬向 · 行</button><button id="axis-warp" type="button" aria-pressed="false" disabled>经向 · 列</button></div>
+        <label class="slider-label" for="line-number"><span id="line-label">纬梭</span><output id="line-readout" for="line-number">—</output></label><input id="line-number" type="range" min="1" max="1" value="1" disabled />
+        <label for="bad-line" class="stack-label">跳到有超长段的线<select id="bad-line" disabled><option value="">暂无诊断</option></select></label>
+        <p id="selection-readout" class="selection-readout" aria-live="polite">未选择交点</p>
+        <canvas class="line-grid" id="line-grid" tabindex="0" aria-label="选中行或列的局部组织" aria-describedby="local-readout"></canvas>
+        <p id="local-readout" class="muted">局部格带跟随选中交点；可点选，也可用方向键沿当前线移动。</p>
+        <h3>超长段 <span id="line-count"></span></h3>
+        <p id="line-empty" class="muted">打开 WIF 查看起点及长度。</p>
+        <ul id="line-violations" class="violation-list" aria-label="选中线的超长段"></ul>
+        <div class="inspect-actions"><button id="previous-violation" class="button ghost" type="button" disabled>← 上一段</button><button id="next-violation" class="button ghost" type="button" disabled>下一段 →</button></div>
+      </aside>
+    </section>
+
+    <section class="panel repair-panel" aria-labelledby="repair-title">
+      <div class="panel-heading"><div><p class="eyebrow">04 / 修补</p><h2 id="repair-title">限定能动的梭</h2></div><span class="plain-badge">完整稿 · 非周期</span></div>
+      <div class="repair-settings">
+        <div><label class="slider-label" for="float-limit">允许的最大浮长 <output id="limit-readout" for="float-limit">3 格</output></label><input id="float-limit" type="range" min="1" max="8" value="3" disabled /></div>
+        <div><label class="slider-label" for="start-pick">首梭 <output id="start-readout" for="start-pick">1</output></label><input id="start-pick" type="range" min="1" max="1" value="1" disabled /></div>
+        <div><label class="slider-label" for="end-pick">末梭 <output id="end-readout" for="end-pick">1</output></label><input id="end-pick" type="range" min="1" max="1" value="1" disabled /></div>
+        <div><label class="slider-label" for="max-changes">最多改梭 <output id="changes-readout" for="max-changes">8</output></label><input id="max-changes" type="range" min="0" max="8" value="8" disabled /></div>
+      </div>
+      <div class="repair-actions"><button id="analyze" class="button secondary" type="button" disabled>分析全稿</button><button id="repair" class="button primary" type="button" disabled>找踏法候选</button><p id="repair-eligibility" class="muted">载入后，可诊断全稿与选择候选范围。</p></div>
+      <section id="candidate-panel" class="candidate-panel" aria-labelledby="candidate-title" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">CURRENT → CANDIDATE</p><h3 id="candidate-title">候选对照</h3></div><button id="accept-candidate" class="button primary" type="button" disabled>采用候选为当前稿</button></div>
+        <p id="candidate-summary"></p><p id="candidate-details" class="muted"></p>
+        <div class="change-table"><table><thead><tr><th scope="col">梭号</th><th scope="col">当前踏板</th><th scope="col">候选踏板</th><th scope="col">该步改格</th></tr></thead><tbody id="candidate-changes"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="panel export-panel" aria-labelledby="export-title">
+      <div><p class="eyebrow">05 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">原稿下载保留最初打开的内容。工程 JSON 保存当前采用稿与设置，不保存未采用候选；打开工程时会重新分析。没有上传或自动保存。</p></div>
+      <div class="export-actions"><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载已采用 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
+    </section>
+
+    <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补限具有常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code> 的升综 WIF。仅含 <code>[LIFTPLAN]</code> 的文件可做全稿诊断，但不能改踏法。候选仅替换踏法章节，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。候选是有限局部改进，不保证消除全部超长段，也不保证最优。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>
+  </main>
+  <footer><span>EVERDAY LAB / FLOATKEEPER</span><a href="../index.html">回到实验室 ↗</a></footer>
+</body>
+</html>

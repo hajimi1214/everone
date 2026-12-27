@@ -439,7 +439,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'matchseam/sheet.mjs', 'matchseam/styles.css', 'matchseam/svg-import.mjs', 'matchseam/two-pieces.svg'
   ]);
   for (const asset of ['matchseam/index.html', 'matchseam/styles.css', 'matchseam/two-pieces.svg']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
-  for (const asset of ['commonshade.html', 'lab/portal.css', 'lab/lab-mark.svg']) {
+  for (const asset of ['commonshade.html', 'lab/portal.css', 'lab/lab-mark.svg', 'floatkeeper/full.html', 'floatkeeper/full-ui.css']) {
     assert.ok(manifestFiles.includes(asset));
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }

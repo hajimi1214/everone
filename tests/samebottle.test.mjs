@@ -88,13 +88,13 @@ test('invalid marker selections and unsupported ranks are rejected', () => {
 test('page explains the narrow view and only requests same-origin data', async () => {
   const page = await readFile(new URL('../public/samebottle/index.html', import.meta.url), 'utf8');
   const app = await readFile(new URL('../public/samebottle/app.mjs', import.meta.url), 'utf8');
-  const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const home = await readFile(new URL('../public/lab/catalog.mjs', import.meta.url), 'utf8');
 
   assert.match(page, /同瓶/);
   assert.match(page, /消失的是输出标签，不是海里的生物/);
   assert.match(page, /不同标记与参考库不相同/);
   assert.match(page, /sampleSizeValue/);
-  assert.match(home, /href="\.\/samebottle\/index\.html"/);
+  assert.match(home, /slug: 'samebottle'/);
   assert.match(app, /fetch\('\.\/data\.json'/);
   assert.doesNotMatch(app, /fetch\(['"]https?:/);
 });

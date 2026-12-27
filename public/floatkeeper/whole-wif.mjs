@@ -1,0 +1,238 @@
+export const WHOLE_WIF_LIMITS = Object.freeze({ dimension: 512, bytes: 8388608, lines: 32768 });
+
+const standardSections = new Set([
+  'WIF', 'CONTENTS', 'WEAVING', 'WARP', 'WEFT', 'THREADING', 'TIEUP', 'TREADLING', 'LIFTPLAN',
+  'TEXT', 'NOTES', 'COLOR PALETTE', 'COLOR TABLE', 'WARP SYMBOL PALETTE', 'WEFT SYMBOL PALETTE',
+  'WARP SYMBOL TABLE', 'WEFT SYMBOL TABLE',
+  ...['WARP', 'WEFT'].flatMap(direction => ['COLORS', 'SYMBOLS', 'SPACING', 'SPACING ZOOM',
+    'THICKNESS', 'THICKNESS ZOOM'].map(kind => direction + ' ' + kind))
+]);
+
+function invalid(message) {
+  throw new TypeError(message);
+}
+
+function readLines(text) {
+  if (typeof text !== 'string') invalid('WIF 必须是文本。');
+  if (text.length > WHOLE_WIF_LIMITS.bytes || new TextEncoder().encode(text).length > WHOLE_WIF_LIMITS.bytes) {
+    throw new RangeError('完整 WIF 超过 8 MiB 上限。');
+  }
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) invalid('WIF 含不支持的控制字符。');
+  const lines = [];
+  let start = 0;
+  for (const match of text.matchAll(/([^\r\n]*)(\r\n|\r|\n|$)/gu)) {
+    if (!match[0]) continue;
+    lines.push({ text: match[1], newline: match[2], start, end: start + match[0].length });
+    start += match[0].length;
+    if (lines.length > WHOLE_WIF_LIMITS.lines) throw new RangeError('完整 WIF 行数超过 32768 行上限。');
+  }
+  return lines;
+}
+
+function scan(text) {
+  const lines = readLines(text);
+  const sections = new Map();
+  let section = null;
+  for (const [index, line] of lines.entries()) {
+    const content = (index === 0 ? line.text.replace(/^\uFEFF/u, '') : line.text).trim();
+    if (!content || content.startsWith(';')) continue;
+    if (content.startsWith('[')) {
+      const header = /^\[([^\[\]]+)\]\s*(?:;.*)?$/u.exec(content);
+      if (!header) invalid('WIF 节名称无效，行 ' + (index + 1) + '。');
+      const name = header[1].trim().toUpperCase();
+      if (sections.has(name)) invalid('WIF 重复节 [' + name + ']。');
+      if (!standardSections.has(name)) invalid('不支持自定义或未知 WIF 节 [' + name + ']；未猜测其编织语义。');
+      if (section !== null) section.end = line.start;
+      section = { name, entries: new Map(), header: index, end: text.length };
+      sections.set(name, section);
+      continue;
+    }
+    if (section === null) invalid('WIF 数据不在任何节内，行 ' + (index + 1) + '。');
+    const divider = content.indexOf('=');
+    if (divider < 1) invalid('WIF 须为键值对，行 ' + (index + 1) + '。');
+    let key = content.slice(0, divider).trim().toUpperCase();
+    if (/^\d+$/u.test(key)) key = String(Number(key));
+    if (!key || section.entries.has(key)) invalid('WIF [' + section.name + '] 空键或重复键 ' + key + '。');
+    section.entries.set(key, { value: content.slice(divider + 1).split(';', 1)[0].trim(), line: index });
+  }
+  return { lines, sections };
+}
+
+function integer(text, minimum, maximum, label) {
+  if (typeof text !== 'string' || !/^\d+$/u.test(text)) invalid(label + ' 必须为整数。');
+  const value = Number(text);
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new RangeError(label + ' 必须在 ' + minimum + '–' + maximum + ' 以内。');
+  }
+  return value;
+}
+
+function boolean(text, label) {
+  const value = text?.toLowerCase();
+  if (['true', 'yes', 'on', '1'].includes(value)) return true;
+  if (['false', 'no', 'off', '0'].includes(value)) return false;
+  invalid(label + ' 须明确为 true/false、yes/no、on/off 或 1/0。');
+}
+
+function value(section, key) {
+  return section?.entries.get(key)?.value;
+}
+
+function requireSection(sections, name) {
+  const section = sections.get(name);
+  if (!section) invalid('WIF 缺少 [' + name + ']。');
+  return section;
+}
+
+function lists(section, count, maximum, warnings) {
+  const result = Array.from({ length: count }, () => []);
+  for (const [key, entry] of section.entries) {
+    const index = integer(key, 1, count, '[' + section.name + '] 序号');
+    const entries = entry.value.split(',').map(item => integer(item.trim(), 0, maximum, '[' + section.name + '] ' + key));
+    if (new Set(entries).size !== entries.length) invalid('[' + section.name + '] ' + key + ' 含重复编号。');
+    if (entries.includes(0) && entries.length !== 1) invalid('[' + section.name + '] 的 0 不能与其他编号并存。');
+    result[index - 1] = entries[0] === 0 ? [] : entries;
+  }
+  if (section.entries.size < count && section.name !== 'THREADING') {
+    warnings.push('[' + section.name + '] 缺失项按 WIF 零默认值保留为空动作，不删除行。');
+  }
+  return result;
+}
+
+function weaveCells(threading, affectedShafts, risingShed) {
+  const cells = [];
+  for (const shafts of affectedShafts) {
+    const affected = new Set(shafts);
+    for (const shaft of threading) cells.push(Number(risingShed ? affected.has(shaft) : !affected.has(shaft)));
+  }
+  return cells;
+}
+
+function readWhole(text) {
+  const document = scan(text);
+  const { sections } = document;
+  const wif = requireSection(sections, 'WIF');
+  if (value(wif, 'VERSION') !== '1.1') invalid('完整 WIF 仅支持 [WIF] Version=1.1。');
+  const contents = requireSection(sections, 'CONTENTS');
+  const enabled = new Set();
+  for (const [name, entry] of contents.entries) {
+    if (!standardSections.has(name)) invalid('[CONTENTS] 含未知节 ' + name + '；不支持自定义编织结构。');
+    if (boolean(entry.value, '[CONTENTS].' + name)) {
+      requireSection(sections, name);
+      enabled.add(name);
+    }
+  }
+  for (const name of ['WEAVING', 'WARP', 'WEFT', 'THREADING']) {
+    if (!enabled.has(name)) invalid('[CONTENTS] 未启用 [' + name + ']。');
+  }
+  const weaving = sections.get('WEAVING');
+  for (const [key, entry] of weaving.entries) {
+    if (key === 'PROFILE' && !boolean(entry.value, '[WEAVING].Profile')) continue;
+    if (!['SHAFTS', 'TREADLES', 'RISING SHED'].includes(key)) invalid('不支持 [WEAVING].' + key + ' 自定义或 Profile 编织结构。');
+  }
+  const maximum = WHOLE_WIF_LIMITS.dimension;
+  const shafts = integer(value(weaving, 'SHAFTS'), 1, maximum, '[WEAVING].Shafts');
+  const treadles = integer(value(weaving, 'TREADLES'), 0, maximum, '[WEAVING].Treadles');
+  const risingShed = boolean(value(weaving, 'RISING SHED'), '[WEAVING].Rising Shed');
+  const columns = integer(value(sections.get('WARP'), 'THREADS'), 1, maximum, '[WARP].Threads');
+  const rows = integer(value(sections.get('WEFT'), 'THREADS'), 1, maximum, '[WEFT].Threads');
+  const warnings = [];
+  const threading = lists(sections.get('THREADING'), columns, shafts, warnings).map((entry, index) => {
+    if (entry.length !== 1) invalid('经线 ' + (index + 1) + ' 必须明确且只穿一片综；不猜测空穿或多重穿综。');
+    return entry[0];
+  });
+  const hasTreadling = enabled.has('TREADLING');
+  const hasTieup = enabled.has('TIEUP');
+  const hasLiftplan = enabled.has('LIFTPLAN');
+  if (hasTreadling && (!hasTieup || treadles === 0)) invalid('[TREADLING] 需要启用的 [TIEUP] 和正数 Treadles。');
+  if (!hasTreadling && !hasLiftplan) invalid('WIF 须启用 [LIFTPLAN] 或 [TIEUP]+[TREADLING]。');
+  const tieup = hasTieup ? lists(sections.get('TIEUP'), treadles, shafts, warnings) : null;
+  const treadling = hasTreadling ? lists(sections.get('TREADLING'), rows, treadles, warnings) : null;
+  const liftplan = hasLiftplan ? lists(sections.get('LIFTPLAN'), rows, shafts, warnings) : null;
+  const treadledShafts = treadling?.map(pick => [...new Set(pick.flatMap(treadle => tieup[treadle - 1]))].sort((left, right) => left - right)) ?? null;
+  if (liftplan !== null && treadledShafts !== null && liftplan.some((pick, index) => {
+    const ordered = [...pick].sort((left, right) => left - right);
+    return ordered.length !== treadledShafts[index].length || ordered.some((shaft, item) => shaft !== treadledShafts[index][item]);
+  })) invalid('[LIFTPLAN] 与 [TIEUP]+[TREADLING] 的逐梭受动综片不一致。');
+  const effectiveLiftplan = liftplan ?? treadledShafts;
+  const cells = weaveCells(threading, effectiveLiftplan, risingShed);
+  const mode = hasTreadling && hasLiftplan ? 'both' : hasLiftplan ? 'liftplan' : 'tieup';
+  const parsed = { columns, rows, shafts, treadles, risingShed, threading, cells, liftplan, tieup, treadling,
+    effectiveLiftplan: effectiveLiftplan.map(pick => [...pick]), mode, warnings,
+    source: { version: '1.1', program: value(wif, 'SOURCE PROGRAM') ?? null, programVersion: value(wif, 'SOURCE VERSION') ?? null } };
+  return { ...document, parsed };
+}
+
+export function parseWholeWif(text) {
+  return readWhole(text).parsed;
+}
+
+function denseArray(input, count, label) {
+  if (!Array.isArray(input) || input.length !== count || Reflect.ownKeys(input).length !== count + 1) {
+    invalid(label + ' 须为长度 ' + count + ' 的稠密数组，不含额外字段。');
+  }
+  return Array.from({ length: count }, (_unused, index) => {
+    const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
+    if (!descriptor || !Object.hasOwn(descriptor, 'value')) invalid(label + ' 不能含空项或访问器。');
+    return descriptor.value;
+  });
+}
+
+function matchingPicks(left, right) {
+  return left.length === right.length && left.every((pick, row) => pick.length === right[row].length
+    && pick.every((treadle, index) => treadle === right[row][index]));
+}
+
+export function replaceTreadling(text, picks) {
+  const { parsed, lines, sections } = readWhole(text);
+  if (parsed.liftplan !== null) invalid('存在已启用的 [LIFTPLAN]；拒绝单独替换 [TREADLING] 以免双表示冲突。');
+  if (parsed.treadling === null || parsed.tieup === null) invalid('仅支持原文件已启用 [TIEUP]+[TREADLING] 的替换。');
+  const normalized = denseArray(picks, parsed.rows, 'picks').map((pick, row) => {
+    if (!Array.isArray(pick) || pick.length > parsed.treadles) invalid('第 ' + (row + 1) + ' 梭须为有限踏板数组。');
+    const entries = denseArray(pick, pick.length, '第 ' + (row + 1) + ' 梭');
+    if (entries.some(treadle => !Number.isSafeInteger(treadle) || treadle < 1 || treadle > parsed.treadles)) {
+      throw new RangeError('踏板编号须为 1–' + parsed.treadles + '；空动作请使用 []。');
+    }
+    if (new Set(entries).size !== entries.length) invalid('同一梭不能重复选择同一踏板。');
+    return entries;
+  });
+  if (matchingPicks(normalized, parsed.treadling)) return text;
+  const section = sections.get('TREADLING');
+  const edits = [];
+  const missing = [];
+  const newline = lines[section.header].newline || lines.find(line => line.newline)?.newline || '\n';
+  for (const [row, pick] of normalized.entries()) {
+    if (matchingPicks([pick], [parsed.treadling[row]])) continue;
+    const entry = section.entries.get(String(row + 1));
+    const literal = pick.length ? pick.join(',') : '0';
+    if (!entry) {
+      missing.push(String(row + 1) + '=' + literal);
+      continue;
+    }
+    const line = lines[entry.line];
+    const divider = line.text.indexOf('=');
+    const comment = line.text.indexOf(';', divider + 1);
+    const dataEnd = comment === -1 ? line.text.length : comment;
+    const raw = line.text.slice(divider + 1, dataEnd);
+    const leading = /^[ \t]*/u.exec(raw)[0].length;
+    const trailing = /[ \t]*$/u.exec(raw)[0].length;
+    edits.push({ start: line.start + divider + 1 + leading, end: line.start + dataEnd - trailing, replacement: literal });
+  }
+  if (missing.length) {
+    const atEnd = section.end === text.length;
+    const terminated = text.endsWith('\n') || text.endsWith('\r');
+    const preceding = section.end > 0 && !['\n', '\r'].includes(text[section.end - 1]) ? newline : '';
+    edits.push({ start: section.end, end: section.end,
+      replacement: preceding + missing.join(newline) + (!atEnd || terminated ? newline : '') });
+  }
+  let output = text;
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
+  }
+  const confirmed = parseWholeWif(output);
+  const expectedCells = weaveCells(parsed.threading,
+    normalized.map(pick => [...new Set(pick.flatMap(treadle => parsed.tieup[treadle - 1]))]), parsed.risingShed);
+  if (confirmed.treadling === null || !matchingPicks(confirmed.treadling, normalized)
+    || confirmed.cells.some((cell, index) => cell !== expectedCells[index])) invalid('踏法替换未通过完整重解析确认。');
+  return output;
+}

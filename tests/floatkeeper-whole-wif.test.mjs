@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import {existsSync, readFileSync} from 'node:fs';
+import test from 'node:test';
+import {parseWholeWif, replaceTreadling, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
+
+const threading = [1, 2, 3, 4, 1, 2];
+const tieup = [[1, 3], [2, 4], []];
+const treadling = [[1], [2], [1, 2], [], [3]];
+const liftplan = [[1, 3], [2, 4], [1, 2, 3, 4], [], []];
+
+function makeWif({mode = 'tieup', risingShed = true, ending = '\n', warp = 6, weft = 5,
+  contentsExtra = '', sectionsExtra = ''} = {}) {
+  const enabled = ['WEAVING', 'WARP', 'WEFT', 'THREADING'];
+  if (mode !== 'liftplan') enabled.push('TIEUP', 'TREADLING');
+  if (mode !== 'tieup') enabled.push('LIFTPLAN');
+  const sections = [
+    ['WIF', 'Version=1.1\nSource Program=Fixture'],
+    ['CONTENTS', enabled.map(name => name + '=yes').join('\n') + '\nNOTES=yes\nCOLOR TABLE=yes\nWARP COLORS=yes\n' + contentsExtra],
+    ['WEAVING', 'Shafts=4\nTreadles=3\nRising Shed=' + (risingShed ? 'yes' : 'no')],
+    ['WARP', 'Threads=' + warp + '\nUnits=Inches\nSpacing=0.007'],
+    ['WEFT', 'Threads=' + weft + '\nUnits=Inches\nSpacing=0.007'],
+    ['NOTES', '1=This WIF has a note that says WIF Version 1.2'],
+    ['THREADING', Array.from({length: warp}, (_unused, index) => (index + 1) + '=' + threading[index % threading.length]).join('\n')],
+    ['TIEUP', tieup.map((entry, index) => (index + 1) + '=' + (entry.length ? entry.join(',') : '0')).join('\n')],
+    ['TREADLING', Array.from({length: weft}, (_unused, index) => {
+      const entry = treadling[index % treadling.length];
+      return (index + 1) + '=' + (entry.length ? entry.join(',') : '0') + (index === 1 ? ' ; keep this note' : '');
+    }).join('\n')],
+    ['LIFTPLAN', Array.from({length: weft}, (_unused, index) => {
+      const entry = liftplan[index % liftplan.length];
+      return (index + 1) + '=' + (entry.length ? entry.join(',') : '0');
+    }).join('\n')],
+    ['COLOR TABLE', '1=12,34,56'],
+    ['WARP COLORS', '1=1\n2=1'],
+    ['WEFT COLORS', '1=1'],
+  ].filter(([name]) => enabled.includes(name) || name === 'WIF' || name === 'CONTENTS'
+    || (name === 'NOTES' && true) || (name === 'COLOR TABLE' && true) || (name === 'WARP COLORS' && true));
+  const normalized = sections.map(([name, body]) => '[' + name + ']\n' + body).join('\n') + '\n' + sectionsExtra;
+  return ending === '\n' ? normalized : normalized.replaceAll('\n', ending);
+}
+
+function withoutTreadlingData(text) {
+  let inTreadling = false;
+  return text.split(/(?<=\n)/u).filter(line => {
+    const section = /^\[([^\]]+)\]/u.exec(line.trim());
+    if (section) inTreadling = section[1].toUpperCase() === 'TREADLING';
+    return !(inTreadling && /^\s*\d+\s*=/u.test(line));
+  }).join('');
+}
+
+test('parses rising-shed tie-up and treadling into WIF row-major binary cells', () => {
+  const parsed = parseWholeWif(makeWif());
+  assert.deepEqual({columns: parsed.columns, rows: parsed.rows, shafts: parsed.shafts, treadles: parsed.treadles,
+    risingShed: parsed.risingShed, threading: parsed.threading, liftplan: parsed.liftplan,
+    tieup: parsed.tieup, treadling: parsed.treadling, mode: parsed.mode}, {
+    columns: 6, rows: 5, shafts: 4, treadles: 3, risingShed: true, threading,
+    liftplan: null, tieup, treadling, mode: 'tieup'
+  });
+  assert.deepEqual(parsed.cells, liftplan.flatMap(row => threading.map(shaft => Number(row.includes(shaft)))));
+  assert.equal(parsed.cells.length, parsed.columns * parsed.rows);
+  assert.equal(parsed.source.program, 'Fixture');
+});
+
+test('parses a sinking shed without reversing pick or end order', () => {
+  const parsed = parseWholeWif(makeWif({risingShed: false}));
+  assert.deepEqual(parsed.cells, liftplan.flatMap(row => threading.map(shaft => Number(!row.includes(shaft)))));
+  assert.equal(parsed.risingShed, false);
+});
+
+test('parses liftplan rows independently and retains null for absent WIF representations', () => {
+  const parsed = parseWholeWif(makeWif({mode: 'liftplan', warp: 192, weft: 386}));
+  assert.deepEqual({columns: parsed.columns, rows: parsed.rows, mode: parsed.mode,
+    tieup: parsed.tieup, treadling: parsed.treadling, liftplan: parsed.liftplan.length},
+  {columns: 192, rows: 386, mode: 'liftplan', tieup: null, treadling: null, liftplan: 386});
+  assert.equal(parsed.cells.length, 192 * 386);
+});
+
+test('accepts matching dual representations for diagnosis and rejects mismatched rows', () => {
+  assert.equal(parseWholeWif(makeWif({mode: 'both'})).mode, 'both');
+  const source = makeWif({mode: 'both'}).replace('1=1,3\n2=2,4\n3=1,2,3,4', '1=1\n2=2,4\n3=1,2,3,4');
+  assert.throws(() => parseWholeWif(source), /不一致/u);
+  assert.throws(() => replaceTreadling(makeWif({mode: 'both'}), treadling), /LIFTPLAN/u);
+});
+
+test('replaces treadle rows, re-parses the result, and preserves every non-treadling byte', () => {
+  const source = makeWif({ending: '\r\n'});
+  const picks = treadling.map(row => [...row]);
+  picks[0] = [2, 3];
+  picks[3] = [1];
+  const output = replaceTreadling(source, picks);
+  assert.notEqual(output, source);
+  assert.equal(withoutTreadlingData(output), withoutTreadlingData(source));
+  assert.deepEqual(parseWholeWif(output).treadling, picks);
+  assert.deepEqual(parseWholeWif(output).cells, tieup.flatMap((_row, _index) => []).concat(
+    picks.flatMap(pick => {
+      const lifted = new Set(pick.flatMap(treadle => tieup[treadle - 1]));
+      return threading.map(shaft => Number(lifted.has(shaft)));
+    })));
+  assert.equal(replaceTreadling(source, treadling), source);
+});
+
+test('preserves pick count, rejects invalid treadle assignments and handles empty picks as WIF zero', () => {
+  const picks = treadling.map(row => [...row]);
+  picks[2] = [];
+  const output = replaceTreadling(makeWif(), picks);
+  assert.deepEqual(parseWholeWif(output).treadling, picks);
+  assert.throws(() => replaceTreadling(makeWif(), picks.slice(1)), /长度 5/u);
+  assert.throws(() => replaceTreadling(makeWif(), [[], [], [], [], [4]]), /1–3/u);
+  assert.throws(() => replaceTreadling(makeWif(), [[], [], [], [], [1, 1]]), /重复/u);
+});
+
+test('inserts missing sparse TREADLING rows but leaves unrelated sparse data intact', () => {
+  const source = makeWif().replace('3=1,2\n4=0\n5=3', '3=1,2\n5=3');
+  const picks = treadling.map(row => [...row]);
+  picks[3] = [2];
+  const output = replaceTreadling(source, picks);
+  assert.deepEqual(parseWholeWif(output).treadling, picks);
+  assert.match(output, /4=2/u);
+  assert.match(output, /5=3/u);
+});
+
+test('accepts the complete 512 by 512 boundary and rejects larger WIF dimensions', () => {
+  const maximum = makeWif({mode: 'liftplan', warp: WHOLE_WIF_LIMITS.dimension, weft: WHOLE_WIF_LIMITS.dimension})
+    .replace('Shafts=4', 'Shafts=4');
+  const parsed = parseWholeWif(maximum);
+  assert.equal(parsed.cells.length, 512 * 512);
+  assert.throws(() => parseWholeWif(makeWif({mode: 'liftplan', warp: 513, weft: 4})), /512/u);
+  assert.throws(() => parseWholeWif(makeWif({mode: 'liftplan', warp: 512, weft: 513})), /512/u);
+});
+
+test('rejects ambiguous, malformed, unsupported-version and unknown custom structure input', () => {
+  assert.throws(() => parseWholeWif(makeWif().replace('Version=1.1', 'Version=1.2')), /Version=1.1/u);
+  assert.throws(() => parseWholeWif(makeWif({contentsExtra: 'CUSTOM WEAVE=yes\n'})), /未知节/u);
+  assert.throws(() => parseWholeWif(makeWif({sectionsExtra: '[WEAVE]\n1=1\n'})), /未知 WIF 节/u);
+  assert.throws(() => parseWholeWif(makeWif().replace('Rising Shed=yes', 'Rising Shed=unknown')), /Rising Shed/u);
+  assert.throws(() => parseWholeWif(makeWif().replace('3=1,2', '3=0,1')), /0 不能/u);
+  assert.throws(() => parseWholeWif(makeWif().replace('2=2\n3=3\n', '2=2\n2=3\n3=3\n')), /重复键/u);
+  assert.throws(() => parseWholeWif(makeWif().replace('Source Program=Fixture', 'Source Program=Fixture\nSource Program=Duplicate')), /重复键/u);
+  assert.throws(() => parseWholeWif(makeWif().replace('Shafts=4', 'Shafts=513')), /512/u);
+  assert.throws(() => parseWholeWif(makeWif({sectionsExtra: '[WEAVING]\nShafts=4\n'})), /重复节/u);
+});
+
+test('replays ignored local Bronson WIF files when available without embedding them', t => {
+  const originalPath = new URL('../artifacts/local/bronson-original.wif', import.meta.url);
+  const revisedPath = new URL('../artifacts/local/bronson-revised.wif', import.meta.url);
+  if (!existsSync(originalPath) || !existsSync(revisedPath)) {
+    t.skip('本机忽略目录中的真实 WIF 不随仓库提交。');
+    return;
+  }
+  const originalText = readFileSync(originalPath, 'utf8');
+  const revisedText = readFileSync(revisedPath, 'utf8');
+  const original = parseWholeWif(originalText);
+  const revised = parseWholeWif(revisedText);
+  assert.deepEqual([original.columns, original.rows, original.shafts, original.treadles, original.mode], [192, 192, 12, 14, 'tieup']);
+  assert.deepEqual([revised.columns, revised.rows, revised.shafts, revised.treadles, revised.mode], [192, 386, 12, 12, 'liftplan']);
+  assert.equal(original.cells.length, 192 * 192);
+  assert.equal(revised.cells.length, 192 * 386);
+  assert.equal(original.source.programVersion, '9');
+  assert.equal(revised.source.programVersion, '9');
+  const picks = original.treadling.map(row => [...row]);
+  picks[0] = [picks[0][0] === 1 ? 2 : 1];
+  const rewritten = replaceTreadling(originalText, picks);
+  assert.deepEqual(parseWholeWif(rewritten).treadling, picks);
+  assert.equal(withoutTreadlingData(rewritten), withoutTreadlingData(originalText));
+  assert.throws(() => replaceTreadling(revisedText, revised.liftplan), /TREADLING/u);
+});
