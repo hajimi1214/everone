@@ -3,6 +3,7 @@ import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
+import {createPickReader} from './pick-reader.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -18,6 +19,8 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
 let requestId = 0;
 let drawFrame = null;
 let handoffOperation = null;
+const pickReader = createPickReader({document, storage: () => window.localStorage,
+  download: (text, suffix) => download(text, 'application/json;charset=utf-8', suffix)});
 
 function say(message, error = false) {
   byId('task-status').textContent = message;
@@ -266,6 +269,7 @@ function controls() {
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
   byId('download-pick-sheet').disabled = !idle;
+  byId('open-pick-reader').disabled = !idle;
   byId('download-handoff-package').disabled = !idle;
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
@@ -1401,6 +1405,36 @@ byId('sheet-order-clear').addEventListener('click', () => {
   if (state.busy || state.pending) return;
   byId('sheet-shaft-order').value = ''; renderSheetOrder();
 });
+function validatePickSheet(sheet, shaftOrder) {
+  if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows
+    || sheet.shafts !== state.model.shafts || sheet.risingShed !== state.model.risingShed
+    || !Array.isArray(sheet.picks) || sheet.picks.length !== state.model.rows) throw new Error('逐梭阅读数据不完整。');
+  if (shaftOrder ? !Array.isArray(sheet.machineOrder) || sheet.machineOrder.length !== shaftOrder.length
+    || sheet.machineOrder.some((shaft, index) => shaft !== shaftOrder[index]) : sheet.machineOrder !== null) {
+    throw new Error('阅读综位声明与当前选择不一致。');
+  }
+}
+
+async function openPickReader() {
+  if (!state.source || state.busy || state.pending) return;
+  let shaftOrder;
+  try { shaftOrder = readSheetOrder(); }
+  catch (error) { say(error.message + ' 未进入逐梭阅读。', true); return; }
+  const currentWif = state.source;
+  const operation = begin('正在读取已采用当前稿的全部逐梭动作；不含预览候选…');
+  try {
+    const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: state.limit,
+      ...(shaftOrder ? {shaftOrder} : {})}, operation);
+    if (operation !== state.operation) return;
+    validatePickSheet(sheet, shaftOrder);
+    await pickReader.open(sheet, currentWif, () => operation === state.operation);
+    if (operation === state.operation) say('逐梭阅读只读已采用当前稿；梭位书签独立于修补工程。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+byId('open-pick-reader').addEventListener('click', () => { void openPickReader(); });
+
 async function downloadPickSheet(packaged = false) {
   if (!state.source || state.busy || state.pending) return;
   let shaftOrder;
@@ -1414,13 +1448,7 @@ async function downloadPickSheet(packaged = false) {
     const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: floatLimit,
       ...(shaftOrder ? {shaftOrder} : {})}, operation);
     if (operation !== state.operation) return;
-    if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows
-      || sheet.shafts !== state.model.shafts || sheet.risingShed !== state.model.risingShed
-      || !Array.isArray(sheet.picks) || sheet.picks.length !== state.model.rows) throw new Error('逐梭阅读单返回不完整，未下载。');
-    if (shaftOrder ? !Array.isArray(sheet.machineOrder) || sheet.machineOrder.length !== shaftOrder.length
-      || sheet.machineOrder.some((shaft, index) => shaft !== shaftOrder[index]) : sheet.machineOrder !== null) {
-      throw new Error('阅读单综位声明与当前选择不一致，未下载。');
-    }
+    validatePickSheet(sheet, shaftOrder);
     if (packaged) {
       const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html,
         shaftOrder: shaftOrder ?? null, risingShed: sheet.risingShed, floatLimit});

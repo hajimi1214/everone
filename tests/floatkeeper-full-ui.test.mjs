@@ -6,6 +6,7 @@ import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
+import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
@@ -75,6 +76,8 @@ class Element {
   replaceChildren(...children) { this.children = []; this.append(...children); }
   add(option) { this.append(option); }
   focus() { this.ownerDocument.activeElement = this; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.dispatch('close'); }
   reportValidity() { return true; }
   remove() {
     if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this);
@@ -105,7 +108,7 @@ function attributes(text) {
   return new Map([...text.matchAll(/([\w:-]+)(?:="([^"]*)")?/gu)].map(match => [match[1], match[2] ?? '']));
 }
 
-function createUI() {
+function createUI(localEntries = new Map()) {
   const elements = new Map();
   const frames = new Map();
   let nextFrame = 0;
@@ -135,6 +138,10 @@ function createUI() {
     select.value = select.options[0]?.value ?? '';
   }
   const window = new Element('window', document);
+  window.localStorage = {
+    getItem(key) { return localEntries.get(key) ?? null; },
+    setItem(key, value) { localEntries.set(key, String(value)); }
+  };
   window.devicePixelRatio = 1;
   class LocalWorker {
     postMessage(payload) {
@@ -165,10 +172,11 @@ function createUI() {
     .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n')
     .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'document', 'window', 'Worker', 'Option', 'URL',
+    .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'pickReaderModule', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, pickReader, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -187,7 +195,14 @@ function createUI() {
     await settle();
   }
   return {
-    get, click, downloads: document.downloads, rasters: document.rasters,
+    get, click, downloads: document.downloads, rasters: document.rasters, localEntries,
+    async read() {
+      await click('open-pick-reader');
+      for (let attempt = 0; attempt < 100 && !get('pick-reader').open; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      assert.equal(get('pick-reader').open, true, get('task-status').textContent);
+    },
     async open(name, text, input = 'source-file') {
       const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : new Uint8Array(text);
       get(input).files = [{name, size: bytes.byteLength,
@@ -217,6 +232,130 @@ async function downloadAfterAsyncAction(ui, id, asBytes = false) {
   assert.equal(ui.downloads.length, count + 1);
   return asBytes ? Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer()) : ui.downloads.at(-1).blob.text();
 }
+
+test('reading desk shows adopted full-draft actions, declared positions and a bounded cursor without editing the project', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('open-pick-reader').disabled, true);
+  const sourceWif = makeWif('Reading source', 6);
+  await ui.open('reading.wif', sourceWif);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  await ui.click('sheet-order-reverse');
+  const dirty = ui.beforeUnload().defaultPrevented;
+  await ui.read();
+  assert.equal(ui.get('reader-pick').textContent, '1');
+  assert.equal(ui.get('reader-total').textContent, '/ 6 梭');
+  assert.equal(ui.get('reader-affected').textContent, '2');
+  assert.equal(ui.get('reader-original').textContent, '对应原 WIF 综号：1');
+  assert.equal(ui.get('reader-previous').disabled, true);
+  await ui.click('reader-next');
+  assert.equal(ui.get('reader-affected').textContent, '1');
+  assert.equal(ui.localEntries.size, 0);
+  ui.get('reader-position').value = '6';
+  await ui.click('reader-go');
+  assert.equal(ui.get('reader-next').disabled, true);
+  ui.get('reader-position').value = '0';
+  await ui.click('reader-go');
+  assert.equal(ui.get('reader-pick').textContent, '6');
+  assert.match(ui.get('reader-status').textContent, /当前阅读梭位未变/u);
+  await ui.click('reader-close');
+  assert.equal(await ui.download('download-current'), sourceWif);
+  assert.equal(ui.beforeUnload().defaultPrevented, dirty);
+});
+
+test('reading cursor remembers only by explicit choice and resumes the same WIF despite filename changes', async () => {
+  const entries = new Map();
+  const original = makeWif('Same content', 6);
+  const first = createUI(entries);
+  await first.open('first-name.wif', original);
+  await first.read();
+  await first.click('reader-next');
+  first.get('reader-remember').checked = true;
+  await first.dispatch('reader-remember', 'change');
+  assert.equal(entries.size, 1);
+  const stored = JSON.parse([...entries.values()][0]);
+  assert.equal(stored.pick, 2);
+  assert.equal(JSON.stringify(stored).includes('Same content'), false);
+  await first.click('reader-close');
+  const second = createUI(entries);
+  await second.open('renamed.wif', original);
+  await second.read();
+  assert.equal(second.get('reader-pick').textContent, '1');
+  assert.equal(second.get('reader-resume').hidden, false);
+  await second.click('reader-resume');
+  assert.equal(second.get('reader-pick').textContent, '2');
+  assert.equal(second.get('reader-remember').checked, true);
+  await second.click('reader-next');
+  assert.equal(JSON.parse([...entries.values()][0]).pick, 3);
+});
+
+test('bookmark file restores a cursor but wrong WIF or shaft declaration preserves its current position', async () => {
+  const ui = createUI();
+  const original = makeWif('Original', 6);
+  await ui.open('same-name.wif', original);
+  await ui.read();
+  await ui.click('reader-next');
+  const bookmark = await ui.download('reader-download');
+  await ui.click('reader-next');
+  await ui.open('cursor.json', bookmark, 'reader-file');
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  await ui.click('reader-close');
+  await ui.click('sheet-order-reverse');
+  await ui.read();
+  await ui.click('reader-next');
+  await ui.click('reader-next');
+  await ui.open('cursor.json', bookmark, 'reader-file');
+  assert.equal(ui.get('reader-pick').textContent, '3');
+  assert.match(ui.get('reader-status').textContent, /未恢复书签/u);
+  await ui.click('reader-close');
+  await ui.open('same-name.wif', makeWif('Different WIF', 6));
+  await ui.read();
+  await ui.open('cursor.json', bookmark, 'reader-file');
+  assert.equal(ui.get('reader-pick').textContent, '1');
+  assert.match(ui.get('reader-status').textContent, /未恢复书签/u);
+});
+
+test('storage failure or another tab changing the bookmark never stops reading or overwrites the other cursor', async () => {
+  const blocked = createUI({get() { throw new Error('blocked'); }, set() { throw new Error('blocked'); }});
+  await blocked.open('reading.wif', makeWif('Blocked storage', 4));
+  await blocked.read();
+  assert.match(blocked.get('reader-status').textContent, /存储不可用/u);
+  blocked.get('reader-remember').checked = true;
+  await blocked.dispatch('reader-remember', 'change');
+  assert.equal(blocked.get('reader-remember').checked, false);
+  await blocked.click('reader-next');
+  assert.equal(JSON.parse(await blocked.download('reader-download')).pick, 2);
+  const ui = createUI();
+  await ui.open('reading.wif', makeWif('Conflicting storage', 4));
+  await ui.read();
+  ui.get('reader-remember').checked = true;
+  await ui.dispatch('reader-remember', 'change');
+  const key = [...ui.localEntries.keys()][0];
+  ui.localEntries.set(key, 'another session');
+  await ui.click('reader-next');
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  assert.equal(ui.get('reader-remember').checked, false);
+  assert.equal(ui.localEntries.get(key), 'another session');
+  assert.match(ui.get('reader-status').textContent, /未覆盖另一份书签/u);
+});
+
+test('sinking empty picks remain visible and held or input-targeted keys do not advance the cursor', async () => {
+  const ui = createUI();
+  const sinking = makeWif('Sinking empty pick', 4).replace('Rising Shed=yes', 'Rising Shed=no')
+    .replace('[TREADLING]\n1=1', '[TREADLING]\n1=0');
+  await ui.open('sinking.wif', sinking);
+  await ui.read();
+  assert.match(ui.get('reader-action').textContent, /沉下/u);
+  assert.equal(ui.get('reader-affected').textContent, '空动作 · 无综片沉下');
+  await ui.dispatch('reader-stage', 'keydown', {key: 'ArrowRight', repeat: true});
+  assert.equal(ui.get('reader-pick').textContent, '1');
+  await ui.dispatch('reader-stage', 'keydown', {key: ' ', target: ui.get('reader-position')});
+  assert.equal(ui.get('reader-pick').textContent, '1');
+  await ui.dispatch('reader-stage', 'keydown', {key: ' '});
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  await ui.dispatch('reader-stage', 'keydown', {key: 'ArrowLeft'});
+  assert.equal(ui.get('reader-pick').textContent, '1');
+});
 
 function storedZipEntries(bytes) {
   const entries = new Map();

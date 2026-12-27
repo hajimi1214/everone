@@ -1,0 +1,189 @@
+import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES} from './reading-bookmark.mjs';
+
+const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
+
+export function createPickReader({document, storage, download}) {
+  const byId = id => document.getElementById(id);
+  const dialog = byId('pick-reader');
+  let session = null;
+  let importOperation = 0;
+
+  function say(message, error = false) {
+    byId('reader-status').textContent = message;
+    byId('reader-status').dataset.tone = error ? 'error' : 'normal';
+  }
+
+  function bookmarkText() {
+    return JSON.stringify(createReadingBookmark(session.identity, session.pick), null, 2) + '\n';
+  }
+
+  function savePosition() {
+    if (!session.remember) return '';
+    try {
+      const local = storage();
+      if (local.getItem(storageKey) !== session.stored) {
+        throw new Error('本机书签已在别处更新，自动记忆已暂停，未覆盖另一份书签。');
+      }
+      const text = bookmarkText();
+      local.setItem(storageKey, text);
+      session.stored = text;
+      return '本机已记住此梭位。';
+    } catch (error) {
+      session.remember = false;
+      byId('reader-remember').checked = false;
+      return (error.message.includes('别处更新') ? error.message : '本机存储不可用，自动记忆已暂停。')
+        + '当前梭位未变，可下载书签 JSON 留存。';
+    }
+  }
+
+  function colorText(color) {
+    return color === null ? '未知' : '#' + color.map(channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+
+  function render() {
+    const {sheet, pick} = session;
+    const row = pick - 1;
+    const affected = sheet.machineOrder ? sheet.mappedPicks[row] : sheet.picks[row];
+    const action = sheet.risingShed ? '抬起' : '沉下';
+    byId('reader-pick').textContent = pick;
+    byId('reader-total').textContent = '/ ' + sheet.rows + ' 梭';
+    byId('reader-position').value = pick;
+    byId('reader-position').max = sheet.rows;
+    byId('reader-action').textContent = action + (sheet.machineOrder ? '机台综位 · 用户声明' : '原 WIF 综片');
+    byId('reader-affected').textContent = affected.length ? affected.join(' · ') : '空动作 · 无综片' + action;
+    byId('reader-original').hidden = !sheet.machineOrder;
+    byId('reader-original').textContent = '对应原 WIF 综号：' + (sheet.picks[row].join(', ') || '空动作');
+    const grid = byId('reader-shafts');
+    grid.replaceChildren();
+    grid.hidden = sheet.shafts > 32;
+    if (sheet.shafts <= 32) {
+      const selected = new Set(affected);
+      for (let position = 1; position <= sheet.shafts; position += 1) {
+        const cell = document.createElement('span');
+        cell.dataset.active = String(selected.has(position));
+        cell.textContent = position;
+        const label = document.createElement('small');
+        label.textContent = sheet.machineOrder ? 'WIF ' + sheet.machineOrder[position - 1] : 'WIF 综';
+        cell.append(label);
+        grid.append(cell);
+      }
+    }
+    dialog.dataset.shed = sheet.risingShed ? 'rising' : 'sinking';
+    const color = colorText(sheet.colors.weft[row]);
+    byId('reader-color').textContent = '原纬线色 · ' + color;
+    byId('reader-swatch').hidden = color === '未知';
+    byId('reader-swatch').style.backgroundColor = color === '未知' ? '' : color;
+    byId('reader-previous').disabled = pick === 1;
+    byId('reader-next').disabled = pick === sheet.rows;
+    byId('reader-boundary').textContent = pick === sheet.rows ? '已到文件末梭；不会自动循环。'
+      : '按文件原梭号递增，不跳过空动作。';
+    for (const [id, offset] of [['reader-before', -1], ['reader-after', 1]]) {
+      const neighbor = row + offset;
+      byId(id).textContent = neighbor < 0 ? '这是第一梭' : neighbor >= sheet.rows ? '这是最后一梭'
+        : '第 ' + (neighbor + 1) + ' 梭 · ' + action + ' '
+          + ((sheet.machineOrder ? sheet.mappedPicks[neighbor] : sheet.picks[neighbor]).join(', ') || '空动作');
+    }
+  }
+
+  function move(pick) {
+    if (!session) return;
+    if (!Number.isSafeInteger(pick) || pick < 1 || pick > session.sheet.rows) {
+      say('梭号须为 1–' + session.sheet.rows + ' 的整数；当前阅读梭位未变。', true);
+      return;
+    }
+    session.pick = pick;
+    render();
+    const saved = savePosition();
+    say('当前待读第 ' + pick + ' 梭。' + (saved || '仅本次会话；可勾选本机记忆或下载书签。'));
+  }
+
+  byId('reader-previous').addEventListener('click', () => { if (session) move(session.pick - 1); });
+  byId('reader-next').addEventListener('click', () => { if (session) move(session.pick + 1); });
+  byId('reader-go').addEventListener('click', () => move(Number(byId('reader-position').value)));
+  byId('reader-stage').addEventListener('keydown', event => {
+    if (!session || event.target !== byId('reader-stage') || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    const offset = event.key === 'ArrowLeft' ? -1 : ['ArrowRight', ' '].includes(event.key) ? 1 : 0;
+    if (!offset) return;
+    event.preventDefault();
+    const pick = session.pick + offset;
+    if (pick >= 1 && pick <= session.sheet.rows) move(pick);
+  });
+  byId('reader-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { session = null; importOperation += 1; });
+  byId('reader-remember').addEventListener('change', () => {
+    if (!session) return;
+    session.remember = byId('reader-remember').checked;
+    if (!session.remember) { say('自动记忆已停用；此前书签仍保留，当前梭位仅在本次会话继续。'); return; }
+    say(savePosition());
+  });
+  byId('reader-resume').addEventListener('click', () => {
+    if (!session) return;
+    try {
+      const stored = storage().getItem(storageKey);
+      const pick = readReadingBookmark(JSON.parse(stored), session.identity);
+      session.stored = stored;
+      session.remember = true;
+      byId('reader-remember').checked = true;
+      byId('reader-resume').hidden = true;
+      move(pick);
+    } catch { say('本机书签已改变或不可读取，未恢复；当前阅读梭位未变。', true); }
+  });
+  byId('reader-download').addEventListener('click', () => {
+    if (!session) return;
+    download(bookmarkText(), '-reading-bookmark.json');
+    say('已下载第 ' + session.pick + ' 梭书签；它不含 WIF，也不是工程或实际织造完成记录。');
+  });
+  byId('reader-file').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !session) return;
+    const current = session;
+    const operation = ++importOperation;
+    try {
+      if (file.size > MAX_READING_BOOKMARK_BYTES) throw new RangeError('书签文件超过 32 KiB。');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (session !== current || operation !== importOperation) return;
+      if (bytes.byteLength > MAX_READING_BOOKMARK_BYTES) throw new RangeError('书签文件超过 32 KiB。');
+      const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+      move(readReadingBookmark(data, session.identity));
+    } catch (error) {
+      if (session === current && operation === importOperation) say('未恢复书签：' + error.message + ' 当前阅读梭位未变。', true);
+    }
+  });
+
+  return {
+    async open(sheet, source, isCurrent = () => true) {
+      const identity = await createReadingIdentity(source, sheet);
+      if (!isCurrent()) return;
+      session = {sheet, identity, pick: 1, remember: false, stored: null};
+      byId('reader-remember').checked = false;
+      byId('reader-resume').hidden = true;
+      let message = '从第 1 梭开始。未启用本机记忆；阅读光标不代表实际织造进度。';
+      try {
+        session.stored = storage().getItem(storageKey);
+        if (session.stored !== null) {
+          if (session.stored.length > MAX_READING_BOOKMARK_BYTES) throw new Error('oversized');
+          const pick = readReadingBookmark(JSON.parse(session.stored), identity);
+          byId('reader-resume').textContent = '继续本机书签 · 第 ' + pick + ' 梭';
+          byId('reader-resume').hidden = false;
+          message = '找到同一 WIF 与综位声明的第 ' + pick + ' 梭书签。尚未恢复；核对后点击继续。';
+        }
+      } catch {
+        message = session.stored === null ? '本机存储不可用；仍可阅读并下载书签 JSON。'
+          : '本机书签不匹配此稿或综位声明，未套用。从第 1 梭开始，可另存本次书签。';
+      }
+      byId('reader-identity').textContent = sheet.columns + ' 经 × ' + sheet.rows + ' 梭 · '
+        + sheet.shafts + ' 综 · WIF SHA-256 ' + identity.wifSha256.slice(0, 12) + '…';
+      byId('reader-mapping').textContent = sheet.machineOrder
+        ? '用户声明：从织者侧至后梁，' + sheet.machineOrder.map((shaft, index) => '位置 ' + (index + 1) + '＝WIF ' + shaft).join('；')
+        : '未声明机台位置；按原 WIF 综号读取，不推断前后方向或杠杆位置。';
+      byId('reader-warning').textContent = sheet.analysis.violationCount
+        ? '当前稿仍有 ' + sheet.analysis.violationCount + ' 段超过 F=' + sheet.analysis.limit + '。阅读模式不修补组织。'
+        : '当前稿在非周期 F=' + sheet.analysis.limit + ' 扫描下未见超长段；不是织造保证。';
+      render();
+      say(message);
+      dialog.showModal();
+      byId('reader-stage').focus();
+    }
+  };
+}
