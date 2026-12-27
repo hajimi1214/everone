@@ -224,6 +224,33 @@ async function adoptFirstPick(ui) {
   assert.equal(ui.get('undo-adoption').disabled, false);
 }
 
+test('pick-sheet downloads use the complete adopted draft, never a preview or the editable interval', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('download-pick-sheet').disabled, true);
+  const original = makeWif('Private source identity', 6);
+  await ui.open('private-source.wif', original);
+  ui.get('start-pick').value = '2';
+  await ui.dispatch('start-pick', 'input');
+  ui.get('end-pick').value = '3';
+  await ui.dispatch('end-pick', 'input');
+  const before = await ui.download('download-pick-sheet');
+  assert.equal((before.match(/data-pick="[0-9]+"/gu) ?? []).length, 6);
+  assert.equal(before.includes('Private source identity'), false);
+  assert.equal(before.includes('private-source.wif'), false);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.equal(await ui.download('download-pick-sheet'), before);
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  await ui.click('accept-candidate');
+  const adopted = await ui.download('download-current');
+  const after = await ui.download('download-pick-sheet');
+  assert.notEqual(after, before);
+  assert.equal(await ui.download('download-current'), adopted);
+  assert.equal(await ui.download('download-original'), original);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.match(ui.get('task-status').textContent, /全部 6 梭及 6 根经线/u);
+});
+
 test('returned WIF is checked without adopting it, and changing the current source invalidates the result', async () => {
   const ui = createUI();
   const source = makeWif('not copied to the report');

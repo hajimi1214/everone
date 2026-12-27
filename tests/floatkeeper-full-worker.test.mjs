@@ -50,6 +50,16 @@ test('WIF handoff separately reanalyzes both exact grids under the same requeste
   assert.match(result.handoff.html, /经纬向可能重复计入同一交点/u);
 });
 
+test('pick-sheet worker exports the full original-number shaft sequence without embedding WIF notes', () => {
+  const result = send({type: 'pick-sheet', startPick: 1, endPick: 1});
+  assert.equal(result.error, undefined);
+  assert.equal(result.sheet.rows, 4);
+  assert.deepEqual(result.sheet.picks, [[1], [2], [1], [2]]);
+  assert.equal((result.sheet.html.match(/data-pick="[0-9]+"/gu) ?? []).length, 4);
+  assert.equal(result.sheet.html.includes('unchanged note'), false);
+  assert.match(send({type: 'pick-sheet', limit: 0}).error, /浮长|上限|1–64/u);
+});
+
 test('manual pick previews may worsen floats but round-trip exact treadling without applying the source', () => {
   const result = send({type: 'edit', row: 1, picks: [1]});
   assert.equal(result.error, undefined);

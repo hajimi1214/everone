@@ -10,6 +10,7 @@ import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
+import {createPickSheet} from './pick-sheet.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -30,6 +31,10 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'liftplan-export') {
       self.postMessage({id: data.id, converted: convertToLiftplan(data.source)});
+      return;
+    }
+    if (data.type === 'pick-sheet') {
+      self.postMessage({id: data.id, sheet: createPickSheet(data.source, data.limit ?? 3)});
       return;
     }
     if (data.type === 'review') {

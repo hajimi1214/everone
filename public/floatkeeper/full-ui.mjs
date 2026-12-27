@@ -228,6 +228,7 @@ function controls() {
   byId('download-project').disabled = !idle;
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
+  byId('download-pick-sheet').disabled = !idle;
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
@@ -1289,6 +1290,22 @@ byId('download-liftplan').addEventListener('click', async () => {
   finish(operation);
 });
 byId('review').addEventListener('click', reviewChanges);
+byId('download-pick-sheet').addEventListener('click', async () => {
+  if (!state.source || state.busy || state.pending) return;
+  const operation = begin('正在将已采用当前稿的全部梭与穿综整理成阅读单；不使用预览候选…');
+  try {
+    const {sheet} = await request({type: 'pick-sheet', source: state.source, limit: state.limit}, operation);
+    if (operation !== state.operation) return;
+    if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows
+      || sheet.shafts !== state.model.shafts || sheet.risingShed !== state.model.risingShed
+      || !Array.isArray(sheet.picks) || sheet.picks.length !== state.model.rows) throw new Error('逐梭阅读单返回不完整，未下载。');
+    download(sheet.html, 'text/html;charset=utf-8', '-pick-sheet.html');
+    say('已导出当前稿全部 ' + sheet.rows + ' 梭及 ' + sheet.columns + ' 根经线的独立阅读单；原编号'
+      + (sheet.risingShed ? '列出应抬起的综片' : '列出应沉下的综片')
+      + '。不含未采用候选，不改变工程保存状态；请核对自己的综号方向后使用。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+});
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });
