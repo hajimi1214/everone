@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
 import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
+import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
@@ -159,10 +160,11 @@ function createUI() {
   const importLine = /^import \{([^}]+)\} from '\.\/full-project\.mjs';\r?\n/u;
   assert.match(source, importLine);
   const script = source.replace(importLine, 'const {$1} = project;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'document', 'window', 'Worker', 'Option', 'URL',
+    .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl',
-    '"use strict";\n' + script)(project, targetTrace, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -182,11 +184,11 @@ function createUI() {
   }
   return {
     get, click, downloads: document.downloads, rasters: document.rasters,
-    async open(name, text) {
+    async open(name, text, input = 'source-file') {
       const bytes = new TextEncoder().encode(text);
-      get('source-file').files = [{name, size: bytes.byteLength, async arrayBuffer() { return bytes.buffer; }}];
-      assert.equal(get('source-file').disabled, false);
-      get('source-file').dispatch('change');
+      get(input).files = [{name, size: bytes.byteLength, async arrayBuffer() { return bytes.buffer; }}];
+      assert.equal(get(input).disabled, false);
+      get(input).dispatch('change');
       await settle();
     },
     async dispatch(id, type, properties) { const event = get(id).dispatch(type, properties); await settle(); return event; },
@@ -208,6 +210,34 @@ async function adoptFirstPick(ui) {
   assert.equal(ui.get('candidate-panel').hidden, true);
   assert.equal(ui.get('undo-adoption').disabled, false);
 }
+
+test('returned WIF is checked without adopting it, and changing the current source invalidates the result', async () => {
+  const ui = createUI();
+  const source = makeWif('not copied to the report');
+  const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  assert.equal(ui.get('handoff-file').disabled, true);
+  await ui.open('base.wif', source);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  await ui.open('returned.wif', returned, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /24 个交点不同，涉及 1 梭/u);
+  assert.match(ui.get('handoff-structure').textContent, /未知线程：48 → 48/u);
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(await ui.download('download-current'), source);
+  const firstDifference = ui.get('handoff-rows').children[0];
+  assert.equal(firstDifference.children[2].textContent, '1–24');
+  firstDifference.lastElementChild.lastElementChild.click();
+  assert.equal(ui.get('view-current').getAttribute('aria-pressed'), 'true');
+  await ui.open('invalid.wif', '[INVALID]', 'handoff-file');
+  assert.match(ui.get('handoff-status').textContent, /上次成功核对/u);
+  assert.doesNotMatch(await ui.download('download-handoff'), /not copied to the report|returned\.wif|<script/iu);
+  await ui.click('accept-candidate');
+  assert.equal(ui.get('handoff-results').hidden, true);
+  assert.equal(ui.get('download-handoff').disabled, true);
+  assert.equal(await ui.download('download-current'), returned);
+  await ui.open('returned.wif', returned, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+});
 
 test('canceling a validated replacement preserves adopted WIF, original, protection and working undo until explicit confirmation', async () => {
   const ui = createUI();
@@ -409,6 +439,10 @@ test('a selected sinking-shed float goes through exact preview, adoption, and or
     .replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2\n5=1\n6=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1\n5=1\n6=1');
   await ui.open('sinking.wif', source);
   assert.equal(ui.get('repair').disabled, false);
+  assert.equal(ui.get('adacad-handoff').hidden, false);
+  assert.match(ui.get('adacad-handoff-summary').textContent, /AdaCAD 5\.1\.9（7ad1d2d）/u);
+  assert.match(ui.get('adacad-handoff-findings').textContent, /Firebase Storage/u);
+  assert.match(ui.get('adacad-handoff-findings').textContent, /方向往返未经验证/u);
   await ui.click('axis-warp');
   ui.get('line-violations').children[0].children[0].click();
   await ui.dispatch('canvas-scale', 'change');

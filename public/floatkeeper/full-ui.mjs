@@ -1,12 +1,13 @@
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
 import {traceFloatTarget} from './target-trace.mjs';
+import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source',
-  review: null, targetSearch: null, traceTarget: null, floatViews: new Map(),
+  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(),
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -14,6 +15,7 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
 let drawFrame = null;
+let handoffOperation = null;
 
 function say(message, error = false) {
   byId('task-status').textContent = message;
@@ -28,6 +30,8 @@ function stopWorker() {
 }
 
 function begin(message) {
+  if (handoffOperation === state.operation) byId('handoff-status').textContent = '回导核对已被新任务取代。'
+    + (state.handoff ? ' 下方仍是上次成功核对。' : '');
   state.operation += 1;
   stopWorker();
   state.busy = true;
@@ -97,7 +101,8 @@ function commit(result, source, name, settings) {
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
-  state.colors = result.colors ?? null; state.review = null; state.targetSearch = null; state.traceTarget = null;
+  state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.targetSearch = null; state.traceTarget = null;
+  byId('handoff-status').textContent = handoffPrompt;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   invalidateRaster(); render();
@@ -169,6 +174,12 @@ function controls() {
   byId('download-project').disabled = !idle;
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
+  byId('handoff-file').disabled = !idle;
+  byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
+  byId('download-handoff').disabled = !idle || !state.handoff;
+  byId('handoff-clear').disabled = !idle || !state.handoff;
+  byId('handoff-more').disabled = !idle;
+  for (const row of byId('handoff-rows').children) row.lastElementChild.lastElementChild.disabled = !idle;
   byId('review').disabled = !idle || state.model?.mode === 'both';
   byId('review-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示稿可继续诊断和下载；累计清单暂只支持单一踏法或单一提综表示。'
@@ -248,6 +259,117 @@ function renderSourceColors() {
     byId(axis + '-color-swatch').style.backgroundColor = color ? colorLiteral(color) : '#b2b2b2';
     byId(axis + '-color-value').textContent = colorLiteral(color);
   }
+}
+
+let checkedAdaCadModel = null;
+function renderAdaCadHandoff() {
+  const panel = byId('adacad-handoff');
+  panel.hidden = !state.model;
+  if (!state.model) return;
+  if (checkedAdaCadModel === state.model) return;
+  const result = inspectAdaCadHandoff(state.model);
+  checkedAdaCadModel = state.model;
+  byId('adacad-handoff-summary').textContent = '源码固定至 AdaCAD ' + result.profile.version
+    + '（' + result.profile.commit.slice(0, 7) + '）。已在未登录的公开工作区用合成 WIF 实测到 Firebase Storage 上传请求；本项预检只在本页本机检查解析结果，不会访问目标站点。';
+  const list = byId('adacad-handoff-findings');
+  list.replaceChildren();
+  for (const finding of result.findings) {
+    const item = document.createElement('li');
+    item.dataset.severity = finding.severity;
+    item.textContent = finding.text;
+    list.append(item);
+  }
+  byId('adacad-wif-source').href = result.profile.source;
+  byId('adacad-file-source').href = result.profile.fileService;
+  byId('adacad-workspace-source').href = result.profile.workspaceService;
+  byId('adacad-upload-source').href = result.profile.uploadService;
+}
+
+let renderedHandoff = null;
+let renderedHandoffRows = 0;
+function renderHandoff() {
+  if (state.handoff && state.handoff.source !== state.source) {
+    state.handoff = null;
+    byId('handoff-status').textContent = '当前稿已改变，旧核对已清除。';
+  }
+  const snapshot = state.handoff;
+  byId('handoff-results').hidden = !snapshot;
+  if (!snapshot) {
+    if (renderedHandoff) {
+      byId('handoff-rows').replaceChildren(); byId('handoff-structure').replaceChildren();
+    }
+    renderedHandoff = null; return;
+  }
+  const {review, visible} = snapshot;
+  if (renderedHandoff === snapshot && renderedHandoffRows === visible) return;
+  renderedHandoff = snapshot; renderedHandoffRows = visible;
+  const dimensions = model => model.columns + ' 经 × ' + model.rows + ' 梭';
+  const verdict = !review.sameDimensions ? '尺寸不同，不裁切或对齐比较交点。'
+    : review.sameCrossings ? '全部交点按原坐标相同。'
+      : review.changedCells.toLocaleString('zh-CN') + ' 个交点不同，涉及 ' + review.changedRows.length + ' 梭。';
+  byId('handoff-summary').textContent = '当前已采用稿 ' + dimensions(review.before) + ' → 回导稿 '
+    + dimensions(review.after) + '：' + verdict + (review.sameText ? ' 两份 UTF-8 解码文本相同。' : ' 两份文件文本不同。');
+  byId('handoff-summary').dataset.match = String(review.sameCrossings === true);
+  const structure = byId('handoff-structure'); structure.replaceChildren();
+  for (const entry of review.structure) {
+    const item = document.createElement('li');
+    item.textContent = entry.label + '：' + (entry.same ? '相同' : '不同');
+    if (entry.detail && (!entry.same || entry.id === 'colors')) {
+      const detail = document.createElement('small'); detail.textContent = entry.detail; item.append(detail);
+    }
+    item.dataset.match = String(entry.same); structure.append(item);
+  }
+  const rows = byId('handoff-rows'); rows.replaceChildren();
+  for (const change of review.changedRows.slice(0, visible)) {
+    const row = document.createElement('tr');
+    const ranges = change.ranges.map(range => range.start === range.end
+      ? String(range.start + 1) : (range.start + 1) + '–' + (range.end + 1)).join('、');
+    for (const value of [change.row + 1, change.changedCells, ranges]) {
+      const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+    }
+    const action = document.createElement('td'); const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button ghost'; button.textContent = '定位';
+    button.setAttribute('aria-label', '定位当前稿第 ' + (change.row + 1) + ' 梭、第 ' + (change.ranges[0].start + 1) + ' 根经线');
+    button.addEventListener('click', () => {
+      if (state.handoff !== snapshot || state.busy || state.pending) return;
+      state.row = change.row; state.column = change.ranges[0].start; state.preview = false;
+      state.selectedViolation = -1; state.traceTarget = null; state.detailWindow = null;
+      invalidateRaster(); render(); byId('detail-current').focus();
+    });
+    action.append(button); row.append(action); rows.append(row);
+  }
+  byId('handoff-differences').hidden = !review.changedRows.length;
+  byId('handoff-count').textContent = '显示 ' + Math.min(visible, review.changedRows.length) + ' / '
+    + review.changedRows.length + ' 个变化梭；范围含两端。定位仅显示当前稿。';
+  byId('handoff-more').hidden = visible >= review.changedRows.length;
+}
+
+const handoffPrompt = '选择目标 CAD 重新导出的 WIF；当前稿不会被替换。';
+async function checkHandoff(file) {
+  if (!file || !state.model || state.busy || state.pending) return;
+  const operation = begin('正在本机解析回导 WIF 并逐格核对；不替换当前稿…');
+  handoffOperation = operation;
+  byId('handoff-status').textContent = '正在完整读取回导文件…';
+  try {
+    if (file.size > MAX_BYTES) throw new RangeError('回导 WIF 超过 512 KiB，没有截断核对。');
+    const returnedSource = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
+    if (operation !== state.operation) return;
+    sourceSize(returnedSource);
+    const {handoff} = await request({type: 'handoff', source: state.source, returnedSource}, operation);
+    if (operation !== state.operation) return;
+    if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
+      || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');
+    state.handoff = {review: handoff, source: state.source, visible: 25};
+    byId('handoff-status').textContent = '已在本机核对“' + file.name + '”。仅对照当前已采用稿，不含预览候选。';
+    render(); say('回导核对已完成，当前稿、候选、保护梭和工程保持不变。');
+  } catch (error) {
+    if (operation === state.operation) byId('handoff-status').textContent = '未能核对：' + error.message
+      + (state.handoff ? ' 下方仍是上次成功核对，不是本文件的结果。' : ' 当前稿未变。');
+    finish(operation, error); return;
+  } finally {
+    if (handoffOperation === operation) handoffOperation = null;
+  }
+  finish(operation);
 }
 
 function raster(model = currentView().model, analysis = currentView().analysis) {
@@ -770,6 +892,8 @@ async function reviewChanges() {
 function render() {
   settingsUI();
   renderSourceColors();
+  renderAdaCadHandoff();
+  renderHandoff();
   renderReview();
   renderTargetSearch();
   renderReplacement();
@@ -887,7 +1011,11 @@ function download(contents, type, suffix) {
 }
 
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
-byId('cancel-task').addEventListener('click', () => { state.operation += 1; stopWorker(); state.busy = false; say('已取消；当前载入稿和已有原稿保持不变。'); controls(); });
+byId('cancel-task').addEventListener('click', () => {
+  if (handoffOperation === state.operation) byId('handoff-status').textContent = '已取消回导核对；当前稿未变。'
+    + (state.handoff ? ' 下方仍是上次成功核对。' : '');
+  state.operation += 1; stopWorker(); state.busy = false; say('已取消；当前载入稿和已有原稿保持不变。'); controls();
+});
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
 byId('search-target').addEventListener('click', searchTarget);
@@ -923,6 +1051,23 @@ byId('download-liftplan').addEventListener('click', async () => {
   finish(operation);
 });
 byId('review').addEventListener('click', reviewChanges);
+byId('handoff-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
+});
+byId('handoff-more').addEventListener('click', () => {
+  if (!state.handoff || state.busy || state.pending) return;
+  state.handoff.visible += 25; renderHandoff();
+});
+byId('handoff-clear').addEventListener('click', () => {
+  if (state.busy || state.pending) return;
+  state.handoff = null; renderHandoff(); controls();
+  byId('handoff-status').textContent = handoffPrompt;
+});
+byId('download-handoff').addEventListener('click', () => {
+  if (!state.busy && !state.pending && state.handoff?.source === state.source) {
+    download(state.handoff.review.html, 'text/html;charset=utf-8', '-handoff.html');
+  }
+});
 for (const prefix of ['candidate', 'review']) {
   byId(prefix + '-float-filter').addEventListener('change', event => {
     if (state.busy || state.pending) return;

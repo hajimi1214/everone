@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
+import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
+
+const lineBreak = '\n';
+
+function makeWif({threading = [1, 1, 2, 2], tieup = [[1], [2]], treadling = [[1], [2], [], [1, 2]],
+  liftplan = null, both = false, shafts = 2, risingShed = true,
+  colors = true, note = 'PRIVATE NOTE', metadata = 'PRIVATE AUTHOR'} = {}) {
+  const hasTreadling = liftplan === null || both;
+  const rows = hasTreadling ? treadling.length : liftplan.length;
+  const entries = assignments => assignments.map((ids, index) => (index + 1) + '='
+    + (Array.isArray(ids) ? ids.join(',') || '0' : ids));
+  const sections = [
+    ['WEAVING', ['Shafts=' + shafts, 'Treadles=' + (hasTreadling ? tieup.length : 0), 'Rising Shed=' + (risingShed ? 'yes' : 'no')]],
+    ['WARP', ['Threads=' + threading.length, ...(colors ? ['Color=1'] : [])]],
+    ['WEFT', ['Threads=' + rows, ...(colors ? ['Color=2'] : [])]],
+    ['THREADING', entries(threading)],
+    ...(hasTreadling ? [['TIEUP', entries(tieup)], ['TREADLING', entries(treadling)]] : []),
+    ...(liftplan === null ? [] : [['LIFTPLAN', entries(liftplan)]]),
+    ...(colors ? [['COLOR PALETTE', ['Entries=2', 'Range=0,255']], ['COLOR TABLE', ['1=12,34,56', '2=210,180,90']]] : []),
+    ['TEXT', ['Title=' + metadata, 'Author=' + metadata]], ['NOTES', ['1=' + note]],
+  ];
+  return ['[WIF]', 'Version=1.1', 'Source Program=PRIVATE PROGRAM', 'Source Version=PRIVATE VERSION',
+    '[CONTENTS]', ...sections.map(([name]) => name + '=yes'),
+    ...sections.flatMap(([name, lines]) => ['[' + name + ']', ...lines]), ''].join(lineBreak);
+}
+
+function structureDiffs(result) {
+  return result.structure.filter(item => !item.same).map(item => item.id);
+}
+
+test('完全相同与仅注释变化不改变按原顺序重建的组织或已解析颜色', () => {
+  const source = makeWif();
+  const exact = createWifHandoffReview(source, source);
+  assert.deepEqual(exact.before, {columns: 4, rows: 4, shafts: 2, treadles: 2, risingShed: true, mode: 'tieup'});
+  assert.deepEqual(exact.after, exact.before);
+  assert.equal(exact.sameText, true);
+  assert.equal(exact.sameDimensions, true);
+  assert.equal(exact.sameCrossings, true);
+  assert.equal(exact.changedCells, 0);
+  assert.deepEqual(exact.changedRows, []);
+  assert.ok(exact.structure.every(item => item.same));
+  const annotated = source + '; PRIVATE SECOND NOTE' + lineBreak;
+  const comments = createWifHandoffReview(source, annotated);
+  assert.equal(comments.sameText, false);
+  assert.equal(comments.sameCrossings, true);
+  assert.ok(comments.structure.every(item => item.same));
+  assert.match(comments.html, /组织相同不等于文件相同/u);
+  assert.match(comments.html, /只按两份文件顺序核对/u);
+});
+
+test('动作改变返回精确交点数、零基行号和含端点连续经线范围', () => {
+  const threading = [1, 2, 1, 1, 2, 1];
+  const source = makeWif({threading});
+  const result = createWifHandoffReview(source, makeWif({threading, treadling: [[], [2], [2], [1, 2]]}));
+  assert.equal(result.sameCrossings, false);
+  assert.equal(result.changedCells, 6);
+  assert.deepEqual(result.changedRows, [
+    {row: 0, changedCells: 4, ranges: [{start: 0, end: 0}, {start: 2, end: 3}, {start: 5, end: 5}]},
+    {row: 2, changedCells: 2, ranges: [{start: 1, end: 1}, {start: 4, end: 4}]},
+  ]);
+  assert.deepEqual(structureDiffs(result), ['actions', 'effectiveLiftplan']);
+  assert.match(result.html, /1、3–4、6/u);
+  assert.match(result.html, /2 梭、6 个交点变化/u);
+  const reversed = createWifHandoffReview(makeWif(), makeWif({threading: [2, 2, 1, 1]}));
+  assert.equal(reversed.sameCrossings, false);
+  assert.equal(reversed.changedCells, 8);
+});
+
+test('集合内部顺序无关，但综号或踏板重编号仍是结构变化', () => {
+  const dual = {threading: [[1, 2], 1, 2, 1], tieup: [[1, 2], [2]],
+    treadling: [[1, 2], [2], [], [1, 2]], liftplan: [[1, 2], [2], [], [1, 2]], both: true};
+  const ordered = makeWif(dual);
+  const reordered = makeWif({...dual, threading: [[2, 1], 1, 2, 1], tieup: [[2, 1], [2]],
+    treadling: [[2, 1], [2], [], [2, 1]], liftplan: [[2, 1], [2], [], [2, 1]]});
+  const sameSets = createWifHandoffReview(ordered, reordered);
+  assert.equal(sameSets.sameText, false);
+  assert.equal(sameSets.before.mode, 'both');
+  assert.equal(sameSets.sameCrossings, true);
+  assert.deepEqual(structureDiffs(sameSets), []);
+  const source = makeWif();
+  const shaftSwap = createWifHandoffReview(source, makeWif({threading: [2, 2, 1, 1], tieup: [[2], [1]]}));
+  assert.equal(shaftSwap.sameCrossings, true);
+  assert.deepEqual(structureDiffs(shaftSwap), ['threading', 'tieup', 'effectiveLiftplan']);
+  const treadleSwap = createWifHandoffReview(source, makeWif({tieup: [[2], [1]], treadling: [[2], [1], [], [2, 1]]}));
+  assert.equal(treadleSwap.sameCrossings, true);
+  assert.deepEqual(structureDiffs(treadleSwap), ['tieup', 'actions']);
+});
+
+test('升沉综反向并逐梭补偿动作时组织相同但两项结构改动明确', () => {
+  const source = makeWif();
+  const compensated = makeWif({risingShed: false, treadling: [[2], [1], [1, 2], []]});
+  const result = createWifHandoffReview(source, compensated);
+  assert.equal(result.sameCrossings, true);
+  assert.deepEqual(structureDiffs(result), ['actions', 'effectiveLiftplan', 'risingShed']);
+  assert.match(result.html, /升综 → 沉综/u);
+});
+
+test('踏法回导为 LIFTPLAN 后逐格对照原组织且单独标出表示变化', () => {
+  const source = makeWif();
+  const {source: returned} = convertToLiftplan(source);
+  const result = createWifHandoffReview(source, returned);
+  assert.equal(result.sameText, false);
+  assert.equal(result.sameCrossings, true);
+  assert.equal(result.before.mode, 'tieup');
+  assert.equal(result.after.mode, 'liftplan');
+  assert.deepEqual(structureDiffs(result), ['treadles', 'tieup', 'mode', 'actions']);
+  assert.equal(result.after.treadles, 0);
+  assert.match(result.html, /踏法（TIEUP \+ TREADLING） → 提综（LIFTPLAN）/u);
+  const unusedShaft = createWifHandoffReview(source, makeWif({shafts: 3}));
+  assert.equal(unusedShaft.sameCrossings, true);
+  assert.deepEqual(structureDiffs(unusedShaft), ['shafts']);
+});
+
+test('RGB 核对使用归一后的显示值，并保留未知位置', () => {
+  const source = makeWif();
+  const shifted = source.replace('1=12,34,56', '1=34,12,56');
+  const changed = createWifHandoffReview(source, shifted);
+  assert.equal(changed.sameCrossings, true);
+  assert.deepEqual(structureDiffs(changed), ['colors']);
+  const rescaled = source.replace('Range=0,255', 'Range=0,510')
+    .replace('1=12,34,56', '1=24,68,112').replace('2=210,180,90', '2=420,360,180');
+  assert.deepEqual(structureDiffs(createWifHandoffReview(source, rescaled)), []);
+  const unknown = source.replace('Color=2', 'Color=99');
+  const partlyKnown = createWifHandoffReview(source, unknown);
+  assert.deepEqual(structureDiffs(partlyKnown), ['colors']);
+  assert.match(partlyKnown.html, /未知线程：0 → 4/u);
+  const sameUnknowns = createWifHandoffReview(unknown, unknown.replace('Color=99', 'Color=98'));
+  assert.deepEqual(structureDiffs(sameUnknowns), []);
+  assert.match(sameUnknowns.html, /未知线程：4 → 4/u);
+  assert.match(sameUnknowns.html, /不能据此认定全文件色彩无损/u);
+});
+
+test('尺寸不同返回 null 并拒绝按索引局部或截断对比', () => {
+  const result = createWifHandoffReview(makeWif({treadling: [[1], [2]]}), makeWif({threading: [1, 2]}));
+  assert.equal(result.sameDimensions, false);
+  assert.equal(result.sameCrossings, null);
+  assert.equal(result.changedCells, null);
+  assert.deepEqual(result.changedRows, []);
+  assert.match(result.html, /未逐格比较/u);
+});
+
+test('回导 WIF 任意解析失败均整体抛错且报告不外泄源文本', () => {
+  const original = makeWif({metadata: 'PRIVATE original-file.wif', note: 'SECRET COMMENT <script>PRIVATE_PAYLOAD</script>'});
+  const lateInvalidPick = makeWif({threading: [1, 2], treadling: [[1], [2], [], [99]]});
+  assert.throws(() => createWifHandoffReview(original, lateInvalidPick), /\[TREADLING\] 4/u);
+  const inconsistent = makeWif({both: true, liftplan: [[1], [2], [], [1]]});
+  assert.throws(() => createWifHandoffReview(original, inconsistent), /逐梭受动综片不一致/u);
+  assert.throws(() => createWifHandoffReview(null, original), /WIF 必须是文本/u);
+  const result = createWifHandoffReview(original, makeWif({note: 'OTHER SECRET https://example.invalid/',
+    metadata: 'OTHER PRIVATE returned-file.wif'}));
+  assert.deepEqual(structuredClone(result), result);
+  assert.match(result.html, /^<!doctype html>/u);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE|SECRET|original-file\.wif|returned-file\.wif/u);
+  assert.doesNotMatch(result.html, /<script\b|\b(?:src|href)\s*=|https?:\/\//iu);
+});
+
+test('报告最多列 200 个变化梭，完整结果保留其余坐标并交代省略数量', () => {
+  const threading = [1, 2, 1, 2];
+  const source = makeWif({threading, treadling: Array.from({length: 203}, () => [1])});
+  const returned = makeWif({threading, treadling: Array.from({length: 203}, () => [])});
+  const result = createWifHandoffReview(source, returned);
+  assert.equal(result.changedCells, 406);
+  assert.equal(result.changedRows.length, 203);
+  assert.deepEqual(result.changedRows.at(-1), {row: 202, changedCells: 2, ranges: [{start: 0, end: 0}, {start: 2, end: 2}]});
+  const changes = result.html.split('<h2>变化梭</h2>')[1];
+  assert.equal([...changes.matchAll(/<tr><th scope="row">/gu)].length, 200);
+  assert.match(changes, /<th scope="row">200<\/th><td>2<\/td><td>1、3<\/td>/u);
+  assert.match(changes, /省略 3 梭（6 段经线范围）/u);
+});

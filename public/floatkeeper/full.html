@@ -11,7 +11,7 @@
 <body>
   <header class="site-bar">
     <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>EVERDAY <span>LAB</span></a>
-    <nav aria-label="工作台导航"><a href="#draft-workbench">全稿工作台</a><a href="./index.html">旧模式 · 小周期 ↗</a></nav>
+    <nav aria-label="工作台导航"><a href="#draft-workbench">全稿工作台</a><a href="#handoff">往返核对 ↓</a><a href="./index.html">旧模式 · 小周期 ↗</a></nav>
   </header>
   <main>
     <section class="intro" aria-labelledby="page-title">
@@ -122,6 +122,29 @@
       <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
       <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载当前 WIF</button><button id="download-liftplan" class="button secondary" type="button" disabled>另存当前稿为提综 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
       <p class="muted export-format-note">“另存提综”将当前稿每梭踏板转换为原编号受动综片，生成仅含 LIFTPLAN 的独立文件；升综仍是升起，沉综仍是沉下，不冒充统一的向上杠杆表。原稿和工程不变。目标软件须自行检查方向、空动作与编号。</p>
+      <section id="adacad-handoff" class="handoff-panel" aria-labelledby="adacad-handoff-title" hidden>
+        <div><p class="eyebrow">EXTERNAL HANDOFF / VERSION-BOUND PREFLIGHT</p><h3 id="adacad-handoff-title">给 AdaCAD 5.1.9 的当前稿预检</h3></div>
+        <p id="adacad-handoff-summary" role="status"></p>
+        <ul id="adacad-handoff-findings"></ul>
+        <p class="muted">这只检查固定源码版本中已确认的解析边界，不会打开或上传文件，不证明其他版本、网格回导或织机可用性。<a id="adacad-wif-source" target="_blank" rel="noopener noreferrer">查看解析源码 ↗</a> · <a id="adacad-file-source" target="_blank" rel="noopener noreferrer">查看导入／导出流程 ↗</a> · <a id="adacad-workspace-source" target="_blank" rel="noopener noreferrer">查看账户保存流程 ↗</a> · <a id="adacad-upload-source" target="_blank" rel="noopener noreferrer">查看 Firebase 上传流程 ↗</a></p>
+      </section>
+    </section>
+
+    <section id="handoff" class="panel handoff-workbench" aria-labelledby="handoff-title">
+      <div class="panel-heading"><div><p class="eyebrow">08 / 往返核对</p><h2 id="handoff-title">目标 CAD 有没有改动织稿？</h2></div></div>
+      <p class="muted">先下载当前 WIF，或另存为提综 WIF。在目标 CAD 中打开并重新导出 WIF，再把导出件选到这里。补纬只在本机与当前已采用稿对照，不上传、不替换稿件，不计入预览候选。另存提综造成的表示差异也会列出。</p>
+      <div class="file-actions"><input id="handoff-file" class="file-input" type="file" accept=".wif,text/plain" aria-describedby="handoff-status" disabled><label id="handoff-file-label" class="button primary" for="handoff-file" aria-disabled="true">选择回导 WIF</label><button id="download-handoff" class="button secondary" type="button" disabled>下载核对清单 HTML</button><button id="handoff-clear" class="button ghost" type="button" disabled>清除核对</button></div>
+      <p id="handoff-status" class="muted" role="status">选择目标 CAD 重新导出的 WIF；当前稿不会被替换。</p>
+      <div id="handoff-results" hidden>
+        <p id="handoff-summary" role="status"></p>
+        <ul id="handoff-structure" class="handoff-structure" aria-label="WIF 结构核对"></ul>
+        <div id="handoff-differences" hidden>
+          <p id="handoff-count" class="muted"></p>
+          <div class="change-table handoff-table" role="region" aria-label="回导差异，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号</th><th scope="col">改格数</th><th scope="col">不同的经线编号</th><th scope="col">当前稿</th></tr></thead><tbody id="handoff-rows"></tbody></table></div>
+          <button id="handoff-more" class="button ghost" type="button" hidden>再显示 25 梭</button>
+        </div>
+      </div>
+      <p class="muted">组织相同不等于文件、穿综或织机相同。只比较同一尺寸下的第 1 梭／第 1 根经线起始坐标，不自动翻转、转置或平移；缺失色保留为未知。核对仅在本次会话保留，不进入工程文件。</p>
     </section>
 
     <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补支持常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code>，提综修补支持单一 <code>[LIFTPLAN]</code>。两种表示分别保留原升综或沉综语义，不生成新系综或踏板。双表示文件仍只读诊断，避免改动一份表示却留下矛盾的另一份。候选仅替换原动作章节的改动行，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。候选是有限局部改进，不保证消除全部超长段，也不保证最优。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>

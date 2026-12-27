@@ -1,0 +1,133 @@
+import {readWifColors} from './source-colors.mjs';
+import {parseWholeWif} from './whole-wif.mjs';
+
+const reportRowLimit = 200;
+const modeLabels = {tieup: '踏法（TIEUP + TREADLING）', liftplan: '提综（LIFTPLAN）', both: '踏法与提综双表示'};
+
+function summarizeDraft({columns, rows, shafts, treadles, risingShed, mode}) {
+  return {columns, rows, shafts, treadles, risingShed, mode};
+}
+
+function sameNumberedSets(left, right) {
+  if (left === null || right === null) return left === right;
+  return left.length === right.length && left.every((ids, index) => {
+    const other = right[index];
+    if (!Array.isArray(ids) || !Array.isArray(other)) return ids === other;
+    if (ids.length !== other.length) return false;
+    if (ids.every((id, position) => id === other[position])) return true;
+    const otherIds = new Set(other);
+    return ids.every(id => otherIds.has(id));
+  });
+}
+
+function sameThreadColors(left, right) {
+  return left.length === right.length && left.every((rgb, index) => {
+    const other = right[index];
+    return rgb === null || other === null ? rgb === other : rgb.every((channel, item) => channel === other[item]);
+  });
+}
+
+function compareStructure(before, after, beforeColors, afterColors) {
+  const direction = risingShed => risingShed ? '升综' : '沉综';
+  return [
+    {id: 'threading', label: '原编号穿综', same: sameNumberedSets(before.threading, after.threading)},
+    {id: 'shafts', label: '声明综片数量', same: before.shafts === after.shafts, detail: before.shafts + ' → ' + after.shafts},
+    {id: 'treadles', label: '声明踏板数量', same: before.treadles === after.treadles, detail: before.treadles + ' → ' + after.treadles},
+    {id: 'tieup', label: '原编号系综', same: sameNumberedSets(before.tieup, after.tieup)},
+    {id: 'mode', label: '动作表示', same: before.mode === after.mode, detail: modeLabels[before.mode] + ' → ' + modeLabels[after.mode]},
+    {id: 'actions', label: '原编号逐梭动作', same: sameNumberedSets(before.treadling, after.treadling)
+      && sameNumberedSets(before.liftplan, after.liftplan)},
+    {id: 'effectiveLiftplan', label: '逐梭有效受动综片（原编号）',
+      same: sameNumberedSets(before.effectiveLiftplan, after.effectiveLiftplan)},
+    {id: 'risingShed', label: '升沉综方向', same: before.risingShed === after.risingShed,
+      detail: direction(before.risingShed) + ' → ' + direction(after.risingShed)},
+    {id: 'colors', label: '逐线已解析 RGB 与未知位置', same: sameThreadColors(beforeColors.warp, afterColors.warp)
+      && sameThreadColors(beforeColors.weft, afterColors.weft),
+      detail: '未知线程：' + unknownColors(beforeColors) + ' → ' + unknownColors(afterColors)},
+  ];
+}
+
+function compareCrossings(before, after) {
+  const sameDimensions = before.columns === after.columns && before.rows === after.rows;
+  const changedRows = [];
+  if (!sameDimensions) return {sameDimensions, sameCrossings: null, changedCells: null, changedRows};
+  let changedCells = 0;
+  for (let row = 0; row < before.rows; row += 1) {
+    const offset = row * before.columns;
+    const ranges = [];
+    let changedInRow = 0;
+    for (let column = 0; column < before.columns; column += 1) {
+      if (before.cells[offset + column] === after.cells[offset + column]) continue;
+      changedInRow += 1;
+      const last = ranges[ranges.length - 1];
+      if (last?.end === column - 1) last.end = column;
+      else ranges.push({start: column, end: column});
+    }
+    if (!changedInRow) continue;
+    changedRows.push({row, changedCells: changedInRow, ranges});
+    changedCells += changedInRow;
+  }
+  return {sameDimensions, sameCrossings: changedCells === 0, changedCells, changedRows};
+}
+
+function formatRange({start, end}) {
+  return start === end ? String(start + 1) : (start + 1) + '–' + (end + 1);
+}
+
+function renderChangedRows({sameDimensions, changedRows}) {
+  if (!sameDimensions) return '<p>尺寸不同，未核对变化梭。</p>';
+  if (!changedRows.length) return '<p>没有变化梭。</p>';
+  const listed = changedRows.slice(0, reportRowLimit);
+  const omitted = changedRows.slice(reportRowLimit);
+  const omittedText = omitted.length
+    ? '<p>仅列前 ' + listed.length + ' 梭，省略 ' + omitted.length + ' 梭（' +
+      omitted.reduce((sum, row) => sum + row.ranges.length, 0) + ' 段经线范围）。</p>' : '';
+  const rows = listed.map(({row, changedCells, ranges}) =>
+    `<tr><th scope="row">${row + 1}</th><td>${changedCells}</td><td>${ranges.map(formatRange).join('、')}</td></tr>`);
+  return '<p>梭号和经线编号均从 1 起，范围含两端。</p>' + omittedText +
+    '<table><thead><tr><th scope="col">梭号</th><th scope="col">变化交点数</th><th scope="col">变化经线范围</th></tr></thead>' +
+    '<tbody>' + rows.join('') + '</tbody></table>';
+}
+
+function unknownColors({warp, weft}) {
+  return warp.filter(color => color === null).length + weft.filter(color => color === null).length;
+}
+
+function renderReport(review) {
+  const {before, after, sameText, sameCrossings, changedCells, changedRows, structure} = review;
+  const conclusion = sameCrossings === null ? '尺寸不同，未逐格比较。' : sameCrossings
+    ? '同尺寸，逐格组织相同（0 个交点变化）。'
+    : '同尺寸，逐格组织不同：' + changedRows.length + ' 梭、' + changedCells + ' 个交点变化。';
+  const structureRows = structure.map(({label, same, detail}) => '<tr><th scope="row">' + label + '</th><td>'
+    + (same ? '相同' : '不同') + '</td><td>' + (detail ?? '—') + '</td></tr>').join('');
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>补纬 · WIF 回导核对</title><style>
+body{font:1rem/1.6 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#242821}
+table{width:100%;border-collapse:collapse;margin:1rem 0}th,td{text-align:left;vertical-align:top;padding:.4rem;border-bottom:1px solid #ccc}
+td{overflow-wrap:anywhere}tr{break-inside:avoid}
+</style></head><body><main>
+<h1>补纬 · WIF 回导核对</h1>
+<p>当前已采用稿：${before.columns} 根经线 × ${before.rows} 梭；回导稿：${after.columns} 根经线 × ${after.rows} 梭。</p>
+<p>${sameText ? 'WIF 文本完全相同。' : 'WIF 文本不同。'} ${conclusion}</p>
+<p>组织相同不等于文件相同、穿综相同或物理织造兼容。只按两份文件顺序核对，不自动校准、翻转、转置或平移。</p>
+<section><h2>结构摘要</h2>
+<table><thead><tr><th scope="col">项目</th><th scope="col">核对</th><th scope="col">当前稿 → 回导稿</th></tr></thead><tbody>${structureRows}</tbody></table>
+<p>RGB 只核对逐线解析得到的显示值与未知位置；不能据此认定全文件色彩无损。</p></section>
+<section><h2>变化梭</h2>${renderChangedRows(review)}</section>
+</main></body></html>`;
+}
+
+/** Review two complete WIF texts in source order; data coordinates are zero-based and inclusive. */
+export function createWifHandoffReview(source, returnedSource) {
+  const before = parseWholeWif(source);
+  const after = parseWholeWif(returnedSource);
+  const beforeColors = readWifColors(source);
+  const afterColors = readWifColors(returnedSource);
+  const review = {
+    before: summarizeDraft(before), after: summarizeDraft(after), sameText: source === returnedSource,
+    ...compareCrossings(before, after), structure: compareStructure(before, after, beforeColors, afterColors),
+  };
+  return {...review, html: renderReport(review)};
+}

@@ -7,11 +7,16 @@ import {readWifColors} from './source-colors.mjs';
 import {createFullReview} from './full-review.mjs';
 import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
+import {createWifHandoffReview} from './handoff-review.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'handoff') {
+      self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource)});
+      return;
+    }
     if (data.type === 'liftplan-export') {
       self.postMessage({id: data.id, converted: convertToLiftplan(data.source)});
       return;
