@@ -62,6 +62,11 @@ h1 span { color: var(--accent); }
 .precedence summary { min-height: 40px; padding: 8px 0; cursor: pointer; font-size: 11px; font-weight: 650; }
 .precedence summary #edge-count { margin-left: 9px; color: var(--muted); font-weight: 400; }
 .precedence .board-help { margin: 0 0 10px; }
+.svg-policy { margin-top: 11px; border-block: 1px solid var(--line); }
+.svg-policy summary { min-height: 40px; padding: 8px 0; cursor: pointer; font-size: 11px; font-weight: 650; }
+.svg-policy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; padding: 2px 0 12px; }
+.svg-policy-grid p { color: var(--muted); font-size: 10px; line-height: 1.75; }
+.svg-policy-grid strong { color: var(--ink); }
 .edge-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 10px; }
 .edge-table td, .edge-table th { padding: 6px 4px; border-top: 1px solid #e4e4db; font-weight: 450; }
 .edge-table td:last-child { width: 28px; text-align: center; font-size: 15px; }
@@ -101,5 +106,6 @@ footer { display: flex; justify-content: space-between; gap: 20px; padding-block
   .shape-tools label { width: 100%; }
   .tool-order { margin-left: auto; }
   .limit-grid { grid-template-columns: 1fr; gap: 11px; }
+  .svg-policy-grid { grid-template-columns: 1fr; gap: 9px; }
   footer { flex-wrap: wrap; gap: 5px 20px; }
 }
