@@ -346,7 +346,7 @@ function adoptRadius(value) {
 }
 
 function main() {
-  worker = new Worker('./worker.mjs', { type: 'module' });
+  worker = new Worker('./worker.mjs?v=6f18998', { type: 'module' });
   worker.onerror = () => { setState('计算线程不可用；未显示新的分析。', 'error'); setBusy(true); };
   worker.onmessage = event => {
     if (event.data.type === 'loaded') { rows = event.data.rows; byId('trace-line').max = rows.length + 1; setBusy(false); analyze(); return; }
