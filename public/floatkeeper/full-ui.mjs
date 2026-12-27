@@ -40,12 +40,14 @@ function begin(message) {
   state.operation += 1;
   stopWorker();
   state.busy = true;
+  byId('repair-progress').hidden = true;
+  byId('repair-progress').value = 0;
   say(message);
   controls();
   return state.operation;
 }
 
-function request(payload, operation) {
+function request(payload, operation, onProgress = null) {
   return new Promise((resolve, reject) => {
     if (operation !== state.operation) { reject(new DOMException('旧任务已停止', 'AbortError')); return; }
     const worker = new Worker(new URL('./full-worker.mjs', import.meta.url), {type: 'module'});
@@ -61,6 +63,10 @@ function request(payload, operation) {
     }
     worker.onmessage = ({data}) => {
       if (!data || data.id !== id) return;
+      if (data.progress) {
+        if (operation === state.operation) onProgress?.(data.progress);
+        return;
+      }
       if (data.error) finishRequest(new Error(data.error));
       else finishRequest(null, data);
     };
@@ -202,7 +208,8 @@ async function downloadSequenceReport() {
     const evidence = candidate.sequence; const comparison = candidate.comparison;
     const nativeLiftplan = evidence.mode === 'liftplan';
     const report = {
-      format: 'everday-floatkeeper-sequence-certificate', version: nativeLiftplan ? 2 : 1, complete: evidence.complete,
+      format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
+      version: nativeLiftplan ? 2 : 1, complete: evidence.complete,
       algorithm: nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
         : 'dynamic programming over the last F binary row patterns',
       objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
@@ -229,9 +236,10 @@ async function downloadSequenceReport() {
         'Penalty counts over-limit run excess by axis; an interlacement may contribute once per axis.',
         'This certificate does not embed WIF text, local paths, notes, user identity, loom instructions, or proof of physical suitability.']
     };
-    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '-sequence-certificate.json');
-    say('已单独导出有限动作域最小性证书；不含 WIF 文本或本机路径。');
-  } catch (error) { say('证书下载失败：' + error.message, true); }
+    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8',
+      nativeLiftplan ? '-sequence-record.json' : '-sequence-certificate.json');
+    say('已单独导出本次有限动作域求解记录；不含 WIF 文本或本机路径。');
+  } catch (error) { say('求解记录下载失败：' + error.message, true); }
 }
 
 function controls() {
@@ -255,7 +263,10 @@ function controls() {
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
+  if (!state.busy) byId('repair-progress').hidden = true;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
+  byId('improve-draft').disabled = !idle || !repairable();
+  byId('repair-rounds').disabled = !idle;
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
   byId('solve-sequence').disabled = !idle || !repairable();
@@ -964,6 +975,8 @@ function renderFloatChanges(prefix, comparison) {
 function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
   byId('sequence-evidence').hidden = !candidate?.sequence?.complete;
+  byId('iterative-result').hidden = !candidate?.iterative;
+  byId('candidate-plain-warning').hidden = true;
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
   byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model; byId('candidate-changes').replaceChildren();
@@ -973,6 +986,10 @@ function candidateUI() {
     byId('candidate-details').textContent = '原稿下载仍可使用；当前来源没有被改写。'; return;
   }
   const comparison = candidate.comparison;
+  const becamePlainWeave = candidate.model.columns > 1 && candidate.model.rows > 1
+    && candidate.analysis.longestWarp === 1 && candidate.analysis.longestWeft === 1
+    && (state.analysis.longestWarp > 1 || state.analysis.longestWeft > 1);
+  byId('candidate-plain-warning').hidden = !becamePlainWeave;
   const changedRows = candidate.status === 'manual' ? candidate.changes.length
     : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
@@ -981,11 +998,35 @@ function candidateUI() {
     + ' 格；只改一梭，不代表其他浮线达标。'
     : candidate.sequence ? '已完整求解当前有限行模式序列：先最小全稿罚分，再最少改格。'
       + (candidate.sequence.mode === 'liftplan' ? '每梭最多增／删一片综；不是任意提综集合的最优。' : '不是所有系综动作或织造方案的最优。')
-      : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
+      : candidate.iterative ? '多轮贪心修补，同一梭可在后续轮再改。不是最优证明；更少改格的方案可能存在。'
+        : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
     + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
     + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生逐梭动作改动，不提供采用。');
+  if (candidate.iterative) {
+    const result = candidate.iterative;
+    const reasons = {'penalty-zero': '本次全稿非周期浮长已在上限内',
+      'local-minimum': '单步邻域没有继续降低罚分的动作，不表示其他修法无解',
+      'round-limit': '已到所选轮数，未搜索完其他修法',
+      'candidate-budget': '已到计算预算，保留已完成轮次的候选',
+      'no-editable-picks': '没有未保护的可改梭'};
+    byId('iterative-stop').textContent = '完成 ' + result.rounds + ' 轮 · '
+      + (reasons[result.stopReason] ?? '本次有界搜索已停止：' + result.stopReason) + '。';
+    byId('iterative-penalty').textContent = candidate.beforePenalty + ' → ' + candidate.afterPenalty;
+    const chart = byId('iterative-trajectory'); chart.replaceChildren();
+    const maximum = Math.max(1, ...result.trajectory);
+    result.trajectory.forEach((penalty, round) => {
+      const bar = document.createElement('li');
+      bar.style.height = Math.max(2, penalty / maximum * 100) + '%';
+      bar.setAttribute('aria-label', (round ? '第 ' + round + ' 轮' : '输入稿') + '：罚分 ' + penalty);
+      bar.title = (round ? '第 ' + round + ' 轮' : '输入稿') + ' · ' + penalty;
+      chart.append(bar);
+    });
+    byId('iterative-counts').textContent = '从左到右为输入稿和每个已完成轮次的真实罚分。'
+      + result.candidateEvaluations.toLocaleString('zh-CN') + ' 次计入预算的候选探查；净改 '
+      + changedRows + ' 梭、' + changedCells + ' 格。花块外的样式与纱线特性不在优化目标内。';
+  }
   if (candidate.sequence) {
     const result = candidate.sequence;
     byId('sequence-minimum').textContent = result.minimumPenalty;
@@ -1191,14 +1232,22 @@ async function searchTarget() {
   finish(operation);
 }
 
-async function repair(edit = null, targeted = null, sequence = false) {
+async function repair(edit = null, targeted = null, sequence = false, iterative = false) {
   if (!state.model || state.busy || !repairable()) return;
-  const operation = begin(sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
+  const maxRounds = Number(byId('repair-rounds').value);
+  const operation = begin(iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
+    : sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
     : edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
-    const result = validResponse(await request({type: sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
+    const result = validResponse(await request({type: iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-      protectedRegions: state.protectedRegions, ...edit}, operation));
+      protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds} : {}), ...edit}, operation, progress => {
+      byId('repair-progress').value = progress.rounds;
+      byId('repair-progress').max = maxRounds;
+      byId('repair-progress').hidden = false;
+      say('多轮修补 · 已完成 ' + progress.rounds + ' / 最多 ' + maxRounds + ' 轮 · 罚分 '
+        + progress.initialPenalty + ' → ' + progress.penalty + '。当前稿未变；取消会舍弃本次计算。');
+    }));
     if (operation !== state.operation) return;
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
@@ -1224,7 +1273,8 @@ async function repair(edit = null, targeted = null, sequence = false) {
     state.preview = Boolean(candidate.model); state.selectedViolation = -1; invalidateRaster(); render();
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
       : sequence ? '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。' + assessment(candidate.analysis)
-        : '候选已计算，未采用。' + assessment(candidate.analysis));
+        : iterative ? '多轮修补已停止；净改 ' + candidate.changes.length + ' 梭，候选未采用。' + assessment(candidate.analysis)
+          : '候选已计算，未采用。' + assessment(candidate.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
   if (targeted) byId('detail-current').focus();
@@ -1305,6 +1355,7 @@ byId('cancel-task').addEventListener('click', () => {
 });
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
+byId('improve-draft').addEventListener('click', () => { void repair(null, null, false, true); });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('search-target').addEventListener('click', searchTarget);

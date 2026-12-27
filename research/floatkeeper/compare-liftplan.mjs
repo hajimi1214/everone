@@ -4,6 +4,8 @@ import {parseWholeWif, replaceLiftplan} from '../../public/floatkeeper/whole-wif
 import {scanWholeDraft} from '../../public/floatkeeper/whole-analysis.mjs';
 import {suggestLiftplanRepair} from '../../public/floatkeeper/whole-liftplan-repair.mjs';
 import {solveLiftplanSequence} from '../../public/floatkeeper/liftplan-sequence.mjs';
+import {createPickSheet} from '../../public/floatkeeper/pick-sheet.mjs';
+import {createHandoffPackage, readHandoffPackage} from '../../public/floatkeeper/handoff-package.mjs';
 
 const [inputPath, limitText = '3', ...extra] = process.argv.slice(2);
 const limit = Number(limitText);
@@ -47,6 +49,7 @@ const greedy = {complete: true, method: 'repeat production greedy, permanently l
   candidateSha256: hash(greedySource)};
 
 let exact;
+let handoff;
 const exactStart = performance.now();
 try {
   const result = solveLiftplanSequence(source, limit);
@@ -61,8 +64,26 @@ try {
     || metrics.penalty === greedy.penalty && metrics.changedCrossings > greedy.changedCrossings) {
     throw new Error('Exact result loses to the same-domain greedy witness.');
   }
+  const {rowDomainCounts, ...sequenceEvidence} = result.sequence;
+  const rowDomainHistogram = Object.fromEntries([...new Set(rowDomainCounts)].sort((left, right) => left - right)
+    .map(count => [count, rowDomainCounts.filter(value => value === count).length]));
   exact = {complete: true, ...metrics, elapsedMilliseconds: Math.round(performance.now() - exactStart),
-    candidateSha256: hash(candidate), evidence: result.sequence};
+    candidateSha256: hash(candidate), evidence: {...sequenceEvidence, rowDomainHistogram}};
+  const sheet = createPickSheet(candidate, limit);
+  if (sheet.rows !== replayed.rows || sheet.columns !== replayed.columns || sheet.shafts !== replayed.shafts
+    || sheet.risingShed !== replayed.risingShed) throw new Error('Real-WIF pick sheet disagrees with the adopted sequence.');
+  const packageBytes = await createHandoffPackage({currentWif: candidate, sheetHtml: sheet.html,
+    risingShed: replayed.risingShed, floatLimit: limit});
+  const reopened = await readHandoffPackage(packageBytes);
+  const reopenedModel = parseWholeWif(reopened.currentWif);
+  if (reopened.currentWif !== candidate || reopened.sheetHtml !== sheet.html || reopened.floatLimit !== limit
+    || reopened.risingShed !== replayed.risingShed
+    || reopenedModel.cells.some((value, index) => value !== replayed.cells[index])) {
+    throw new Error('Real-WIF handoff ZIP failed exact reopen and crossing replay.');
+  }
+  handoff = {verified: true, zipBytes: packageBytes.byteLength, pickSheetBytes: Buffer.byteLength(sheet.html, 'utf8'),
+    pickRows: sheet.rows, threadingEnds: sheet.columns, sha256AndArchiveChecks: true,
+    checkedCrossings: reopenedModel.cells.length, wifDrawdownReopenedExactly: true, loomCadTrial: false};
 } catch (error) {
   if (!(error instanceof RangeError)) throw error;
   exact = {complete: false, error: error.message, elapsedMilliseconds: Math.round(performance.now() - exactStart)};
@@ -72,7 +93,7 @@ console.log(JSON.stringify({format: 'everday-liftplan-same-domain-comparison', v
     risingShed: original.risingShed, floatLimit: limit},
   domain: 'each pick unchanged or at most one original-number shaft toggled from the same input WIF',
   objective: 'minimum nonperiodic warp plus weft excess penalty, then minimum changed crossings',
-  before: measure(original), greedy, exact,
+  before: measure(original), greedy, exact, ...(handoff ? {handoff} : {}),
   limits: ['This run has no pick or region protection; it does not compare other action domains.',
     'Timings are one local observation, not a performance guarantee.',
     'No yarn mechanics, physical loom, CAD round-trip or user outcomes were tested.']}, null, 2));

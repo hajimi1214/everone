@@ -12,6 +12,7 @@ import {validateProtectedRegions, countProtectedChanges} from './protected-regio
 import {solveTreadlingSequence} from './sequence-repair.mjs';
 import {solveLiftplanSequence} from './liftplan-sequence.mjs';
 import {createPickSheet} from './pick-sheet.mjs';
+import {improveWholeDraft} from './iterative-repair.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -43,7 +44,7 @@ self.addEventListener('message', ({data}) => {
       self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
       return;
     }
-    if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence'].includes(data.type)) throw new RangeError('未知的全稿操作。');
+    if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence', 'improve'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
@@ -86,7 +87,10 @@ self.addEventListener('message', ({data}) => {
         beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
         changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
           after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
-    } else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
+    } else if (data.type === 'improve') result = improveWholeDraft(data.source, limit, {startPick: data.startPick,
+      endPick: data.endPick, lockedPicks, protectedRegions, maxRounds: data.maxRounds ?? 64},
+    progress => self.postMessage({id: data.id, progress}));
+    else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
       endPick: data.endPick, lockedPicks, protectedRegions});
     else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
@@ -103,6 +107,11 @@ self.addEventListener('message', ({data}) => {
     }
     assertProtectedUnchanged(model, candidateModel, protectedRegions);
     const comparison = compareFloatChanges(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
+    if (result.iterative) {
+      const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+      if (result.beforePenalty !== penalty(comparison.before) || result.afterPenalty !== penalty(comparison.after)
+        || result.afterPenalty > result.beforePenalty) throw new Error('多轮修补与全稿复算不一致，保留当前稿。');
+    }
     if (result.sequence) {
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
       if (lifting && (result.sequence.mode !== 'liftplan' || result.sequence.domain !== 'per-pick-single-shaft-toggle'
@@ -116,7 +125,8 @@ self.addEventListener('message', ({data}) => {
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,
       beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status,
-      ...(result.sequence ? {sequence: result.sequence} : {})}});
+      ...(result.sequence ? {sequence: result.sequence} : {}),
+      ...(result.iterative ? {iterative: result.iterative} : {})}});
   } catch (error) {
     self.postMessage({id: data.id, error: error.message});
   }

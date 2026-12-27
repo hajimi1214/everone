@@ -1201,6 +1201,7 @@ test('native liftplan sequence closes preview, source-bound certificate, adoptio
   assert.match(ui.get('candidate-details').textContent, /不是任意提综集合/u);
   const certificateText = await downloadAfterAsyncAction(ui, 'download-sequence-report');
   const certificate = JSON.parse(certificateText);
+  assert.equal(certificate.format, 'everday-floatkeeper-sequence-record');
   assert.equal(certificate.version, 2);
   assert.equal(certificate.scope.mode, 'liftplan');
   assert.equal(certificate.scope.actionDomain, 'per-pick-single-shaft-toggle');
@@ -1224,6 +1225,51 @@ test('native liftplan sequence closes preview, source-bound certificate, adoptio
   assert.equal(await reopened.download('download-current'), current);
   assert.equal(await reopened.download('download-original'), source);
   await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('multi-round repair previews a full candidate, then saves, reopens and undoes the adopted WIF', async () => {
+  const ui = createUI();
+  const source = makeWif('Multi-round task', 64).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _actions, next) => header + Array.from({length: 64}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('full-draft.wif', source);
+  ui.get('float-limit').value = '1'; await ui.dispatch('float-limit', 'input');
+  ui.get('max-changes').value = '0'; await ui.dispatch('max-changes', 'input');
+  assert.equal(ui.get('repair').disabled, true);
+  assert.equal(ui.get('improve-draft').disabled, false);
+  await ui.click('improve-draft');
+  assert.equal(ui.get('iterative-result').hidden, false);
+  assert.equal(ui.get('sequence-evidence').hidden, true);
+  assert.ok(ui.get('iterative-trajectory').children.length > 2);
+  assert.match(ui.get('iterative-penalty').textContent, /→ 0$/u);
+  assert.equal(ui.get('candidate-plain-warning').hidden, false);
+  assert.match(ui.get('candidate-details').textContent, /不是最优证明/u);
+  assert.equal(await ui.download('download-current'), source);
+  await ui.click('accept-candidate');
+  const candidate = await ui.download('download-current');
+  assert.equal(ui.get('candidate-plain-warning').hidden, true);
+  assert.notEqual(candidate, source);
+  assert.deepEqual(parseWholeWif(candidate).threading, parseWholeWif(source).threading);
+  assert.deepEqual(parseWholeWif(candidate).tieup, parseWholeWif(source).tieup);
+  const projectText = await ui.download('download-project');
+  const reopened = createUI(); await reopened.open('repair-project.json', projectText);
+  assert.equal(await reopened.download('download-current'), candidate);
+  assert.equal(await reopened.download('download-original'), source);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('multi-round repair respects a fully protected draft without making a global infeasibility claim', async () => {
+  const ui = createUI();
+  const source = makeWif('Protected multi-round', 8).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _actions, next) => header + Array.from({length: 8}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('protected.wif', source);
+  await ui.click('region-window'); await ui.dispatch('region-form', 'submit');
+  await ui.click('improve-draft');
+  assert.equal(ui.get('iterative-result').hidden, false);
+  assert.match(ui.get('iterative-penalty').textContent, /^40 → 40$/u);
+  assert.equal(ui.get('accept-candidate').disabled, true);
+  assert.equal(ui.get('sequence-evidence').hidden, true);
   assert.equal(await ui.download('download-current'), source);
 });
 

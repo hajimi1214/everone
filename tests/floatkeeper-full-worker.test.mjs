@@ -11,17 +11,33 @@ const source = [
 ].join(String.fromCharCode(10));
 let handler;
 let response;
+let messages;
 const previous = globalThis.self;
 globalThis.self = {addEventListener(_type, listener) { handler = listener; }, postMessage(value) { response = value; }};
 await import('../public/floatkeeper/full-worker.mjs');
 
 function send(data) {
   const saved = globalThis.self;
-  globalThis.self = {postMessage(value) { response = value; }};
+  messages = [];
+  globalThis.self = {postMessage(value) { response = value; messages.push(value); }};
   try { handler({data: {id: 5, source, limit: 1, ...data}}); return response; }
   finally { globalThis.self = saved; }
 }
 globalThis.self = previous;
+
+test('multi-round worker reports progress before a fully replayed, non-adopted candidate', () => {
+  const original = source.replace('2=2\n3=1\n4=2\n[NOTES]', '2=1\n3=1\n4=1\n[NOTES]');
+  const result = send({type: 'improve', source: original, limit: 1, maxRounds: 4});
+  assert.equal(result.error, undefined);
+  assert.ok(messages.some(message => message.progress));
+  assert.ok(messages.slice(0, -1).every(message => message.id === 5 && message.progress));
+  assert.equal(result.candidate.sequence, undefined);
+  assert.ok(result.candidate.iterative);
+  assert.deepEqual(result.model.cells, parseWholeWif(original).cells);
+  assert.deepEqual(result.candidate.model.cells, parseWholeWif(result.candidate.source).cells);
+  assert.ok(result.candidate.afterPenalty < result.candidate.beforePenalty);
+  assert.equal(result.candidate.iterative.trajectory.at(-1), result.candidate.afterPenalty);
+});
 
 test('WIF handoff separately reanalyzes both exact grids under the same requested float limit', () => {
   const modified = source.replace('1=1\n2=2', '1=1\n2=1');
