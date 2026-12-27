@@ -177,13 +177,13 @@ function draw() {
   get('play-order').disabled = !state.result;
 }
 
-function adopt(model, message) {
+function adopt(model, message, { before = [], origin = [0, 0] } = {}) {
   state.model = model;
-  state.before = [];
+  state.before = before;
   state.result = null;
   state.selected = model.blocks[0]?.id ?? null;
-  get('origin-x').value = '0';
-  get('origin-y').value = '0';
+  get('origin-x').value = String(origin[0]);
+  get('origin-y').value = String(origin[1]);
   get('play-order').checked = false;
   get('play-order').disabled = true;
   get('baseline-distance').textContent = '—';
@@ -201,6 +201,20 @@ function adopt(model, message) {
 function loadText(text, label) {
   const model = parseStitchSvg(text);
   adopt(model, label + ' · ' + model.blocks.length + ' 个固定同色块 · ' + model.widthMm + ' × ' + model.heightMm + ' mm。当前顺序是唯一的起始参照，不表示制造商默认顺序。');
+}
+
+function loadProject(text, label) {
+  const project = JSON.parse(text);
+  if (!project || typeof project !== 'object' || project.format !== 'everone-jumpweave-project' || project.version !== 1
+    || !project.model || typeof project.model.svgText !== 'string' || !Array.isArray(project.before)) {
+    throw new TypeError('不是受支持的 Jumpweave 项目 JSON；当前工程保留。');
+  }
+  const model = parseStitchSvg(project.model.svgText);
+  const probe = optimizeOrder({ blocks: model.blocks, before: project.before, origin: project.origin });
+  if (probe.status !== 'optimal') throw new TypeError('项目中的前置关系无可行次序；当前工程保留。');
+  adopt(model, '已验证项目 SVG、用户前置关系与起针原点；存档中的派生路线不被信任，按当前引擎重新计算。', { before: structuredClone(project.before), origin: [...project.origin] });
+  solve();
+  if (state.result) status(label + ' · 已重算 ' + state.result.order.length + ' 个针迹块；不接受项目文件里保存的求解结果作为可信证据。');
 }
 
 function exportBlob(name, content, mime) {
@@ -272,10 +286,11 @@ get('import-svg').addEventListener('change', async event => {
   if (!file) return;
   const request = ++state.request;
   try {
-    if (file.size > 1048576) throw new RangeError('SVG 文件超过 1 MiB；当前工程保留。');
+    if (file.size > 2097152) throw new RangeError('文件超过 2 MiB；当前工程保留。');
     const text = await file.text();
     if (request !== state.request) return;
-    loadText(text, '已读取本地 SVG：' + file.name);
+    if (file.name.toLowerCase().endsWith('.json')) loadProject(text, '已重新打开本地项目：' + file.name);
+    else loadText(text, '已读取本地 SVG：' + file.name);
   } catch (error) {
     if (request === state.request) status((error instanceof Error ? error.message : '导入失败') + ' 当前工程与已有结果保留。', true);
   }
@@ -311,7 +326,7 @@ get('export-svg').addEventListener('click', () => {
 
 get('export-json').addEventListener('click', () => {
   if (!state.model || !state.result) return;
-  const project = { format: 'everone-jumpweave-project', version: 1, model: structuredClone(state.model), before: structuredClone(state.before), origin: currentOrigin(), result: structuredClone(state.result) };
+  const project = { format: 'everone-jumpweave-project', version: 1, model: { svgText: state.model.svgText }, before: structuredClone(state.before), origin: currentOrigin(), result: structuredClone(state.result) };
   exportBlob('jumpweave-project.json', JSON.stringify(project, null, 2) + '\n', 'application/json;charset=utf-8');
   status('已导出源 SVG、固定块、约束、起针原点与当前求解的 JSON；只生成本地文件。');
 });
