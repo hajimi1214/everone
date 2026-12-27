@@ -1,4 +1,4 @@
-const VERSION = '45900b919ac1';
+const VERSION = 'bf58e11b33e9';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -118,6 +118,8 @@ const ASSETS = [
   './betweenages/data/events.tsv',
   './betweenages/engine.mjs',
   './betweenages/index.html',
+  './betweenages/linear.mjs',
+  './betweenages/rational.mjs',
   './betweenages/source.mjs',
   './betweenages/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',

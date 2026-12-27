@@ -5,31 +5,8 @@ function finite(value, name) {
   return value;
 }
 
-function fraction(numerator, denominator = 1n) {
-  if (denominator === 0n) throw new RangeError('分母不能为零。');
-  if (denominator < 0n) { numerator = -numerator; denominator = -denominator; }
-  let left = numerator < 0n ? -numerator : numerator;
-  let right = denominator;
-  while (right) [left, right] = [right, left % right];
-  const divisor = left || 1n;
-  return { numerator: numerator / divisor, denominator: denominator / divisor };
-}
-
-function decimal(value) {
-  const [coefficient, exponent = '0'] = String(value).toLowerCase().split('e');
-  const places = coefficient.includes('.') ? coefficient.length - coefficient.indexOf('.') - 1 : 0;
-  const power = Number(exponent) - places;
-  const numerator = BigInt(coefficient.replace('.', ''));
-  return power >= 0 ? fraction(numerator * 10n ** BigInt(power)) : fraction(numerator, 10n ** BigInt(-power));
-}
-
-function add(first, second) { return fraction(first.numerator * second.denominator + second.numerator * first.denominator, first.denominator * second.denominator); }
-function subtract(first, second) { return fraction(first.numerator * second.denominator - second.numerator * first.denominator, first.denominator * second.denominator); }
-function multiply(first, second) { return fraction(first.numerator * second.numerator, first.denominator * second.denominator); }
-function divide(first, second) { return fraction(first.numerator * second.denominator, first.denominator * second.numerator); }
-function compare(first, second) { const delta = first.numerator * second.denominator - second.numerator * first.denominator; return delta < 0n ? -1 : delta > 0n ? 1 : 0; }
-function exact(value) { return `${value.numerator}/${value.denominator}`; }
-function approximate(value) { return Number(value.numerator) / Number(value.denominator); }
+import { add, approximate, compare, decimal, divide, exact, multiply, subtract } from './rational.mjs';
+import { createLinearDomain } from './linear.mjs';
 
 function checkedRows(rows, kind, minimum, maximum) {
   if (!Array.isArray(rows) || rows.length < minimum || rows.length > maximum) throw new RangeError(kind + '数量超出此有限模型范围。');
@@ -134,14 +111,20 @@ function blockWitness(nodes, eventIndices, first, last, window) {
 export function analyzeChronology(source, options = { start: 20, end: 25 }) {
   const window = { start: finite(options.start, '年龄窗起点'), end: finite(options.end, '年龄窗终点') };
   if (window.start >= window.end) throw new RangeError('年龄窗起点必须小于终点。');
+  const interpolation = options.interpolation ?? 'free';
+  if (!['free', 'linear'].includes(interpolation)) throw new RangeError('曲线规则必须是 free 或 linear。');
   const { controls, events, nodes, referenceControls } = prepare(source);
+  const linear = interpolation === 'linear' ? createLinearDomain(nodes, events) : null;
+  const lowerAges = linear?.lower ?? nodes.map(node => decimal(node.lower));
+  const upperAges = linear?.upper ?? nodes.map(node => decimal(node.upper));
   const referenceAges = nodes.map(node => referenceAge(referenceControls, node.depth));
   const reference = makeWitness(nodes, referenceAges, window);
   const eventIndices = new Map(events.map((event, index) => [event.id, index]));
   const blocks = [];
   for (let first = 0; first <= events.length; first += 1) {
     for (let last = first; last <= events.length; last += 1) {
-      const witness = blockWitness(nodes, eventIndices, first, last, window);
+      const ages = linear?.solve(first, last, window);
+      const witness = linear ? ages && makeWitness(nodes, ages, window) : blockWitness(nodes, eventIndices, first, last, window);
       if (!witness) continue;
       blocks.push({ firstEvent: first < last ? events[first].id : null, lastEvent: first < last ? events[last - 1].id : null, beforeCount: first, afterCount: events.length - last, ...witness });
     }
@@ -151,18 +134,21 @@ export function analyzeChronology(source, options = { start: 20, end: 25 }) {
   const maximum = blocks.reduce((best, block) => block.count > best.count ? block : best);
   const nodeIndices = new Map(nodes.map((node, index) => [node.depth, index]));
   return {
-    core: source.core ?? '未命名岩芯',
+    core: source.core ?? '未命名岩芯', interpolation,
     window, controls,
-    envelope: nodes.map(node => ({ depth: node.depth, lower: node.lower, upper: node.upper })),
+    envelope: nodes.map((node, index) => ({ depth: node.depth, lower: approximate(lowerAges[index]), upper: approximate(upperAges[index]), lowerExact: exact(lowerAges[index]), upperExact: exact(upperAges[index]) })),
     events: events.map(event => {
       const index = nodeIndices.get(event.depth);
-      const node = nodes[index];
-      const status = node.upper < window.start || node.lower >= window.end ? 'never' : node.lower >= window.start && node.upper < window.end ? 'always' : 'possible';
-      return { ...event, lower: node.lower, upper: node.upper, reference: approximate(referenceAges[index]), referenceExact: exact(referenceAges[index]), status };
+      const lower = lowerAges[index];
+      const upper = upperAges[index];
+      const start = decimal(window.start);
+      const end = decimal(window.end);
+      const status = compare(upper, start) < 0 || compare(lower, end) >= 0 ? 'never' : compare(lower, start) >= 0 && compare(upper, end) < 0 ? 'always' : 'possible';
+      return { ...event, lower: approximate(lower), upper: approximate(upper), lowerExact: exact(lower), upperExact: exact(upper), reference: approximate(referenceAges[index]), referenceExact: exact(referenceAges[index]), status };
     }),
     reference, minimum: structuredClone(minimum), maximum: structuredClone(maximum),
     feasibleCounts: [...new Set(blocks.map(block => block.count))].sort((first, second) => first - second),
-    blocks, boundary: BOUNDARY,
-    numberSemantics: '输入 number 按其 String(number) 十进制解释；顺序与严格窗边界不用容差。极值见证年龄直接选自输入端点或窗边界。参考线用有理数插值并按精确分数计数；绘图 Number 只是近似，ageExact / referenceExact 为准。'
+    blocks, boundary: BOUNDARY + (linear ? ' 本次只允许在测年控制深度拐弯；事件年龄必须位于相邻控制点之间的直线上，这是新增参数化约束，不代表更接近真实地层。' : ' 本次允许在控制与事件深度拐弯。'),
+    numberSemantics: '输入 number 按其 String(number) 十进制解释；顺序与严格窗边界不用容差。控制段模式使用精确有理半平面投影和回溯，显式保留开端点。参考插值与成员计数也使用有理数；绘图 Number 只是近似，ageExact / referenceExact 与边界 exact 字段为准。'
   };
 }

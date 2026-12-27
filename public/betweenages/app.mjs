@@ -5,12 +5,18 @@ import { analyzeChronology } from './engine.mjs';
 const element = (id) => document.getElementById(id);
 const curveLabels = { reference: '参考连线', minimum: '最少能有见证', maximum: '最多能有见证' };
 const curveColors = { reference: '#557c86', minimum: '#527868', maximum: '#ba7350' };
+const interpolationLabels = { free: 'free · 事件深度也可拐弯', linear: 'linear · 仅测年控制点拐弯' };
+const interpolationNotes = {
+  free: '控制点与事件深度都可拐弯；事件年龄受同一条完整非递减曲线共同约束。',
+  linear: '只在测年控制深度拐弯；事件年龄由相邻控制点线性插值，事件节点仅为连线上的采样。',
+};
 const statusLabels = { always: '始终在窗内', possible: '可以在窗内，也可以在窗外', never: '始终在窗外' };
 const state = { model: null, analysis: null, curve: 'reference', eventId: null, inputValid: false, sourceLines: {}, verification: {} };
 const cards = Array.from(document.querySelectorAll('[data-curve]'));
 const chart = element('chronology-chart');
 const startInput = element('window-start');
 const endInput = element('window-end');
+const interpolationInput = element('interpolation');
 const exportButton = element('export-json');
 
 function node(tag, text, className) {
@@ -45,9 +51,10 @@ function knotAtDepth(witness, depth) {
   return knot;
 }
 
-function checkedAnalysis(model, window) {
-  const result = analyzeChronology(model, window);
+function checkedAnalysis(model, options) {
+  const result = analyzeChronology(model, options);
   if (!result || !Array.isArray(result.events) || !Array.isArray(result.feasibleCounts)) throw new Error('分析未返回完整事件与可实现计数。');
+  if (result.interpolation !== options.interpolation) throw new Error('引擎未确认所选曲线规则，不能套用其他规则的结果。');
   for (const key of Object.keys(curveLabels)) {
     const witness = result[key];
     if (!witness || !Number.isInteger(witness.count) || !Array.isArray(witness.knots) || !Array.isArray(witness.members) || witness.count !== witness.members.length) throw new Error('分析未返回完整的' + curveLabels[key] + '。');
@@ -72,7 +79,9 @@ function readWindow() {
     endInput.setAttribute('aria-invalid', 'true');
     throw new Error('起点必须严格小于终点。');
   }
-  return { start, end };
+  const interpolation = interpolationInput.value;
+  if (!Object.hasOwn(interpolationLabels, interpolation)) throw new Error('请选择 free 或 linear 曲线规则。');
+  return { start, end, interpolation };
 }
 
 function showDraftError(error) {
@@ -81,7 +90,7 @@ function showDraftError(error) {
   element('window-form').dataset.valid = 'false';
   const status = element('draft-status');
   status.hidden = false;
-  status.textContent = (error instanceof Error ? error.message : String(error)) + (state.analysis ? ' 保留上次有效窗 ' + windowLabel() + ' 的画面；导出已关闭。' : ' 导出已关闭。');
+  status.textContent = (error instanceof Error ? error.message : String(error)) + (state.analysis ? ' 保留上次有效窗 ' + windowLabel() + '、规则“' + interpolationLabels[state.analysis.interpolation] + '”的画面；导出已关闭。' : ' 导出已关闭。');
 }
 
 function updateWindow() {
@@ -92,7 +101,7 @@ function updateWindow() {
     const window = readWindow();
     if (!state.model) return;
     const previous = state.analysis?.window;
-    if (!previous || previous.start !== window.start || previous.end !== window.end) {
+    if (!previous || previous.start !== window.start || previous.end !== window.end || state.analysis.interpolation !== window.interpolation) {
       const result = checkedAnalysis(state.model, window);
       state.analysis = result;
       render();
@@ -146,7 +155,7 @@ function drawChart() {
   const depthY = (depth) => bounds.top + (depth - shallowest) / (deepest - shallowest || 1) * (bounds.bottom - bounds.top);
   const content = document.createDocumentFragment();
   content.append(svgNode('title', { id: 'chart-title' }, '年龄—深度的完整曲线见证'));
-  content.append(svgNode('desc', { id: 'chart-description' }, '深度按真实米数向下递增；校准年代向右增加。当前为' + curveLabels[state.curve] + '，时间窗 ' + windowLabel() + ' cal ka BP，计入 ' + witness.count + ' 层。所有控制区间和事件均保留。'));
+  content.append(svgNode('desc', { id: 'chart-description' }, '深度按真实米数向下递增；校准年代向右增加。当前规则为' + interpolationLabels[state.analysis.interpolation] + '，选择' + curveLabels[state.curve] + '，时间窗 ' + windowLabel() + ' cal ka BP，计入 ' + witness.count + ' 层。所有控制区间和事件均保留。'));
   content.append(svgNode('rect', { x: bounds.left, y: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top, class: 'chart-backdrop' }));
   const windowLeft = ageX(state.analysis.window.start);
   const windowRight = ageX(state.analysis.window.end);
@@ -182,8 +191,9 @@ function drawChart() {
     content.append(interval);
   }
   const path = (knots) => knots.map((knot, index) => (index === 0 ? 'M' : 'L') + ageX(knot.age) + ',' + depthY(knot.depth)).join(' ');
-  content.append(svgNode('path', { d: path(state.analysis.reference.knots), class: 'reference-curve' }));
-  content.append(svgNode('path', { d: path(witness.knots), class: 'chosen-curve curve-' + state.curve }));
+  content.append(svgNode('path', { d: path(state.analysis.reference.knots.filter((knot) => knot.controlIds.length)), class: 'reference-curve' }));
+  const drawingKnots = state.analysis.interpolation === 'linear' ? witness.knots.filter((knot) => knot.controlIds.length) : witness.knots;
+  content.append(svgNode('path', { d: path(drawingKnots), class: 'chosen-curve curve-' + state.curve }));
   for (const event of events) {
     const knot = knotAtDepth(witness, event.depth);
     const inside = witness.members.includes(event.id);
@@ -215,7 +225,7 @@ function updateInspector() {
   const inside = witness.members.includes(event.id);
   element('event-select').value = event.id;
   element('event-title').textContent = '事件 ' + event.id + '，落在哪里？';
-  element('event-curve-label').textContent = curveLabels[state.curve] + '上的年龄';
+  element('event-curve-label').textContent = state.analysis.interpolation + ' · ' + curveLabels[state.curve] + '上的年龄';
   element('event-age').textContent = numeric(knot.age);
   element('event-age').style.overflowWrap = 'anywhere';
   element('event-membership').textContent = '在当前整条曲线上：' + (inside ? '计入时间窗' : '不在时间窗内');
@@ -261,11 +271,17 @@ function renderTables() {
   const knots = document.createDocumentFragment();
   for (const knot of witness.knots) addTableRow(knots, [numeric(knot.depth), numeric(knot.age), knot.controlIds.join(' · ') || '—', knot.eventIds.join(' · ') || '—']);
   element('knots-body').replaceChildren(knots);
-  element('knots-summary').textContent = witness.knots.length + ' 个节点 · ' + curveLabels[state.curve] + '，完整保留';
+  element('knots-summary').textContent = witness.knots.length + ' 个节点 · ' + state.analysis.interpolation + ' · ' + curveLabels[state.curve];
+  element('knots-caption').textContent = state.analysis.interpolation === 'linear'
+    ? 'linear：仅测年控制深度可拐弯；事件节点只是相邻控制点直线上的采样。全部节点完整保留，允许平台。'
+    : 'free：控制点与事件深度都可拐弯；全部节点按真实深度排序，同一深度共享同龄，允许平台。';
 }
 
 function render() {
   element('window-readout').replaceChildren(document.createTextNode(windowLabel() + ' '), node('small', 'cal ka BP'));
+  element('active-rule').textContent = '当前有效结果规则：' + interpolationLabels[state.analysis.interpolation];
+  element('interpolation-help').textContent = interpolationNotes[state.analysis.interpolation] + ' 两种规则允许平台，不约束沉积速率；参考线相同，不给出真实性排序。不自动保存。';
+  element('instrument').dataset.interpolation = state.analysis.interpolation;
   for (const button of cards) {
     const key = button.dataset.curve;
     button.disabled = false;
@@ -274,7 +290,8 @@ function render() {
     element('count-' + key).textContent = String(state.analysis[key].count);
   }
   element('feasible-counts').textContent = state.analysis.feasibleCounts.join(' · ') + ' 层';
-  element('witness-note').textContent = '当前为' + curveLabels[state.curve] + '，计入 ' + currentWitness().count + ' 层。每个极值有整条共同见证；逐事件状态不能独立相加。';
+  element('witness-note').textContent = '当前规则 ' + state.analysis.interpolation + '，选择' + curveLabels[state.curve] + '，计入 ' + currentWitness().count + ' 层。每个极值有整条共同见证；逐事件状态不能独立相加。';
+  element('events-summary').textContent = state.analysis.events.length + ' 层 · ' + state.analysis.interpolation + ' 规则下的年龄包络与当前归属';
   element('boundary-note').textContent = state.analysis.boundary;
   element('drawing-note').textContent = '深度按真实米数线性排列。实心点在窗内，空心点在窗外；点选可查源物理行。曲线完整节点与精确年龄见导出。';
   drawChart();
@@ -322,7 +339,7 @@ function renderSources() {
 function exportWitness() {
   try {
     const draft = readWindow();
-    if (!state.inputValid || !state.analysis || draft.start !== state.analysis.window.start || draft.end !== state.analysis.window.end) throw new Error('当前草稿未形成有效结果；导出已关闭。');
+    if (!state.inputValid || !state.analysis || draft.start !== state.analysis.window.start || draft.end !== state.analysis.window.end || draft.interpolation !== state.analysis.interpolation) throw new Error('当前年龄窗或规则草稿未形成有效结果；导出已关闭。');
     const witness = currentWitness();
     const event = state.analysis.events.find((entry) => entry.id === state.eventId);
     const knot = knotAtDepth(witness, event.depth);
@@ -337,6 +354,7 @@ function exportWitness() {
         key: state.curve,
         label: curveLabels[state.curve],
         ...structuredClone(witness),
+        interpolation: state.analysis.interpolation,
         event: { ...structuredClone(event), age: knot.age, ageExact: knot.ageExact ?? null, inWindow: witness.members.includes(event.id), knot: structuredClone(knot) },
         sharedDepthEventIds: state.model.events.filter((entry) => entry.depth === event.depth).map((entry) => entry.id),
         sourceEvidence: { dataset: 'events', file: manifest.datasets.events.file, sourceRow: event.sourceRow, rawLine: state.sourceLines.events[event.sourceRow - 1] },
@@ -347,12 +365,12 @@ function exportWitness() {
     const url = URL.createObjectURL(blob);
     const link = node('a');
     link.href = url;
-    link.download = 'betweenages-' + draft.start + '-' + draft.end + '-' + state.curve + '.json';
+    link.download = 'betweenages-' + draft.start + '-' + draft.end + '-' + state.analysis.interpolation + '-' + state.curve + '.json';
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    element('export-status').textContent = '已生成完整 JSON：来源清单、模型、全部分析、当前整条曲线和选中事件的原始行证据。';
+    element('export-status').textContent = '已生成 ' + state.analysis.interpolation + ' 规则的完整 JSON：来源清单、模型、全部分析、当前整条曲线和选中事件的原始行证据。';
   } catch (error) {
     element('export-status').textContent = error instanceof Error ? error.message : '导出失败，现有结果仍保留。';
     exportButton.disabled = true;
@@ -365,7 +383,7 @@ async function initialize() {
     const ages = await readVerifiedSource('ages');
     const events = await readVerifiedSource('events');
     const model = parseChronologySources({ ages, events });
-    const analysis = checkedAnalysis(model, { start: 20, end: 25 });
+    const analysis = checkedAnalysis(model, { start: 20, end: 25, interpolation: 'free' });
     state.model = model;
     state.analysis = analysis;
     state.eventId = analysis.reference.members[0] ?? model.events[0].id;
@@ -404,6 +422,7 @@ async function initialize() {
 }
 
 for (const input of [startInput, endInput]) input.addEventListener('input', updateWindow);
+interpolationInput.addEventListener('change', updateWindow);
 element('window-form').addEventListener('submit', (interaction) => { interaction.preventDefault(); updateWindow(); });
 for (const button of cards) button.addEventListener('click', () => {
   if (!state.analysis || button.disabled) return;

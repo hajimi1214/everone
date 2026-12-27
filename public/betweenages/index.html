@@ -42,7 +42,9 @@
           <label for="window-end"><span>终点 · 不含</span><input id="window-end" name="end" type="text" inputmode="decimal" value="25" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="window-help draft-status" /></label>
           <span class="input-unit">cal ka BP</span>
         </div>
+        <label class="curve-rule" for="interpolation"><span class="small-label">曲线规则 · 参数化假设</span><select id="interpolation" name="interpolation" aria-describedby="interpolation-help active-rule draft-status"><option value="free" selected>free · 事件深度也可拐弯</option><option value="linear">linear · 仅测年控制点拐弯</option></select></label>
         <p id="window-help">左端计入，右端不计入。<br />BP 以 1950 年为起点；1 ka 为一千年。</p>
+        <div class="rule-context"><p class="active-rule" id="active-rule" role="status">当前有效结果规则：等待档案核对</p><p id="interpolation-help">free 可在控制点与事件深度拐弯；linear 仅在测年控制深度拐弯。切换改变约束，不给出真实性排序。仅本页切换，不自动保存。</p></div>
       </form>
       <p class="draft-status" id="draft-status" role="status" aria-live="polite" hidden></p>
 
@@ -96,14 +98,14 @@
       <div class="record-folds">
         <details><summary><span>全部事件层</span><small id="events-summary">源深度、年龄范围与当前归属</small><span class="fold-sign" aria-hidden="true">＋</span></summary><div class="table-scroll" tabindex="0" role="region" aria-label="完整事件表，可横向滚动"><table><caption>同一批事件在当前整条曲线上的位置；各行可点选回查。</caption><thead><tr><th scope="col">事件</th><th scope="col">深度 m</th><th scope="col">源物理行</th><th scope="col">可行年龄下界</th><th scope="col">可行年龄上界</th><th scope="col">参考年龄</th><th scope="col">当前年龄</th><th scope="col">当前归属</th><th scope="col">全部合法曲线</th></tr></thead><tbody id="events-body"></tbody></table></div></details>
         <details><summary><span>全部年代控制点</span><small id="controls-summary">发表的逐点区间与中位值</small><span class="fold-sign" aria-hidden="true">＋</span></summary><div class="table-scroll" tabindex="0" role="region" aria-label="完整控制点表，可横向滚动"><table><caption>深度为 m，年龄为 cal ka BP；区间来自发表控制年代，未重新校准。</caption><thead><tr><th scope="col">控制点</th><th scope="col">深度 m</th><th scope="col">源物理行</th><th scope="col">发表下界</th><th scope="col">发表中位值</th><th scope="col">发表上界</th><th scope="col">当前见证年龄</th></tr></thead><tbody id="controls-body"></tbody></table></div></details>
-        <details><summary><span>当前整条曲线的所有节点</span><small id="knots-summary">控制点与事件深度，一个也不省略</small><span class="fold-sign" aria-hidden="true">＋</span></summary><div class="table-scroll" tabindex="0" role="region" aria-label="完整曲线节点表，可横向滚动"><table><caption>按真实深度排序；同一深度只取一个年龄，节点间以直线连接，允许平台。</caption><thead><tr><th scope="col">深度 m</th><th scope="col">年龄 cal ka BP</th><th scope="col">控制点 ID</th><th scope="col">事件 ID</th></tr></thead><tbody id="knots-body"></tbody></table></div></details>
+        <details><summary><span>当前整条曲线的所有节点</span><small id="knots-summary">控制点与事件深度，一个也不省略</small><span class="fold-sign" aria-hidden="true">＋</span></summary><div class="table-scroll" tabindex="0" role="region" aria-label="完整曲线节点表，可横向滚动"><table><caption id="knots-caption">全部深度均保留；free 可在事件深度拐弯，linear 的事件节点仅是控制点连线上的采样。同一深度只取一个年龄，允许平台。</caption><thead><tr><th scope="col">深度 m</th><th scope="col">年龄 cal ka BP</th><th scope="col">控制点 ID</th><th scope="col">事件 ID</th></tr></thead><tbody id="knots-body"></tbody></table></div></details>
       </div>
     </section>
 
     <section class="method-section" id="method" aria-labelledby="method-title">
       <div class="section-label"><p class="eyebrow">03 / WHAT THESE CURVES MEAN</p><h2 id="method-title">一条线的自由，<br />有共同的边界。</h2></div>
       <div class="method-copy">
-        <article><span class="method-number">I</span><div><h3>所有深度，一起成立。</h3><p>每个控制点的年龄必须落在自己的发表区间内，整条曲线随深度非递减。同一深度的事件共享同龄。见证包含全部控制点与事件深度，节点间采用分段线性连接，允许平台，不额外约束沉积速率。</p></div></article>
+        <article><span class="method-number">I</span><div><h3>所有深度，一起成立。</h3><p>每个控制点的年龄必须落在自己的发表区间内，整条曲线随深度非递减。同一深度的事件共享同龄。free 可在控制点与事件深度拐弯；linear 只在 10 个测年控制深度拐弯，事件年龄由相邻控制点线性插值，事件节点只是连线上的采样，不增加拐角。两种规则都保留全部控制点与事件深度，允许平台，不额外约束沉积速率；改变参数化假设，不给出真实性排序。参考中位连线在两种规则下相同。</p></div></article>
         <article><span class="method-number">II</span><div><h3>极少与极多，都有整条见证。</h3><p>计数来自时间窗内的事件层，起点计入、终点不计入。每个极值由一条完整合法曲线实现，不是逐个移动误差棒后把可能事件相加。这里只讨论所列约束下的可行性；不是随机抽样、发生概率或置信区间。</p><p id="boundary-note">边界判定以分析引擎的明确半开窗规则为准。</p></div></article>
         <article><span class="method-number">III</span><div><h3>保留发表年代，也保留它的限度。</h3><p>参考线只连接发表的中位控制点，不是作者的 Bayesian 年龄模型。原出版采用 Marine13 / CALIB 7；本页不重新校准 Marine13。控制年代的逐点 95.4% 区间，不构成整条曲线的联合 95.4% 模型。</p><details class="source-model-notes"><summary>发表口径与解析说明</summary><div id="model-notes">等待已核对的档案。</div></details></div></article>
       </div>
