@@ -1,4 +1,4 @@
-const VERSION = '5d40693ff4e6';
+const VERSION = '43f22a55a26b';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -85,6 +85,13 @@ const ASSETS = [
   './hotspotledger/stability.mjs',
   './hotspotledger/styles.css',
   './hotspotledger/worker.mjs',
+  './mapmargin/app.mjs',
+  './mapmargin/data.json',
+  './mapmargin/engine.mjs',
+  './mapmargin/index.html',
+  './mapmargin/source.json',
+  './mapmargin/styles.css',
+  './mapmargin/worker.mjs',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',
@@ -351,6 +358,10 @@ const ASSETS = [
   './zone-point-picker.mjs'
 ];
 const ASSET_URLS = ASSETS.map((asset) => new URL(asset, SCOPE).href);
+const VERSIONED_ASSET_URLS = new Map([
+  ['./hotspotledger/app.mjs?v=6f18998', './hotspotledger/app.mjs'],
+  ['./hotspotledger/worker.mjs?v=6f18998', './hotspotledger/worker.mjs']
+].map(([versioned, canonical]) => [new URL(versioned, SCOPE).href, new URL(canonical, SCOPE).href]));
 const INDEX_URL = new URL('./index.html', SCOPE);
 const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();
 let repairTask = null;
@@ -431,6 +442,7 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname === SCOPE.pathname) cacheUrl = SCOPE.href;
     else if (url.pathname === INDEX_URL.pathname) cacheUrl = INDEX_URL.href;
   }
+  cacheUrl = VERSIONED_ASSET_URLS.get(cacheUrl) ?? cacheUrl;
   if (!ASSET_URLS.includes(cacheUrl)) return;
 
   event.respondWith(caches.match(cacheUrl, { cacheName: CACHE_NAME }).then((cached) => (

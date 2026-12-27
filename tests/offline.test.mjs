@@ -319,6 +319,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'notefork/' + entry.name);
   productionModules.push(...noteforkFiles);
+  const mapmarginFiles = (await readdir(path.join(publicRoot, 'mapmargin'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'mapmargin/' + entry.name);
+  productionModules.push(...mapmarginFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -347,6 +351,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('nextedition/')).sort(), ['nextedition/app.mjs', 'nextedition/index.html', 'nextedition/story.mjs', 'nextedition/styles.css']);
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('fourdays/')).sort(), ['fourdays/app.mjs', 'fourdays/index.html', 'fourdays/records.mjs', 'fourdays/styles.css']);
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('hotspotledger/')).sort(), ['hotspotledger/app.mjs', 'hotspotledger/data.csv', 'hotspotledger/data.json', 'hotspotledger/engine.mjs', 'hotspotledger/index.html', 'hotspotledger/region.mjs', 'hotspotledger/stability.mjs', 'hotspotledger/styles.css', 'hotspotledger/worker.mjs']);
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('mapmargin/')).sort(), ['mapmargin/app.mjs', 'mapmargin/data.json', 'mapmargin/engine.mjs', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css', 'mapmargin/worker.mjs']);
+  for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
+    manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  }
   for (const asset of ['nextedition/index.html', 'nextedition/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }
@@ -708,6 +716,27 @@ test('navigation aliases use the shell while unrelated requests pass through', a
   for (const item of passthrough) {
     const event = await setup.dispatch('fetch', { request: item });
     assert.equal(event.response, undefined);
+  }
+  assert.deepEqual(setup.networkCalls, []);
+});
+
+test('the released Hotspot module editions reuse only their verified canonical offline bytes', async () => {
+  const setup = createHarness();
+  const html = await readFile(path.join(publicRoot, 'hotspotledger/index.html'), 'utf8');
+  const app = await readFile(path.join(publicRoot, 'hotspotledger/app.mjs'), 'utf8');
+  const modulePath = 'hotspotledger/' + html.match(/src="\.\/(app\.mjs\?v=[^"]+)"/)[1];
+  const workerPath = 'hotspotledger/' + app.match(/new Worker\('\.\/(worker\.mjs\?v=[^']+)'/)[1];
+  const cache = await setup.caches.open(setup.worker.CACHE_NAME);
+  for (const relative of [modulePath, workerPath]) {
+    const canonical = new URL(relative.split('?')[0], scopeUrl).href;
+    cache.entries.set(canonical, { source: relative });
+    setup.network.online = false;
+    const event = await setup.dispatch('fetch', { request: request(new URL(relative, scopeUrl).href) });
+    assert.equal(event.resolvedResponse.source, relative);
+    for (const suffix of ['?v=unknown', '?v=6f18998&other=1']) {
+      const unknown = await setup.dispatch('fetch', { request: request(canonical + suffix) });
+      assert.equal(unknown.response, undefined);
+    }
   }
   assert.deepEqual(setup.networkCalls, []);
 });

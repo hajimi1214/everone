@@ -1,0 +1,309 @@
+{
+  "id": "https://annotations.allmaps.org/maps/48da96d9296515a6",
+  "type": "Annotation",
+  "@context": [
+    "https://schemas.allmaps.org/annotation-metadata/1/context.json",
+    "http://iiif.io/api/extension/georef/1/context.json",
+    "http://iiif.io/api/presentation/3/context.json"
+  ],
+  "created": "2026-07-29T23:40:14.183Z",
+  "modified": "2026-07-29T23:40:14.183Z",
+  "motivation": "georeferencing",
+  "target": {
+    "type": "SpecificResource",
+    "source": {
+      "id": "https://tile.loc.gov/image-services/iiif/service:gmd:gmd380:g3804:g3804n:ct003447",
+      "type": "ImageService2",
+      "height": 8460,
+      "width": 30387,
+      "partOf": [
+        {
+          "id": "https://tile.loc.gov/image-services/iiif/service:gmd:gmd380:g3804:g3804n:ct003447",
+          "type": "Canvas",
+          "label": {
+            "none": [
+              "Page 1"
+            ]
+          },
+          "partOf": [
+            {
+              "id": "https://www.loc.gov/item/90680339/manifest.json",
+              "type": "Manifest",
+              "label": {
+                "none": [
+                  "Aerial survey, Manhattan Island, New York City"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "provider": [
+        {
+          "label": {
+            "none": [
+              "Library of Congress"
+            ]
+          },
+          "homepage": [
+            {
+              "id": "https://www.loc.gov/maps/"
+            }
+          ]
+        }
+      ]
+    },
+    "selector": {
+      "type": "SvgSelector",
+      "value": "<svg width=\"30387\" height=\"8460\"><polygon points=\"364,897 280,7474 29980,7424 30061,857 12156,925\" /></svg>"
+    }
+  },
+  "body": {
+    "type": "FeatureCollection",
+    "transformation": {
+      "type": "polynomial",
+      "options": {
+        "order": 1
+      }
+    },
+    "features": [
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            15510,
+            6371
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.9353524982043,
+            40.79946801181953
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            25507,
+            2551
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.91241320807576,
+            40.87801779972875
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            15112,
+            4202
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.95037078550585,
+            40.7995137350172
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            1626,
+            4477
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -74.01456207415211,
+            40.70691761327649
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            15098,
+            3202
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.95827320151432,
+            40.8006686051032
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            12461,
+            5671
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.93996873711838,
+            40.77373394241323
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            3167,
+            6059
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.99216026917506,
+            40.70951254908633
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            2619,
+            5535
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -74.00107370984185,
+            40.70675533351948
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            10375,
+            5741
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.95084109579219,
+            40.760108348940946
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            4579,
+            7228
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.9775082105068,
+            40.707824124486535
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            4081,
+            3491
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -74.0101016043897,
+            40.72510518223052
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            19290,
+            3448
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.93614744363006,
+            40.81400409023712
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "resourceCoords": [
+            10342,
+            3166
+          ]
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -73.9818849,
+            40.7680815
+          ]
+        }
+      }
+    ],
+    "_allmaps": {
+      "id": "https://annotations.allmaps.org/maps/48da96d9296515a6",
+      "version": "https://annotations.allmaps.org/maps/48da96d9296515a6@cbd8273e25cd5aca",
+      "image": {
+        "id": "https://annotations.allmaps.org/images/bf644507754d4e4f",
+        "version": "https://annotations.allmaps.org/images/bf644507754d4e4f@307d4edd6d1e0b65",
+        "canvases": [
+          {
+            "id": "https://annotations.allmaps.org/canvases/bf644507754d4e4f",
+            "manifests": [
+              {
+                "id": "https://annotations.allmaps.org/manifests/06b7d15dc577b7ee"
+              }
+            ]
+          }
+        ]
+      },
+      "analysis": {
+        "errors": [
+          "constructingtriangulatedwarpedmapfailed",
+          "constructingwarpedmapfailed",
+          "gcpincompletegeo"
+        ],
+        "warnings": []
+      },
+      "year": 1921,
+      "scale": 1.176862,
+      "area": 140449648.85
+    }
+  }
+}

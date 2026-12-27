@@ -1,0 +1,17 @@
+{
+  "title": "Aerial survey, Manhattan Island, New York City (1921): Allmaps landmark annotation",
+  "sourceUrl": "https://annotations.allmaps.org/maps/48da96d9296515a6@cbd8273e25cd5aca",
+  "sourceDate": "2026-07-29T23:40:14.183Z",
+  "bytes": 6919,
+  "sha256": "603a3b3993702a38c641ebeb8514466ea7854aa6b5104ba208852e3cab6ac2c5",
+  "license": "CC0-1.0 (Allmaps georeference data; not a claim about source-image rights)",
+  "licenseUrl": "https://github.com/allmaps/allmaps/blob/a53c11fca912113363dd75784280e596916ba94a/README.md#license",
+  "catalogUrl": "https://www.loc.gov/item/90680339/",
+  "sourceTransform": "polynomial, order 1",
+  "archivedAnalysisErrors": [
+    "constructingtriangulatedwarpedmapfailed",
+    "constructingwarpedmapfailed",
+    "gcpincompletegeo"
+  ],
+  "boundary": "Only the coordinate annotation is bundled. TPS and affine MLS are independent new fits to its 13 pairs, not the archived transform or validated map accuracy. EPSG:3857 projected metres are not ground-distance metres."
+}
