@@ -1,5 +1,11 @@
 # Creation journal
 
+## 借径 / Borrowed Steps
+
+《借径》把两角色位置与逐格记住的地面颜色一起当作完整状态。一人离开时留下对方专属的路；两人不可重叠。原创 11 庭各自只开放 6–14 格，由 BFS 重新证明最短解，步数依次为 **2 / 7 / 13 / 10 / 8 / 9 / 17 / 10 / 9 / 20 / 32**。前厅是普通入门；另外十庭在固定原始地色、只允许角色换位的独立松弛问题中皆不可达，说明其通关至少依赖颜色变化。
+
+本机 ES module worker 只展示按当前位置算出的首步，交给玩家决定是否执行。导出的 JSON 只存回放步序；导入逐步重播内置关卡，派生位置与地面不可信任外部文件。没有计分、自动保存或参与者证据；把合作作为操纵方式而不是效果宣称。
+
 ## 跳织 / Jumpweave
 
 The candidate is narrowly grounded in Ink/Stitch issue #4191: a user still manually chooses order and tunes joins between separated cross-stitch shapes. Official source walk-through confirms that document traversal becomes manual-stitch group order, but the first coordinate of a new group is a jump target rather than proof of a needle-down stitch. The work therefore keeps each fixed open M/L path intact and reorders only same-colour, same-width, independent top-level blocks. No general CAM, auto-digitization, machine output, or sewing-utility claim is made.

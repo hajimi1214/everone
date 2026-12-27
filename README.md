@@ -2,6 +2,12 @@
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+## 借径 / Borrowed Steps — 我走过的地方，留给你走
+
+[走进会记住脚步的花园](https://hajimi1214.github.io/everone/borrowedsteps/index.html) · [规则、有限模型与关卡证据](docs/BORROWEDSTEPS.md)
+
+两位旅人轮流或交替操纵；每一步把离开的石格改成**另一位**行者才能通行的颜色。11 张最多 14 格的花园中，有 10 张若不改写地面就无法抵达双重终点。最短解只可请求一步提示，解算在本机模块 Worker 中完成。无计时、分数、惩罚、在线账户或自动保存。
+
 ## 悬叶 / Unbound — 一张叶，还连着哪一张
 
 [打开装订假设仪器](https://hajimi1214.github.io/everone/unbound/index.html) · [史料与条件推导](docs/UNBOUND.md)

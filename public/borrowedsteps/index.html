@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2eee3">
+    <meta name="description" content="一人留下的脚印，是另一人的路。在一座会记住脚步的花园里，陪两位旅人一起抵达。原创双角色足迹解谜。">
+    <title>借径 / Borrowed Steps — EVERONE</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#garden">走进花园</a>
+    <header class="site-header page-width">
+      <a class="home-link" href="../index.html">EVERONE <span aria-hidden="true">↗</span></a>
+      <span class="header-caption">一座会记住脚步的花园</span>
+      <button class="text-button" id="rules-toggle" type="button" aria-controls="rules" aria-expanded="false">怎样同行 <span aria-hidden="true">＋</span></button>
+    </header>
+
+    <main class="page-width">
+      <section class="opening" aria-labelledby="title">
+        <div class="title-group"><span class="title-symbol" aria-hidden="true"><i></i><b></b></span><div><h1 id="title">借径</h1><p class="english-title" lang="en">Borrowed Steps</p></div></div>
+        <p class="opening-line">我走过的地方，<br>留给你走。</p>
+      </section>
+
+      <section class="rules" id="rules" aria-labelledby="rules-title" hidden>
+        <div><p class="small-label">一人游戏，两位同行者</p><h2 id="rules-title">自己留下的，<br>是对方的路。</h2></div>
+        <div class="rules-copy"><p>选择一位旅人，再点相邻的石格，或按方向键 / WASD 移动。按 <kbd>1</kbd> 选赭圆，按 <kbd>2</kbd> 选青菱。</p><ul><li><span class="floor-sample white-sample" aria-hidden="true"></span><span><strong>白格</strong>：两人都能进入。</span></li><li><span class="floor-sample ochre-sample" aria-hidden="true">○</span><span><strong>赭圆格</strong>：只有赭圆能进入。</span></li><li><span class="floor-sample teal-sample" aria-hidden="true">◇</span><span><strong>青菱格</strong>：只有青菱能进入。</span></li></ul><p><strong>每走一步，刚离开的石格就变成对方的颜色与纹样。</strong>白格也不会自己变回来；两人不能站在同一格，只能上下左右相邻移动。</p><p>让赭圆站在圆形花印、青菱站在菱形花印，就一起抵达了。花印只是目的地，不改变进格规则，也不会把旅人锁住。</p><p class="quiet-copy">没有计时、分数或惩罚。走乱了，按 <kbd>Z</kbd> 或“退一步”；也可以从这一庭重新开始。所有关卡都可以直接选择。</p></div>
+      </section>
+
+      <nav class="chapter-nav" aria-label="选择花园关卡"><span class="small-label">拾级入园</span><div id="level-list" class="level-list"></div></nav>
+
+      <section class="play-layout" id="garden" aria-label="双角色足迹解谜">
+        <div class="garden-panel">
+          <div class="chapter-heading"><div><p class="small-label" id="level-number">开园</p><h2 id="level-title">正在打开花园</h2></div><button class="text-button reset-button" id="reset" type="button" disabled>重走这一庭 <span aria-hidden="true">↺</span></button></div>
+          <p class="chapter-line" id="level-line">稍候，石径即将出现。</p>
+          <div class="garden-paper">
+            <svg class="botanical botanical-top" viewBox="0 0 120 150" aria-hidden="true"><path d="M30 145Q72 82 82 15M56 99Q20 86 24 62Q53 64 56 99M65 78Q104 70 105 43Q75 49 65 78M73 52Q48 39 55 18Q78 28 73 52M39 127Q6 119 9 97Q33 101 39 127"/></svg>
+            <div class="board-wrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" role="group" aria-labelledby="board-title board-description" tabindex="0"><title id="board-title">花园石径</title><desc id="board-description">正在读取原创关卡。选择角色后，点击邻格或用方向键移动。</desc></svg></div>
+            <svg class="botanical botanical-bottom" viewBox="0 0 140 90" aria-hidden="true"><path d="M9 82Q65 63 128 9M50 67Q27 39 43 26Q64 45 50 67M76 49Q111 65 128 47Q104 32 76 49M101 29Q87 5 105 1Q117 11 101 29"/></svg>
+          </div>
+          <div class="garden-caption"><span><i class="caption-circle" aria-hidden="true"></i>赭圆</span><span><i class="caption-diamond" aria-hidden="true"></i>青菱</span><span class="goal-caption">花印是各自的目的地</span></div>
+          <p id="status" class="game-status" role="status" aria-live="polite" aria-atomic="true">正在载入花园；不会自动保存进度。</p>
+
+          <section class="arrival" id="arrival" aria-labelledby="arrival-title" hidden><span class="arrival-flower" aria-hidden="true">✳</span><div class="arrival-copy"><p class="small-label" id="arrival-kicker">一起抵达</p><h3 id="arrival-title">这一次，路接上了。</h3><p id="arrival-text"></p><p class="ending-note" id="ending-note" hidden>花园没有分数，也不收走你的脚步。你可以回看任何一庭，试另一种同行的方式。</p></div><button id="next-level" class="next-button" type="button">走进下一庭 <span aria-hidden="true">→</span></button></section>
+        </div>
+
+        <aside class="companions" aria-label="同行者与操作">
+          <p class="small-label companion-label">此刻，由谁迈步</p>
+          <div class="actor-buttons" role="group" aria-label="选择当前角色"><button id="actor-0" class="actor-button actor-ochre" type="button" aria-pressed="true"><span class="actor-token circle-token" aria-hidden="true"><i></i></span><span class="actor-copy"><strong>赭圆</strong><span>留下青菱的路</span><small id="actor-0-state">正在入园</small></span><kbd>1</kbd><span class="chosen-label">正在同行</span></button><button id="actor-1" class="actor-button actor-teal" type="button" aria-pressed="false"><span class="actor-token diamond-token" aria-hidden="true"><i></i></span><span class="actor-copy"><strong>青菱</strong><span>留下赭圆的路</span><small id="actor-1-state">正在入园</small></span><kbd>2</kbd><span class="chosen-label">正在同行</span></button></div>
+          <p class="turn-note" id="turn-note">点一位旅人，再让 ta 迈出一步。</p>
+
+          <div class="direction-pad" role="group" aria-label="移动选中的角色"><button type="button" id="move-up" data-direction="up" aria-label="向上走一步" disabled>↑</button><button type="button" id="move-left" data-direction="left" aria-label="向左走一步" disabled>←</button><span class="pad-center" aria-hidden="true"><i></i></span><button type="button" id="move-right" data-direction="right" aria-label="向右走一步" disabled>→</button><button type="button" id="move-down" data-direction="down" aria-label="向下走一步" disabled>↓</button></div>
+          <div class="undo-row"><button id="undo" type="button" disabled>退一步 <kbd>Z</kbd></button><span>脚印也一起退回</span></div>
+
+          <div class="hint-card"><div class="hint-heading"><span class="hint-leaf" aria-hidden="true">⌁</span><h3>借一点方向</h3></div><p id="hint-text" aria-live="polite">需要时，只看接下来的一步。<br>你仍可以按自己的想法走。</p><div class="hint-actions"><button id="hint" type="button" disabled>给我一步提示</button><button id="apply-hint" class="apply-hint" type="button" hidden>走这一步 →</button></div></div>
+          <p class="keyboard-note">方向键 / WASD 移动<br>1 / 2 切换 · Z 撤销<br>Tab 照常在控件间移动</p>
+        </aside>
+      </section>
+
+      <section class="keepsake" aria-labelledby="keepsake-title"><details><summary><span id="keepsake-title">把这一段同行，折进信封里。</span><span aria-hidden="true">＋</span></summary><div class="keepsake-content"><p>下载当前关卡的走法 JSON，或重新打开一份走法。从关卡起点逐步核对后才会接续；打开失败不会动现在的花园，打开后也能退一步。</p><div class="keepsake-actions"><button id="export-replay" type="button" disabled>带走这段走法 ↓</button><label class="import-label" for="import-replay">打开一份走法 ↗<input id="import-replay" type="file" accept=".json,application/json"></label></div><p id="file-status" role="status" class="file-status">不上传，不自动存储；关掉页面前，需要的话请自己带走。</p></div></details></section>
+      <noscript><p class="no-script">花园需要 JavaScript 才能记住每一步。这里没有在线账户，也不会预填一局结果。</p></noscript>
+    </main>
+    <footer class="site-footer page-width"><a href="../index.html">← 回到 EVERONE</a><span>原创关卡 · 借用合作解谜的既有范式，不主张规则首创。</span><span>无音乐 · 无计时 · 无自动保存</span></footer>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-const VERSION = '2a7828ed742e';
+const VERSION = 'b81a60ef7ac3';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -136,6 +136,12 @@ const ASSETS = [
   './jumpweave/route.mjs',
   './jumpweave/styles.css',
   './jumpweave/svg.mjs',
+  './borrowedsteps/app.mjs',
+  './borrowedsteps/engine.mjs',
+  './borrowedsteps/index.html',
+  './borrowedsteps/levels.mjs',
+  './borrowedsteps/solver-worker.mjs',
+  './borrowedsteps/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',

@@ -343,6 +343,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'jumpweave/' + entry.name);
   productionModules.push(...jumpweaveFiles);
+  const borrowedstepsFiles = (await readdir(path.join(publicRoot, 'borrowedsteps'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'borrowedsteps/' + entry.name);
+  productionModules.push(...borrowedstepsFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -409,6 +413,11 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'jumpweave/app.mjs', 'jumpweave/index.html', 'jumpweave/path.mjs', 'jumpweave/route.mjs', 'jumpweave/styles.css', 'jumpweave/svg.mjs'
   ]);
   for (const asset of ['jumpweave/index.html', 'jumpweave/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('borrowedsteps/')).sort(), [
+    'borrowedsteps/app.mjs', 'borrowedsteps/engine.mjs', 'borrowedsteps/index.html',
+    'borrowedsteps/levels.mjs', 'borrowedsteps/solver-worker.mjs', 'borrowedsteps/styles.css'
+  ]);
+  for (const asset of ['borrowedsteps/index.html', 'borrowedsteps/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }
