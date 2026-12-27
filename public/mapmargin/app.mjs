@@ -10,7 +10,7 @@ let busy = true;
 let dirty = false;
 let requestId = 0;
 let plotTransform = null;
-const worker = new Worker('./worker.mjs', { type: 'module' });
+const worker = new Worker('./worker.mjs?v=abf2bfd', { type: 'module' });
 
 function fmt(value, digits = 3) { return Number.isFinite(value) ? value.toFixed(digits) : '—'; }
 function percent(value) { return fmt(value * 100, 4) + '%'; }

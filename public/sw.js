@@ -1,4 +1,4 @@
-const VERSION = '6a3209655392';
+const VERSION = '54425cd399c7';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -360,7 +360,9 @@ const ASSETS = [
 const ASSET_URLS = ASSETS.map((asset) => new URL(asset, SCOPE).href);
 const VERSIONED_ASSET_URLS = new Map([
   ['./hotspotledger/app.mjs?v=6f18998', './hotspotledger/app.mjs'],
-  ['./hotspotledger/worker.mjs?v=6f18998', './hotspotledger/worker.mjs']
+  ['./hotspotledger/worker.mjs?v=6f18998', './hotspotledger/worker.mjs'],
+  ['./mapmargin/app.mjs?v=abf2bfd', './mapmargin/app.mjs'],
+  ['./mapmargin/worker.mjs?v=abf2bfd', './mapmargin/worker.mjs']
 ].map(([versioned, canonical]) => [new URL(versioned, SCOPE).href, new URL(canonical, SCOPE).href]));
 const INDEX_URL = new URL('./index.html', SCOPE);
 const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();
