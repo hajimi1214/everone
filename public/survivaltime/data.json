@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "title": "幸存时刻 / Surviving Times",
+  "station": {
+    "id": "8727520",
+    "name": "Cedar Key",
+    "latitude": 29.135,
+    "longitude": -83.0317
+  },
+  "window": {
+    "startUtc": "2023-08-29T00:00:00Z",
+    "endInclusiveUtc": "2023-08-31T23:54:00Z",
+    "timeZone": "UTC",
+    "rowCount": 720,
+    "stepMinutes": 6
+  },
+  "units": "m",
+  "datum": "MLLW",
+  "product": "water_level",
+  "processingOrder": [
+    "在原六分钟网格上计算居中均值；不平滑等于单点窗口",
+    "按原始索引取模选择步长与相位，不重新编号",
+    "在保留的有效处理点中寻找首次大于或等于阈值的值"
+  ],
+  "processingPolicy": {
+    "smoothingPoints": [1, 3, 7],
+    "stridePoints": [1, 2, 5, 10],
+    "phaseAnchor": "data[0] = 2023-08-29 00:00 UTC；保留 index % stride === phase",
+    "edges": "缺少完整平滑支持的边缘不计算，不补零、不插值。",
+    "decimalPolicy": "原 v 有 1、2、3 位小数，全部原样保留；精确转换为整数毫米。"
+  },
+  "license": {
+    "label": "CC0 1.0（Verified Six Minute 产品目录）；NOAA 政府资料复用政策",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "boundary": "CC0 字段来自对应六分钟观测产品目录，不扩展到全部 NOAA 产品、第三方素材或标志。保留 NOAA/NOS/CO-OPS 署名；EVERONE 的处理结果不是 NOAA 官方分析，不暗示背书。"
+  },
+  "sources": [
+    {
+      "id": "levels",
+      "file": "data/levels.json",
+      "url": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20230829%2000:00&end_date=20230831%2023:54&station=8727520&product=water_level&datum=MLLW&time_zone=gmt&units=metric&format=json",
+      "bytes": 53995,
+      "sha256": "36b87673e90de78da19789e83ee4c63e82c59bea121f9fcecd8213043ddabe44",
+      "retrievedUtc": "2026-12-27T06:26:52.411Z",
+      "citation": "NOAA/NOS/CO-OPS, Cedar Key, Florida, station 8727520, water_level, 2023-08-29 00:00–2023-08-31 23:54 UTC, metres relative to MLLW. Production API response retrieved 2026-12-27; original response bytes retained unchanged."
+    }
+  ],
+  "previousResearchSnapshot": {
+    "bytes": 53995,
+    "sha256": "36b87673e90de78da19789e83ee4c63e82c59bea121f9fcecd8213043ddabe44",
+    "matchesArchivedResponse": true
+  },
+  "quality": {
+    "verifiedRows": 720,
+    "qualityValues": ["v"],
+    "flagValues": ["0,0,0,0"],
+    "interpretation": "q=v 是 verified；四个零是返回的质量标记，不表示没有测量误差。s 是用于计算水位的一秒样本标准差，不是本作判定的误差界。",
+    "catalogueConflict": "Data.gov 目录标题为 Verified Six Minute，但描述仍写 preliminary。本切片的质量依据实际逐行 q=v 与官方字段说明，不以目录标题或许可字段代替质量证据。",
+    "fieldsUrl": "https://api.tidesandcurrents.noaa.gov/api/prod/responseHelp.html"
+  },
+  "datumBoundary": "所有值与阈值使用米及 MLLW，不是水深，不与 MHHW 或 NAVD88 数字直接混用。原响应不自带单位、时区、datum 或 epoch 字段；这些约定由固定查询及文件身份约束。本包未另取基准元数据，不宣称归档了某个 epoch 版本。",
+  "priorArt": [
+    {
+      "title": "NOAA CO-OPS Inundation Analysis — Cedar Key",
+      "url": "https://tidesandcurrents.noaa.gov/inundationanalysis/analysisParams.html?station=8727520",
+      "boundary": "已有成熟的自定义阈值、基准选择、六分钟／小时分析与结果导出；本作不声称发明这些功能。"
+    },
+    {
+      "title": "NOAA Inundation Analysis Tool User Guide",
+      "url": "https://www.tidesandcurrents.noaa.gov/inundationanalysis/usersguide/Inundation_Analysis_Tool_User_Guide.pdf",
+      "boundary": "官方六分钟分析先由 Verified High/Low 产品识别高潮，再检查附近六分钟记录；本作固定同一六分钟快照后平滑与按相位抽取，不能把两个流程的差别全归因于采样间隔。"
+    }
+  ],
+  "sourcePolicyUrls": [
+    "https://catalog.data.gov/dataset/water-level-verified-six-minute",
+    "https://tidesandcurrents.noaa.gov/disclaimers.html",
+    "https://library.noaa.gov/blogs/news-research-highlights/question-of-the-quarter-noaacopyright",
+    "https://api.tidesandcurrents.noaa.gov/api/prod/"
+  ],
+  "boundaries": [
+    "源解析器验证完整结构、固定时间网格和明确质量字段；原始响应的 bytes/SHA-256 身份须由应用在解析前验证。",
+    "居中平滑使用未来记录，仅适于离线回看；抽取的小时点不是另一个官方 hourly_height 产品。",
+    "未检出仅指有效处理样本中没有达到，不能证明未采样时刻没有超阈；覆盖缺口和边缘不足须另行显示。",
+    "有限规则的检出比例不是概率，检出时间范围不是置信区间；不作风暴抵达、洪水影响、实时预警或安全建议。"
+  ]
+}

@@ -1,5 +1,13 @@
 # Creation journal
 
+## 幸存时刻 / Surviving Times
+
+New work at `public/survivaltime/index.html`: 54 deterministic reading rules over one unchanged, SHA-256-pinned NOAA Cedar Key three-day snapshot. Four rules detect ≥3.25 m MLLW, all at **2023-08-30 12:48 UTC**; **50 do not reach**. The survivor-only view deliberately hides them without changing the 54-rule denominator. A 3-point mean lowers the unique 3.257 m raw peak to 3.246333… m, while a phase change can skip the one raw report above threshold. No detection probability, confidence interval, continuous first passage, flood inference or warning claim is made. NOAA threshold analysis is prior art, not a new algorithm here.
+
+The engine uses integer millimetre sums, original-index phase anchoring, complete smoothing supports, pre-first maxima and full-window non-detection witnesses. The interface pairs each rule with a fixed raw baseline, keeps processed values distinct at the same index, offers two single-change guides, and reveals every supporting source index/q/f. Actual downloaded JSON reproduces all 54 rules, 720 parsed rows and the exact 53,995-byte original response hash. Focused source/engine tests pass **5/5**; shell manifest/fingerprint **2/2**. Local browser verified guides, filtering with denominator retained, support selection, keyboard navigation and JSON download, with no error logs; 320px has internal matrix/plot scrolling and no document overflow.
+
+Rejected direction: Conformer Ledger / PDB 9TA4. Official RINFAIRE code lacks the proposed multi-edge common-assignment query, but a full OG-neighbour audit including crystal symmetry reduces this example to one binary A/B variable and pairwise conflicts. That does not justify another stand-alone assumptions/witness page or claim a verified researcher workflow gap. Preserve this negative decision; do not build it by inventing cross-residue correlations.
+
 ## 层间 / Between Ages
 
 **Publication:** commits **70a3f6b** and **f5fce6c** are pushed. Pages **#327 / 52063927913** and **#328 / 52065944472** succeeded; the hosted browser repeats free **4/2/7** and linear **4/4/5**, verifies both raw files and reports no runtime errors. A later addition now makes rejection inspectable: unfiltered GeoB7136-2 has twelve controls, but original rows 40–41 require ages at 1.64 m ≥17.125 ka and at 1.92 m ≤16.28 ka. The **169/200 ka** gap is exported as a two-row order obstruction with all twelve intervals, not a reason to delete a date or diagnose its cause. Three focused order checks and actual local browser download confirm this certificate; 320px document width remains 320px.

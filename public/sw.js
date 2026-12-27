@@ -1,4 +1,4 @@
-const VERSION = '43187a18d1d9';
+const VERSION = 'a41bf81f27db';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -123,6 +123,13 @@ const ASSETS = [
   './betweenages/rational.mjs',
   './betweenages/source.mjs',
   './betweenages/styles.css',
+  './survivaltime/app.mjs',
+  './survivaltime/data.json',
+  './survivaltime/data/levels.json',
+  './survivaltime/engine.mjs',
+  './survivaltime/index.html',
+  './survivaltime/source.mjs',
+  './survivaltime/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',

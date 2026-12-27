@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eeeee5">
+    <meta name="description" content="固定同一份 NOAA 三日水位记录与同一阈值，看读取规则的检出、未达到与原始样本证据。有限枚举，不是概率或预警。">
+    <title>幸存时刻 / Surviving Times — EVERONE</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#rules">跳到读取规则</a>
+    <header class="masthead page-width">
+      <a class="wordmark" href="../index.html">EVERONE<span aria-hidden="true">↗</span></a>
+      <span class="masthead-note">一份记录 · 不同的读取方式</span>
+      <a href="#provenance">来源与边界 ↓</a>
+    </header>
+    <main>
+      <section class="hero page-width" aria-labelledby="title">
+        <div class="hero-title">
+          <p class="eyebrow">AN INSTRUMENT FOR THE ANSWERS LEFT OUT</p>
+          <h1 id="title">幸存时刻<span lang="en">Surviving Times</span></h1>
+          <p class="hero-question">时刻相同，<br>判断就一致吗？</p>
+          <p class="hero-intro">把同一段水位记录，交给不同的读取规则。先别把“没有达到”的答案丢掉——它们也是结果。</p>
+        </div>
+        <div class="survival-card" aria-labelledby="survival-heading">
+          <p class="eyebrow" id="survival-heading">不是只有报出时刻的规则，才算被读过</p>
+          <div class="survival-fraction"><strong id="detected-count">—</strong><span>/ <span id="total-count">—</span></span></div>
+          <p class="fraction-label">条规则检出 · 分母始终保留全部规则</p>
+          <div id="survival-ledger" class="survival-ledger" aria-hidden="true"></div>
+          <div class="survival-time"><span>只留下检出时间，会看到</span><strong id="surviving-time">正在读取固定档案…</strong></div>
+          <p id="survival-statement" class="survival-statement">等待来源核对；不预填分析结果。</p>
+          <p class="card-boundary">有限规则枚举 ≠ 检出概率<br>检出时间范围 ≠ 时间置信区间</p>
+        </div>
+      </section>
+      <div class="archive-strip page-width" aria-label="固定实验条件">
+        <div><span class="meta-label">同一站点</span><strong id="station-label">NOAA / NOS / CO-OPS</strong></div>
+        <div><span class="meta-label">同一三日记录 · UTC</span><strong id="window-label">正在核对时间范围</strong></div>
+        <div><span class="meta-label">同一固定阈值 · ≥</span><strong id="threshold-label">— m MLLW</strong></div>
+      </div>
+      <p class="archive-status page-width" id="archive-status" role="status">正在核对本地档案的字节数与 SHA-256。全部处理只在本机运行。</p>
+      <noscript><p class="page-width error-note">需要启用 JavaScript 才能核对本地档案、选择规则和查看证据。本页不会预填结果。</p></noscript>
+      <div id="instrument" aria-busy="true">
+        <section class="rules-section page-width" id="rules" aria-labelledby="rules-title">
+          <div class="section-heading"><div><p class="eyebrow">01 / THE WHOLE LEDGER</p><h2 id="rules-title">让未达到，<br>留在画面里。</h2></div><div class="section-intro"><p>每一格都是一条完整的读取规则。行改变平滑窗口；列改变抽取间隔与起始相位。点击一格，把它与固定的原始基线并排看。</p><div class="rule-legend"><span><i class="legend-dot reached-dot"></i>检出</span><span><i class="legend-dot missed-dot"></i>未达到</span><span class="baseline-key">◎ 原始基线</span></div></div></div>
+          <div class="filter-bar"><p id="family-tally">规则族正在计算。</p><button id="survivors-toggle" type="button" aria-pressed="false" aria-controls="matrix-view survivor-view" disabled>试着只看检出的时刻 ↗</button></div>
+          <div id="matrix-view"><div class="matrix-scroll scroll-panel" tabindex="0" role="region" aria-label="读取规则矩阵；窄屏可横向滚动"><table id="rule-matrix"><caption>完整规则矩阵 · 等待档案核对</caption><thead id="matrix-head"></thead><tbody id="matrix-body"></tbody></table></div><p class="matrix-footnote">窄屏可横向滚动。相位 p 表示保留原始数组中 index % stride === p 的点，不是另外移动时间轴。格内可用方向键移动、空格或回车选择。</p></div>
+          <div id="survivor-view" class="survivor-view" hidden><p id="hidden-note" class="hidden-note"></p><div id="survivor-list" class="survivor-list"></div><p class="filter-warning">这些时刻看起来可以完全一致。被收起的规则，却没有因此达到阈值。</p></div>
+          <div class="processing-strip"><span>固定处理顺序</span><p id="processing-order">原始格点上的完整居中窗口 → 按原始 index 抽取 → 判定固定阈值</p></div>
+        </section>
+        <section class="guides-section page-width" aria-labelledby="guides-title">
+          <div class="guide-caption"><p class="eyebrow">02 / CHANGE ONE THING</p><h2 id="guides-title">只动一步。</h2><p>不换记录，不换阈值。<br>看一个读取决定如何改变答案。</p></div>
+          <div class="guide-workbench"><div class="guide-options"><button type="button" id="guide-smoothing" aria-pressed="false" disabled><span class="guide-number">A</span><span><strong>把一个点，放进均值里</strong><small>只改平滑窗口</small></span><span aria-hidden="true">↗</span></button><button type="button" id="guide-phase" aria-pressed="false" disabled><span class="guide-number">B</span><span><strong>同样抽取，换一个起点</strong><small>只逐一改变抽取相位</small></span><span aria-hidden="true">↗</span></button></div><div id="guide-trail" class="guide-trail"></div><div class="guide-navigation"><p id="guide-description">等待规则计算。</p><div><button id="guide-previous" type="button" aria-label="上一步读取规则" disabled>←</button><button id="guide-next" type="button" disabled>下一步 →</button></div></div></div>
+        </section>
+        <section class="evidence-section page-width" id="evidence" aria-labelledby="evidence-title">
+          <div class="section-heading"><div><p class="eyebrow">03 / A CLAIM NEEDS ITS WITNESS</p><h2 id="evidence-title">一个判断，<br>两侧证据。</h2></div><div class="section-intro"><p id="comparison-note" role="status">选一条规则，左侧随选择改变；右侧始终保留未平滑、未抽稀的原始基线。</p><p class="fine">“首次”仅指固定窗口内的有效保留点。没有线性插值，也没有对连续水位的首达估计。</p></div></div>
+          <div class="evidence-columns"><article class="evidence-card current-card" aria-labelledby="current-heading"><div class="evidence-card-heading"><p class="eyebrow" id="current-heading">当前规则 / SELECTED</p><span id="selected-rule-id">—</span></div><div id="selected-evidence"><p class="loading-copy">档案核对后显示证据。</p></div></article><article class="evidence-card baseline-card" aria-labelledby="baseline-heading"><div class="evidence-card-heading"><p class="eyebrow" id="baseline-heading">固定原始基线 / BASELINE</p><span id="baseline-rule-id">—</span></div><div id="baseline-evidence"><p class="loading-copy">不平滑、不抽稀；不随选择改变。</p></div></article></div>
+          <div class="trace-panel"><div class="trace-heading"><div><p class="eyebrow">RAW RECORD / LOCAL VIEW</p><h3>把证据放回原始记录</h3></div><p id="trace-caption">选择首达点或最大值附近的原始格点。</p></div><div class="trace-scroll scroll-panel" tabindex="0" role="region" aria-label="原始水位局部图；窄屏可横向滚动"><svg id="trace-chart" viewBox="0 0 960 310" role="img" aria-labelledby="trace-title trace-description"><title id="trace-title">原始水位与当前规则证据</title><desc id="trace-description">等待档案核对。不预填曲线。</desc></svg></div><p class="fine">折线仅连接所示原始报告点以便阅读；实心点为原始值，空心圆为当前处理点，虚线为固定阈值。未把连线当作连续观测或插值首达证据。</p></div>
+          <div class="raw-inspector"><div><p class="eyebrow">A SOURCE POINT, NOT A TEXT LINE</p><h3>支持记录</h3><p class="fine">点击证据中的 index 按钮，核对它用到的原始值与质量字段。index 指 data[index]，从零开始；不是文件中的物理文本行。</p></div><div id="raw-record" aria-live="polite"><p class="loading-copy">尚未选择原始记录。</p></div></div>
+        </section>
+        <section class="handoff-section page-width" aria-labelledby="handoff-title"><div><p class="eyebrow">TAKE THE WHOLE LEDGER</p><h2 id="handoff-title">带走答案，<br>也带走没留下时刻的规则。</h2><p>显式下载一份 JSON：来源清单、完整原始记录、全部规则分析与当前规则。不会只导出检出的结果。</p></div><div class="handoff-action"><button id="export-json" type="button" disabled>下载完整证据 JSON <span aria-hidden="true">↓</span></button><p id="export-status" role="status">不自动保存，不上传。</p></div></section>
+      </div>
+      <section class="sources-section page-width" id="provenance" aria-labelledby="provenance-title"><div><p class="eyebrow">PROVENANCE / LIMITS</p><h2 id="provenance-title">没有达到，<br>不是一段该被删去的时间。</h2><p class="source-lede">这不是新的阈值检测算法。它是一次把成功与失败放在同一本账上的阅读。</p></div><div class="source-content"><p>资料来自 NOAA / NOS / CO-OPS。本页固定一份三日记录与一个阈值，只比较明确列出的平滑窗口、抽取步长和全部相位。不推及其他阈值、站点或任意处理方法。</p><p>居中均值使用未来样本，因此这里只做<strong>离线回看</strong>。边缘没有完整窗口就不计算，不补零。未达到表示处理后的有效保留样本全部低于阈值，不表示真实连续水位没有超过。</p><p>质量字段是来源记录的一部分；verified 不等于没有测量误差。抽稀只作用于同一六分钟产品，不能当作重新取得了独立的一分钟或小时观测。</p><p class="boundary-emphasis">不是洪水或风暴“抵达”的判定，不是预警、预报、风险或安全建议。有限规则数没有概率权重；幸存时间的一致，也不构成时间置信区间。</p><p>NOAA 已有成熟的<a href="https://tidesandcurrents.noaa.gov/inundationanalysis/" rel="noreferrer">阈值与淹水分析工具</a>。本作不声称发明阈值分析；这里关心的是：只看检出的时刻，会藏起多少没有检出的规则，以及每个答案能否追到支持它的原始样本。</p><div id="source-details"></div><details class="model-boundary"><summary>展开引擎的完整处理顺序与适用边界</summary><pre id="model-boundary">等待本地分析。</pre></details></div></section>
+    </main>
+    <footer class="site-footer page-width"><a href="../index.html">← EVERONE 作品集</a><span>幸存时刻 / SURVIVING TIMES</span><span>本地读取 · 无账户 · 无音频 · 无自动保存</span></footer>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

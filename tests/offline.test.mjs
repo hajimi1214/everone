@@ -335,6 +335,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'betweenages/' + entry.name);
   productionModules.push(...betweenagesFiles);
+  const survivaltimeFiles = (await readdir(path.join(publicRoot, 'survivaltime'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'survivaltime/' + entry.name);
+  productionModules.push(...survivaltimeFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -388,6 +392,13 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   ]);
   for (const asset of ['betweenages/data.json', 'betweenages/data/ages.tsv', 'betweenages/data/events.tsv',
     'betweenages/index.html', 'betweenages/styles.css']) {
+    manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  }
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('survivaltime/')).sort(), [
+    'survivaltime/app.mjs', 'survivaltime/data.json', 'survivaltime/data/levels.json', 'survivaltime/engine.mjs',
+    'survivaltime/index.html', 'survivaltime/source.mjs', 'survivaltime/styles.css'
+  ]);
+  for (const asset of ['survivaltime/data.json', 'survivaltime/data/levels.json', 'survivaltime/index.html', 'survivaltime/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
