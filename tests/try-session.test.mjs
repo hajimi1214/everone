@@ -70,7 +70,7 @@ test('sample fetch and complete-project validation failures reject without a sub
 
 test('main-app persistence keeps all scene saves behind the temporary-mode guard', async () => {
   const app = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
-  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../public/commonshade.html', import.meta.url), 'utf8');
   const persistence = app.match(/function persistScene\(scene\) \{([\s\S]*?)\n\}/)?.[1];
 
   assert.ok(persistence);
@@ -82,12 +82,12 @@ test('main-app persistence keeps all scene saves behind the temporary-mode guard
   assert.match(app, /structuredClone\(state\.tryInitialScene\)/);
   assert.match(html, /不会读取或改写设备保存的场地/);
   assert.match(html, /id="scene-persistence-note"/);
-  assert.match(html, /href="\.\/\?draft=blank" target="_blank" rel="noopener"/);
+  assert.match(html, /href="\.\/commonshade\.html\?draft=blank" target="_blank" rel="noopener"/);
 });
 
 test('startup hides the placeholder scene until the selected session is ready', async () => {
   const app = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
-  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../public/commonshade.html', import.meta.url), 'utf8');
   const styles = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
   const startup = app.slice(app.indexOf('async function start()'));
   const sceneReady = startup.indexOf('state.scene = state.trySession.mode === \'temporary\'');

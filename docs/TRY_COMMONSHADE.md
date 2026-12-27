@@ -6,7 +6,7 @@
 
 ## 参加者看这里
 
-1. <a href="https://hajimi1214.github.io/everone/?try=removal-two-sails" target="_blank" rel="noopener">临时打开样例 A ↗</a>。链接在新标签页完整校验并载入对应虚构样例，无需手动导入，也不读取或改写本机已保存的场地。
+1. <a href="https://hajimi1214.github.io/everone/commonshade.html?try=removal-two-sails" target="_blank" rel="noopener">临时打开样例 A ↗</a>。链接在新标签页完整校验并载入对应虚构样例，无需手动导入，也不读取或改写本机已保存的场地。
 2. 试用中的导入、编辑、拖动、优化、撤销和接手故事只作用于载入样例的当前标签页，不写入本机原场景。需要保留时，用“导出场地”另存 JSON；**刷新该标签页会重新载入链接指定的原始样例，未导出的修改会重置**。
 3. 按下面三个任务边看边说。不要先看本页的主持人部分；找不到入口或不确定同样是有用的结果。
 
@@ -14,7 +14,7 @@
 
 ### 可选扩展：从空白场地开始（另加约 3 分钟）
 
-这项观察独立于 7 分钟核心试用，不要求真实地点，也不会改写本机保存的场景。请在新标签页打开[空白草稿](https://hajimi1214.github.io/everone/?draft=blank)，只用虚构或概略信息。
+这项观察独立于 7 分钟核心试用，不要求真实地点，也不会改写本机保存的场景。请在新标签页打开[空白草稿](https://hajimi1214.github.io/everone/commonshade.html?draft=blank)，只用虚构或概略信息。
 
 不要先看别人的操作顺序：试着找到设置地点、添加第一群人，以及录入一项已经存在的建筑或树冠的入口。看到第一次现状/方案结果后，记录你先点了哪里、在哪一步停住、哪些文字让你知道下一步。然后自由回答：如果要据此做现实中的遮荫讨论，在采取行动前还缺什么信息？可以提到等待时长、座椅或排队位置、通行条件、维护责任，也可以说这些都不相关。可以随时退出，不必完成；如果愿意，可在结束前导出这个临时草稿。不要输入姓名、精确地址、真实项目资料，也不要上传文件。这个任务只观察“从空白到第一幅可解释场景”的入口和信息缺口，不要求判断数值是否正确。
 
@@ -28,7 +28,7 @@
 
 **任务三，约 90 秒**
 
-<a href="https://hajimi1214.github.io/everone/?try=removal-overlap" target="_blank" rel="noopener">临时打开样例 B ↗</a>，在另一个新标签页等样例载入。不要带入真实数据。
+<a href="https://hajimi1214.github.io/everone/commonshade.html?try=removal-overlap" target="_blank" rel="noopener">临时打开样例 B ↗</a>，在另一个新标签页等样例载入。不要带入真实数据。
 
 > 这是另一套预设摆法。请解释整套方案与逐设施分析卡片的数字；如果依次拿走两座棚，你预计每一步会怎样？
 
@@ -46,8 +46,8 @@
 
 这项检查独立于 7 分钟核心试用和上面的摆位核对；可单独参加。全程只用以下两个虚构样例，不需要也不要输入真实数据。每个链接都在新标签页临时打开：
 
-- <a href="https://hajimi1214.github.io/everone/?try=zone-pattern-left" target="_blank" rel="noopener">临时打开样例 1 ↗</a>
-- <a href="https://hajimi1214.github.io/everone/?try=zone-pattern-right" target="_blank" rel="noopener">临时打开样例 2 ↗</a>
+- <a href="https://hajimi1214.github.io/everone/commonshade.html?try=zone-pattern-left" target="_blank" rel="noopener">临时打开样例 1 ↗</a>
+- <a href="https://hajimi1214.github.io/everone/commonshade.html?try=zone-pattern-right" target="_blank" rel="noopener">临时打开样例 2 ↗</a>
 
 先任选一个链接，等样例载入。打开“均值背后，哪里仍在晒？”，在“活动组”中选择“休憩区”，等图表出现；如未生成，点“生成这组的时段图”。先记录你实际看到的图和自己的理解，再回答：这张图对你解释页面列出的该组活动区平均值有没有帮助、有什么帮助？也可以说它无关，或现有信息仍不足以解释，并说明依据。
 
@@ -57,7 +57,7 @@
 
 也可下载[样例 A](https://hajimi1214.github.io/everone/examples/removal-two-sails.json)、[样例 B](https://hajimi1214.github.io/everone/examples/removal-overlap.json)、[样例 1](https://hajimi1214.github.io/everone/examples/zone-pattern-left.json)或[样例 2](https://hajimi1214.github.io/everone/examples/zone-pattern-right.json)，再点沙盘顶部“导入”。在临时试用标签页中导入只替换本页场景；刷新仍重新载入原链接指定的样例。
 
-[正常打开共荫](https://hajimi1214.github.io/everone/)（网址不带 `?try=`）仍使用本机保存模式。**在正常模式手动导入会替换本机保存的场景**；如有自己的场地，请先用“导出场地”另存 JSON 备份。
+[正常打开共荫](https://hajimi1214.github.io/everone/commonshade.html)（网址没有 `try`、`draft` 参数）仍使用本机保存模式。**在正常模式手动导入会替换本机保存的场景**；如有自己的场地，请先用“导出场地”另存 JSON 备份。
 
 ## 主持人 / 结果记录（完成任务后再读）
 

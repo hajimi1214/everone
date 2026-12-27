@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { comparePlans, optimizePlan } from '../public/engine/analysis.mjs';
 
 const appSource = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
-const htmlSource = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const htmlSource = await readFile(new URL('../public/commonshade.html', import.meta.url), 'utf8');
 
 function scene(overrides = {}) {
   return {

@@ -51,7 +51,7 @@ test('unknown places or incomplete target fields leave every input unchanged', (
 });
 
 test('city references stay optional, attributed, and separate from the precise-site fallback', async () => {
-  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../public/commonshade.html', import.meta.url), 'utf8');
   const app = await readFile(new URL('../public/app.mjs', import.meta.url), 'utf8');
 
   assert.match(html, /select id="site-place" aria-describedby="site-place-note site-place-status"/);

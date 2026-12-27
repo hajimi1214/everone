@@ -355,6 +355,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'matchseam/' + entry.name);
   productionModules.push(...matchseamFiles);
+  const labFiles = (await readdir(path.join(publicRoot, 'lab'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'lab/' + entry.name);
+  productionModules.push(...labFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -435,6 +439,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'matchseam/sheet.mjs', 'matchseam/styles.css', 'matchseam/svg-import.mjs', 'matchseam/two-pieces.svg'
   ]);
   for (const asset of ['matchseam/index.html', 'matchseam/styles.css', 'matchseam/two-pieces.svg']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  for (const asset of ['commonshade.html', 'lab/portal.css', 'lab/lab-mark.svg']) {
+    assert.ok(manifestFiles.includes(asset));
+    manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  }
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }
@@ -465,7 +473,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
       assert.ok(worker.ASSET_URLS.includes(dependency), `${relativePath} imports uncached resource ${match[1]}`);
     }
   }
-  const html = await readFile(path.join(publicRoot, 'index.html'), 'utf8');
+  const html = await readFile(path.join(publicRoot, 'commonshade.html'), 'utf8');
   assert.equal((html.match(/id="offline-panel"/g) ?? []).length, 1, 'offline preparation must have one discoverable control');
   assert.ok(html.indexOf('id="offline-panel"') < html.indexOf('class="model-strip"'), 'offline preparation must appear before the model canvas on first visit');
   for (const page of ['index.html', 'try.html', 'phaseweave/index.html', 'downstream/index.html', 'hysterprint/index.html', 'oneflash/index.html', 'loopback/index.html', 'interbeat/index.html', 'interleave/index.html', 'probeledger/index.html', 'factorledger/index.html', 'boundaryledger/index.html', 'samebottle/index.html', 'sameorder/index.html', 'borrowedcause/index.html', 'oneseat/index.html', 'phaseknots/index.html', 'sameview/index.html', 'floatkeeper/index.html', 'inkback/index.html', 'keytravel/index.html', 'passwise/index.html', 'palimlight/index.html', 'notefork/index.html']) {

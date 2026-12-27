@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6ef" />
+    <meta
+      name="description"
+      content="一把尺子量阴影不够，还要看它落在谁身上、几点发生。"
+    />
+    <title>共荫 · 让阴凉有去处</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body class="is-starting">
+    <div id="app-startup" class="app-startup" role="status" aria-live="polite" aria-atomic="true">
+      <div class="app-startup-card">
+        <span class="app-startup-mark" aria-hidden="true">共荫</span>
+        <strong>正在打开共荫</strong>
+        <span id="app-startup-message">正在安全准备场景；完成后才会进入沙盘。</span>
+      </div>
+    </div>
+    <header class="topbar">
+      <a class="brand" href="#main" aria-label="共荫首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">共<span>荫</span></span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-english">COMMONSHADE</span>
+      </a>
+      <a class="project-chip" href="./">EVERDAY Lab · 作品档案</a>
+      <div class="project-chip"><span class="live-dot" aria-hidden="true"></span><span id="project-state">本地原型 · 草地边角</span></div>
+      <div class="top-actions">
+        <button class="text-button" id="reset-button" type="button" title="恢复一方小院的初始演示场景">恢复场景</button>
+        <button class="text-button" id="undo-button" type="button" title="撤销最近一次场地编辑" disabled>撤销</button>
+        <button class="text-button" id="import-button" type="button" title="导入项目文件">导入</button>
+        <button class="text-button" id="report-button" type="button" title="下载带图表和模型假设的独立 HTML 方案报告" disabled>方案报告</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden />
+        <button class="export-button" id="export-button" type="button"><span aria-hidden="true">↗</span> 导出场地</button>
+      </div>
+    </header>
+
+    <main id="main" class="layout" aria-busy="true">
+      <section class="field-column" aria-labelledby="main-title">
+        <div class="masthead-copy">
+          <p class="eyebrow"><span>OPEN FIELD NOTE</span><span aria-hidden="true">·</span><span>01 / SHARING SHADE</span></p>
+          <div class="title-row">
+            <div>
+              <h1 id="main-title">阴凉，有<span>分配方式。</span></h1>
+              <p class="intro">同一棵树，落在不同地方，是两种结果。<br class="desktop-break" />先看人在哪里、几点出现，再决定把荫留给谁。</p>
+            </div>
+            <button type="button" class="latitude-card" id="location-button" aria-label="修改模拟地点与计算日期">
+              <span class="latitude-symbol" aria-hidden="true">◌</span>
+              <span>SIMULATED PLACE</span>
+              <strong id="site-coordinate">31.23° N　121.47° E</strong>
+              <span class="location-edit-label">修改日期、位置与时区 ↗</span>
+            </button>
+          </div>
+          <div class="experience-entry"><button id="experience-open" type="button">先看一座棚的故事 <span aria-hidden="true">↗</span></button><span>只读观看；接手时再确认替换场地</span><a class="experience-entry-link" href="./try.html" target="_blank" rel="noopener">参加 7 分钟试用 ↗</a><a class="experience-entry-link" href="./commonshade.html?draft=blank" target="_blank" rel="noopener" title="新标签页打开临时空白草稿；不读取或覆盖本机保存的场地">从空白场地开始 ↗</a><a class="experience-entry-link" href="https://github.com/hajimi1214/everone/issues/1" target="_blank" rel="noopener">自愿反馈 · GitHub 评论公开 ↗</a></div>
+          <section class="temporary-session-note" id="temporary-session-note" role="status" hidden>
+            <strong id="temporary-session-heading">临时试用 · 只在此标签页</strong>
+            <span id="temporary-session-copy">不会读取或改写设备保存的场地。导入、编辑与撤销只在本页生效；刷新会重新载入链接样例。需要保留当前试用草稿，请用“导出场地”。离线缓存不包含样例文件。</span>
+          </section>
+          <details class="offline-panel" id="offline-panel">
+            <summary><span>准备这台设备离线打开</span><small>OPTIONAL / PROGRAM ONLY</small></summary>
+            <p>首次准备需要联网下载程序文件；仅缓存共荫应用，不读取或保存场地数据。准备好后可断网重开此应用。浏览器可能清理缓存；它不是场景备份，请另行导出 JSON。</p>
+            <div class="offline-actions"><button id="offline-prepare" type="button">准备离线使用</button><span id="offline-status" role="status" aria-live="polite">尚未检查。</span></div>
+          </details>
+        </div>
+
+        <section class="model-strip" aria-label="日照模型范围">
+          <span class="model-sun" aria-hidden="true">☼</span>
+          <p><strong>我们计算直射日照与场地遮挡。</strong> 这是几何方案比较，不预测温度、UV 或健康风险。</p>
+          <button class="plain-info" id="method-button" type="button" aria-expanded="false" aria-controls="method-note">模型边界 <span aria-hidden="true">↗</span></button>
+        </section>
+        <p class="method-note" id="method-note" hidden>画布初始人数、地点与物件均为演示假设，不是真实测量。太阳位置采用 NOAA 简化方程，不是 NREL SPA 高精度星历；太阳较低时，同样的角度差会放大为更大的影长差。结果只积分当地 06:00–20:00 之间有阳光且有人在场的时段，以 30 分钟和 2 米网格采样；影子边界和比例不是实测值。树冠是水平椭圆透光面，建筑是长方体，棚是水平矩形。百分比表示占用日间的等效遮蔽比例，不表示安全概率；所有人假设均匀分布在活动区。人数与时段会让人时对较久的使用更敏感，但这里不单独记录必须等待、活动强度、座椅/队列位置或未来需求，不能把结果当作舒适度、健康风险或运营优先级结论。未计天气、地形、周边未录入建筑、漫反射与蒸散降温，不能用于建筑合规或健康判断。</p>
+
+        <section class="canvas-card" aria-labelledby="scene-title">
+          <div class="canvas-topline">
+            <div class="canvas-heading">
+              <span class="step-index">01</span>
+              <div>
+                <h2 id="scene-title">一方小院</h2>
+                <p>抬眼看影子的方向，停下看它落在哪一群人身上。</p>
+              </div>
+            </div>
+            <div class="view-controls">
+            <button class="baseline-button" id="baseline-button" type="button" aria-pressed="false">看现状</button>
+            <div class="view-switch" role="group" aria-label="场地显示层">
+              <button id="layer-shadows" class="view-tab is-active" type="button" aria-pressed="true"><span class="tab-dot tab-dot-shadow" aria-hidden="true"></span>日影</button>
+              <button id="layer-exposure" class="view-tab" type="button" aria-pressed="false"><span class="tab-dot tab-dot-exposure" aria-hidden="true"></span>暴露分布</button>
+            </div>
+            </div>
+          </div>
+
+          <div class="site-viewport" id="site-viewport">
+            <svg id="site-svg" class="site-svg" role="img" aria-label="可拖动编辑的小院日照场地示意图"></svg>
+            <div class="scene-disclaimer">示意沙盘 · 非实地测量</div>
+            <div id="selection-chip" class="selection-chip" hidden></div>
+          </div>
+
+          <div class="time-controller">
+            <div class="time-now"><span class="time-symbol" aria-hidden="true" id="sun-symbol">◷</span><div><span class="time-overline">LOCAL SOLAR SCENE</span><strong id="hour-readout">12:00</strong></div></div>
+            <div class="time-range-wrap">
+              <input id="hour-slider" type="range" min="6" max="20" step="any" value="12" aria-label="选择场地时间" />
+              <div class="time-ticks" aria-hidden="true"><span>06</span><span>09</span><span>12</span><span>15</span><span>20</span></div>
+            </div>
+            <span id="sun-readout" class="sun-angle">太阳位置计算中</span>
+          </div>
+        </section>
+
+        <section class="score-card" aria-labelledby="question-title">
+          <div class="score-intro">
+            <div class="score-icon" aria-hidden="true"><span>✳</span></div>
+            <div>
+              <h2 id="question-title">哪一块阴影，真正接住了人？</h2>
+              <p id="score-caption">同一份预算，试着放在不同的地方看看。</p>
+            </div>
+            <span id="analysis-status" class="analysis-state"><span></span><span>计算日照</span></span>
+          </div>
+          <div class="score-rule"></div>
+          <p id="distribution-summary" class="distribution-summary" aria-live="polite" data-tone="neutral">将同时比较每群人的现状和当前方案。</p>
+          <div class="score-columns" id="zone-list" aria-live="polite" aria-relevant="all">
+            <div class="loading-placeholder"><span class="placeholder-pulse"></span>正在计算日照如何分配…</div>
+          </div>
+          <div class="score-footnote"><span aria-hidden="true">⌁</span> 上方沙盘可切换现状或方案；下表始终并列两者。人均数值是活动区面积平均，不代表个人位置。</div>
+          <button class="resolution-button" id="resolution-button" type="button" aria-expanded="false">核对空间采样 <span aria-hidden="true">↗</span></button>
+          <p class="resolution-ready" id="resolution-ready" role="status" hidden>已完成；此核对表会随方案报告导出。</p>
+          <div class="resolution-panel" id="resolution-panel" hidden>
+            <p class="resolution-status" id="resolution-status">用更细的空间采样重算当前固定布局，看看分组排序是否稳定。</p>
+            <div id="resolution-results"></div>
+            <p class="resolution-note">相位范围来自区域边界起算的 16 个预设格网偏移；它不是概率样本、误差界或实测真值。两类核对都固定设施布局，细采样也不保证更接近真实场地。</p>
+          </div>
+          <button class="resolution-button" id="temporal-sensitivity-button" type="button" aria-expanded="false">核对时间采样 <span aria-hidden="true">↗</span></button>
+          <p class="resolution-ready" id="temporal-sensitivity-ready" role="status" hidden>已完成；时间核对会随方案报告导出。</p>
+          <div class="resolution-panel" id="temporal-sensitivity-panel" hidden>
+            <p class="resolution-status" id="temporal-sensitivity-status">固定当前布局，比较不同中点时间步长下的直射日照。</p>
+            <div id="temporal-sensitivity-results"></div>
+            <p class="resolution-note">使用 2 米空间格网，只改变 30、15、10、5、1 分钟中点时间步长。差异是选定采样下的敏感性比较，不是误差界或实测真值；较细步长不保证更接近真实场地。主分析仍用 30 分钟；核对不改变场景或布局，也不会按其他步长重新选址，所以不能证明优化器在其他步长下会选同一位置。</p>
+          </div>
+          <button class="resolution-button" id="optimizer-sensitivity-button" type="button" aria-expanded="false" disabled>核对摆位对采样的敏感性 <span aria-hidden="true">↗</span></button>
+          <p class="resolution-ready" id="optimizer-sensitivity-ready" role="status" hidden>已完成；摆位敏感性核对会随方案报告导出。</p>
+          <div class="resolution-panel" id="optimizer-sensitivity-panel" hidden>
+            <p class="resolution-status" id="optimizer-sensitivity-status">重新运行有限候选摆位搜索，再交叉比较 30 与 5 分钟采样。</p>
+            <div id="optimizer-sensitivity-results"></div>
+            <p class="resolution-note">公平与总量目标分别用同一有限候选贪心搜索重新选址；“选址步长”决定位置，“复评步长”只评分。公平逐级比较按各组遮蔽比例从低到高，遇到第一个不同的比例即决定先后；比例全同时，生产优化还用遮荫人时打破并列。30 分钟生产优化与主结果不变。5 分钟不是更真实或更准确的标准，不构成误差界或全局最优证明。此只读核对不应用或保存新布局；设施数量上限不代表成本。</p>
+          </div>
+        </section>
+        <details class="zone-pattern-card" id="zone-pattern-card">
+          <summary><span>均值背后，哪里仍在晒？</span><small>探索 / WITHIN THE GROUP</small></summary>
+          <p>同一活动区的平均值，不代表每个位置都一样。选一组人，只累计它的假设活动时段，看现状与方案的区内分布；不是沙盘的全天地面累计。</p>
+          <div class="zone-pattern-controls"><label for="zone-pattern-zone">活动组<select id="zone-pattern-zone"></select></label><button id="zone-pattern-run" type="button">生成这组的时段图</button></div>
+          <p id="zone-pattern-status" class="zone-pattern-status" role="status" aria-live="polite">打开后可选活动组，按需生成只读时段图。</p>
+          <div id="zone-pattern-results" hidden></div>
+          <p class="zone-pattern-note">每格取中点、按实际格子面积加权，沿用 30 分钟 / 2 米采样；格线不是精确日影边界。俯视图仅绘活动区范围，不表示设施位置或哪片地方可站人。固定位置的等效直射小时，不是个人轨迹、实际人流、温度、UV 或安全判断。本图临时留在本页，不随场景 JSON 或方案报告导出。</p>
+        </details>
+        <details class="zone-continuity-card" id="zone-continuity-card">
+          <summary><span>等候时，阴影会不会中断？</span><small>FIXED POSITION / SAMPLED TIME</small></summary>
+          <p>区内平均会掩盖时间顺序。选一个活动组，再在平面小图点选固定采样位置，对照该位置每个时间格的现状与方案。切换位置会保留同一时间格；小图只帮助辨认位置，不推荐站位。</p>
+          <div class="zone-continuity-controls"><label for="zone-continuity-zone">活动组<select id="zone-continuity-zone"></select></label><label for="zone-continuity-step">中点采样间隔<select id="zone-continuity-step"><option value="30">30 分钟</option><option value="15">15 分钟</option><option value="5">5 分钟</option><option value="1">1 分钟</option></select></label><button id="zone-continuity-run" type="button">生成固定位置矩阵</button></div>
+          <p id="zone-continuity-status" class="zone-continuity-status" role="status" aria-live="polite">打开后选择活动组与采样步长。</p>
+          <div id="zone-continuity-results" hidden></div>
+          <p class="zone-continuity-note">每格使用所示区间的中点与 2 米格内中点；首尾格可能因活动时段边界而较短。格间相邻不证明格内或格间持续遮挡；树冠透射也只是模型等效值。最长时长只在所选固定采样点、所选模型日间占用和当前采样下成立，不表示个人等待轨迹、现场状况、热舒适、UV 或安全。</p>
+        </details>
+        <details class="facility-removal-card" id="facility-removal-card">
+          <summary><span>每座新增设施单独改变了什么？</span><small>ONE-AT-A-TIME / MARGINAL</small></summary>
+          <p>逐次移除一座新增设施，保持其他当前设施、人数与时段不变，重算全日逐组直射人时。它回答的是“这套摆法里拿掉这一件会怎样”，不是脱离其他物件的独立功劳；阴影重叠时各项差值不会相加成总收益。</p>
+          <button id="facility-removal-run" type="button" disabled>分析当前新增设施</button>
+          <p id="facility-removal-status" class="facility-removal-status" role="status" aria-live="polite">等当前日照结果完成后可分析。</p>
+          <div id="facility-removal-results" hidden></div>
+        </details>
+        <details class="layout-study-card" id="layout-study-card">
+          <summary><span>留住两种自己的摆法</span><small>A / B · 只在本页</small></summary>
+          <p class="layout-study-intro">不只比较算法的答案。记下 A，把棚或树冠移到另一个位置，再记下 B：看看谁多得到一片荫，谁的直晒又增加了。</p>
+          <div class="layout-study-slots">
+            <div><strong>摆法 A</strong><p id="layout-study-slot-a">还没有记录</p><button id="layout-study-save-a" type="button">记下当前为 A</button><button id="layout-study-load-a" type="button" disabled>载入 A 到沙盘</button></div>
+            <div><strong>摆法 B</strong><p id="layout-study-slot-b">还没有记录</p><button id="layout-study-save-b" type="button">记下当前为 B</button><button id="layout-study-load-b" type="button" disabled>载入 B 到沙盘</button></div>
+          </div>
+          <p id="layout-study-status" class="layout-study-status" role="status">先记下一版，再移动新增棚或树冠，记下另一版。</p>
+          <div id="layout-study-results" hidden></div>
+          <div class="layout-study-foot"><p>只比较共同日期、活动区、人数时段与既有设施相同的两版；新增设施配置也须相同，配置相同不代表价格相等。不重新优化。两份记录只留在本页内存，刷新即失；完整对照可随“方案报告”带走。</p><button id="layout-study-reset" type="button" disabled>清空 A / B 记录</button></div>
+        </details>
+        <details class="route-card" id="route-card">
+          <summary><span>地面连线的日照剖面</span><small>INSTANT / GROUND LINE</small></summary>
+          <p class="route-intro">活动区有荫，不代表中间这一段也有。指定两个地面点，比较此刻沿线的直射透射；只是检测线，不判断能否通行。</p>
+          <div class="route-actions"><button id="route-pick" type="button">在沙盘选两点 ↗</button><button id="route-cancel" type="button" hidden>退出取点</button><button id="route-clear" type="button" disabled>清除连线</button></div>
+          <form id="route-coordinate-form" class="route-coordinate-form" novalidate>
+            <fieldset><legend>起点 / m</legend><label>x 向东<input id="route-start-x" type="number" min="0" step="any" aria-label="连线起点 x 坐标" /></label><label>z 向南<input id="route-start-z" type="number" min="0" step="any" aria-label="连线起点 z 坐标" /></label></fieldset>
+            <fieldset><legend>终点 / m</legend><label>x 向东<input id="route-end-x" type="number" min="0" step="any" aria-label="连线终点 x 坐标" /></label><label>z 向南<input id="route-end-z" type="number" min="0" step="any" aria-label="连线终点 z 坐标" /></label></fieldset>
+            <button id="route-apply" type="submit">应用端点并比较</button>
+          </form>
+          <p id="route-status" class="route-status" role="status">连线仅留在本页，不保存、不改变场地。</p>
+          <div id="route-results" hidden></div>
+          <div id="route-legend" class="route-legend" hidden><span>瞬时直射透射</span><i></i><span>0% → 100%</span></div>
+          <p class="route-note">现状排除全部新增设施；方案包含全部设施。每段不超过 0.5 米，中点采样；不是精确阴影边界。半透树冠形成的是直射等效长度，不是连续无遮挡路长。模型不含路宽、树干、立柱、围栏或高差；不推断步行暴露、温度、UV、健康、舒适或无障碍。刷新即失；项目导出、A/B 快照与方案报告均不包含这条临时连线。</p>
+        </details>
+        <section class="timeline-card" aria-labelledby="timeline-title">
+          <div class="timeline-heading"><div><span class="panel-kicker">PEOPLE × PLACE × TIME</span><h2 id="timeline-title">阴影到的时候，人还在吗？</h2></div><span class="timeline-step">每格半小时</span></div>
+          <p class="timeline-intro">每格上带为现状，下带为方案；切换沙盘的“看现状”不改变对照。颜色是活动区面积平均值，依据输入的人数和时段假设，不代表个人位置。点击一格切到相应占用时刻；键盘用方向键移动。</p>
+          <div id="timeline-view"></div>
+          <div class="timeline-legend"><span><i class="legend-unoccupied"></i> 未占用</span><span><i class="legend-night"></i> 无日间直射</span><span class="timeline-gradient-label"><i></i> 遮蔽多 → 直射多</span></div>
+        </section>
+        <details class="field-observation-card" id="field-observation-card">
+          <summary><span>把现场看到的，和模型分开记</span><small>FIELD CHECK / MODEL + PLACE</small></summary>
+          <p class="field-observation-intro">现场观察是另一种证据，不会改写日照计算。选一群人，按实际时、分记录，不必凑整半小时；模型仍是对应时段的区域均值，不是这一分钟的现场实测。页面保留记录时的快照，不随日期预览或场景编辑改变。</p>
+          <p id="field-observation-basis" class="field-observation-basis"></p>
+          <form id="field-observation-form" class="field-observation-form" novalidate>
+            <label for="field-observation-zone">活动组<select id="field-observation-zone"></select></label>
+            <label for="field-observation-time">现场时刻<input id="field-observation-time" type="time" min="00:00" max="23:59" step="60" value="12:00" required aria-describedby="field-observation-basis field-observation-match" /></label>
+            <label for="field-observation-state">现场状态<select id="field-observation-state"><option value="sun">直晒较多</option><option value="mixed">明暗混合</option><option value="shade">遮蔽较多</option><option value="unknown">无法判断</option></select></label>
+            <label class="field-observation-note-label" for="field-observation-note">补充说明（可选）<textarea id="field-observation-note" maxlength="500" rows="2" placeholder="例如：树冠只遮住靠北一侧"></textarea></label>
+            <p id="field-observation-match" class="field-observation-match" role="status" aria-live="polite"></p>
+            <div class="field-observation-actions"><button id="field-observation-submit" type="submit">记下这一条</button><button id="field-observation-export" type="button" disabled>导出现场记录</button><button id="field-observation-clear" type="button" disabled>清空本页</button></div>
+          </form>
+          <p id="field-observation-status" class="field-observation-status" role="status" aria-live="polite">记录你的观察，不修改模型。</p>
+          <p id="field-observation-context" class="field-observation-context" role="status" aria-live="polite"></p>
+          <div id="field-observation-results"></div>
+          <p class="field-observation-note">记录只留在当前标签页，不写入场景 JSON、本机项目或方案报告；导出是另一个明确的 JSON 文件。请不要在备注中写姓名、精确地址或访客资料。刷新前如需保留，请先导出。</p>
+        </details>
+        <details class="operational-context-card" id="operational-context-card">
+          <summary><span>把运营背景也分开记</span><small>CONTEXT ONLY / NO MODEL WEIGHT</small></summary>
+          <p class="operational-context-intro">这不是日照计算，也不替你决定优先级。可把一个活动组的等待、座椅、排队、通行或维护背景留在本页；它们不会改变场景结果。没有相关背景可以跳过。</p>
+          <form id="operational-context-form" class="operational-context-form" novalidate>
+            <label for="operational-context-zone">活动组<select id="operational-context-zone"></select></label>
+            <fieldset><legend>可多选的背景</legend><label><input type="checkbox" name="operational-context-tag" value="wait" />必须等待</label><label><input type="checkbox" name="operational-context-tag" value="seat" />座椅或停留点</label><label><input type="checkbox" name="operational-context-tag" value="queue" />排队或候车区</label><label><input type="checkbox" name="operational-context-tag" value="access" />通行/无障碍约束</label><label><input type="checkbox" name="operational-context-tag" value="maintenance" />维护责任</label><label><input type="checkbox" name="operational-context-tag" value="future" />未来需求</label></fieldset>
+            <label class="operational-context-note-label" for="operational-context-note">补充说明（可选）<textarea id="operational-context-note" maxlength="500" rows="2" placeholder="例如：班次少时，候车者通常停留更久"></textarea></label>
+            <p id="operational-context-basis" class="operational-context-basis" role="status" aria-live="polite"></p>
+            <div class="operational-context-actions"><button id="operational-context-submit" type="submit">记下运营背景</button><button id="operational-context-export" type="button" disabled>导出背景记录</button><button id="operational-context-clear" type="button" disabled>清空本页</button></div>
+          </form>
+          <p id="operational-context-status" class="operational-context-status" role="status" aria-live="polite">记录只留在当前标签页，不影响日照模型。</p>
+          <p id="operational-context-context" class="operational-context-context" role="status" aria-live="polite"></p>
+          <div id="operational-context-results"></div>
+          <p class="operational-context-note">背景记录不会写入场景 JSON、本机项目或方案报告；导出是另一个明确的 JSON 文件。刷新后记录会消失，如需保留请先导出。请不要写姓名、精确地址或访客资料。</p>
+        </details>
+        <section class="occupancy-window-card" aria-labelledby="occupancy-window-title">
+          <div class="timeline-heading"><div><span class="panel-kicker">SAME PEOPLE / SAME DURATION</span><h2 id="occupancy-window-title">如果活动能换个时间？</h2></div></div>
+          <p class="timeline-intro">只移动一群人的活动时段，人数、停留时长和场地设施保持不变。看看当前摆法下，哪些同样日照时长的窗口会更阴凉。</p>
+          <div class="occupancy-window-controls">
+            <label for="occupancy-window-zone">选择活动组<select id="occupancy-window-zone"></select></label>
+            <label class="occupancy-window-range" for="occupancy-window-range">最多前后移动<output id="occupancy-window-range-readout" for="occupancy-window-range">±1.5 小时</output><input id="occupancy-window-range" type="range" min="0.5" max="3" step="0.5" value="1.5" /></label>
+            <label class="occupancy-window-availability" for="occupancy-window-availability-start">现实可安排时段<output id="occupancy-window-availability-readout">06:00–20:00</output><span><input id="occupancy-window-availability-start" type="number" min="6" max="19.5" step="0.5" value="6" aria-label="可安排开始时刻" />–<input id="occupancy-window-availability-end" type="number" min="6.5" max="20" step="0.5" value="20" aria-label="可安排结束时刻" /></span><input id="occupancy-window-allowed-starts" type="text" inputmode="numeric" placeholder="指定开始时刻，如 09:00, 15:30" aria-label="仅比较这些活动开始时刻，逗号分隔；留空比较区间内所有时刻" /></label>
+            <button class="calendar-compare-button" id="occupancy-window-compare" type="button">比较可选时段 <span aria-hidden="true">↗</span></button>
+          </div>
+          <p class="occupancy-window-status" id="occupancy-window-status" role="status">这是一个可撤销的日程假设；若活动时间不能调整，请忽略这项比较。</p>
+          <div class="occupancy-window-results" id="occupancy-window-results" hidden></div>
+          <p class="occupancy-window-note">只移动所选活动组的整段时程，保留原时长和人数；仅比较模型中日间占用时长相同的窗口。可安排区间与指定开始时刻只是你的运营约束，不会写入场景，也不证明参与者实际有空。指定时刻须为半小时边界，并且活动完整落在可安排区间内。原日期候选可试用并撤销；下方跨日期预览只读。</p>
+        </section>
+        <section class="calendar-card" aria-labelledby="calendar-title">
+          <div class="calendar-heading"><div><span class="panel-kicker">SAME PLACE / DIFFERENT DATES</span><h2 id="calendar-title">同一摆法，换个日子呢？</h2></div></div>
+          <p class="calendar-intro">六月接住人的阴影，十二月可能已经移开。选几个日期，检查眼前这套设施；不重新摆放，也不把几天的结果当成全年收益。</p>
+          <div class="calendar-date-fields">
+            <label for="calendar-date-0">日期一（可留空）<input id="calendar-date-0" type="date" /></label>
+            <label for="calendar-date-1">日期二（可留空）<input id="calendar-date-1" type="date" /></label>
+            <label for="calendar-date-2">日期三（可留空）<input id="calendar-date-2" type="date" /></label>
+            <label for="calendar-date-3">日期四（可留空）<input id="calendar-date-3" type="date" /></label>
+          </div>
+          <div class="calendar-canopy-control">
+            <label><input id="calendar-tree-mode" type="checkbox" /><span>按日期填写每棵树的直射透射率</span></label>
+            <p>默认沿用当前树冠。启用后可手动比较叶盛、稀疏等假设；不会根据日期猜测树种或落叶时间。</p>
+          </div>
+          <div id="calendar-tree-fields" class="calendar-tree-fields" hidden></div>
+          <div class="calendar-actions"><button class="calendar-compare-button" id="calendar-compare" type="button">比较已填写日期 <span aria-hidden="true">↗</span></button><p id="calendar-status" role="status">填写 1–4 个日期；空白项会跳过。</p></div>
+          <div id="calendar-results" class="calendar-results" role="region" aria-label="跨日期的固定布局比较，可横向滚动" tabindex="0"><p class="calendar-empty">填写一至四个日期，比较当前设施在不同日子的表现。</p></div>
+          <div id="calendar-preview-note" class="calendar-preview-note" hidden><p>沙盘正在临时预览所选日期及树冠假设，本机原场地没有改写。导出带走当前预览；继续编辑会保存当前假设。</p><button id="calendar-return" type="button">回到原场地</button></div>
+          <p class="calendar-assumption">日期默认取当年 3、6、9、12 月的 21 日，不代表精确节气；<span id="calendar-time-basis">按场地固定 UTC 偏移、本地 06:00–20:00，每 30 分钟和 2 米区域采样。</span>固定设施位置、冠幅、人数和时段。透射率默认不变，也可手动填写逐日假设；没有预测落叶、天气和夏令时。直射少不自动代表这个季节更舒适。</p>
+        </section>
+        <section class="tradeoff-card" id="tradeoff-card" aria-labelledby="tradeoff-title" hidden>
+          <div class="tradeoff-heading"><div><span class="panel-kicker">SAME RESOURCES / DIFFERENT PRIORITIES</span><h2 id="tradeoff-title">同样的资源，不同的优先顺序。</h2></div><span class="tradeoff-resource" id="tradeoff-resource"></span></div>
+          <p class="tradeoff-intro">把取舍摊开，再决定。摆法来自有限的候选搜索，不代表全场地的绝对最优。</p>
+          <div class="tradeoff-options" id="tradeoff-options"></div>
+          <p id="floor-result-summary" class="floor-result-summary" role="status" hidden></p>
+          <p class="tradeoff-note" id="tradeoff-note"></p>
+          <section class="sensitivity-panel" aria-labelledby="sensitivity-title">
+            <div class="sensitivity-heading"><h3 id="sensitivity-title">人数没估准，结论还站得住吗？</h3><output id="sensitivity-percentage" for="sensitivity-range">±25%</output></div>
+            <label class="sensitivity-label" for="sensitivity-range">假设每组人数可在多大范围内独立变化</label>
+            <input id="sensitivity-range" type="range" min="0" max="100" step="5" value="25" />
+            <div class="sensitivity-range-labels" aria-hidden="true"><span>不浮动</span><span>±50%</span><span>±100%</span></div>
+            <p class="sensitivity-summary" id="sensitivity-summary" aria-live="polite">根据当前两个摆法计算人数范围…</p>
+            <div class="sensitivity-people" id="sensitivity-people"></div>
+            <p class="sensitivity-difference" id="sensitivity-difference"></p>
+            <div class="sensitivity-witnesses" id="sensitivity-witnesses"></div>
+            <p class="sensitivity-assumption">这是你设定的规划范围，不是统计置信区间。非零范围的人数向外取整；两端各是一组可同时出现的人数，没有概率含义。固定日期、时段和几何，只比较眼前两个已算好的布局，不重新布置设施。</p>
+          </section>
+        </section>
+      </section>
+
+      <aside class="control-column" aria-label="场地方案设计">
+        <section class="design-card investment-card" aria-labelledby="plan-title">
+          <div class="panel-topline"><span class="panel-badge">02</span><span class="panel-kicker">CO-DESIGN TOOL</span><span class="panel-time" id="site-date-readout">JUN 21</span></div>
+          <h2 id="plan-title">怎么分这一片荫？</h2>
+          <p class="panel-intro">把树或棚放到沙盘上，场景里的阴影随位置生长。</p>
+
+          <div class="asset-row" aria-label="添加物件到场地">
+            <button class="asset-button" id="place-tree" type="button" aria-pressed="false"><span class="asset-symbol tree-symbol" aria-hidden="true">♧</span><span><strong>种一棵树</strong><small>成荫树冠 · 6 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
+            <button class="asset-button" id="place-sail" type="button" aria-pressed="false"><span class="asset-symbol sail-symbol" aria-hidden="true"><svg viewBox="0 0 30 30" fill="none"><path d="M4 19.6 15.3 5l10.1 14.8L4 19.6Z" fill="currentColor" fill-opacity=".24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 19.6v5M15.3 5v3M25.4 19.8v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span><strong>搭一座棚</strong><small>水平矩形棚面 · 6 m</small></span><span class="asset-plus" aria-hidden="true">+</span></button>
+          </div>
+          <p class="placement-hint" id="placement-hint" aria-live="polite" hidden>点击沙盘空位，放置新设施；拖动设施可调整位置。</p>
+
+          <div class="control-divider"></div>
+          <div class="facility-options">
+            <div class="field-label-row"><label for="facility-count">最多新建几座</label><output id="facility-count-readout" for="facility-count">2 座</output></div>
+            <label class="kind-label" for="facility-kind">比较哪一类</label>
+            <select id="facility-kind" aria-label="优化中新增的设施类型">
+              <option value="sail">快速搭设的遮阳棚</option>
+              <option value="tree">长期成荫的树冠</option>
+            </select>
+          </div>
+          <div class="stepper-control"><span class="stepper-hint">限制设施数量 · 不计价格</span><input id="facility-count" type="range" min="1" max="4" step="1" value="2" aria-label="可新增设施数量" /><div class="range-steps" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span></div></div>
+
+          <div class="field-label-row priority-label"><span>方案优先照顾</span><span class="private-tag">仅本机计算</span></div>
+          <fieldset class="priority-switch" aria-label="遮阴方案优化目标">
+            <legend class="sr-only">方案优先照顾</legend>
+            <label><input type="radio" name="objective" value="fair" checked /><span class="priority-dot fair-dot" aria-hidden="true"></span><span><strong>最晒的人</strong><small>先改善最少被遮荫的一群</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
+            <label><input type="radio" name="objective" value="total" /><span class="priority-dot total-dot" aria-hidden="true"></span><span><strong>更多人</strong><small>压低大家的总直晒人时</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
+            <label class="priority-floor"><input type="radio" name="objective" value="floor" /><span class="priority-dot floor-dot" aria-hidden="true"></span><span><strong>先守住底线</strong><small>每个有效活动组达标后，再减少全体总暴露</small></span><span class="choice-mark" aria-hidden="true">●</span></label>
+          </fieldset>
+          <div class="shade-floor-control" id="shade-floor-control" hidden>
+            <label for="shade-floor-input">每组最低活动区平均遮蔽比例</label>
+            <div><input id="shade-floor-input" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="填写 0–100" /><span>%</span></div>
+            <p>只对有人且有日间占用的组设下限。按 30 分钟时间步长、2 米空间采样计算，最多搜索两座新设施；应用后自动检查 1 米与 0.5 米采样。这个比例是你的规划选择，不是安全或舒适标准。</p>
+            <p id="shade-floor-count-warning" class="shade-floor-warning" hidden>当前底线搜索最多枚举两座设施，请把“最多新建几座”调到 1 或 2。</p>
+          </div>
+          <button class="primary-action" id="plan-button" type="button" aria-describedby="plan-consequence"><span>计算并应用当前优先方案</span><span class="action-arrow" aria-hidden="true">↗</span></button>
+          <p class="optimizer-caption" id="plan-consequence" role="note">会替换当前新增设施并保存到本机；本页可撤销，刷新后无法撤销回旧摆法。如需保留，请先导出 JSON。候选受摆位与采样限制；设施数量上限不是价格预算。底线未达标时不会应用。</p>
+        </section>
+
+        <section class="design-card group-card" aria-labelledby="groups-title">
+          <div class="group-card-heading">
+            <div><span class="panel-kicker">03 / OCCUPIED TIME</span><h2 id="groups-title">空间里的日常</h2></div>
+            <span class="people-symbol" aria-hidden="true">◎</span>
+          </div>
+          <p class="group-helper">这些是可改动的社区假设，不是真实人数。</p>
+          <div class="activity-list" id="activity-list"></div>
+          <section class="zone-editor" id="zone-editor" aria-label="编辑活动区域假设" hidden>
+            <div class="zone-editor-head"><strong>调整这群人的假设</strong><button type="button" id="close-zone-editor" class="icon-close" aria-label="关闭活动区域编辑">×</button></div>
+            <label class="editor-field" for="edit-label">活动名称
+              <input id="edit-label" type="text" maxlength="48" />
+            </label>
+            <div class="editor-input-pair">
+              <label class="editor-field" for="edit-people">同时在场人数
+                <input id="edit-people" type="number" inputmode="numeric" min="1" max="200" step="1" />
+              </label>
+              <label class="editor-field" for="edit-start">常见开始时刻
+                <input id="edit-start" type="number" inputmode="decimal" min="6" max="19" step="0.5" />
+              </label>
+              <label class="editor-field" for="edit-end">常见结束时刻
+                <input id="edit-end" type="number" inputmode="decimal" min="6" max="20" step="0.5" />
+              </label>
+            </div>
+            <div class="editor-geometry-grid">
+              <label class="editor-field" for="edit-zone-x">中心东向 / m<input id="edit-zone-x" type="number" step="0.5" /></label>
+              <label class="editor-field" for="edit-zone-z">中心南向 / m<input id="edit-zone-z" type="number" step="0.5" /></label>
+              <label class="editor-field" for="edit-zone-width">区域宽度 / m<input id="edit-zone-width" type="number" min="1" step="0.5" /></label>
+              <label class="editor-field" for="edit-zone-depth">区域深度 / m<input id="edit-zone-depth" type="number" min="1" step="0.5" /></label>
+            </div>
+            <p class="editor-note">只是输入中的人数与钟点。系统不会上传这些数据，也不会推算热伤害。</p>
+            <button type="button" class="dialog-save object-apply" id="apply-zone">应用活动假设</button>
+            <button type="button" class="delete-zone-button" id="delete-zone">移除这个活动区域</button>
+          </section>
+          <div class="activity-add-row"><button type="button" id="add-zone" class="add-zone-button"><span aria-hidden="true">＋</span> 添加一群人</button><span id="scene-persistence-note">你的场地 · 本机保存</span></div>
+        </section>
+
+        <section class="design-card object-editor" id="object-editor" aria-labelledby="object-editor-title" hidden>
+          <div class="zone-editor-head"><strong id="object-editor-title">物件尺寸与位置</strong><button type="button" id="close-object-editor" class="icon-close" aria-label="关闭物件编辑">×</button></div>
+          <p class="group-helper" id="object-editor-context"></p>
+          <div class="editor-geometry-grid">
+            <label class="editor-field" for="edit-object-x">中心东向 / m<input id="edit-object-x" type="number" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-z">中心南向 / m<input id="edit-object-z" type="number" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-width">宽度 / m<input id="edit-object-width" type="number" min="0.5" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-depth">深度 / m<input id="edit-object-depth" type="number" min="0.5" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-height">高度 / m<input id="edit-object-height" type="number" min="0.5" step="0.5" /></label>
+            <label class="editor-field" for="edit-object-transmission">透射率 / %<input id="edit-object-transmission" type="number" min="0" max="100" step="1" /></label>
+          </div>
+          <button type="button" id="apply-object" class="dialog-save object-apply">应用物件假设</button>
+          <button type="button" id="delete-object" class="delete-zone-button">移除这个物件</button>
+        </section>
+
+        <details class="site-tools">
+          <summary>把这方小院改成自己的场地</summary>
+          <p>先录入已经存在的遮挡；它们会同时进入现状与方案，不算新增收益。尺寸是草图估算；点选物件可修改位置、尺寸与高度。</p>
+          <button type="button" id="place-building" class="secondary-action">＋ 添加现状建筑</button>
+          <button type="button" id="place-existing-tree" class="secondary-action" aria-pressed="false" aria-describedby="existing-tree-note">＋ 录入既有树冠</button>
+          <p id="existing-tree-note">已有大树用此入口；“种一棵树”才是新增提案。默认冠幅 6 × 6 米、冠面高 5 米、透射率 15% 只是可改的占位假设，不是树种预测。既有树不能拖动，选中后可填坐标。</p>
+          <button type="button" id="edit-site-button" class="secondary-action">场地尺寸、日期与地点 ↗</button>
+        </details>
+
+        <section class="discovery-note" aria-label="项目探索原则"><span class="discovery-sun" aria-hidden="true">☼</span><p>阴影可以画在地图上。<br />谁被它改变，得由人来决定。</p><span class="discovery-foot">FIELD NOTE · 01</span></section>
+      </aside>
+    </main>
+
+    <dialog id="experience-dialog" class="experience-dialog" aria-labelledby="experience-title" aria-describedby="experience-intro">
+      <div class="experience-header"><div><span class="panel-kicker">ONE SHELTER / TWO PERSPECTIVES</span><h2 id="experience-title">一座棚，接住了谁？</h2></div><button id="experience-close" class="text-button" type="button" autofocus>回到我的场地 ×</button></div>
+      <p id="experience-intro" class="experience-intro">同一座棚，换一种优先顺序，可能换一群先得到阴凉的人。</p>
+      <p id="experience-status" class="experience-status" role="status">正在计算这座棚的摆法…</p>
+      <div id="experience-content" class="experience-content" hidden>
+        <div class="experience-priority" role="group" aria-label="这座棚优先照顾什么">
+          <button id="experience-fair" type="button" aria-pressed="true">先改善遮蔽最少的一组</button>
+          <button id="experience-total" type="button" aria-pressed="false">减少全体直射人时</button>
+        </div>
+        <p id="experience-policy-summary" class="experience-policy-summary" role="status"></p>
+        <div class="experience-map-column">
+          <div class="experience-viewport"><svg id="experience-svg" class="site-svg" aria-label="一座棚的只读日照演示"></svg></div>
+          <div class="experience-clock"><div><span>所选时刻 · 本地 UTC+08:00</span><strong id="experience-hour"></strong></div><button id="experience-baseline" class="baseline-button" type="button" aria-pressed="false">看没有这座棚时</button></div>
+          <p id="experience-moment" class="experience-moment" aria-live="polite"></p>
+          <p class="experience-method">2026-06-21 · 31.23° N，121.47° E · 每 30 分钟、2 米采样。瞬时日影只解释所选时刻，不代表整个活动时段。</p>
+        </div>
+        <div class="experience-perspectives">
+          <p class="experience-prompt">点击两个镜头，看看同一座棚的不同结果。</p>
+          <div id="experience-cards" class="experience-cards"></div>
+          <p id="experience-takeaway" class="experience-takeaway"></p>
+          <p class="experience-method">数字是整个活动时段的活动区面积平均；人数与时段是虚构假设，不代表个人轨迹。仅比较直接日照，不预测气温、UV、舒适度或健康风险。</p>
+        </div>
+      </div>
+      <div id="experience-handoff" class="experience-handoff" hidden>
+        <p id="experience-handoff-note">接手会用这座虚构小院和当前单棚方案替换本机场景，结果立即保存到本机。可在本页连续撤销；刷新后无法撤销回原场景。若要保留当前场地，请先导出，再继续。</p>
+        <div><button id="experience-handoff-cancel" class="text-button" type="button">再看看演示</button><button id="experience-handoff-confirm" class="dialog-save" type="button">替换场地，开始试摆</button></div>
+      </div>
+      <div class="experience-footer"><span id="experience-resource">临时只读示例 · 不保存、不替换场地</span><div><button id="experience-adopt" class="experience-adopt" type="button" disabled>接着改这座棚 ↗</button><button id="experience-done" class="dialog-save" type="button">回到我的场地</button></div></div>
+    </dialog>
+
+    <dialog id="site-dialog" class="site-dialog" aria-labelledby="site-dialog-title">
+      <form id="site-form" novalidate>
+        <div class="dialog-topline"><span class="panel-kicker">LOCATION &amp; DAYLIGHT</span><button type="button" id="cancel-site" class="icon-close" aria-label="取消更改">×</button></div>
+        <h2 id="site-dialog-title">换一个日子和地点</h2>
+        <p class="dialog-copy">太阳走过的角度不同，阴影也会不同。</p>
+        <label class="editor-field" for="site-title">场地名称<input id="site-title" type="text" maxlength="48" required /></label>
+        <div class="dialog-grid site-dimensions">
+          <label class="editor-field" for="site-width">场地宽度 / m<input id="site-width" type="number" min="8" max="200" step="1" required /></label>
+          <label class="editor-field" for="site-depth">场地深度 / m<input id="site-depth" type="number" min="8" max="200" step="1" required /></label>
+        </div>
+        <label class="editor-field" for="site-date">计算的本地日期
+          <input id="site-date" type="date" required />
+        </label>
+        <label class="editor-field" for="site-place">附近的大城市 · 近似参照点
+          <select id="site-place" aria-describedby="site-place-note site-place-status"><option value="">不选，手动输入坐标</option></select>
+        </label>
+        <p class="editor-note" id="site-place-note">城市点不是具体场址；可用它起步，再手动微调。名单仅含中国大城市（UTC+8）。坐标来源：<a href="https://www.geonames.org/CN/largest-cities-in-china.html" target="_blank" rel="noopener">GeoNames</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>）。</p>
+        <p class="editor-note" id="site-place-status" role="status" aria-live="polite">不选城市时，继续手动填写坐标与 UTC 偏移。</p>
+        <div class="dialog-grid">
+          <label class="editor-field" for="site-latitude">纬度
+            <input id="site-latitude" type="number" min="-90" max="90" step="0.01" required />
+          </label>
+          <label class="editor-field" for="site-longitude">经度
+            <input id="site-longitude" type="number" min="-180" max="180" step="0.01" required />
+          </label>
+          <label class="editor-field" for="site-offset">UTC 时区偏移
+            <input id="site-offset" type="number" min="-12" max="14" step="0.5" required />
+          </label>
+        </div>
+        <p class="editor-note">采用固定时区偏移；不自动处理夏令时。这里只计算直射日照模型。</p>
+        <div class="dialog-actions"><button id="cancel-site-secondary" class="dialog-cancel" type="button">取消</button><button class="dialog-save" type="submit">更新日照场景 <span aria-hidden="true">↗</span></button></div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="fatal-error" class="fatal-error" role="alert" hidden></div>
+    <footer class="page-footer"><a class="footer-brand" href="#main">COMMONSHADE / EVERONE</a><span>本机运行 · 不上传你的场地</span><span>直接日照 ≠ 气温与健康风险</span></footer>
+    <script type="module" src="./offline.mjs"></script>
+  </body>
+</html>

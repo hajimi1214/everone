@@ -1,5 +1,11 @@
 # Creation journal
 
+## EVERDAY Lab · 研发重心转移
+
+根页面从共荫迁为统一门户：原生 WebGL 读取补纬的二值经纬组织，Worker 求解后同步标出实际改变的交点；保留二维回退、三件精选和五类可检索档案。共荫迁到 public/commonshade.html，保留存档键、空白及试用参数。不再以新增独立作品为目标。
+
+首选投资方向为 **补纬 / Floatkeeper** 的完整 WIF 工作流，而不是重造通用织造 CAD。[AdaCAD #25](https://github.com/UnstableDesign/AdaCAD/issues/25) 记录先后修经浮线和纬浮线可能互相破坏；[Bronson Lace Hearts 实作](https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark) 则要求复用已上机的余经，连续重复花块时不产生过长浮线。原稿 192×192，改稿 192×386，不能以 4–16 格合成周期代替；公开可读不等于可重新分发。目标是保留穿综、源系综、色纱与尺寸，仅在指定范围内改变踏法，按完整稿诊断并回到原 CAD。实际工艺收益和竞品优势尚未验证。
+
 ## 合缝 / Matchseam
 
 把已经画好的两片轮廓当作输入，而不是重新展开立体。等长边以明确的 X/Y 对端编号，两片同时满足边距才保留该格位；先最小化最大间距，再最小化间距平方和。合成错位凹口示例留 15 个共同格位，选 5 对，最大间距 20 mm；另一个仅 3 格的反例证明，先选最居中的单点会丢掉真正最优解。两片的坐标可在工作台直接修改。可导出同编号实尺寸 SVG、另存可重开的 JSON。不冒充纸材装配验证，实际打印缩放必须核对。研究证据和可重放格式见 [MATCHSEAM.md](MATCHSEAM.md)。

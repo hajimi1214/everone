@@ -1,6 +1,6 @@
 # Commonshade prototype contract
 
-This contract applies to the preserved Commonshade work at the root URL. The independent Borrowspace work has a separate scene/model contract in [BORROWSPACE.md](BORROWSPACE.md); its circular-footprint route solver does not alter the solar modules or Commonshade saved projects.
+This contract applies to the preserved Commonshade work at `public/commonshade.html`. The portal at `public/index.html` does not read or alter its saved projects. The independent Borrowspace work has a separate scene/model contract in [BORROWSPACE.md](BORROWSPACE.md); its circular-footprint route solver does not alter the solar modules or Commonshade saved projects.
 
 ## Product experiment
 

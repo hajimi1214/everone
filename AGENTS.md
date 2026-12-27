@@ -2,6 +2,8 @@
 
 Build a work that earns its existence. Prefer a small, useful experiment over process or feature count.
 
+**EVERDAY Lab** is the public identity at `public/index.html`. Focus on one flagship workflow with actual inputs and actionable exports; do not add standalone demos to grow the archive. The current investment is **补纬 / Floatkeeper**, addressing full WIF analysis and repair without unnecessary rethreading. It is a development direction, not evidence of adoption, loom compatibility or superiority. Maintain the portal and the archive independently of the product engine.
+
 **留个位 / A Place Held** at public/recast/index.html is an original fixed six-cue, two-person silent performance score. The first pass chooses a stop and a give-way station; the second exchanges people and role origins while inheriting both stations. A/B are stage tokens, not identities. The detached HTML/JSON is a complete score, not a performance/completion record or a reloadable project. No therapeutic, empathy, relationship, measured-space or safety claim; see docs/RECAST.md.
 
 **异手 / Otherhand** at public/otherhand/index.html maps one drawn one-second travel score through actual 100 Hz position traces from paired 20 and 60 mm/s machine-contact recordings in Cluster Haptic Texture Dataset v6; both use the same 10–70 mm band from the recorded 80 mm line. It is an audible, spatially registered time-remapping artwork, not a live hand measurement, material mechanism test or human-haptic claim. Sixteen Apache-2.0 noise-cancelled recordings include separate original FLAC and lossless same-sample PCM16 WAV SHA-256 in public/otherhand/data.json; do not invent spectral, sensory or speed-causation claims from the two repeats. See docs/OTHERHAND.md.
@@ -36,7 +38,7 @@ For WIF files with `[TIEUP]` and `[TREADLING]`, a separate opt-in keeps the raw 
 
 Floatkeeper also reports whole-thread over/under separation cuts. Warp ends and independent weft picks are vertices; each crossing points from its upper thread to its lower thread. A source strongly-connected component gives an explicit upper/lower partition, not a count of physical layers. Optional `requireInterlaced` jointly forbids those cuts during minimum-edit search. No selvedge return paths, yarn forces, physical tearability or textile-strength inference.
 
-**共荫 / Commonshade** remains a preserved work at the root URL. Its following solar-model conventions continue to apply to Commonshade, not to the separate Borrowspace scene schema. Do not wait for Commonshade participant feedback before pursuing independent valuable work.
+**共荫 / Commonshade** remains a preserved work at public/commonshade.html. Its solar-model conventions do not apply to the separate Borrowspace scene schema. The portal remains at public/index.html.
 
 **下游 / Downstream** at public/downstream/index.html is a local, finite river-and-handoff instrument (docs/DOWNSTREAM.md). A serialized JSON file carries edits between people; nothing invents shared sessions or participant identities. Water/sand ledgers are exact only in the stated integer-grid rules, not physical river predictions.
 

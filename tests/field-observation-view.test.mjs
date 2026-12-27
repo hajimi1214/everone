@@ -359,7 +359,7 @@ test('FOV13: recording date and fixed offset are shown before saving and follow 
 });
 
 test('FOV14: field controls expose minute precision and use their responsive layout', async () => {
-  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../public/commonshade.html', import.meta.url), 'utf8');
   assert.match(html, /id="field-observation-form" class="field-observation-form"/);
   assert.match(html, /id="field-observation-time"[^>]+min="00:00"[^>]+max="23:59"[^>]+step="60"/);
   assert.match(html, /aria-describedby="field-observation-basis field-observation-match"/);

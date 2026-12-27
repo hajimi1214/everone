@@ -1,4 +1,4 @@
-const VERSION = '0cfe659a9f9e';
+const VERSION = '33e04caa0fbd';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -404,6 +404,12 @@ const ASSETS = [
   './experience.mjs',
   './field-observation-view.mjs',
   './index.html',
+  './commonshade.html',
+  './lab/catalog.mjs',
+  './lab/lab-mark.svg',
+  './lab/portal.css',
+  './lab/portal.mjs',
+  './lab/weave-scene.mjs',
   './layout-study-view.mjs',
   './layouts.mjs',
   './marginal-view.mjs',
@@ -432,6 +438,7 @@ const VERSIONED_ASSET_URLS = new Map([
   ['./twolights/app.mjs?v=passport2', './twolights/app.mjs']
 ].map(([versioned, canonical]) => [new URL(versioned, SCOPE).href, new URL(canonical, SCOPE).href]));
 const INDEX_URL = new URL('./index.html', SCOPE);
+const COMMONSHADE_URL = new URL('./commonshade.html', SCOPE);
 const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();
 let repairTask = null;
 
@@ -510,6 +517,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && url.origin === SCOPE.origin) {
     if (url.pathname === SCOPE.pathname) cacheUrl = SCOPE.href;
     else if (url.pathname === INDEX_URL.pathname) cacheUrl = INDEX_URL.href;
+    else if (url.pathname === COMMONSHADE_URL.pathname) cacheUrl = COMMONSHADE_URL.href;
   }
   cacheUrl = VERSIONED_ASSET_URLS.get(cacheUrl) ?? cacheUrl;
   if (!ASSET_URLS.includes(cacheUrl)) return;
