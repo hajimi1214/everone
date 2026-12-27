@@ -34,7 +34,8 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     if (data.type === 'pick-sheet') {
-      self.postMessage({id: data.id, sheet: createPickSheet(data.source, data.limit ?? 3)});
+      self.postMessage({id: data.id, sheet: createPickSheet(data.source, data.limit ?? 3,
+        data.shaftOrder === undefined ? {} : {shaftOrder: data.shaftOrder})});
       return;
     }
     if (data.type === 'review') {

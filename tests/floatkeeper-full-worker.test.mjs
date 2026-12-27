@@ -58,6 +58,11 @@ test('pick-sheet worker exports the full original-number shaft sequence without 
   assert.equal((result.sheet.html.match(/data-pick="[0-9]+"/gu) ?? []).length, 4);
   assert.equal(result.sheet.html.includes('unchanged note'), false);
   assert.match(send({type: 'pick-sheet', limit: 0}).error, /浮长|上限|1–64/u);
+  const mapped = send({type: 'pick-sheet', shaftOrder: [2, 1]});
+  assert.equal(mapped.error, undefined);
+  assert.deepEqual(mapped.sheet.picks, [[1], [2], [1], [2]]);
+  assert.match(mapped.sheet.html, /data-pick="1"[^>]*data-positions="2"/u);
+  assert.equal(typeof send({type: 'pick-sheet', shaftOrder: [2, 2]}).error, 'string');
 });
 
 test('manual pick previews may worsen floats but round-trip exact treadling without applying the source', () => {

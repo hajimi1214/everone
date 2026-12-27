@@ -7,7 +7,7 @@ const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
-  colors: null, colorMode: 'source',
+  colors: null, colorMode: 'source', sheetSource: '',
   review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(),
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
@@ -97,6 +97,7 @@ async function loadSource(source, settings, operation) {
 
 function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
+  byId('sheet-shaft-order').value = ''; state.sheetSource = source;
   state.lockedPicks = new Set(settings.lockedPicks ?? []);
   state.protectedRegions = validateProtectedRegions(settings.protectedRegions ?? [], result.model.columns, result.model.rows);
   state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
@@ -198,6 +199,14 @@ async function downloadSequenceReport() {
 function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
+  if (state.sheetSource !== state.source) {
+    state.sheetSource = state.source;
+    byId('sheet-shaft-order').value = '';
+  }
+  for (const id of ['sheet-shaft-order', 'sheet-order-forward', 'sheet-order-reverse', 'sheet-order-clear']) {
+    byId(id).disabled = !idle;
+  }
+  renderSheetOrder();
   for (const id of ['region-first', 'region-last', 'region-window', 'region-start-row', 'region-end-row',
     'region-start-column', 'region-end-column', 'protect-region']) byId(id).disabled = !idle || state.preview;
   byId('protect-region').disabled ||= state.protectedRegions.length >= 64;
@@ -1317,18 +1326,72 @@ byId('download-liftplan').addEventListener('click', async () => {
   finish(operation);
 });
 byId('review').addEventListener('click', reviewChanges);
+function readSheetOrder() {
+  const raw = byId('sheet-shaft-order').value.trim();
+  if (!raw) return undefined;
+  const tokens = raw.split(/[，,\s]+/u);
+  const count = state.model?.shafts ?? 0;
+  if (tokens.some(token => !/^[0-9]+$/u.test(token)) || tokens.length !== count) {
+    throw new RangeError('须从织者侧到后梁依次填写全部 ' + count + ' 个 WIF 综号；不能缺号或重复。');
+  }
+  const order = tokens.map(Number);
+  if (order.some(shaft => !Number.isSafeInteger(shaft) || shaft < 1 || shaft > count) || new Set(order).size !== count) {
+    throw new RangeError('综号必须恰好是 1–' + count + ' 的完整置换；当前 WIF 与工程均未改变。');
+  }
+  return order;
+}
+
+function renderSheetOrder() {
+  const readout = byId('sheet-order-readout');
+  if (!state.model) {
+    readout.textContent = '打开织稿后可声明机台综位；留空按 WIF 原编号导出。';
+    readout.dataset.valid = 'true'; return;
+  }
+  try {
+    const order = readSheetOrder();
+    readout.dataset.valid = 'true';
+    readout.textContent = order
+      ? '已声明从织者侧到后梁的 ' + order.length + ' 个位置：'
+        + order.map((shaft, index) => '位置 ' + (index + 1) + '＝WIF ' + shaft).join('；')
+        + '。仅此阅读单使用；未识别织机，也不改变抬起／沉下语义。'
+      : '未声明机台位置：导出仍使用 WIF 的 1–' + state.model.shafts + ' 原综号，不推断前后顺序。';
+  } catch (error) { readout.textContent = error.message; readout.dataset.valid = 'false'; }
+}
+
+byId('sheet-shaft-order').addEventListener('input', renderSheetOrder);
+for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reverse', true]]) {
+  byId(id).addEventListener('click', () => {
+    if (!state.model || state.busy || state.pending) return;
+    const order = Array.from({length: state.model.shafts}, (_unused, index) => index + 1);
+    byId('sheet-shaft-order').value = (reversed ? order.reverse() : order).join(', ');
+    renderSheetOrder();
+  });
+}
+byId('sheet-order-clear').addEventListener('click', () => {
+  if (state.busy || state.pending) return;
+  byId('sheet-shaft-order').value = ''; renderSheetOrder();
+});
 byId('download-pick-sheet').addEventListener('click', async () => {
   if (!state.source || state.busy || state.pending) return;
+  let shaftOrder;
+  try { shaftOrder = readSheetOrder(); }
+  catch (error) { say(error.message + ' 阅读单未下载，当前稿保持不变。', true); return; }
   const operation = begin('正在将已采用当前稿的全部梭与穿综整理成阅读单；不使用预览候选…');
   try {
-    const {sheet} = await request({type: 'pick-sheet', source: state.source, limit: state.limit}, operation);
+    const {sheet} = await request({type: 'pick-sheet', source: state.source, limit: state.limit,
+      ...(shaftOrder ? {shaftOrder} : {})}, operation);
     if (operation !== state.operation) return;
     if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows
       || sheet.shafts !== state.model.shafts || sheet.risingShed !== state.model.risingShed
       || !Array.isArray(sheet.picks) || sheet.picks.length !== state.model.rows) throw new Error('逐梭阅读单返回不完整，未下载。');
+    if (shaftOrder ? !Array.isArray(sheet.machineOrder) || sheet.machineOrder.length !== shaftOrder.length
+      || sheet.machineOrder.some((shaft, index) => shaft !== shaftOrder[index]) : sheet.machineOrder !== null) {
+      throw new Error('阅读单综位声明与当前选择不一致，未下载。');
+    }
     download(sheet.html, 'text/html;charset=utf-8', '-pick-sheet.html');
     say('已导出当前稿全部 ' + sheet.rows + ' 梭及 ' + sheet.columns + ' 根经线的独立阅读单；原编号'
       + (sheet.risingShed ? '列出应抬起的综片' : '列出应沉下的综片')
+      + (shaftOrder ? '，另按你声明的机台综位阅读，原 WIF 编号对照随单附上' : '')
       + '。不含未采用候选，不改变工程保存状态；请核对自己的综号方向后使用。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);

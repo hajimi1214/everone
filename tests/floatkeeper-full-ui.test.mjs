@@ -304,6 +304,42 @@ test('returned WIF is checked without adopting it, and changing the current sour
   assert.equal(await reopened.download('download-original'), source);
 });
 
+test('shaft-position reading sheets apply only an explicit complete order, without editing the WIF or project', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('sheet-shaft-order').disabled, true);
+  const original = makeWif('Source physical positions are unknown', 6);
+  await ui.open('positions.wif', original);
+  const base = await ui.download('download-pick-sheet');
+  await ui.click('sheet-order-reverse');
+  assert.equal(ui.get('sheet-shaft-order').value, '2, 1');
+  assert.match(ui.get('sheet-order-readout').textContent, /位置 1＝WIF 2；位置 2＝WIF 1/u);
+  const mapped = await ui.download('download-pick-sheet');
+  assert.notEqual(mapped, base);
+  assert.match(mapped, /data-pick="1"[^>]*data-positions="2"/u);
+  assert.match(mapped, /data-pick="2"[^>]*data-positions="1"/u);
+  assert.equal(await ui.download('download-current'), original);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  assert.equal(JSON.parse(await ui.download('download-project')).shaftOrder, undefined);
+  const count = ui.downloads.length;
+  ui.get('sheet-shaft-order').value = '2,2';
+  await ui.dispatch('sheet-shaft-order', 'input');
+  await ui.click('download-pick-sheet');
+  assert.equal(ui.downloads.length, count);
+  assert.equal(ui.get('sheet-order-readout').dataset.valid, 'false');
+  assert.match(ui.get('task-status').textContent, /完整置换/u);
+  await ui.click('sheet-order-clear');
+  assert.equal(await ui.download('download-pick-sheet'), base);
+  await ui.click('sheet-order-reverse');
+  await ui.open('same-positions.wif', original);
+  assert.equal(ui.get('sheet-shaft-order').value, '');
+  await ui.click('sheet-order-reverse');
+  await adoptFirstPick(ui);
+  assert.equal(ui.get('sheet-shaft-order').value, '');
+  await ui.click('sheet-order-reverse');
+  await ui.click('undo-adoption');
+  assert.equal(ui.get('sheet-shaft-order').value, '');
+});
+
 test('different-size handoff scans remain exportable but cannot be adopted as a coordinate-aligned draft', async () => {
   const ui = createUI();
   await ui.open('base.wif', makeWif('Base'));

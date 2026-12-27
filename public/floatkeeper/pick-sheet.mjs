@@ -14,6 +14,44 @@ function shaftList(entry) {
   return Array.isArray(entry) ? entry : [entry];
 }
 
+function readMachineOrder(options, shafts) {
+  if (!options || typeof options !== 'object' || Object.getPrototypeOf(options) !== Object.prototype
+    || Reflect.ownKeys(options).some(key => key !== 'shaftOrder')) {
+    throw new TypeError('阅读单 options 必须是仅含可选 shaftOrder 的普通对象。');
+  }
+  const field = Object.getOwnPropertyDescriptor(options, 'shaftOrder');
+  if (!field) return null;
+  if (!field.enumerable || !Object.hasOwn(field, 'value')) {
+    throw new TypeError('shaftOrder 必须是可枚举的数据属性，不能使用访问器。');
+  }
+  const order = field.value;
+  if (order === undefined) return null;
+  if (!Array.isArray(order) || Object.getPrototypeOf(order) !== Array.prototype
+    || (order.length !== 0 && order.length !== shafts) || Reflect.ownKeys(order).length !== order.length + 1) {
+    throw new TypeError('shaftOrder 须为空数组或长度为 ' + shafts + ' 的普通稠密数组，不含额外字段。');
+  }
+  if (order.length === 0) return null;
+  const seen = new Set();
+  return Array.from({length: shafts}, (_unused, index) => {
+    const descriptor = Object.getOwnPropertyDescriptor(order, String(index));
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError('shaftOrder 不能包含空项、访问器或不可枚举项。');
+    }
+    const shaft = descriptor.value;
+    if (!Number.isSafeInteger(shaft) || shaft < 1 || shaft > shafts) {
+      throw new RangeError('shaftOrder 必须是 1–' + shafts + ' 原 WIF 综片编号的完整置换。');
+    }
+    if (seen.has(shaft)) throw new TypeError('shaftOrder 必须是完整置换，不能重复或缺失原 WIF 综片编号。');
+    seen.add(shaft);
+    return shaft;
+  });
+}
+
+function mapShafts(entry, positions) {
+  if (!Array.isArray(entry)) return positions ? positions.get(entry) : entry;
+  return positions ? entry.map(shaft => positions.get(shaft)).sort((left, right) => left - right) : [...entry];
+}
+
 function colorCell(color) {
   if (color === null) return '<td class="color">未知</td>';
   const hexadecimal = '#' + color.map(channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -30,24 +68,28 @@ function shaftGrid(shafts, affected = null) {
     '<span>' + (affected === null ? index + 1 : affected.has(index + 1) ? '✓' : '—') + '</span>').join('') + '</span>';
 }
 
-function renderPick(pick, index, color, shafts, action) {
-  const numbers = pick.length ? pick.join(', ') : '<span class="empty">空动作（无' + action + '综片）</span>';
-  const grid = shafts <= 16 ? '<td>' + shaftGrid(shafts, new Set(pick)) + '</td>' : '';
+function renderPick(pick, index, color, shafts, action, positions = null) {
+  const displayed = positions ?? pick;
+  const numbers = displayed.length ? displayed.join(', ') : '<span class="empty">空动作（无' + action + '综片）</span>';
+  const grid = shafts <= 16 ? '<td>' + shaftGrid(shafts, new Set(displayed)) + '</td>' : '';
   return '<tr data-pick="' + (index + 1) + '" data-shafts="' + pick.join(',')
-    + '" data-color="' + colorAttribute(color) + '"><th scope="row">' + (index + 1)
+    + '" data-color="' + colorAttribute(color) + '"'
+    + (positions === null ? '' : ' data-positions="' + displayed.join(',') + '"') + '><th scope="row">' + (index + 1)
     + '</th><td class="numbers">' + numbers + '</td>' + grid + colorCell(color)
     + '<td class="paper-mark"></td></tr>';
 }
 
-function renderEnd(entry, index, color) {
+function renderEnd(entry, index, color, positions = null) {
   const numbers = shaftList(entry);
+  const displayed = positions === null ? numbers : shaftList(positions);
   return '<tr data-end="' + (index + 1) + '" data-shafts="' + numbers.join(',')
-    + '" data-color="' + colorAttribute(color) + '"><th scope="row">' + (index + 1)
-    + '</th><td class="numbers">' + numbers.join(', ') + '</td>' + colorCell(color)
+    + '" data-color="' + colorAttribute(color) + '"'
+    + (positions === null ? '' : ' data-positions="' + displayed.join(',') + '"') + '><th scope="row">' + (index + 1)
+    + '</th><td class="numbers">' + displayed.join(', ') + '</td>' + colorCell(color)
     + '<td class="paper-mark"></td></tr>';
 }
 
-function header(draft, analysis, heading, first) {
+function header(draft, analysis, heading, first, mapped = false) {
   const status = analysis.valid ? '本次非周期扫描未见超长段。'
     : '仍有 ' + analysis.violationCount + ' 段超出 F=' + analysis.limit + '；导出不会消除浮线。';
   return '<header><p class="eyebrow">补纬 / FLOATKEEPER · 全稿逐梭阅读单</p>'
@@ -56,10 +98,18 @@ function header(draft, analysis, heading, first) {
     + ' 综 · ' + (draft.risingShed ? '升综：抬起' : '沉综：沉下') + '所列综片</p>'
     + '<p class="analysis">非周期 F=' + analysis.limit + ' · 超长段 ' + analysis.violationCount
     + ' · 经向 max ' + analysis.longestWarp + ' · 纬向 max ' + analysis.longestWeft + '</p>'
+    + (mapped ? '<p class="facts">用户声明的机台物理综位：第 1 位在织者侧，最后一位在后梁侧；'
+      + '非软件识别，原 WIF 综号见完整综位对照附表。</p>' : '')
     + (first ? '<div class="instructions"><p><strong>' + status + '</strong></p>'
-      + '<p>梭号、经号、综号均为原编号（1-based，从 1 起）；按源顺序递增，无上下或左右翻转。'
-      + '读取完整当前稿，不裁切到搜索范围，也不读取未采用候选。综号不是杠杆位置；'
-      + '请先核对自己的第一综靠近织者还是后梁，以及杠杆对应关系。</p>'
+      + (mapped ? '<p>梭号、经号保持原编号（1-based，从 1 起），按源顺序递增。'
+        + '逐梭动作、勾号网格和穿综附表按映射后的机台物理综位显示。'
+        + '读取完整当前稿，不裁切到搜索范围，也不读取未采用候选。</p>'
+        + '<p>完整综位对照仅为用户针对本台机逐一声明的对应关系，不是软件识别或机型验证。'
+        + '物理位置从织者侧至后梁方向编号，仅用于本次阅读单；不是扭转、翻轴或重新穿综工艺指令，'
+        + '也不是杠杆或踏板位置。生成阅读单不写回或变换任何 WIF。</p>'
+        : '<p>梭号、经号、综号均为原编号（1-based，从 1 起）；按源顺序递增，无上下或左右翻转。'
+        + '读取完整当前稿，不裁切到搜索范围，也不读取未采用候选。综号不是杠杆位置；'
+        + '请先核对自己的第一综靠近织者还是后梁，以及杠杆对应关系。</p>')
       + '<p>' + modeLabels[draft.mode] + ' ' + (draft.risingShed ? '所列综片抬起。'
         : '所列综片沉下，不是抬起列表。') + '空动作保留原梭号，不跳过该梭。</p>'
       + '<p>F 按经纬两向、两面的连续同态交点长度计，首尾不拼接。此单不修改交点，'
@@ -69,31 +119,47 @@ function header(draft, analysis, heading, first) {
     + '</header>';
 }
 
-function pickTable(draft, picks, colors, start, end, action) {
+function pickTable(draft, picks, colors, start, end, action, mappedPicks = null) {
   const gridHeader = draft.shafts <= 16 ? '<th scope="col">' + action
-    + '逐综记号' + shaftGrid(draft.shafts) + '</th>' : '';
+    + (mappedPicks ? '逐综位记号' : '逐综记号') + shaftGrid(draft.shafts) + '</th>' : '';
   const gridColumn = draft.shafts <= 16 ? '<col class="grid-column">' : '';
   const body = picks.slice(start, end).map((pick, offset) =>
-    renderPick(pick, start + offset, colors[start + offset], draft.shafts, action)).join('');
+    renderPick(pick, start + offset, colors[start + offset], draft.shafts, action, mappedPicks?.[start + offset] ?? null)).join('');
   return '<table><caption>第 ' + (start + 1) + '–' + end + ' 梭 · '
+    + (mappedPicks ? '物理综位从织者侧至后梁，按用户声明映射；' : '')
     + (draft.shafts <= 16 ? '✓＝' + action + '，—＝未受动；均为静态印刷符号，不是复选框。'
       : '综片较多，只列完整数字，不省略任何受动综号。')
     + '</caption><colgroup><col class="number-column"><col>' + gridColumn
     + '<col class="color-column"><col class="mark-column"></colgroup>'
     + '<thead><tr><th scope="col">原梭号</th><th scope="col">' + action
-    + '综片（原编号）</th>' + gridHeader + '<th scope="col">原纬线色 · RGB</th>'
+    + (mappedPicks ? '综位（机台物理位置）' : '综片（原编号）') + '</th>'
+    + gridHeader + '<th scope="col">原纬线色 · RGB</th>'
     + '<th scope="col">纸面记号</th></tr></thead><tbody>' + body + '</tbody></table>';
 }
 
-function threadingTable(threading, colors, start, end) {
+function threadingTable(threading, colors, start, end, mappedThreading = null) {
   const body = threading.slice(start, end).map((entry, offset) =>
-    renderEnd(entry, start + offset, colors[start + offset])).join('');
+    renderEnd(entry, start + offset, colors[start + offset], mappedThreading?.[start + offset] ?? null)).join('');
   return '<table class="threading"><caption>第 ' + (start + 1) + '–' + end
-    + ' 经 · 多综穿入逐一列出，未重新分组或重编综号。</caption>'
+    + (mappedThreading ? ' 经 · 多综穿入逐一列出机台物理综位；原 WIF 综号见完整综位对照附表。'
+      : ' 经 · 多综穿入逐一列出，未重新分组或重编综号。') + '</caption>'
     + '<colgroup><col class="number-column"><col><col class="color-column">'
     + '<col class="mark-column"></colgroup><thead><tr><th scope="col">原经号</th>'
-    + '<th scope="col">穿入综片（全部原编号）</th><th scope="col">原经线色 · RGB</th>'
+    + '<th scope="col">' + (mappedThreading ? '穿入综位（全部机台物理位置）' : '穿入综片（全部原编号）')
+    + '</th><th scope="col">原经线色 · RGB</th>'
     + '<th scope="col">纸面记号</th></tr></thead><tbody>' + body + '</tbody></table>';
+}
+
+function mappingTable(machineOrder, start, end) {
+  const body = machineOrder.slice(start, end).map((shaft, offset) => {
+    const position = start + offset + 1;
+    return '<tr data-machine-position="' + position + '" data-wif-shaft="' + shaft
+      + '"><th scope="row">' + position + '</th><td class="numbers">' + shaft + '</td></tr>';
+  }).join('');
+  return '<table><caption>第 ' + (start + 1) + '–' + end + ' 物理综位 · 完整一一对照，'
+    + '包含本稿未受动或未穿入的综片；这是用户声明，不是软件识别。</caption>'
+    + '<thead><tr><th scope="col">机台物理综位 · machine-position</th>'
+    + '<th scope="col">原 WIF 综片编号 · WIF-shaft</th></tr></thead><tbody>' + body + '</tbody></table>';
 }
 
 function styles() {
@@ -147,34 +213,47 @@ footer { margin-top: 3mm; padding-top: 2mm; border-top: .2mm solid #b7c2be; font
 `;
 }
 
-export function createPickSheet(source, limit = 3) {
+export function createPickSheet(source, limit = 3, options = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) {
     throw new RangeError('逐梭阅读单的 F 必须为 1–64 的整数。');
   }
   const draft = parseWholeWif(source);
+  const machineOrder = readMachineOrder(options, draft.shafts);
+  const positions = machineOrder ? new Map(machineOrder.map((shaft, index) => [shaft, index + 1])) : null;
   const sourceColors = readWifColors(source);
   const colors = {warp: sourceColors.warp, weft: sourceColors.weft,
     available: sourceColors.available, complete: sourceColors.complete};
   const analysis = scanWholeDraft({columns: draft.columns, rows: draft.rows, cells: draft.cells}, limit, {periodic: false});
   const picks = draft.effectiveLiftplan.map(pick => [...pick]);
   const threading = draft.threading.map(entry => Array.isArray(entry) ? [...entry] : entry);
+  const mappedPicks = picks.map(pick => mapShafts(pick, positions));
+  const mappedThreading = threading.map(entry => mapShafts(entry, positions));
   const action = draft.risingShed ? '抬起' : '沉下';
   const sheets = [];
-  const sheetCount = Math.ceil(draft.rows / picksPerSheet) + Math.ceil(draft.columns / endsPerSheet);
+  const sheetCount = Math.ceil(draft.rows / picksPerSheet) + Math.ceil(draft.columns / endsPerSheet)
+    + (machineOrder ? Math.ceil(draft.shafts / endsPerSheet) : 0);
   const footer = () => '<footer>阅读单分组 ' + (sheets.length + 1) + ' / ' + sheetCount
     + ' · A4 纵向打印 · 常规每组 24 梭／32 经；密集数字表可自然续页，续页重复表头且不裁字。'
     + '浏览器打印时可关闭其附加页眉页脚。</footer>';
   for (let start = 0; start < draft.rows; start += picksPerSheet) {
     const end = Math.min(start + picksPerSheet, draft.rows);
     sheets.push('<section class="sheet" data-kind="picks" data-from="' + (start + 1) + '" data-to="' + end + '">'
-      + header(draft, analysis, '逐梭阅读 · 第 ' + (start + 1) + '–' + end + ' 梭', start === 0)
-      + pickTable(draft, picks, colors.weft, start, end, action) + footer() + '</section>');
+      + header(draft, analysis, '逐梭阅读 · 第 ' + (start + 1) + '–' + end + ' 梭', start === 0, machineOrder !== null)
+      + pickTable(draft, picks, colors.weft, start, end, action, machineOrder ? mappedPicks : null) + footer() + '</section>');
   }
   for (let start = 0; start < draft.columns; start += endsPerSheet) {
     const end = Math.min(start + endsPerSheet, draft.columns);
     sheets.push('<section class="sheet" data-kind="threading" data-from="' + (start + 1) + '" data-to="' + end + '">'
-      + header(draft, analysis, '完整穿综 · 第 ' + (start + 1) + '–' + end + ' 经', false)
-      + threadingTable(threading, colors.warp, start, end) + footer() + '</section>');
+      + header(draft, analysis, '完整穿综 · 第 ' + (start + 1) + '–' + end + ' 经', false, machineOrder !== null)
+      + threadingTable(threading, colors.warp, start, end, machineOrder ? mappedThreading : null) + footer() + '</section>');
+  }
+  if (machineOrder) {
+    for (let start = 0; start < draft.shafts; start += endsPerSheet) {
+      const end = Math.min(start + endsPerSheet, draft.shafts);
+      sheets.push('<section class="sheet" data-kind="shaft-mapping" data-from="' + (start + 1) + '" data-to="' + end + '">'
+        + header(draft, analysis, '完整综位对照 · 第 ' + (start + 1) + '–' + end + ' 位', false, true)
+        + mappingTable(machineOrder, start, end) + footer() + '</section>');
+    }
   }
   const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -182,5 +261,5 @@ export function createPickSheet(source, limit = 3) {
     + '<title>补纬 · 全稿逐梭阅读单</title><style>' + styles() + '</style></head>'
     + '<body style="--shaft-count:' + draft.shafts + '"><main>' + sheets.join('') + '</main></body></html>';
   return {html, columns: draft.columns, rows: draft.rows, shafts: draft.shafts, risingShed: draft.risingShed,
-    mode: draft.mode, picks, threading, analysis, colors};
+    mode: draft.mode, picks, threading, analysis, colors, machineOrder, mappedPicks, mappedThreading};
 }
