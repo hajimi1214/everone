@@ -351,6 +351,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'recast/' + entry.name);
   productionModules.push(...recastFiles);
+  const matchseamFiles = (await readdir(path.join(publicRoot, 'matchseam'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'matchseam/' + entry.name);
+  productionModules.push(...matchseamFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -426,6 +430,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'recast/app.mjs', 'recast/engine.mjs', 'recast/handoff.mjs', 'recast/index.html', 'recast/score.mjs', 'recast/styles.css'
   ]);
   for (const asset of ['recast/index.html', 'recast/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('matchseam/')).sort(), [
+    'matchseam/app.mjs', 'matchseam/engine.mjs', 'matchseam/index.html', 'matchseam/sheet.mjs', 'matchseam/styles.css'
+  ]);
+  for (const asset of ['matchseam/index.html', 'matchseam/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }

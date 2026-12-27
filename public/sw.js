@@ -1,4 +1,4 @@
-const VERSION = '9299cc7df8bf';
+const VERSION = 'f897df1ddb2b';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -148,6 +148,11 @@ const ASSETS = [
   './recast/engine.mjs',
   './recast/handoff.mjs',
   './recast/index.html',
+  './matchseam/app.mjs',
+  './matchseam/engine.mjs',
+  './matchseam/index.html',
+  './matchseam/sheet.mjs',
+  './matchseam/styles.css',
   './recast/score.mjs',
   './recast/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',

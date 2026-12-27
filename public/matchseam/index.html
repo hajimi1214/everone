@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#eee7d8" />
+  <meta name="color-scheme" content="light" />
+  <meta name="description" content="为两片不同轮廓寻找一行共同的孔中心。在等长配缝边上，同时检查两片边距，并在有限格位中缩小最大间距。" />
+  <title>合缝 / Matchseam — 两片纸，一行共同的落点</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workbench">跳到配缝工作台</a>
+  <div class="workshop">
+    <header class="masthead">
+      <a class="portfolio-link" href="../index.html"><span aria-hidden="true">↖</span> EVERONE <span class="portfolio-caption">作品集</span></a>
+      <span class="masthead-note">本机纸样工作台 <span lang="en">/ PAPER STUDY</span></span>
+    </header>
+
+    <main>
+      <section class="introduction" aria-labelledby="page-title">
+        <div class="title-block">
+          <p class="eyebrow">两片轮廓 · 一份共同坐标</p>
+          <h1 id="page-title">合缝 <span lang="en">Matchseam</span></h1>
+          <p class="opening">轮廓不同，<br />也能留下一行共同的落点。</p>
+        </div>
+        <div class="intro-note">
+          <span class="note-index" aria-hidden="true">A ↔ B</span>
+          <p>给两片纸选一对等长边。在各自轮廓都留足边距后，为它们安排同一组孔中心，让最大的无孔间距尽量小。</p>
+          <p class="fine-print">选边 → 对齐方向 → 留出边距 → 带走中心标记</p>
+        </div>
+      </section>
+
+      <div class="workbench" id="workbench" tabindex="-1">
+        <section class="drawing-board" aria-labelledby="pieces-title">
+          <div class="section-heading">
+            <h2 id="pieces-title"><span class="section-number">01</span> 摊开两片纸</h2>
+            <span class="unit-note">尺寸单位 / mm</span>
+          </div>
+          <p id="edge-help" class="interaction-note">点选轮廓上的配缝边；也可用 Tab 聚焦各边，按 Enter 或空格选择。</p>
+
+          <div class="pieces">
+            <figure class="piece-card piece-card-a">
+              <figcaption class="piece-heading">
+                <span class="piece-letter" aria-hidden="true">A</span>
+                <div><h3>第一片</h3><p id="edge-a" class="edge-info">等待载入配缝边</p><label>配缝边 <select id="edge-select-a"></select></label></div>
+                <span class="paper-corner" aria-hidden="true">纸样 / 01</span>
+              </figcaption>
+              <div class="paper-stage">
+                <svg id="piece-a" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 56" preserveAspectRatio="xMidYMid meet" role="group" aria-label="第一片纸的轮廓、配缝边与孔中心" aria-describedby="edge-help edge-a"></svg>
+              </div>
+              <p class="piece-footnote"><span aria-hidden="true">↳</span> 沿所选边向纸片内侧退让</p>
+            </figure>
+
+            <figure class="piece-card piece-card-b">
+              <figcaption class="piece-heading">
+                <span class="piece-letter" aria-hidden="true">B</span>
+                <div><h3>第二片</h3><p id="edge-b" class="edge-info">等待载入配缝边</p><label>配缝边 <select id="edge-select-b"></select></label></div>
+                <span class="paper-corner" aria-hidden="true">纸样 / 02</span>
+              </figcaption>
+              <div class="paper-stage">
+                <svg id="piece-b" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 56" preserveAspectRatio="xMidYMid meet" role="group" aria-label="第二片纸的轮廓、配缝边与孔中心" aria-describedby="edge-help edge-b"></svg>
+              </div>
+              <p class="piece-footnote"><span aria-hidden="true">↳</span> 两片都通过的格位，才可共用</p>
+            </figure>
+          </div>
+
+          <div class="board-key" aria-label="图例">
+            <span><i class="key-edge" aria-hidden="true"></i>所选配缝边</span>
+            <span><i class="key-site" aria-hidden="true"></i>共同可用格位</span>
+            <span><i class="key-selected" aria-hidden="true"></i>选定孔中心</span>
+            <span><i class="key-reject" aria-hidden="true"></i>任一片不通过</span>
+          </div>
+          <p class="scale-note">屏幕上的两片纸分别缩放显示，不用屏幕大小比较尺寸。配对时，沿缝边将 X 对 X、Y 对 Y。</p>
+        </section>
+
+        <aside class="settings-sheet" aria-labelledby="settings-title">
+          <div class="section-heading">
+            <h2 id="settings-title"><span class="section-number">02</span> 留出余量</h2>
+            <span class="sheet-stamp" aria-hidden="true">配缝单</span>
+          </div>
+          <fieldset>
+            <legend>方向与边距</legend>
+            <label class="check-field" for="reverse">
+              <input id="reverse" type="checkbox" checked aria-describedby="reverse-help" />
+              <span>第二片反向对应<span class="field-help" id="reverse-help">A 边的起点，对应 B 边的终点。</span></span>
+            </label>
+            <div class="number-fields">
+              <div class="field">
+                <label for="offset">内退距离 <span>mm</span></label>
+                <input id="offset" type="number" value="4" min="1" max="25" step="0.1" inputmode="decimal" aria-describedby="offset-help" />
+                <p id="offset-help" class="field-help">孔中心向缝边内侧退让多少。</p>
+              </div>
+              <div class="field">
+                <label for="clearance">最小边距 <span>mm</span></label>
+                <input id="clearance" type="number" value="3" min="0.5" max="25" step="0.1" inputmode="decimal" aria-describedby="clearance-help" />
+                <p id="clearance-help" class="field-help">孔中心距整条轮廓的最小距离。</p>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>候选格位与孔数</legend>
+            <div class="number-fields">
+              <div class="field">
+                <label for="divisions">沿边等分数</label>
+                <input id="divisions" type="number" value="24" min="2" max="120" step="1" inputmode="numeric" aria-describedby="divisions-help" />
+                <p id="divisions-help" class="field-help">只在内部等分点寻找落位。</p>
+              </div>
+              <div class="field">
+                <label for="count">目标孔数 <span>对</span></label>
+                <input id="count" type="number" value="5" min="1" max="30" step="1" inputmode="numeric" aria-describedby="count-help" />
+                <p id="count-help" class="field-help">两片使用同一组孔中心编号。</p>
+              </div>
+            </div>
+          </fieldset>
+          <button id="sample" class="sample-button" type="button"><span aria-hidden="true">↺</span> 还原错位凹口示例</button>
+          <p class="settings-note">改动后即重算。示例中，两片各自的凹口会挡住不同格位。</p>
+        </aside>
+
+        <section class="result-sheet" aria-labelledby="result-title">
+          <div class="section-heading">
+            <h2 id="result-title"><span class="section-number">03</span> 对上同一行落点</h2>
+            <span class="unit-note">以 X 为共同起点</span>
+          </div>
+          <p id="status" class="status" role="status" aria-live="polite" aria-atomic="true">正在摊开纸样，计算只在本机进行。</p>
+          <div id="result" class="result" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="true">等待计算共同格位。</div>
+          <ol id="positions" class="positions" aria-label="各孔中心距共同起点 X 的沿边距离"></ol>
+          <p class="objective-note">最大间距包含缝边两端到最近孔中心的沿边间隔。最优仅限本次等分格位、孔数与边距条件；不是连续位置的最优解。</p>
+        </section>
+
+        <section class="handoff-sheet" aria-labelledby="handoff-title">
+          <div class="section-heading">
+            <h2 id="handoff-title"><span class="section-number">04</span> 带走这次配缝</h2>
+          </div>
+          <div class="export-actions">
+            <button id="plan-svg" class="primary-button" type="button">下载中心标记 SVG <span aria-hidden="true">↗</span></button>
+            <button id="project-json" type="button">保存工程 JSON</button>
+          </div>
+          <label class="file-field" for="open-project">打开本机工程<input id="open-project" type="file" accept="application/json,.json" aria-describedby="project-help" /></label>
+          <p id="project-help" class="field-help">JSON 文件只在本机读取。完整校验通过后才替换当前工程。</p>
+          <fieldset class="contour-editor">
+            <legend>直接编辑两片的轮廓点</legend>
+            <p id="points-help" class="field-help">每行一个 x,y；整数毫米，顺着轮廓绕一圈。点位校验和重算完成后再同时替换。</p>
+            <label for="points-a">第一片 / A</label><textarea id="points-a" rows="6" spellcheck="false" autocomplete="off" aria-describedby="points-help"></textarea>
+            <label for="points-b">第二片 / B</label><textarea id="points-b" rows="6" spellcheck="false" autocomplete="off" aria-describedby="points-help"></textarea>
+            <button id="apply-points" type="button">应用两片的新轮廓</button>
+          </fieldset>
+          <details id="project-details">
+            <summary>工程结构与保存范围</summary>
+            <p>保存两片轮廓、所选边、对应方向、内退距离、最小边距、等分数和孔数。重新打开时按这些输入重算，不采用文件里的旧答案。</p>
+            <dl id="project-schema" class="schema">
+              <div><dt>格式</dt><dd><code>everone-matchseam</code> · v1</dd></div>
+              <div><dt>轮廓</dt><dd>两片简单多边形，各 3–20 个顶点；整数坐标为 0–190 mm。</dd></div>
+              <div><dt>选边</dt><dd>每片一个从 0 开始的边序号；配对边须等长。</dd></div>
+            </dl>
+          </details>
+        </section>
+      </div>
+
+      <aside class="print-note" aria-labelledby="print-title">
+        <span class="print-mark" aria-hidden="true">100<span>%</span></span>
+        <div><h2 id="print-title">原尺寸打印，先核对标尺。</h2><p>下载 SVG 后按 <strong>100%</strong> 打印，关闭“适合页面”等缩放，并核对图中的 20 mm 标尺。圆点和十字只表示<strong>孔中心</strong>，不表示孔径；这不是钻孔或切割文件，也不保证材料强度、可制造性或装配适用性。</p></div>
+      </aside>
+      <noscript><p class="noscript-note">请启用 JavaScript 后使用配缝工作台。轮廓计算、文件读取与导出均在本机浏览器中进行。</p></noscript>
+    </main>
+
+    <footer class="footer"><span>合缝 / Matchseam</span><span>一份纸样，两个都要留出的余地。</span><span>EVERONE · 本机计算</span></footer>
+  </div>
+</body>
+</html>

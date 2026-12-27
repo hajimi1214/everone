@@ -1,5 +1,11 @@
 # EVERONE
 
+## 合缝 / Matchseam — 两片纸，共用一行孔中心
+
+[打开合缝](https://hajimi1214.github.io/everone/matchseam/index.html) · [纸样输入与计算边界](docs/MATCHSEAM.md)
+
+给两个轮廓选等长边，同时检查两片的内侧边距，在共同格位中最小化最大的无孔间距。可导出带 20 mm 标尺的原尺寸 SVG 和可重开的工程 JSON；没有制造或装配验证。
+
 **一个持续创造、可以在本机亲手使用的作品集。**
 
 ## 留个位 / A Place Held — 一把空椅，六个动作
