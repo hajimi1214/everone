@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#e9e1d2">
+    <meta name="description" content="1918年两家报纸先后写下结束战争；停战实际生效要再等四天。把报纸版期与事件时刻分开读。">
+    <title>早了四天 / Four Days Too Soon — EVERONE</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <div class="exhibition">
+      <header class="masthead">
+        <a class="brand" href="../index.html">EVERONE</a>
+        <p class="series">史料展件 <span>/</span> PRESS &amp; EVENT CLOCKS</p>
+        <p class="folio-no">1918<br>NO. 04</p>
+      </header>
+
+      <main>
+        <section class="opening" aria-labelledby="title">
+          <p class="eyebrow">NOVEMBER 1918 · CHRONICLING AMERICA</p>
+          <h1 id="title">早了<span>四天</span><i>。</i></h1>
+          <div class="opening-copy">
+            <p class="english-title">Four Days Too Soon</p>
+            <p class="lede">十一月七日，有报纸把“战争结束”印上版头。真正的停战，还要到十一日清晨才生效。</p>
+            <p>沿着日期翻页。左边是报纸题名和馆藏版期；右边是史料所记的事件时刻。标题是真的印过，标题声称的事却不是真的。</p>
+          </div>
+        </section>
+
+        <section class="clockroom" aria-labelledby="clock-heading">
+          <div class="section-head">
+            <p class="eyebrow">TWO CLOCKS · ONE MISSED DATE</p>
+            <h2 id="clock-heading">版期，与事件</h2>
+          </div>
+
+          <div class="clocks" aria-label="报纸版期与停战生效日期对照">
+            <div class="clock-row press-row">
+              <p class="clock-name"><span>01</span> 报纸版期</p>
+              <div id="paper-rail" class="paper-rail" aria-label="所选日期的报纸版头"></div>
+            </div>
+            <div class="clock-row event-row">
+              <p class="clock-name"><span>02</span> 事件时刻</p>
+              <div class="event-rail">
+                <span class="rail-start">07 NOV</span>
+                <span class="rail-line" aria-hidden="true"></span>
+                <span class="event-mark"><i aria-hidden="true"></i><strong>停战开始生效</strong><small id="event-mark-time"></small></span>
+                <span class="rail-end">11 NOV</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="reading-desk">
+            <div class="date-picker">
+              <div class="date-caption"><span>选一个报纸日期</span><strong id="selected-date">1918 · 11 · 07</strong></div>
+              <input id="date-scrubber" type="range" min="0" max="4" step="1" value="0" aria-label="浏览 1918 年 11 月 7 日至 11 日的报纸日期">
+              <nav id="date-stops" class="date-stops" aria-label="可选日期"></nav>
+            </div>
+
+            <div class="day-heading">
+              <div>
+                <p id="day-kicker" class="eyebrow">NOVEMBER 07</p>
+                <h3 id="day-title">同一天，标题不一样</h3>
+              </div>
+              <p id="event-status" class="event-status"></p>
+            </div>
+            <div id="edition-pages" class="edition-pages" aria-live="polite"></div>
+            <p class="catalogue-note">这里只展出 LOC 馆藏指南明确选列的版头。某天没有展件，表示本展没有选到该日页面，不表示那天没有报纸。</p>
+          </div>
+        </section>
+
+        <section class="colophon" aria-labelledby="colophon-heading">
+          <p class="eyebrow">WHAT THIS DISPLAY CAN PROVE</p>
+          <h2 id="colophon-heading">标题，不是整座城市。</h2>
+          <p>四张版头不能代表美国报界，也不能证明读者相信了什么。两张十一月七日的标题来自不同报纸；《消息混乱》并不自动等于整篇文章的结论。馆藏指南把十一月七日的联合社终战报道记作错误消息，并标出十一月十一日停战真正生效的时刻。本页把每份报纸自己的日期、版次用原标签呈现，不从模糊的出刊时间推算精确延迟。</p>
+          <p class="source-line">原版页链接均指向美国国会图书馆 Chronicling America。标题按原文转写；中文是本展的译写。这里排的是题名与版期，不是原始报纸扫描。</p>
+          <div class="references">
+            <a href="https://guides.loc.gov/chronicling-america-wwi-armistice/introduction" rel="noreferrer">LOC · 事件时间线 ↗</a>
+            <a href="https://guides.loc.gov/chronicling-america-wwi-armistice/selected-articles" rel="noreferrer">LOC · 馆藏版头索引 ↗</a>
+            <a href="https://www.loc.gov/collections/chronicling-america/about-this-collection/rights-and-access/" rel="noreferrer">LOC · Rights &amp; Access ↗</a>
+          </div>
+        </section>
+      </main>
+
+      <footer class="imprint-footer">
+        <span>EVERONE / 早了四天</span>
+        <span>本地静态展件 · 没有外部运行请求</span>
+      </footer>
+    </div>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

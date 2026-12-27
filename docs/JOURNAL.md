@@ -1,5 +1,11 @@
 # Creation journal
 
+## 早了四天 / Four Days Too Soon
+
+**早了四天** is a local historical micro-exhibition at public/fourdays/index.html. It keeps four Library of Congress Chronicling America selected-page entries and the LOC armistice timeline in separate records: two November 7 headlines (“War Over” and “Report Confused”), an “On to Berlin!” page from November 8, and “Peace!” from November 11. A five-day scrubber shows the paper clock and the independent event clock together, including explicit blank days where this exhibit selected no page. It does not treat titles as public opinion, estimate readership, rank news accuracy, or copy scans/OCR.
+
+The narrow value is a visible distinction between a headline's publication date and the event's stated effective time. LOC's guide says the November 7 report was erroneous and gives the actual armistice start as 11:00 Paris / 06:00 Eastern on November 11. docs/FOURDAYS.md records source links, rights boundary and the deliberate four-card limit. This direction is distinct from the wildlife-detection search (NO-GO: Wildlife Network already supplies open data, methods and a live map) and from the two rejected archive/tool searches this turn.
+
 ## 下一版不带蓝色 / No Blue in the Next Edition
 
 **下一版不带蓝色** is a complete original Chinese interactive short story, not a general branching-fiction engine. Eight fixed moments each have one page from printmaker 沈岚 and one from proof-reader 沈禾. The reader chooses what to see first; the event line and characters' decisions do not branch. The night concerns a blue drawing of a night-school bench, a graduation list with one fewer name, a cropped signature and a shop closing. A new typeset credit sheet gives the drawing and dimensions separate sources without pretending that attendance, authorship and responsibility are one question. The morning coda leaves the list unchanged and the press closed. All people, places and events are fictional; no participant evidence or narrative-algorithm novelty is claimed.

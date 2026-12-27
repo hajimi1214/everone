@@ -1,0 +1,134 @@
+:root {
+  --paper: #e9e1d2;
+  --paper-light: #f8f3e8;
+  --ink: #25241f;
+  --muted: #736e62;
+  --line: #bfb5a4;
+  --blue: #244e67;
+  --red: #a34432;
+  --yellow: #d7a632;
+  --serif: Georgia, "Songti SC", "Noto Serif SC", serif;
+  --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+:where([hidden]) { display: none !important; }
+html { min-width: 0; background: var(--paper); }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: var(--serif); line-height: 1.7; }
+a { color: inherit; }
+button, input { font: inherit; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+
+.exhibition { width: min(100% - 44px, 1120px); margin: 0 auto; }
+.masthead { display: flex; align-items: center; justify-content: space-between; min-height: 88px; border-bottom: 1px solid var(--line); font-family: var(--sans); }
+.brand { color: var(--blue); font-size: .72rem; font-weight: 800; letter-spacing: .16em; text-decoration: none; }
+.series { margin: 0; color: var(--muted); font-size: .63rem; letter-spacing: .14em; }
+.series span { margin: 0 7px; color: var(--red); }
+.folio-no { margin: 0; color: var(--muted); font-size: .62rem; line-height: 1.25; text-align: right; }
+.eyebrow { margin: 0; color: var(--red); font-family: var(--sans); font-size: .64rem; font-weight: 700; letter-spacing: .18em; line-height: 1.4; }
+
+.opening { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr); gap: 90px; padding: 92px 0 112px; border-bottom: 1px solid var(--line); }
+h1 { max-width: 600px; margin: 18px 0 0; font-size: clamp(4.7rem, 11vw, 9.4rem); font-weight: 500; letter-spacing: -.1em; line-height: .86; }
+h1 span { color: var(--blue); }
+h1 i { color: var(--red); font-style: normal; }
+.opening-copy { align-self: end; max-width: 400px; padding-bottom: 8px; }
+.english-title { margin: 0 0 22px; color: var(--blue); font-family: var(--sans); font-size: .74rem; letter-spacing: .18em; text-transform: uppercase; }
+.lede { margin: 0 0 20px; font-size: 1.35rem; line-height: 1.75; }
+.opening-copy > p:last-child { margin: 0; color: var(--muted); font-size: .93rem; }
+
+.clockroom { padding: 86px 0 100px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid var(--blue); padding-bottom: 19px; }
+.section-head h2, .colophon h2 { margin: 0; font-size: clamp(2rem, 4.5vw, 4.4rem); font-weight: 500; letter-spacing: -.06em; line-height: 1; }
+.clocks { padding: 42px 0 50px; border-bottom: 1px solid var(--line); }
+.clock-row { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: center; min-height: 122px; }
+.clock-name { margin: 0; color: var(--muted); font-family: var(--sans); font-size: .72rem; letter-spacing: .08em; }
+.clock-name span { display: inline-block; width: 26px; color: var(--red); font-weight: 700; }
+.paper-rail { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: center; min-height: 76px; }
+.paper-stop { position: relative; min-height: 70px; padding: 8px 8px 0; border-top: 1px solid var(--line); color: var(--muted); }
+.paper-stop::before { position: absolute; top: -4px; left: 0; width: 7px; height: 7px; border-radius: 50%; content: ""; background: var(--line); }
+.paper-stop.active { border-top-color: var(--blue); color: var(--blue); }
+.paper-stop.active::before { width: 10px; height: 10px; top: -5px; background: var(--red); }
+.paper-stop span { display: block; font-family: var(--sans); font-size: 1.25rem; font-weight: 800; }
+.paper-stop small { display: block; margin-top: 4px; font-family: var(--sans); font-size: .62rem; }
+.paper-stop.empty { opacity: .54; }
+.event-rail { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 76px; font-family: var(--sans); }
+.rail-start, .rail-end { position: relative; z-index: 1; color: var(--muted); font-size: .65rem; letter-spacing: .06em; }
+.rail-line { position: absolute; right: 16px; left: 16px; height: 1px; background: var(--line); }
+.event-mark { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; margin: 0 auto; padding: 0 13px; background: var(--paper); color: var(--red); text-align: center; }
+.event-mark i { width: 15px; height: 15px; margin-bottom: 4px; border: 3px solid var(--red); border-radius: 50%; background: var(--paper-light); }
+.event-mark strong { font-size: .78rem; }
+.event-mark small { color: var(--muted); font-size: .59rem; }
+
+.reading-desk { padding-top: 54px; }
+.date-picker { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 26px; align-items: center; }
+.date-caption span { display: block; color: var(--muted); font-family: var(--sans); font-size: .65rem; letter-spacing: .08em; }
+.date-caption strong { display: block; margin-top: 2px; color: var(--blue); font-family: var(--sans); font-size: 1.3rem; letter-spacing: .03em; }
+#date-scrubber { width: 100%; accent-color: var(--red); }
+.date-stops { display: grid; grid-template-columns: repeat(5, 1fr); grid-column: 2; gap: 6px; }
+.date-stops button { border: 0; border-top: 1px solid var(--line); padding: 8px 0; color: var(--muted); background: transparent; cursor: pointer; font-family: var(--sans); font-size: .68rem; }
+.date-stops button.active { border-top: 2px solid var(--red); color: var(--red); font-weight: 800; }
+.day-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-top: 76px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.day-heading h3 { margin: 10px 0 0; font-size: clamp(1.9rem, 4vw, 3.6rem); font-weight: 500; letter-spacing: -.06em; line-height: 1; }
+.event-status { max-width: 260px; margin: 0; color: var(--red); font-family: var(--sans); font-size: .69rem; text-align: right; }
+.edition-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 32px; }
+.issue { min-width: 0; padding: 20px 24px 25px; border: 1px solid var(--line); background: var(--paper-light); }
+.issue.lead { border-color: var(--blue); box-shadow: 7px 7px 0 rgba(36, 78, 103, .11); }
+.issue-topline, .issue-meta { display: flex; justify-content: space-between; gap: 15px; color: var(--muted); font-family: var(--sans); font-size: .58rem; line-height: 1.4; }
+.issue-name { margin: 32px 0 0; color: var(--blue); font-family: var(--sans); font-size: .74rem; font-weight: 800; letter-spacing: .1em; }
+.issue-cn { margin: 4px 0 28px; color: var(--muted); font-family: var(--sans); font-size: .7rem; }
+.issue-cn span { color: var(--red); }
+.issue-headline { margin: 0; font-size: clamp(2rem, 4vw, 3.45rem); font-weight: 700; letter-spacing: -.07em; line-height: .97; }
+.issue-translation { margin: 11px 0 29px; color: var(--red); font-size: 1.12rem; }
+.issue-meta { padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.issue-note { min-height: 90px; margin: 19px 0; color: var(--muted); font-size: .88rem; line-height: 1.75; }
+.source-link, .empty-sheet a { color: var(--blue); font-family: var(--sans); font-size: .67rem; text-decoration: underline; text-underline-offset: 3px; }
+.empty-sheet { grid-column: 1 / -1; padding: 70px 25px; border: 1px dashed var(--line); text-align: center; }
+.empty-mark { display: block; color: var(--red); font-size: 3rem; line-height: 1; }
+.empty-sheet h4 { margin: 18px 0 5px; font-size: 1.45rem; font-weight: 500; }
+.empty-sheet p { max-width: 500px; margin: 0 auto 20px; color: var(--muted); font-size: .92rem; }
+.catalogue-note { margin: 26px 0 0; color: var(--muted); font-family: var(--sans); font-size: .65rem; }
+
+.colophon { max-width: 770px; padding: 80px 0 98px; border-top: 2px solid var(--blue); }
+.colophon h2 { margin: 17px 0 27px; }
+.colophon > p { color: var(--muted); font-size: .98rem; line-height: 1.9; }
+.colophon .source-line { padding-left: 17px; border-left: 2px solid var(--red); font-family: var(--sans); font-size: .7rem; line-height: 1.7; }
+.references { display: flex; flex-wrap: wrap; gap: 16px 28px; margin-top: 28px; }
+.references a { color: var(--blue); font-family: var(--sans); font-size: .68rem; text-underline-offset: 4px; }
+.imprint-footer { display: flex; justify-content: space-between; padding: 20px 0 30px; border-top: 1px solid var(--line); color: var(--muted); font-family: var(--sans); font-size: .61rem; letter-spacing: .06em; }
+
+@media (max-width: 700px) {
+  .exhibition { width: min(100% - 28px, 600px); }
+  .masthead { min-height: 68px; }
+  .series { display: none; }
+  .opening { display: block; padding: 68px 0 76px; }
+  h1 { font-size: clamp(4.3rem, 21vw, 7rem); }
+  .opening-copy { margin-top: 55px; }
+  .clockroom { padding: 62px 0 70px; }
+  .section-head { display: block; }
+  .section-head h2 { margin-top: 14px; }
+  .clock-row { display: block; padding: 24px 0; }
+  .clock-name { margin-bottom: 16px; }
+  .paper-rail { gap: 5px; }
+  .paper-stop { padding-right: 2px; padding-left: 2px; }
+  .paper-stop span { font-size: 1rem; }
+  .paper-stop small { font-size: .52rem; }
+  .event-rail { min-height: 105px; }
+  .event-mark { max-width: 120px; }
+  .event-mark strong { font-size: .68rem; }
+  .event-mark small { font-size: .52rem; }
+  .date-picker { display: block; }
+  .date-picker input { margin-top: 22px; }
+  .date-stops { margin-top: 3px; }
+  .day-heading { display: block; margin-top: 58px; }
+  .event-status { margin-top: 19px; text-align: left; }
+  .edition-pages { display: block; }
+  .issue + .issue { margin-top: 18px; }
+  .issue { padding: 18px 17px 22px; }
+  .issue-note { min-height: 0; }
+  .colophon { padding: 65px 0 70px; }
+  .imprint-footer { display: block; line-height: 1.8; }
+  .imprint-footer span { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+@media print { .exhibition { width: 100%; } .references a::after { content: " (" attr(href) ")"; } .date-picker, .source-link { display: none; } }

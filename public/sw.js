@@ -1,4 +1,4 @@
-const VERSION = '42abb4e75e43';
+const VERSION = '98c4e236b1d3';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -72,6 +72,10 @@ const ASSETS = [
   './nextedition/index.html',
   './nextedition/story.mjs',
   './nextedition/styles.css',
+  './fourdays/app.mjs',
+  './fourdays/index.html',
+  './fourdays/records.mjs',
+  './fourdays/styles.css',
   './otherhand/audio/0_0_20_500_0.wav',
   './otherhand/audio/0_0_20_500_1.wav',
   './otherhand/audio/0_0_60_500_0.wav',
