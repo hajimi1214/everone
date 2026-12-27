@@ -383,7 +383,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   }
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('betweenages/')).sort(), [
     'betweenages/app.mjs', 'betweenages/data.json', 'betweenages/data/ages.tsv', 'betweenages/data/events.tsv',
-    'betweenages/engine.mjs', 'betweenages/index.html', 'betweenages/linear.mjs', 'betweenages/rational.mjs',
+    'betweenages/engine.mjs', 'betweenages/index.html', 'betweenages/linear.mjs', 'betweenages/order.mjs', 'betweenages/rational.mjs',
     'betweenages/source.mjs', 'betweenages/styles.css'
   ]);
   for (const asset of ['betweenages/data.json', 'betweenages/data/ages.tsv', 'betweenages/data/events.tsv',

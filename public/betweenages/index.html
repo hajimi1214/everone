@@ -102,6 +102,11 @@
       </div>
     </section>
 
+    <section class="order-section" aria-labelledby="order-title" id="order-check" hidden>
+      <div><p class="eyebrow">WHEN THE ARCHIVE REFUSES A CURVE</p><h2 id="order-title">并非每份档案，<br />都容得下一条线。</h2><p>同一份已核对的年代 TSV，另一支岩芯 <strong>GeoB7136-2</strong>。保留它的全部 12 个控制点，会发生什么？</p></div>
+      <div><p id="order-result" role="status"></p><div class="chart-scroll" tabindex="0" role="region" aria-label="两条不相容年代区间的证据图"><svg id="order-chart" viewBox="0 0 640 230" role="img"></svg></div><p id="order-proof"></p><p id="order-boundary" class="order-boundary"></p><details><summary>看两个原始行与全部控制点</summary><pre id="order-source"></pre><div class="table-scroll"><table><caption>GeoB7136-2 · 不剔除任何记录 · cal ka BP</caption><thead><tr><th>物理行</th><th>深度 m</th><th>发表下界</th><th>发表上界</th></tr></thead><tbody id="order-controls"></tbody></table></div></details><button id="export-order" type="button" disabled>带走不相容见证 JSON ↓</button><span id="order-export-status" role="status"></span></div>
+    </section>
+
     <section class="method-section" id="method" aria-labelledby="method-title">
       <div class="section-label"><p class="eyebrow">03 / WHAT THESE CURVES MEAN</p><h2 id="method-title">一条线的自由，<br />有共同的边界。</h2></div>
       <div class="method-copy">
@@ -115,6 +120,7 @@
       <div class="sources-heading"><p class="eyebrow">04 / THE ARCHIVE
       </p><h2 id="sources-title">每一层，都有来处。</h2><p>来源、引文与许可逐项取自随作清单。运行时仅读取同源档案，逐份核对字节数与 SHA-256 后才解析。</p></div>
       <div class="source-list" id="source-list"><p>正在读取来源清单。</p></div>
+      <p>单调年龄区间界不是本作发明：<a href="https://doi.org/10.1109/FUZZY.2005.1452512" rel="noreferrer">Platon 等（2005）</a>已有直接研究。CLAM、Bacon、Bchron、OxCal 与 ArchaeoPhases 已有年代与事件统计能力。本页不替代概率年代模型；它提供明确硬约束下的共同曲线计数见证，并对无法同时成立的区间保留反证。</p>
     </section>
     <noscript><p class="noscript-note">这件作品需要浏览器启用 JavaScript，才能核对档案并计算完整曲线。</p></noscript>
   </main>

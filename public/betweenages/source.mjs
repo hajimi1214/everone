@@ -94,7 +94,7 @@ function parseTable(source, label, expectedHeaders) {
   return { headers, rows, metadata: lines.slice(0, metadataEnd + 1).join('\n') };
 }
 
-function extractControls(table) {
+function extractControls(table, core = CORE, expectedCount = 10) {
   const columns = {
     event: table.headers.indexOf('Event'),
     depth: table.headers.indexOf('Depth sed [m]'),
@@ -105,7 +105,7 @@ function extractControls(table) {
   if (Object.values(columns).some((index) => index < 0)) throw new TypeError('A required calibrated-age source column is missing.');
 
   const controls = table.rows
-    .filter(({ cells }) => cells[columns.event] === CORE)
+    .filter(({ cells }) => cells[columns.event] === core)
     .map(({ cells, sourceRow }) => ({
       id: `ages.tsv:${sourceRow}`,
       depth: parseNumber(cells[columns.depth], 'Age-control depth', sourceRow),
@@ -115,7 +115,7 @@ function extractControls(table) {
       sourceRow,
     }));
 
-  if (controls.length !== 10) throw new RangeError(`Expected 10 published age-control rows for ${CORE}; found ${controls.length}.`);
+  if (controls.length !== expectedCount) throw new RangeError(`Expected ${expectedCount} published age-control rows for ${core}; found ${controls.length}.`);
   for (let index = 0; index < controls.length; index += 1) {
     const control = controls[index];
     if (control.lower > control.upper || control.reference < control.lower || control.reference > control.upper) {
@@ -126,6 +126,14 @@ function extractControls(table) {
     }
   }
   return controls;
+}
+
+export function parseControlArchive(ages, core = 'GeoB7136-2') {
+  const expectedCount = { 'GeoB7136-2': 12, 'GeoB7138-2': 10 }[core];
+  if (!expectedCount) throw new RangeError('This instrument selects only the two explicitly identified cores.');
+  const table = parseTable(ages, 'Ages', AGE_HEADERS);
+  if (!table.metadata.includes('Creative Commons Attribution 3.0 Unported (CC-BY-3.0)')) throw new TypeError('Archived licence metadata is missing.');
+  return { core, controls: extractControls(table, core, expectedCount) };
 }
 
 function extractEvents(table) {

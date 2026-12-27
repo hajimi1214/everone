@@ -1,6 +1,7 @@
 import manifest from './data.json' with { type: 'json' };
-import { parseChronologySources } from './source.mjs';
+import { parseChronologySources, parseControlArchive } from './source.mjs';
 import { analyzeChronology } from './engine.mjs';
+import { auditControlOrder } from './order.mjs';
 
 const element = (id) => document.getElementById(id);
 const curveLabels = { reference: '参考连线', minimum: '最少能有见证', maximum: '最多能有见证' };
@@ -18,6 +19,55 @@ const startInput = element('window-start');
 const endInput = element('window-end');
 const interpolationInput = element('interpolation');
 const exportButton = element('export-json');
+let orderEvidence = null;
+
+function renderOrderCheck(ages) {
+  const archive = parseControlArchive(ages);
+  const audit = auditControlOrder(archive.controls);
+  if (audit.status !== 'incompatible') throw new Error('归档年代顺序证据与当前切片不符。');
+  const { shallow, deep, gap, gapExact } = audit.pair;
+  const sourceRows = [shallow, deep].map(control => ({ sourceRow: control.sourceRow, rawLine: state.sourceLines.ages[control.sourceRow - 1] }));
+  orderEvidence = { format: 'everone-betweenages-order-conflict', version: 1, core: archive.core, source: { ...manifest.datasets.ages, authors: manifest.authors, license: manifest.license }, sourceVerification: state.verification.ages, audit, sourceRows };
+  element('order-result').textContent = '没有满足全部区间与非递减年龄的共同曲线。';
+  element('order-proof').textContent = shallow.depth + ' m 的年龄至少为 ' + shallow.lower + '，而更深 ' + deep.depth + ' m 的年龄至多为 ' + deep.upper + ' cal ka BP。前者比后者至少老 ' + gap + ' ka（精确 ' + gapExact + ' ka），已足以否定本页这组硬约束；free 与 linear 都不能消除此矛盾。';
+  element('order-boundary').textContent = audit.boundary;
+  const lineBreak = String.fromCharCode(10);
+  element('order-source').textContent = sourceRows.map(row => 'ages.tsv 物理行 ' + row.sourceRow + lineBreak + row.rawLine).join(lineBreak + lineBreak);
+  const table = document.createDocumentFragment();
+  for (const control of archive.controls) addTableRow(table, [control.sourceRow, control.depth, control.lower, control.upper]);
+  element('order-controls').replaceChildren(table);
+  const graph = element('order-chart');
+  const minimum = Math.min(shallow.lower, deep.lower) - .2;
+  const maximum = Math.max(shallow.upper, deep.upper) + .2;
+  const ageX = value => 160 + (value - minimum) / (maximum - minimum) * 425;
+  const content = document.createDocumentFragment();
+  content.append(svgNode('title', {}, 'GeoB7136-2 的两条区间与非递减顺序不相容'));
+  content.append(svgNode('desc', {}, shallow.depth + '米下界' + shallow.lower + '大于' + deep.depth + '米上界' + deep.upper + ' cal ka BP，源物理行' + shallow.sourceRow + '与' + deep.sourceRow + '。'));
+  for (const [index, control] of [shallow, deep].entries()) {
+    const position = 64 + index * 90;
+    content.append(svgNode('text', { x: 10, y: position + 5, fill: '#50504a', 'font-size': 14 }, control.depth + ' m · 行 ' + control.sourceRow));
+    content.append(svgNode('path', { d: 'M' + ageX(control.lower) + ' ' + position + 'H' + ageX(control.upper), stroke: '#ad6548', 'stroke-width': 7 }));
+    content.append(svgNode('text', { x: ageX(control.lower), y: position - 16, fill: '#6e4a38', 'font-size': 13, 'text-anchor': 'middle' }, control.lower));
+    content.append(svgNode('text', { x: ageX(control.upper), y: position + 25, fill: '#6e4a38', 'font-size': 13, 'text-anchor': 'middle' }, control.upper));
+  }
+  content.append(svgNode('text', { x: 320, y: 213, fill: '#50504a', 'font-size': 12, 'text-anchor': 'middle' }, 'cal ka BP → 越右越老；此模型要求更深不能更年轻'));
+  graph.replaceChildren(content);
+  element('order-check').hidden = false;
+  element('export-order').disabled = false;
+}
+
+element('export-order').addEventListener('click', () => {
+  if (!orderEvidence) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(orderEvidence, null, 2)], { type: 'application/json' }));
+  const anchor = node('a');
+  anchor.href = url;
+  anchor.download = 'betweenages-GeoB7136-2-order-conflict.json';
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  element('order-export-status').textContent = '已包含两个原始行与全部 12 个区间，未剔除任何点。';
+});
 
 function node(tag, text, className) {
   const result = document.createElement(tag);
@@ -382,6 +432,7 @@ async function initialize() {
     renderSources();
     const ages = await readVerifiedSource('ages');
     const events = await readVerifiedSource('events');
+    renderOrderCheck(ages);
     const model = parseChronologySources({ ages, events });
     const analysis = checkedAnalysis(model, { start: 20, end: 25, interpolation: 'free' });
     state.model = model;

@@ -64,6 +64,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .window-inputs input[aria-invalid="true"] { border-color: #aa4b38; background: rgba(170, 75, 56, .035); }
 .input-divider { padding-bottom: 5px; color: var(--faint); }
 .input-unit { padding-bottom: 6px; color: var(--muted); font-size: 9px; white-space: nowrap; }
+.order-section { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: 7%; margin: 65px 0; padding: 38px 0; border-top: 1px solid var(--rust); border-bottom: 1px solid var(--line); }
+.order-section[hidden] { display: none; }
+.order-section > div { min-width: 0; }
+.order-section h2 { font-size: clamp(24px, 3vw, 42px); font-weight: 400; line-height: 1.5; }
+.order-section p { font-size: 13px; line-height: 1.9; }
+.order-section .order-boundary { color: var(--muted); font-size: 11px; }
+.order-section pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.order-section summary { cursor: pointer; padding: 12px 0; }
+.order-section button { margin-top: 14px; padding: 11px 16px; border: 1px solid var(--rust); background: transparent; color: var(--rust); cursor: pointer; }
+#order-chart { display: block; min-width: 560px; width: 100%; font-family: inherit; }
 .curve-rule { display: grid; gap: 4px; min-width: 0; }
 .curve-rule select { width: 100%; min-width: 0; min-height: 34px; padding: 5px 7px; border: 1px solid #b7a58a; border-radius: 0; background: var(--sheet); font-size: 10px; }
 .rule-context { grid-column: 2 / -1; min-width: 0; padding-left: 10px; border-left: 2px solid var(--rust); }
@@ -215,6 +225,7 @@ td.row-choice { color: var(--green); text-decoration: underline; text-decoration
   .hero-title h1 { font-size: 100px; }
   .window-form { grid-template-columns: minmax(110px, .8fr) minmax(192px, 1.25fr); gap: 12px; }
   .curve-rule { grid-column: 1 / -1; }
+  .order-section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .rule-context { grid-column: 1 / -1; }
   #window-help { grid-column: 1 / -1; padding-left: 2px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 22px; }
