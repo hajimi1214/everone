@@ -32,6 +32,20 @@
           <div class="pager"><button id="previous-rows" type="button">上一页</button><span id="rows-page" role="status"></span><button id="next-rows" type="button">下一页</button></div>
           <div class="table-wrap"><table id="witness-edges"><caption>连通树的有效边 · CSV 数据行号 · 距离与 UTC 时差</caption><thead><tr><th>来源行</th><th>相邻行</th><th>球面距离 / km</th><th>UTC 时差 / min</th></tr></thead><tbody></tbody></table></div>
           <div class="pager"><button id="previous-edges" type="button">上一页连接</button><span id="edges-page" role="status"></span><button id="next-edges" type="button">下一页连接</button></div>
+          <section class="radius-stability" aria-labelledby="stability-title">
+            <p class="eyebrow">04 / SAME MEMBERS, NOT JUST THE SAME COUNT</p>
+            <h3 id="stability-title">这组成员，能保持到哪个半径？</h3>
+            <p class="evidence-note">固定本次已计算的时间窗，直接求两个临界距离：把现有成员刚好连全的最小半径，以及首次连入外部检测的半径。不是试几个刻度，也不是火灾识别的可信度。</p>
+            <button id="stability" type="button">计算本组的半径保持区间</button>
+            <p id="stability-state" class="comparison" role="status">选择候选组后计算；每次选组或改变规则后需重新计算。</p>
+            <div id="stability-result" hidden>
+              <div class="metrics stability-metrics"><article><small>连全现有成员的下界</small><strong id="stability-minimum">—</strong><span>达到后全部内部连通</span></article><article><small>首次并入外部成员</small><strong id="stability-next">—</strong><span>达到此处，原成员组改变</span></article></div>
+              <p id="stability-cut" class="evidence-note"></p>
+              <div class="actions"><button id="adopt-minimum" type="button">用连通下界重算</button><button id="adopt-next" type="button">到首次并组半径看看</button></div>
+              <div class="table-wrap"><table id="stability-bridge"><caption>首次并组的一对原行证据 · 并非火势传播</caption><thead><tr><th>本组 CSV 行</th><th>外部 CSV 行</th><th>距离 / km</th><th>UTC 时差 / min</th></tr></thead><tbody></tbody></table></div>
+              <p class="evidence-note">只在固定样本与时间窗、半径不超过 20 km 的球面数值规则内成立。距离显示作十进制舍入，完整数值随 JSON 导出。区间不衡量测量误差、物理稳定性、模型优劣或真实事件身份。</p>
+            </div>
+          </section>
         </section>
         <div class="actions"><button id="export" type="button" class="primary">导出全部组与连接证据 JSON ↓</button><p id="export-state" role="status"></p></div>
       </section>

@@ -10,6 +10,8 @@ let pinnedRow = null;
 let rowPage = 0;
 let edgePage = 0;
 let busy = true;
+let dirtyRules = false;
+let stability = null;
 
 function fmt(value, digits = 2) { return Number.isFinite(value) ? value.toFixed(digits) : '—'; }
 function fmtTime(minutes) { return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0'); }
@@ -19,7 +21,9 @@ function setState(message, state = '') { byId('source-state').textContent = mess
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character])); }
 function setBusy(value) {
   busy = value;
-  for (const id of ['time-window', 'radius', 'reanalyze', 'export', 'trace']) byId(id).disabled = value;
+  for (const id of ['time-window', 'radius', 'reanalyze', 'export', 'trace', 'stability', 'adopt-minimum', 'adopt-next']) byId(id).disabled = value;
+  byId('export').disabled = value || dirtyRules;
+  byId('stability').disabled = value || dirtyRules;
   byId('reanalyze').textContent = value ? '正在重算…' : '按此规则重算';
 }
 
@@ -73,17 +77,21 @@ function drawGroup() {
   }
   context.fillStyle = '#faf6ec'; context.fillRect(0, 0, canvas.width, canvas.height);
   context.strokeStyle = '#b7afa0'; context.lineWidth = 1.4;
-  for (const edge of selected.witnessEdges) {
+  const tree = stability?.status === 'ready' ? stability.cohesionEdges : selected.witnessEdges;
+  const cutColors = ['#244e67', '#a34432', '#697542', '#86518a', '#65778e'];
+  const componentByRow = new Map();
+  stability?.lowerComponents?.forEach((component, index) => component.forEach(id => componentByRow.set(id, index)));
+  for (const edge of tree) {
     const from = points.get(edge.from);
     const to = points.get(edge.to);
     context.beginPath(); context.moveTo(from.horizontal, from.vertical); context.lineTo(to.horizontal, to.vertical); context.stroke();
   }
   for (const [id, point] of points) {
-    context.fillStyle = id === pinnedRow ? '#d58b23' : '#244e67';
+    context.fillStyle = id === pinnedRow ? '#d58b23' : cutColors[(componentByRow.get(id) ?? 0) % cutColors.length];
     context.beginPath(); context.arc(point.horizontal, point.vertical, id === pinnedRow ? 8 : 4, 0, Math.PI * 2); context.fill();
   }
   context.fillStyle = '#726c60'; context.font = '17px sans-serif';
-  context.fillText('N ↑ · 局部经纬度展开 · ' + members.length + ' 个检测点 / ' + selected.witnessEdges.length + ' 条连接证据', 18, 26);
+  context.fillText('N ↑ · ' + (stability?.status === 'ready' ? '内部最小生成树 · 下界前切分配色' : '局部经纬度展开') + ' · ' + members.length + ' 点 / ' + tree.length + ' 连接', 18, 26);
 }
 
 function renderSourceRows() {
@@ -121,6 +129,9 @@ function selectGroup(group, followRow = null) {
   pinnedRow = followRow ?? group.sourceRows[0];
   rowPage = Math.floor(group.sourceRows.indexOf(pinnedRow) / pageSize);
   edgePage = 0;
+  stability = null;
+  byId('stability-result').hidden = true;
+  byId('stability-state').textContent = '本组尚未计算半径保持区间；计算只使用同一份已核验源文件。';
   byId('trace-line').value = pinnedRow + 2;
   byId('plot-detail').textContent = group.id + ' · ' + group.rows + ' 条检测 · 中心 ' + fmt(group.latitude, 3) + ', ' + fmt(group.longitude, 3) + ' · UTC ' + timeSpan(group);
   byId('selected-summary').textContent = group.id + '：' + group.rows + ' 行检测，以 ' + group.witnessEdges.length + ' 条连接证明全组连通。FRP 源字段之和 ' + fmt(group.sumFrp) + ' MW，不是火灾能量，也不保证不重复观测。';
@@ -138,8 +149,8 @@ function renderTable() {
     const row = document.createElement('tr');
     row.tabIndex = 0; row.dataset.group = group.id;
     row.innerHTML = '<td>' + escapeHtml(group.id) + '</td><td>' + group.rows + '</td><td>' + fmt(group.latitude, 3) + ', ' + fmt(group.longitude, 3) + '</td><td>' + timeSpan(group) + '</td><td>' + fmt(group.maxFrp) + '</td><td>' + escapeHtml(group.confidence.join('/')) + '</td>';
-    row.addEventListener('click', () => selectGroup(group));
-    row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectGroup(group); } });
+    row.addEventListener('click', () => { if (!busy) selectGroup(group); });
+    row.addEventListener('keydown', event => { if (!busy && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectGroup(group); } });
     body.append(row);
   });
   const note = document.createElement('tr');
@@ -193,6 +204,7 @@ function analyze() {
 function exportResult() {
   if (busy || byId('export').disabled || !result) return;
   const output = { format: 'everone-hotspot-ledger-v1', source: manifest, rule: { ...result.settings, distance: 'great-circle, spherical Earth radius 6371 km', linkage: 'connected components; pairwise limits do not bound group extent' }, sourceRowConvention: 'IDs are zero-based data records; CSV line number = ID + 2 including header.', rawDetectionRows: result.rowCount, satelliteTimeSlices: result.slices, candidateEvents: result.events, followedSourceRow: pinnedRow, boundary: 'Candidate connected components over source detection rows; not fire counts, fire perimeters, burned area, propagation, or safety information.' };
+  if (stability?.status === 'ready') output.radiusStability = stability;
   const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -201,12 +213,58 @@ function exportResult() {
   byId('export-state').textContent = '已导出全部组、原行 ID 与连通证据树；原始字段见同目录 data.csv。';
 }
 
+function renderStability() {
+  byId('stability-result').hidden = stability.status !== 'ready';
+  if (stability.status !== 'ready') {
+    byId('stability-state').textContent = '本组超过内部成对计算上限，未给出半径区间。当前分组、原行与连接证据仍保留。';
+    return;
+  }
+  const lower = stability.minimumRadiusKm;
+  const upper = stability.nextMergeRadiusKm;
+  byId('adopt-minimum').disabled = lower === 0;
+  byId('adopt-next').disabled = upper === null;
+  byId('stability-minimum').textContent = '≈ ' + fmt(lower, 6) + ' km';
+  byId('stability-next').textContent = upper === null ? '> ' + stability.searchCapKm + ' km' : '≈ ' + fmt(upper, 6) + ' km';
+  byId('stability-state').textContent = upper === null
+    ? '固定 ' + result.settings.timeWindowMinutes + ' 分钟窗：在本数值规则内，半径从 ' + lower + ' km 到 ' + stability.searchCapKm + ' km（含两端），本组恰好保持相同 ' + selected.rows + ' 行成员。只检查到搜索上限，不能外推更远。'
+    : '固定 ' + result.settings.timeWindowMinutes + ' 分钟窗：在本数值规则内，恰好保留相同 ' + selected.rows + ' 行成员的半径区间为 [' + lower + ', ' + upper + ') km。包含连通下界；到达右端首次并入外部检测。';
+  byId('stability-cut').textContent = lower === 0
+    ? '连通下界为 0 km；单行或零距离成员无需正半径才能彼此连通。'
+    : '只保留距离严格小于连通下界的合格边时，现有成员分为 ' + stability.lowerComponents.length + ' 个片区（成员数：' + stability.lowerComponents.map(component => component.length).join(' / ') + '）。图中改画内部最小生成树，并按这些片区配色；颜色可能复用。它们是数值连通证据，不是物理火区。';
+  const body = byId('stability-bridge').querySelector('tbody');
+  body.replaceChildren();
+  const row = document.createElement('tr');
+  if (stability.bridge) {
+    const bridge = stability.bridge;
+    row.innerHTML = '<td>' + (bridge.from + 2) + '</td><td>' + (bridge.to + 2) + '</td><td>' + fmt(bridge.distanceKm, 8) + '</td><td>' + bridge.minutesApart + '</td>';
+  } else row.innerHTML = '<td colspan="4">20 km 搜索上限以内，没有符合时间窗的组内—组外连接。</td>';
+  body.append(row);
+  drawGroup();
+}
+
+function adoptRadius(value) {
+  if (busy || dirtyRules || !stability || stability.status !== 'ready' || !Number.isFinite(value) || value <= 0) return;
+  const radius = byId('radius');
+  let choice = [...radius.options].find(option => option.value === String(value));
+  if (!choice) {
+    radius.querySelector('option[data-critical]')?.remove();
+    choice = document.createElement('option');
+    choice.dataset.critical = 'true';
+    choice.value = String(value);
+    choice.textContent = '临界 ' + fmt(value, 6) + ' km';
+    radius.append(choice);
+  }
+  radius.value = choice.value;
+  analyze();
+}
+
 function main() {
   worker = new Worker('./worker.mjs', { type: 'module' });
   worker.onerror = () => { setState('计算线程不可用；未显示新的分析。', 'error'); setBusy(true); };
   worker.onmessage = event => {
     if (event.data.type === 'loaded') { rows = event.data.rows; byId('trace-line').max = rows.length + 1; setBusy(false); analyze(); return; }
-    if (event.data.type === 'result') { const previous = result; result = event.data.result; byId('workspace').hidden = false; setBusy(false); render(previous); return; }
+    if (event.data.type === 'result') { const previous = result; result = event.data.result; dirtyRules = false; byId('workspace').hidden = false; setBusy(false); render(previous); return; }
+    if (event.data.type === 'stability-result') { stability = event.data.result; setBusy(false); renderStability(); return; }
     if (event.data.type === 'error') { setState('计算失败：' + event.data.message, 'error'); setBusy(false); byId('export').disabled = true; }
   };
   fetch('./data.csv', { cache: 'no-store' }).then(async response => {
@@ -220,7 +278,7 @@ function main() {
 
 byId('reanalyze').addEventListener('click', analyze);
 byId('export').addEventListener('click', exportResult);
-for (const id of ['time-window', 'radius']) byId(id).addEventListener('change', () => { byId('export').disabled = true; byId('rule-state').textContent = '规则草稿已改；下方仍是上次结果，请重算后再导出。'; });
+for (const id of ['time-window', 'radius']) byId(id).addEventListener('change', () => { dirtyRules = true; stability = null; byId('stability-result').hidden = true; byId('stability').disabled = true; byId('export').disabled = true; byId('rule-state').textContent = '规则草稿已改；下方仍是上次结果，请重算后再导出。'; byId('stability-state').textContent = '规则草稿已改，请先重算当前候选组。'; drawGroup(); });
 byId('trace').addEventListener('click', () => {
   const line = Number(byId('trace-line').value);
   if (!Number.isInteger(line) || line < 2 || line > rows.length + 1) { byId('trace-state').textContent = '请输入 2–' + (rows.length + 1) + ' 之间的整数 CSV 行号。'; return; }
@@ -230,4 +288,12 @@ byId('previous-rows').addEventListener('click', () => { if (rowPage > 0) { rowPa
 byId('next-rows').addEventListener('click', () => { if ((rowPage + 1) * pageSize < selected.rows) { rowPage += 1; renderSourceRows(); } });
 byId('previous-edges').addEventListener('click', () => { if (edgePage > 0) { edgePage -= 1; renderWitnessEdges(); } });
 byId('next-edges').addEventListener('click', () => { if ((edgePage + 1) * pageSize < selected.witnessEdges.length) { edgePage += 1; renderWitnessEdges(); } });
+byId('stability').addEventListener('click', () => {
+  if (busy || dirtyRules || !selected) return;
+  setBusy(true);
+  byId('stability-state').textContent = '正在计算内部连通下界与首次外部连接；没有改动原始数据或当前分组。';
+  worker.postMessage({ type: 'stability', sourceRowId: pinnedRow, options: { ...result.settings, searchCapKm: 20 } });
+});
+byId('adopt-minimum').addEventListener('click', () => adoptRadius(stability?.minimumRadiusKm));
+byId('adopt-next').addEventListener('click', () => adoptRadius(stability?.nextMergeRadiusKm));
 main();

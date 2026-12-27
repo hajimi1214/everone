@@ -9,3 +9,4 @@ public/loopback/data/*.csv -text
 public/interbeat/data/* -text
 public/sharedhours/data/*.csv -text
 public/keytravel/data.json -text
+public/hotspotledger/data.csv -text

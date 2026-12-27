@@ -346,7 +346,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   }
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('nextedition/')).sort(), ['nextedition/app.mjs', 'nextedition/index.html', 'nextedition/story.mjs', 'nextedition/styles.css']);
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('fourdays/')).sort(), ['fourdays/app.mjs', 'fourdays/index.html', 'fourdays/records.mjs', 'fourdays/styles.css']);
-  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('hotspotledger/')).sort(), ['hotspotledger/app.mjs', 'hotspotledger/data.csv', 'hotspotledger/data.json', 'hotspotledger/engine.mjs', 'hotspotledger/index.html', 'hotspotledger/styles.css', 'hotspotledger/worker.mjs']);
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('hotspotledger/')).sort(), ['hotspotledger/app.mjs', 'hotspotledger/data.csv', 'hotspotledger/data.json', 'hotspotledger/engine.mjs', 'hotspotledger/index.html', 'hotspotledger/stability.mjs', 'hotspotledger/styles.css', 'hotspotledger/worker.mjs']);
   for (const asset of ['nextedition/index.html', 'nextedition/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }

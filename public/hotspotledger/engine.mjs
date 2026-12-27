@@ -28,7 +28,7 @@ function parseDate(value) {
   return timestamp / 60000;
 }
 
-function distanceKm(first, second) {
+export function distanceKm(first, second) {
   const latitude1 = first.latitude * Math.PI / 180;
   const latitude2 = second.latitude * Math.PI / 180;
   const dLatitude = latitude2 - latitude1;

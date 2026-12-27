@@ -1,4 +1,5 @@
 import { analyzeRows, parseCsv } from './engine.mjs';
+import { analyzeRadiusStability } from './stability.mjs';
 
 let loadedRows = null;
 
@@ -11,6 +12,7 @@ self.onmessage = event => {
       return;
     }
     if (event.data.type === 'analyze') self.postMessage({ type: 'result', result: analyzeRows(loadedRows, event.data.options) });
+    if (event.data.type === 'stability') self.postMessage({ type: 'stability-result', result: analyzeRadiusStability(loadedRows, event.data.sourceRowId, event.data.options) });
   } catch (error) {
     self.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) });
   }
