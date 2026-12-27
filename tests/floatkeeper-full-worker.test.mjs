@@ -74,6 +74,24 @@ test('both manual and automatic requests respect hard protected picks', () => {
   assert.match(send({type: 'repair', lockedPicks: [1, 1]}).error, /保护梭/);
 });
 
+test('whole-sequence worker returns a complete minimum and a replayable candidate independently of the local edit cap', () => {
+  const input = source.replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1');
+  const result = send({type: 'sequence', source: input, maxChanges: 0});
+  assert.equal(result.error, undefined);
+  assert.equal(result.candidate.sequence.complete, true);
+  assert.equal(result.candidate.sequence.minimumPenalty, 0);
+  assert.equal(result.candidate.afterPenalty, 0);
+  assert.equal(result.candidate.sequence.minimumChangedCells, 8);
+  assert.equal(result.candidate.comparison.changedCellCount, 8);
+  assert.equal(result.candidate.analysis.valid, true);
+  assert.deepEqual(parseWholeWif(result.candidate.source).cells, result.candidate.model.cells);
+  assert.deepEqual(result.model.cells, parseWholeWif(input).cells);
+  const locked = send({type: 'sequence', source: input, lockedPicks: [0, 1, 2, 3]});
+  assert.equal(locked.candidate.sequence.minimumPenalty, locked.candidate.beforePenalty);
+  assert.equal(locked.candidate.sequence.minimumChangedCells, 0);
+  assert.equal(locked.candidate.source, input);
+});
+
 function protectedSource(mode, risingShed) {
   return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
     ...(mode === 'tieup' ? ['TIEUP=yes', 'TREADLING=yes'] : ['LIFTPLAN=yes']),

@@ -157,6 +157,44 @@ function assessment(analysis) {
     + '；剩余 ' + analysis.violationCount + ' 段，' + (analysis.valid ? '本次非周期浮长检查达标。' : '非通过，仍有超长段。');
 }
 
+async function downloadSequenceReport() {
+  const candidate = state.candidate;
+  if (!candidate?.sequence?.complete || state.busy || state.pending) return;
+  const source = state.source;
+  const candidateSource = candidate.source ?? source;
+  const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    const [inputSha256, candidateSha256] = await Promise.all([digest(source), digest(candidateSource)]);
+    if (state.candidate !== candidate || state.source !== source) { say('求解候选已改变，证书未导出。', true); return; }
+    const evidence = candidate.sequence; const comparison = candidate.comparison;
+    const report = {
+      format: 'everday-floatkeeper-sequence-certificate', version: 1, complete: evidence.complete,
+      algorithm: 'dynamic programming over the last F binary row patterns',
+      objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
+      scope: {columns: state.model.columns, rows: state.model.rows, floatLimit: state.limit,
+        editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
+        lockedPicks: [...state.lockedPicks].sort((first, second) => first - second),
+        protectedRegions: state.protectedRegions.map(region => ({...region})),
+        patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
+        allowedActions: 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model'},
+      input: {sha256: inputSha256}, candidate: {sha256: candidateSha256},
+      result: {minimumPenalty: evidence.minimumPenalty, minimumChangedCrossings: evidence.minimumChangedCells,
+        inputPenalty: candidate.beforePenalty, inputOverlengthSpans: comparison.before.violationCount,
+        candidatePenalty: candidate.afterPenalty, candidateOverlengthSpans: comparison.after.violationCount,
+        longestWarp: comparison.after.longestWarp, longestWeft: comparison.after.longestWeft, changedPicks: candidate.changes.length,
+        protectedChangedCrossings: countProtectedChanges(state.model, candidate.model, state.protectedRegions).count},
+      claims: ['Minimum is exact within the listed finite row-pattern action domain, pick interval, and hard locks.',
+        evidence.minimumPenalty === 0 ? 'The listed domain contains a sequence meeting this float limit.'
+          : 'No sequence in the listed domain meets this float limit; other domains and constraints are not excluded.',
+        'Penalty counts over-limit run excess by axis; an interlacement may contribute once per axis.',
+        'This certificate does not embed WIF text, local paths, notes, user identity, loom instructions, or proof of physical suitability.']
+    };
+    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '-sequence-certificate.json');
+    say('已单独导出有限动作域最小性证书；不含 WIF 文本或本机路径。');
+  } catch (error) { say('证书下载失败：' + error.message, true); }
+}
+
 function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
@@ -171,6 +209,12 @@ function controls() {
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
+  byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
+    || !state.candidate?.sequence?.complete;
+  byId('solve-sequence').disabled = !idle || state.model?.mode !== 'tieup';
+  byId('sequence-eligibility').textContent = state.model?.mode === 'tieup'
+    ? '当前首末梭区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
+    : '整段精确求解仅对单一踏法稿开放；原生提综仍可使用上方局部修补。';
   const target = selectedTarget();
   byId('search-target').disabled = !idle || !target;
   byId('target-context').textContent = !loaded ? '点选当前稿的一段超长浮线。'
@@ -839,6 +883,7 @@ function renderFloatChanges(prefix, comparison) {
 
 function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
+  byId('sequence-evidence').hidden = !candidate?.sequence?.complete;
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
   byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model; byId('candidate-changes').replaceChildren();
@@ -854,11 +899,25 @@ function candidateUI() {
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
   const method = candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
     + ' 格；只改一梭，不代表其他浮线达标。'
-    : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
+    : candidate.sequence ? '已完整求解当前有限行模式序列：先最小全稿罚分，再最少改格。不是所有系综动作或织造方案的最优。'
+      : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
     + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
     + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生逐梭动作改动，不提供采用。');
+  if (candidate.sequence) {
+    const result = candidate.sequence;
+    byId('sequence-minimum').textContent = result.minimumPenalty;
+    byId('sequence-edits').textContent = result.minimumChangedCells;
+    byId('sequence-evidence').dataset.feasible = String(result.minimumPenalty === 0);
+    byId('sequence-conclusion').textContent = result.minimumPenalty === 0
+      ? '在下面明确的动作域与保护约束内，可以满足 F=' + state.limit + '；此候选达到最低罚分 0，并在达到 0 的序列中改格最少。'
+      : '最低罚分仍为 ' + result.minimumPenalty + '：在下面明确的动作域、首末梭范围和保护约束内，不存在全部浮长达到 F='
+        + state.limit + ' 的序列。改变约束可能改变结论；不表示织稿在其他方法下不可修。';
+    byId('sequence-scope').textContent = '本次以载入的当前稿计算改格；第 ' + (result.startPick + 1) + '–' + (result.endPick + 1)
+      + ' 梭可变，区外固定。' + result.patternCount + ' 种二值行模式，' + result.states.toLocaleString('zh-CN')
+      + ' 个记忆状态，实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。罚分为两向超限总超出量，不是段数或物理长度。';
+  }
   for (const change of candidate.changes) {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
     button.addEventListener('click', () => {
@@ -1047,16 +1106,19 @@ async function searchTarget() {
   finish(operation);
 }
 
-async function repair(edit = null, targeted = null) {
+async function repair(edit = null, targeted = null, sequence = false) {
   if (!state.model || state.busy || !repairable()) return;
-  const operation = begin(edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
+  const operation = begin(sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
+    : edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
-    const result = validResponse(await request({type: edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
+    const result = validResponse(await request({type: sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions, ...edit}, operation));
     if (operation !== state.operation) return;
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
+    if (sequence && (!candidate.sequence?.complete || candidate.sequence.minimumPenalty !== candidate.afterPenalty
+      || candidate.sequence.minimumChangedCells !== candidate.comparison?.changedCellCount)) throw new Error('整段求解证据不完整，不采用候选。');
     if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '这份候选'); }
     if (targeted) {
       const {search, option} = targeted; const span = search.target;
@@ -1075,7 +1137,9 @@ async function repair(edit = null, targeted = null) {
     }
     state.model = result.model; state.analysis = result.analysis; state.candidate = candidate;
     state.preview = Boolean(candidate.model); state.selectedViolation = -1; invalidateRaster(); render();
-    say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。' : '候选已计算，未采用。' + assessment(candidate.analysis));
+    say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
+      : sequence ? '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。' + assessment(candidate.analysis)
+        : '候选已计算，未采用。' + assessment(candidate.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
   if (targeted) byId('detail-current').focus();
@@ -1156,6 +1220,8 @@ byId('cancel-task').addEventListener('click', () => {
 });
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
+byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
+byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('search-target').addEventListener('click', searchTarget);
 for (const [id, ending] of [['region-first', 'start'], ['region-last', 'end']]) byId(id).addEventListener('click', () => {
   if (!state.model || state.busy || state.pending || state.preview) return;

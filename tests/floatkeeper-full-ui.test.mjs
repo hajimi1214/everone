@@ -204,6 +204,17 @@ function createUI() {
   };
 }
 
+async function downloadAfterAsyncAction(ui, id) {
+  const count = ui.downloads.length;
+  assert.equal(ui.get(id).disabled, false);
+  ui.get(id).click();
+  for (let attempt = 0; attempt < 100 && ui.downloads.length === count; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.equal(ui.downloads.length, count + 1);
+  return ui.downloads.at(-1).blob.text();
+}
+
 async function adoptFirstPick(ui) {
   ui.get('pick-treadles').value = '2';
   await ui.click('preview-pick');
@@ -758,4 +769,62 @@ test('a coordinate-matching return with a new loom structure cannot leave an uns
   assert.equal(await ui.download('download-original'), source);
   assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(JSON.parse(await ui.download('download-project')).source, source);
+});
+
+test('whole-sequence preview explains its independent scope and survives adoption, save and undo', async () => {
+  const ui = createUI();
+  const source = makeWif('Sequence work', 8).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _actions, next) => header + Array.from({length: 8}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('sequence.wif', source);
+  ui.get('max-changes').value = '0'; await ui.dispatch('max-changes', 'input');
+  assert.equal(ui.get('repair').disabled, true);
+  assert.equal(ui.get('solve-sequence').disabled, false);
+  await ui.click('solve-sequence');
+  assert.equal(ui.get('sequence-evidence').hidden, false);
+  assert.equal(ui.get('sequence-minimum').textContent, '0');
+  assert.equal(ui.get('sequence-edits').textContent, '16');
+  assert.match(ui.get('sequence-conclusion').textContent, /达到最低罚分 0.*改格最少/u);
+  assert.match(ui.get('sequence-scope').textContent, /第 1–8 梭可变，区外固定/u);
+  assert.match(ui.get('candidate-details').textContent, /当前有限行模式序列/u);
+  const certificateText = await downloadAfterAsyncAction(ui, 'download-sequence-report');
+  const certificate = JSON.parse(certificateText);
+  assert.equal(certificate.format, 'everday-floatkeeper-sequence-certificate');
+  assert.equal(certificate.result.minimumPenalty, 0);
+  assert.equal(certificate.result.minimumChangedCrossings, 16);
+  assert.equal(certificate.result.protectedChangedCrossings, 0);
+  assert.equal(certificate.scope.states, 2 ** 3);
+  assert.match(certificate.input.sha256, /^[0-9a-f]{64}$/u);
+  assert.match(certificate.candidate.sha256, /^[0-9a-f]{64}$/u);
+  assert.equal(certificateText.includes(source), false);
+  assert.equal(certificateText.includes('sequence.wif'), false);
+  assert.equal(await ui.download('download-current'), source);
+  await ui.click('accept-candidate');
+  assert.equal(ui.get('sequence-evidence').hidden, true);
+  const text = await ui.download('download-project');
+  assert.equal(JSON.parse(text).maxChanges, 0);
+  assert.equal(JSON.parse(text).originalSource, source);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('a fully protected sequence reports a domain-specific nonzero minimum without changing or adopting the draft', async () => {
+  const ui = createUI();
+  const source = makeWif('Protected sequence', 8).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _actions, next) => header + Array.from({length: 8}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('protected-sequence.wif', source);
+  await ui.click('region-window'); await ui.dispatch('region-form', 'submit');
+  await ui.click('solve-sequence');
+  assert.equal(ui.get('sequence-evidence').hidden, false);
+  assert.equal(ui.get('sequence-minimum').textContent, '40');
+  assert.equal(ui.get('sequence-edits').textContent, '0');
+  assert.match(ui.get('sequence-conclusion').textContent, /保护约束内，不存在全部浮长达到 F=3/u);
+  assert.equal(ui.get('accept-candidate').disabled, true);
+  const certificate = JSON.parse(await downloadAfterAsyncAction(ui, 'download-sequence-report'));
+  assert.equal(certificate.result.minimumPenalty, 40);
+  assert.equal(certificate.result.minimumChangedCrossings, 0);
+  assert.equal(certificate.scope.protectedRegions.length, 1);
+  assert.equal(await ui.download('download-current'), source);
+  ui.get('protected-regions').children[0].children[2].click();
+  await ui.dispatch('canvas-scale', 'change');
+  assert.equal(ui.get('sequence-evidence').hidden, true);
 });

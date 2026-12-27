@@ -98,13 +98,15 @@
         <div><label class="slider-label" for="float-limit">允许的最大浮长 <output id="limit-readout" for="float-limit">3 格</output></label><input id="float-limit" type="range" min="1" max="8" value="3" disabled /></div>
         <div><label class="slider-label" for="start-pick">首梭 <output id="start-readout" for="start-pick">1</output></label><input id="start-pick" type="range" min="1" max="1" value="1" disabled /></div>
         <div><label class="slider-label" for="end-pick">末梭 <output id="end-readout" for="end-pick">1</output></label><input id="end-pick" type="range" min="1" max="1" value="1" disabled /></div>
-        <div><label class="slider-label" for="max-changes">最多改梭 <output id="changes-readout" for="max-changes">8</output></label><input id="max-changes" type="range" min="0" max="8" value="8" disabled /></div>
+        <div><label class="slider-label" for="max-changes">局部搜索最多改梭 <output id="changes-readout" for="max-changes">8</output></label><input id="max-changes" type="range" min="0" max="8" value="8" disabled /></div>
       </div>
       <div class="repair-actions"><button id="analyze" class="button secondary" type="button" disabled>分析全稿</button><button id="repair" class="button primary" type="button" disabled>找踏法候选</button><p id="repair-eligibility" class="muted">载入后，可诊断全稿与选择候选范围。</p></div>
+      <div class="sequence-solve"><div><h3>不再一梭一梭试</h3><p class="muted">把首梭到末梭作为整体，精确寻找最低超限罚分；同分时最少改格。保留系综、整梭与花块保护，也计算选区外和交界处的浮长。</p><p class="muted">这是独立的整段操作，不受“局部搜索最多改梭”限制，可能改很多梭。花块外的样式不是优化目标；仍需预览后采用。仅单一踏法稿，状态数超预算会明确停止。</p><p id="sequence-eligibility" class="muted"></p></div><button id="solve-sequence" class="button secondary" type="button" disabled>整段求最低罚分</button></div>
       <div class="protected-picks"><p id="locked-summary" class="muted">尚无保护梭。</p><div id="locked-picks" role="group" aria-label="已保护的梭，可点选定位"></div></div>
       <section id="candidate-panel" class="candidate-panel" aria-labelledby="candidate-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow">CURRENT → CANDIDATE</p><h3 id="candidate-title">候选对照</h3></div><button id="accept-candidate" class="button primary" type="button" disabled>采用候选为当前稿</button></div>
         <p id="candidate-summary"></p><p id="candidate-details" class="muted"></p>
+        <section id="sequence-evidence" class="sequence-evidence" aria-labelledby="sequence-evidence-title" hidden><h3 id="sequence-evidence-title">这次搜索，走完了有限动作域</h3><dl><div><dt>最低超限罚分</dt><dd id="sequence-minimum">—</dd></div><div><dt>达到该罚分最少改格</dt><dd id="sequence-edits">—</dd></div></dl><p id="sequence-conclusion"></p><p id="sequence-scope" class="muted"></p><p class="muted">动作域只含当前 WIF 各单踏板与已用踏板组合，不包含所有踏板子集、新系综或穿综改变。同一二值行可用多个动作表达时，未改行保持原动作，改行使用确定的原编号表达。不是织机或材料证明。</p><button id="download-sequence-report" class="button ghost" type="button" disabled>下载精确求解证书 JSON</button></section>
         <div class="change-table"><table><thead><tr><th scope="col">梭号 · 点选放大</th><th scope="col" id="current-action-heading">当前踏板</th><th scope="col" id="candidate-action-heading">候选踏板</th><th scope="col">该步改格</th></tr></thead><tbody id="candidate-changes"></tbody></table></div>
         <section id="candidate-float-ledger" class="float-ledger" aria-labelledby="candidate-float-title" hidden>
           <div class="panel-heading"><div><p class="eyebrow">FLOAT CHANGES / CURRENT → CANDIDATE</p><h3 id="candidate-float-title">修了这里，也看看别处</h3></div><label>筛选变化 <select id="candidate-float-filter"><option value="all">全部变化</option><option value="worsened">罚分增加</option><option value="introduced">新出现超长</option><option value="reshaped">范围 / 分合有变</option><option value="resolved">原处不再超长</option></select></label></div>
@@ -161,7 +163,7 @@
       <p class="muted">组织相同不等于文件、穿综或织机相同。只比较同一尺寸下的第 1 梭／第 1 根经线起始坐标，不自动翻转、转置或平移；缺失色保留为未知。核对仅在本次会话保留，不进入工程文件。</p>
     </section>
 
-    <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补支持常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code>，提综修补支持单一 <code>[LIFTPLAN]</code>。两种表示分别保留原升综或沉综语义，不生成新系综或踏板。双表示文件仍只读诊断，避免改动一份表示却留下矛盾的另一份。候选仅替换原动作章节的改动行，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。候选是有限局部改进，不保证消除全部超长段，也不保证最优。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>
+    <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补支持常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code>，提综修补支持单一 <code>[LIFTPLAN]</code>。两种表示分别保留原升综或沉综语义，不生成新系综或踏板。双表示文件仍只读诊断，避免改动一份表示却留下矛盾的另一份。候选仅替换原动作章节的改动行，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。局部搜索不保证最优；整段求解的最小性只限所列动作域与保护约束，仍可能有超长段。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>
   </main>
   <footer><span>EVERDAY LAB / FLOATKEEPER</span><a href="../index.html">回到实验室 ↗</a></footer>
 </body>

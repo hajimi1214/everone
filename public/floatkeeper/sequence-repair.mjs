@@ -1,0 +1,177 @@
+import {parseWholeWif} from './whole-wif.mjs';
+import {scanWholeDraft} from './whole-analysis.mjs';
+import {protectedCellMask} from './protected-regions.mjs';
+
+export const SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 2000000, transitions: 40000000, crossingVisits: 128000000});
+
+function integer(value, minimum, maximum, label) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new RangeError(label + ' 须为 ' + minimum + '–' + maximum + ' 的整数。');
+  return value;
+}
+
+function optionsFor(input, model) {
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype) throw new TypeError('整段求解选项须为普通对象。');
+  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions'];
+  for (const key of Reflect.ownKeys(input)) {
+    const field = Object.getOwnPropertyDescriptor(input, key);
+    if (!allowed.includes(key) || !field.enumerable || !Object.hasOwn(field, 'value')) throw new TypeError('整段求解选项字段无效。');
+  }
+  const start = integer(input.startPick === undefined ? 0 : input.startPick, 0, model.rows - 1, '首梭');
+  const end = integer(input.endPick === undefined ? model.rows - 1 : input.endPick, start, model.rows - 1, '末梭');
+  const locks = input.lockedPicks === undefined ? [] : input.lockedPicks;
+  if (!Array.isArray(locks) || Object.getPrototypeOf(locks) !== Array.prototype
+    || Reflect.ownKeys(locks).length !== locks.length + 1) throw new TypeError('保护梭须为稠密编号数组。');
+  const locked = new Set();
+  for (let index = 0; index < locks.length; index += 1) {
+    const field = Object.getOwnPropertyDescriptor(locks, String(index));
+    if (!field?.enumerable || !Object.hasOwn(field, 'value')) throw new TypeError('保护梭不能含空项或访问器。');
+    const row = integer(field.value, 0, model.rows - 1, '保护梭');
+    if (locked.has(row)) throw new RangeError('保护梭不能重复。');
+    locked.add(row);
+  }
+  const mask = protectedCellMask(input.protectedRegions === undefined ? [] : input.protectedRegions, model.columns, model.rows);
+  return {start, end, locked, mask};
+}
+
+function actionOrder(first, second) {
+  for (let index = 0; index < Math.min(first.length, second.length); index += 1) {
+    if (first[index] !== second[index]) return first[index] - second[index];
+  }
+  return first.length - second.length;
+}
+
+function actionDomain(model) {
+  const actions = new Map();
+  for (let treadle = 1; treadle <= model.treadles; treadle += 1) actions.set(String(treadle), [treadle]);
+  for (const selection of model.treadling) {
+    const sorted = [...selection].sort((first, second) => first - second); actions.set(sorted.join(','), sorted);
+  }
+  return [...actions.values()].sort(actionOrder);
+}
+
+function patternFor(model, action) {
+  const affected = new Uint8Array(model.shafts + 1);
+  for (const treadle of action) for (const shaft of model.tieup[treadle - 1]) affected[shaft] = 1;
+  return Uint8Array.from(model.threading, entry => {
+    const moves = Array.isArray(entry) ? entry.some(shaft => affected[shaft]) : affected[entry];
+    return Number(model.risingShed ? Boolean(moves) : !moves);
+  });
+}
+
+function horizontalPenalty(cells, limit) {
+  let penalty = 0; let length = 0; let previous;
+  for (const value of cells) {
+    length = value === previous ? length + 1 : 1;
+    if (length > limit) penalty += 1;
+    previous = value;
+  }
+  return penalty;
+}
+
+function makeTransitionCosts(patterns, depth, columns, states) {
+  const count = patterns.length; const vertical = new Uint16Array(states * count);
+  if (!depth) return vertical;
+  for (let state = 0; state < states; state += 1) {
+    let remainder = state; const history = [];
+    for (let distance = 0; distance < depth; distance += 1) { history.push(remainder % count); remainder = Math.floor(remainder / count); }
+    for (let column = 0; column < columns; column += 1) {
+      const value = patterns[history[0]].cells[column];
+      if (history.some(index => patterns[index].cells[column] !== value)) continue;
+      for (let action = 0; action < count; action += 1) {
+        if (patterns[action].cells[column] === value) vertical[state * count + action] += 1;
+      }
+    }
+  }
+  return vertical;
+}
+
+export function solveTreadlingSequence(source, limit, options = {}) {
+  const model = parseWholeWif(source);
+  if (model.mode !== 'tieup') throw new RangeError('整段精确求解目前只支持单一 TIEUP + TREADLING，不改提综或双表示。');
+  integer(limit, 1, 64, '浮长上限');
+  const settings = optionsFor(options, model); const actions = actionDomain(model);
+  const threadingLinks = model.threading.reduce((sum, entry) => sum + (Array.isArray(entry) ? entry.length : 1), 0);
+  const reconstructionVisits = actions.reduce((sum, action) => sum
+    + action.reduce((total, treadle) => total + model.tieup[treadle - 1].length, 0), 0)
+    + actions.length * (threadingLinks + model.shafts + model.columns);
+  if (reconstructionVisits > SEQUENCE_LIMITS.crossingVisits) throw new RangeError('踏法重建超出整段求解预算，未改变稿件。');
+  const patternMap = new Map();
+  for (const action of actions) {
+    const cells = patternFor(model, action); const key = cells.join('');
+    if (!patternMap.has(key)) patternMap.set(key, {action, cells, horizontal: horizontalPenalty(cells, limit)});
+  }
+  const patterns = [...patternMap.values()]; const count = patterns.length;
+  const patternIndices = new Map([...patternMap.keys()].map((key, index) => [key, index]));
+  const depth = limit < model.rows ? limit : 0; const states = count ** depth;
+  if (!Number.isSafeInteger(states) || states > SEQUENCE_LIMITS.states || states * model.rows > SEQUENCE_LIMITS.traceEntries) {
+    throw new RangeError('整段求解状态数超限（' + count + ' 种行模式、记忆 ' + depth + ' 行）；未降精度或改动稿件。');
+  }
+  const estimatedVisits = reconstructionVisits + model.rows * count * model.columns
+    + (depth ? states * model.columns * (depth + count) : 0);
+  if (estimatedVisits > SEQUENCE_LIMITS.crossingVisits) throw new RangeError('整段交点计算预算超限，未改变稿件。');
+  const currentIndices = []; const choices = []; let choiceCount = 0;
+  for (let row = 0; row < model.rows; row += 1) {
+    const offset = row * model.columns; const current = model.cells.slice(offset, offset + model.columns);
+    const currentIndex = patternIndices.get(current.join('')); currentIndices.push(currentIndex);
+    const fixed = row < settings.start || row > settings.end || settings.locked.has(row); const rowChoices = [];
+    for (let action = 0; action < count; action += 1) {
+      if (fixed && action !== currentIndex) continue;
+      let edits = 0; let blocked = false;
+      for (let column = 0; column < model.columns; column += 1) {
+        if (patterns[action].cells[column] === current[column]) continue;
+        if (settings.mask[offset + column]) { blocked = true; break; }
+        edits += 1;
+      }
+      if (!blocked) rowChoices.push({action, edits});
+    }
+    choices.push(rowChoices); choiceCount += rowChoices.length;
+  }
+  const estimatedTransitions = states * choiceCount;
+  if (estimatedTransitions > SEQUENCE_LIMITS.transitions) throw new RangeError('整段转移预算超限；请缩小首末梭范围或增加保护，未截断搜索。');
+  const vertical = makeTransitionCosts(patterns, depth, model.columns, states);
+  const predecessors = new Int32Array(model.rows * states).fill(-1);
+  const selectedActions = new Uint16Array(model.rows * states);
+  const factor = model.rows * model.columns + 1; const tail = depth ? count ** (depth - 1) : 1;
+  let costs = new Float64Array(states).fill(Infinity); costs[0] = 0; let evaluated = 0;
+  for (let row = 0; row < model.rows; row += 1) {
+    const next = new Float64Array(states).fill(Infinity);
+    for (let state = 0; state < states; state += 1) {
+      if (!Number.isFinite(costs[state])) continue;
+      for (const {action, edits} of choices[row]) {
+        evaluated += 1;
+        const target = depth ? (state % tail) * count + action : 0;
+        const penalty = patterns[action].horizontal + (depth && row >= limit ? vertical[state * count + action] : 0);
+        const score = costs[state] + penalty * factor + edits;
+        if (score >= next[target]) continue;
+        next[target] = score; predecessors[row * states + target] = state; selectedActions[row * states + target] = action;
+      }
+    }
+    costs = next;
+  }
+  let finalState = 0;
+  for (let state = 1; state < states; state += 1) if (costs[state] < costs[finalState]) finalState = state;
+  const optimalCost = costs[finalState];
+  if (!Number.isSafeInteger(optimalCost)) throw new Error('整段求解未得到完整有限路径，保留当前稿。');
+  const path = new Uint16Array(model.rows);
+  for (let row = model.rows - 1; row >= 0; row -= 1) {
+    path[row] = selectedActions[row * states + finalState]; finalState = predecessors[row * states + finalState];
+    if (finalState < 0) throw new Error('整段求解回溯缺失，保留当前稿。');
+  }
+  const cells = [...model.cells]; const treadling = model.treadling.map(action => [...action]); const changes = [];
+  for (let row = 0; row < model.rows; row += 1) {
+    if (path[row] === currentIndices[row]) continue;
+    const chosen = patterns[path[row]]; let changedCells = 0;
+    for (let column = 0; column < model.columns; column += 1) {
+      const index = row * model.columns + column; changedCells += Number(cells[index] !== chosen.cells[column]); cells[index] = chosen.cells[column];
+    }
+    treadling[row] = [...chosen.action]; changes.push({row, before: [...model.treadling[row]], after: [...chosen.action], changedCells});
+  }
+  const before = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  const after = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
+  const penaltyOf = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+  const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0); const afterPenalty = penaltyOf(after);
+  if (afterPenalty !== Math.floor(optimalCost / factor) || changedCells !== optimalCost % factor) throw new Error('整段得分与逐格重扫不一致，保留当前稿。');
+  return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, treadling, changes,
+    beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, patternCount: count, states, evaluated,
+      minimumPenalty: afterPenalty, minimumChangedCells: changedCells, startPick: settings.start, endPick: settings.end}};
+}

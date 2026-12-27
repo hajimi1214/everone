@@ -9,6 +9,7 @@ import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
+import {solveTreadlingSequence} from './sequence-repair.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -35,7 +36,7 @@ self.addEventListener('message', ({data}) => {
       self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
       return;
     }
-    if (!['load', 'analyze', 'repair', 'edit', 'target'].includes(data.type)) throw new RangeError('未知的全稿操作。');
+    if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
@@ -78,7 +79,9 @@ self.addEventListener('message', ({data}) => {
         beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
         changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
           after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
-    } else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
+    } else if (data.type === 'sequence') result = solveTreadlingSequence(data.source, limit, {startPick: data.startPick,
+      endPick: data.endPick, lockedPicks, protectedRegions});
+    else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
     if (result.status === 'liftplan-only') {
       assertProtectedUnchanged(model, {...drawdown(model), cells: result.cells}, protectedRegions);
@@ -93,9 +96,18 @@ self.addEventListener('message', ({data}) => {
     }
     assertProtectedUnchanged(model, candidateModel, protectedRegions);
     const comparison = compareFloatChanges(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
+    if (result.sequence) {
+      const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+      if (!result.sequence.complete || result.beforePenalty !== penalty(comparison.before)
+        || result.afterPenalty !== penalty(comparison.after) || result.sequence.minimumPenalty !== result.afterPenalty
+        || result.sequence.minimumChangedCells !== comparison.changedCellCount) {
+        throw new Error('整段求解与完整 WIF 复算不一致，保留当前稿。');
+      }
+    }
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,
-      beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status}});
+      beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status,
+      ...(result.sequence ? {sequence: result.sequence} : {})}});
   } catch (error) {
     self.postMessage({id: data.id, error: error.message});
   }
