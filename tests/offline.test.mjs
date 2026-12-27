@@ -339,6 +339,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
     .map(entry => 'survivaltime/' + entry.name);
   productionModules.push(...survivaltimeFiles);
+  const jumpweaveFiles = (await readdir(path.join(publicRoot, 'jumpweave'), { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map(entry => 'jumpweave/' + entry.name);
+  productionModules.push(...jumpweaveFiles);
   productionModules.sort();
   const manifestedModules = manifestFiles.filter((asset) => asset.endsWith('.mjs')).sort();
 
@@ -401,6 +405,10 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   for (const asset of ['survivaltime/data.json', 'survivaltime/data/levels.json', 'survivaltime/index.html', 'survivaltime/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }
+  assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('jumpweave/')).sort(), [
+    'jumpweave/app.mjs', 'jumpweave/index.html', 'jumpweave/path.mjs', 'jumpweave/route.mjs', 'jumpweave/styles.css', 'jumpweave/svg.mjs'
+  ]);
+  for (const asset of ['jumpweave/index.html', 'jumpweave/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {
     manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   }

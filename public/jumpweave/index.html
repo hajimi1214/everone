@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101a24">
+    <meta name="description" content="重排已固定的同色手工针迹块，保留块内针迹、方向与用户前置关系，带走可编辑 SVG。">
+    <title>跳织 / Jumpweave — EVERONE</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#workbench">跳到针迹工作台</a>
+    <header class="topbar">
+      <a class="brand" href="../index.html">EVERONE <span aria-hidden="true">/</span></a>
+      <div class="title-lockup"><h1>跳织</h1><span lang="en">JUMPWEAVE</span><span class="edition">固定针迹 · 顺序编辑</span></div>
+      <a class="scope-link" href="#limits">作品边界 ↘</a>
+    </header>
+
+    <main id="workbench">
+      <div class="command-bar" aria-label="设计文件操作">
+        <div class="file-actions">
+          <label class="file-picker" for="import-svg"><span aria-hidden="true">＋</span> 导入针迹块 SVG<input id="import-svg" type="file" accept=".svg"></label>
+          <button id="demo" type="button">载入示例</button>
+          <button id="reset" class="quiet-button" type="button">重置工作台</button>
+        </div>
+        <p class="session-note"><span class="status-light" aria-hidden="true"></span>本机编辑 / 显式导出</p>
+      </div>
+
+      <div class="workspace">
+        <section class="drawing-desk" aria-labelledby="canvas-heading">
+          <div class="panel-head">
+            <div class="panel-title"><span class="panel-index">01</span><h2 id="canvas-heading">针迹平面</h2></div>
+            <div class="canvas-legend"><span><i class="stitch-swatch" aria-hidden="true"></i>固定针迹</span><span><i class="jump-swatch" aria-hidden="true"></i>块间连接</span></div>
+          </div>
+          <div class="canvas-toolbar">
+            <p>点选针迹块，查看 ID、入口与出口。</p>
+            <label class="path-toggle" for="play-order"><input id="play-order" type="checkbox"><span>显示顺序连接</span></label>
+          </div>
+          <div class="canvas-scroll" tabindex="0" role="region" aria-label="针迹画布；窄屏可在此区域横向滚动">
+            <svg id="canvas" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" role="img" aria-label="针迹块编辑画布；尚未载入设计"></svg>
+          </div>
+          <div class="canvas-bottom"><span><i aria-hidden="true">↳</i> 移动顺序，不重画针迹</span><span>同色 / 不反向 / 不拆块</span></div>
+
+          <section class="distance-strip" aria-label="连接距离比较">
+            <div class="distance-item"><p>当前顺序连接长 <span lang="en">BEFORE</span></p><output id="baseline-distance" aria-label="当前顺序连接长度">—</output></div>
+            <div class="distance-item"><p>求解顺序连接长 <span lang="en">AFTER</span></p><output id="optimized-distance" aria-label="求解顺序连接长度">—</output></div>
+            <div class="distance-item saving-item"><p>连接长度减少 <span lang="en">SAVED</span></p><output id="saving" aria-label="连接长度减少量">—</output></div>
+          </section>
+          <p class="distance-note">这里只比较起点与块间连接；固定的块内针迹不参与重画。几何距离不等于机器耗时、材料消耗或实绣质量。</p>
+        </section>
+
+        <aside class="controls-desk" aria-label="针迹块与顺序设置">
+          <section class="control-section origin-section" aria-labelledby="origin-heading">
+            <div class="panel-title"><span class="panel-index">02</span><h2 id="origin-heading">从哪里起针</h2></div>
+            <p class="control-hint">原点与块端点使用同一套 SVG 坐标。</p>
+            <div class="origin-fields">
+              <label for="origin-x"><span>X</span><input id="origin-x" type="number" value="0" step="0.1" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+              <label for="origin-y"><span>Y</span><input id="origin-y" type="number" value="0" step="0.1" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+            </div>
+          </section>
+
+          <section class="control-section blocks-section" aria-labelledby="blocks-heading">
+            <div class="panel-title"><span class="panel-index">03</span><h2 id="blocks-heading">针迹块</h2><span class="panel-aside">至多 16 块</span></div>
+            <p class="control-hint">每块是不可拆、不可反向的有序针迹。点选条目或画布中的块，查看 ID 与端点。</p>
+            <div id="block-list" class="block-list" role="group" aria-label="针迹块列表"><p class="empty-hint">尚未载入针迹块。<br>导入 SVG，或从示例开始。</p></div>
+          </section>
+
+          <section class="control-section" aria-labelledby="before-heading">
+            <div class="panel-title"><span class="panel-index">04</span><h2 id="before-heading">必须先后</h2></div>
+            <p class="control-hint">只声明你真正需要的先后关系；其余顺序交给求解。</p>
+            <div class="before-fields"><label for="before-first">先画<select id="before-first"><option value="">选择针迹块</option></select></label><span class="before-arrow" aria-hidden="true">↓</span><label for="before-last">后画<select id="before-last"><option value="">选择针迹块</option></select></label></div>
+            <button id="add-before" class="wide-button" type="button"><span aria-hidden="true">＋</span> 加入前置关系</button>
+            <ul id="constraints" class="constraints" aria-label="已添加的前置关系"></ul>
+            <p class="constraints-note">若先后关系形成环，就不存在满足它们的顺序。</p>
+          </section>
+
+          <section class="solve-section" aria-label="求解与输出">
+            <button id="solve" class="primary-button" type="button">重排连接路线 <span aria-hidden="true">↗</span></button>
+            <p class="solver-note">至多 16 块 · 数值动态规划求最优<br>只对固定端点、固定方向和当前前置关系成立。</p>
+            <div class="export-actions"><button id="export-svg" type="button" disabled>可编辑 SVG <span aria-hidden="true">↓</span></button><button id="export-json" type="button" disabled>项目 JSON <span aria-hidden="true">↓</span></button></div>
+            <p class="export-note">SVG 是设计交接文件，不是机器针迹文件。</p>
+          </section>
+        </aside>
+      </div>
+
+      <div class="status-bar"><span class="status-prefix" aria-hidden="true">↳</span><p id="status" role="status" aria-live="polite">工作台已就位。载入示例或导入针迹块 SVG 后，才显示分析结果。</p></div>
+
+      <details class="source-drawer"><summary><span>SVG 源文本</span><span class="drawer-note">只读 / 便于核对</span></summary><label class="visually-hidden" for="source-text">当前 SVG 源文本，只读</label><textarea id="source-text" readonly spellcheck="false" wrap="off" placeholder="载入设计后，在此核对 SVG 源文本。"></textarea></details>
+
+      <section id="limits" class="limits" aria-labelledby="limits-heading"><div><p class="eyebrow">KEEP THE STITCHES. CHANGE THE JOURNEY.</p><h2 id="limits-heading">不替你画针迹，<br>只接起它们。</h2></div><div class="limits-copy"><p>跳织只重排已经固定的<strong>同色、同线宽手工针迹块</strong>，不改变块内针迹，不反向、不拆块。输出 SVG 明确将 Ink/Stitch 的 <code>collapse_len_mm</code> 与 <code>min_stitch_len_mm</code> 设为 0，并禁用锁针；前置关系由使用者声明。</p><p>最多 16 块的数值动态规划，最优性只针对本页明确采用的连接距离与约束；块间直线只是几何对照，不等于下游针迹预览、剪线行为、机器耗时或实绣收益。</p><p>这不是泛用 CAM、自动绣花数字化器或机台控制软件。不生成机器文件，不证明针迹可绣、路径安全或材料适配。Ink/Stitch 源码支持这份窄路径格式的解释，但 EVERONE 未执行其程序或验证机器输出；可编辑 SVG 仍须在下游工具中检查。</p></div></section>
+    </main>
+    <footer class="footer"><a href="../index.html">← EVERONE</a><span>跳织 / JUMPWEAVE</span><span>无音频 · 无账户 · 无自动保存</span></footer>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
