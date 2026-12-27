@@ -28,6 +28,9 @@ test('manual pick previews may worsen floats but round-trip exact treadling with
   assert.equal(result.candidate.status, 'manual');
   assert.ok(result.candidate.afterPenalty > result.candidate.beforePenalty);
   assert.equal(result.candidate.comparison.changedCellCount, 4);
+  assert.ok(result.candidate.comparison.floatChanges.counts.introduced > 0);
+  assert.equal(result.candidate.comparison.floatChanges.beforeCount, 0);
+  assert.equal(result.candidate.comparison.floatChanges.afterCount, result.candidate.analysis.violationCount);
   assert.deepEqual(result.model.treadling[1], [2]);
   assert.deepEqual(parseWholeWif(result.candidate.source).treadling[1], [1]);
   assert.ok(result.candidate.source.endsWith('[NOTES]' + String.fromCharCode(10) + '1=unchanged note' + String.fromCharCode(10)));

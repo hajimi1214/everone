@@ -6,7 +6,7 @@ const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source',
-  review: null, targetSearch: null, traceTarget: null,
+  review: null, targetSearch: null, traceTarget: null, floatViews: new Map(),
   lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -152,7 +152,7 @@ function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
   byId('source-file').disabled = Boolean(state.pending);
-  for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode']) byId(id).disabled = !idle;
+  for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
@@ -586,8 +586,85 @@ function inspect() {
   }
 }
 
+const floatChangeLabels = {introduced: '新出现超长', resolved: '原处不再超长', reshaped: '范围 / 分合有变'};
+
+function floatRanges(spans) {
+  return spans.length ? spans.map(span => (span.start + 1) + '–' + (span.start + span.length)
+    + '（' + span.length + '格）').join('、') : '无超长段';
+}
+
+function locateFloatChange(prefix, comparison, entry, span, after) {
+  if (state.busy || state.pending) return;
+  if (prefix === 'candidate' && state.candidate?.comparison !== comparison) return;
+  if (prefix === 'review' && state.review?.comparison !== comparison) return;
+  state.preview = prefix === 'candidate' && after;
+  jumpTo(span);
+  const label = prefix === 'candidate' ? after ? '候选' : '当前稿' : '已采用当前稿';
+  say('定位' + label + '：' + spanLabel(span) + '。' + floatChangeLabels[entry.kind] + '，本组罚分 '
+    + entry.beforePenalty + ' → ' + entry.afterPenalty + '；不代表全稿已达标。');
+  byId('detail-current').focus();
+}
+
+function renderFloatChanges(prefix, comparison) {
+  const changes = comparison?.floatChanges;
+  byId(prefix + '-float-ledger').hidden = !changes;
+  let view = state.floatViews.get(prefix);
+  if (!changes) { state.floatViews.delete(prefix); return; }
+  if (view?.comparison !== comparison) {
+    view = {comparison, filter: 'all', visible: 25, rendered: ''};
+    state.floatViews.set(prefix, view);
+  }
+  const key = view.filter + ':' + view.visible;
+  if (view.rendered === key) return;
+  view.rendered = key;
+  byId(prefix + '-float-filter').value = view.filter;
+  const {counts} = changes;
+  const worsenCount = changes.entries.filter(entry => entry.afterPenalty > entry.beforePenalty).length;
+  byId(prefix + '-float-summary').textContent = '原处不再超长 ' + counts.resolved + ' 段 · 新出现 ' + counts.introduced
+    + ' 段 · 范围或分合有变 ' + counts.reshaped + ' 组（其中罚分增加 '
+    + changes.entries.filter(entry => entry.kind === 'reshaped' && entry.afterPenalty > entry.beforePenalty).length
+    + ' 组）· 完全未变 ' + counts.unchanged + ' 段。';
+  const risk = entry => entry.afterPenalty > entry.beforePenalty ? 0 : entry.kind === 'introduced' ? 1 : entry.kind === 'reshaped' ? 2 : 3;
+  const entries = changes.entries.filter(entry => view.filter === 'all'
+    || (view.filter === 'worsened' ? entry.afterPenalty > entry.beforePenalty : entry.kind === view.filter))
+    .sort((left, right) => risk(left) - risk(right) || (left.axis === right.axis ? 0 : left.axis === 'warp' ? -1 : 1)
+      || left.line - right.line || (left.after[0]?.start ?? left.before[0].start) - (right.after[0]?.start ?? right.before[0].start));
+  byId(prefix + '-float-count').textContent = '已显示 ' + Math.min(view.visible, entries.length) + ' / ' + entries.length
+    + ' 组；全部变化中有 ' + worsenCount + ' 组罚分增加。坐标范围包含两端。';
+  const rows = byId(prefix + '-float-rows'); rows.replaceChildren();
+  const snapshot = view;
+  for (const entry of entries.slice(0, view.visible)) {
+    const row = document.createElement('tr');
+    row.dataset.worse = String(entry.afterPenalty > entry.beforePenalty);
+    const front = entry.axis === 'warp' ? entry.value === 1 : entry.value === 0;
+    const values = [floatChangeLabels[entry.kind], (front ? '正面' : '背面') + (entry.axis === 'warp' ? '经浮 · 经线 ' : '纬浮 · 第 ')
+      + (entry.line + 1) + (entry.axis === 'warp' ? '' : ' 梭'), floatRanges(entry.before), floatRanges(entry.after),
+      entry.beforePenalty + ' → ' + entry.afterPenalty];
+    for (const value of values) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+    const actions = document.createElement('td');
+    for (const [spans, after] of [[entry.before, false], [entry.after, true]]) {
+      if (prefix === 'review' && !after) continue;
+      for (const span of spans) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'button ghost';
+        const side = prefix === 'review' ? '当前' : after ? '候选' : '当前';
+        button.textContent = side + ' ' + (span.start + 1) + '–' + (span.start + span.length);
+        button.setAttribute('aria-label', '定位' + side + ' ' + spanLabel(span));
+        button.addEventListener('click', () => {
+          if (state.floatViews.get(prefix) !== snapshot) return;
+          locateFloatChange(prefix, comparison, entry, span, after);
+        });
+        actions.append(button);
+      }
+    }
+    if (!actions.children.length) actions.textContent = '原稿坐标见左列；当前已不再超长';
+    row.append(actions); rows.append(row);
+  }
+  byId(prefix + '-float-more').hidden = view.visible >= entries.length;
+}
+
 function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
+  renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
   byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model; byId('candidate-changes').replaceChildren();
   if (!candidate) return;
@@ -645,6 +722,7 @@ function renderPickEditor() {
 }
 
 function renderReview() {
+  renderFloatChanges('review', state.review?.comparison);
   if (state.renderedReview === state.review) return;
   state.renderedReview = state.review;
   const review = state.review;
@@ -845,6 +923,21 @@ byId('download-liftplan').addEventListener('click', async () => {
   finish(operation);
 });
 byId('review').addEventListener('click', reviewChanges);
+for (const prefix of ['candidate', 'review']) {
+  byId(prefix + '-float-filter').addEventListener('change', event => {
+    if (state.busy || state.pending) return;
+    const view = state.floatViews.get(prefix);
+    if (!view) return;
+    view.filter = event.target.value; view.visible = 25;
+    renderFloatChanges(prefix, view.comparison);
+  });
+  byId(prefix + '-float-more').addEventListener('click', () => {
+    if (state.busy || state.pending) return;
+    const view = state.floatViews.get(prefix);
+    if (!view) return;
+    view.visible += 25; renderFloatChanges(prefix, view.comparison);
+  });
+}
 byId('download-review').addEventListener('click', () => {
   if (!state.busy && !state.pending && state.review) download(state.review.html, 'text/html;charset=utf-8', '-changes.html');
 });

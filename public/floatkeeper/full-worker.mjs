@@ -1,5 +1,6 @@
 import {parseWholeWif, replaceTreadling, replaceLiftplan} from './whole-wif.mjs';
-import {scanWholeDraft, compareWholeDraft} from './whole-analysis.mjs';
+import {scanWholeDraft} from './whole-analysis.mjs';
+import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
 import {readWifColors} from './source-colors.mjs';
@@ -71,7 +72,7 @@ self.addEventListener('message', ({data}) => {
       || candidateModel.cells.some((value, index) => value !== result.cells[index])) {
       throw new Error('候选 WIF 重放与计算结果不一致，保留原稿。');
     }
-    const comparison = compareWholeDraft(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
+    const comparison = compareFloatChanges(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,
       beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status}});

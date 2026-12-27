@@ -62,7 +62,9 @@ test('累计两次采用相对原稿列全，并在撤回后排除已恢复的�
     {pick: 2, before: [2], after: [1, 2], changedCells: 3, changedEnds: [[1, 2], [4, 4]], protected: false},
     {pick: 4, before: [2], after: [1], changedCells: 6, changedEnds: [[1, 6]], protected: true},
   ]);
-  assert.deepEqual(review.comparison, compareWholeDraft(drawdown(originalSource), drawdown(secondSource), 2, {includeChangedRows: true}));
+  const {floatChanges, ...wholeComparison} = review.comparison;
+  assert.ok(floatChanges);
+  assert.deepEqual(wholeComparison, compareWholeDraft(drawdown(originalSource), drawdown(secondSource), 2, {includeChangedRows: true}));
   assert.equal(review.comparison.changedCellCount, 9);
   assert.equal(review.comparison.changedRowCount, 2);
   assert.equal(review.comparison.periodic, false);
@@ -150,6 +152,59 @@ test('v1 清单完整转义名称且无脚本外链与原稿元数据，可独�
   const metadataOnly = makeProject(legacy.source, legacy.source.replace('PRIVATE_NOTES', 'OTHER_PRIVATE_NOTES'));
   assert.deepEqual(createFullReview(metadataOnly).rows, []);
   assert.deepEqual(legacy, snapshot);
+});
+
+test('浮线报告给出局部变差坐标，且总罚分下降不掩盖新段或仍超长的伸长段', () => {
+  const before = Array.from({length: 8}, (_unused, row) =>
+    Array.from({length: 8}, (_ignored, column) => Number((row + column) % 2 === 0)));
+  before[0] = [1, 1, 1, 1, 1, 1, 0, 0];
+  before[4] = [1, 1, 1, 0, 1, 0, 1, 0];
+  const after = before.map(row => [...row]);
+  after[0] = [1, 0, 1, 0, 1, 0, 1, 0];
+  after[4] = [1, 1, 1, 1, 0, 0, 1, 0];
+  const sinkingActions = grid => grid.map(row => row.flatMap((cell, column) => cell === 0 ? [column + 1] : []));
+  const originalSource = makeWif({mode: 'liftplan', risingShed: false, shafts: 8,
+    threading: Array.from({length: 8}, (_unused, column) => [column + 1]), actions: sinkingActions(before)});
+  const source = replaceLiftplan(originalSource, sinkingActions(after));
+  const {comparison, html} = createFullReview(makeProject(originalSource, source));
+  assert.deepEqual(comparison.floatChanges.counts, {resolved: 1, introduced: 2, reshaped: 1, unchanged: 1});
+  assert.equal(comparison.floatChanges.beforeCount, 3);
+  assert.equal(comparison.floatChanges.afterCount, 4);
+  assert.ok(html.includes('超长罚分</th><td>6</td><td>5</td>'));
+  assert.ok(html.includes('组内罚分上升 3 组，两项可能重叠'));
+  assert.ok(html.includes('新出现证据：</strong>'));
+  assert.ok(html.includes('罚分上升证据：</strong>'));
+  assert.ok(html.includes('背面纬浮</td><td>第 1 梭 · 第 1–6 根经线（6 格）</td><td>无超 F 段</td><td>4 → 0</td><td>6 → 0'));
+  assert.ok(html.includes('正面经浮</td><td>无超 F 段</td><td>第 4 根经线 · 第 4–6 梭（3 格）'));
+  assert.ok(html.includes('背面经浮</td><td>无超 F 段</td><td>第 5 根经线 · 第 4–6 梭（3 格）'));
+  assert.ok(html.includes('背面纬浮</td><td>第 5 梭 · 第 1–3 根经线（3 格）</td><td>第 5 梭 · 第 1–4 根经线（4 格）</td><td>1 → 2（上升）</td><td>3 → 4'));
+  assert.ok(html.includes('短残段仍可存在'));
+  assert.ok(html.includes('上述分类均按组计数，不是段数'));
+  assert.ok(html.includes('省略 0 组'));
+});
+
+test('浮线坐标只显示前 200 组，省略组中的新增证据仍可见且全部动作行保留', () => {
+  const originalActions = Array.from({length: 256}, (_unused, row) => row < 254
+    ? row % 2 === 0 ? [1, 2] : [] : row % 2 === 0 ? [1] : [2]);
+  const currentActions = Array.from({length: 256}, (_unused, row) => row < 254
+    ? row % 2 === 0 ? [1] : [2] : row % 2 === 0 ? [1, 2] : []);
+  const originalSource = makeWif({mode: 'liftplan', actions: originalActions});
+  const source = replaceLiftplan(originalSource, currentActions);
+  const review = createFullReview(makeProject(originalSource, source));
+  const {entries, counts} = review.comparison.floatChanges;
+  assert.equal(entries.length, 256);
+  assert.deepEqual(counts, {resolved: 254, introduced: 2, reshaped: 0, unchanged: 0});
+  const floatTable = review.html.split('<table class="float-changes">')[1].split('</table>')[0];
+  assert.equal([...floatTable.matchAll(/data-float-change=/gu)].length, 200);
+  assert.ok(!floatTable.includes('data-float-change="introduced"'));
+  assert.ok(review.html.includes('显示前 200 个变化组，共 256 组，省略 56 组'));
+  assert.ok(review.html.includes('新出现证据：</strong>第 255 组 · 背面纬浮'));
+  assert.ok(review.html.includes('第 255 梭 · 第 1–4 根经线（4 格）'));
+  assert.ok(review.html.includes('罚分上升证据：</strong>第 255 组'));
+  const actionTable = review.html.split('<table class="changes">')[1].split('</table>')[0];
+  assert.equal([...actionTable.matchAll(/<th scope="row">/gu)].length, 256);
+  assert.ok(actionTable.includes('<th scope="row">256</th>'));
+  assert.equal(review.rows.length, 256);
 });
 
 test('非法工程完整拒绝且不执行访问器、不改写调用方数据', () => {

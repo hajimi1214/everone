@@ -492,3 +492,63 @@ test('liftplan export converts only the adopted draft without clearing project p
   await reopened.open('handoff-liftplan.wif', output);
   assert.match(reopened.get('source-meta').textContent, /原生提综/u);
 });
+
+test('new float evidence remains locatable before adoption and survives cumulative project replay', async () => {
+  const ui = createUI();
+  const original = makeWif('Float ledger', 8);
+  await ui.open('float-ledger.wif', original);
+  ui.get('pick-treadles').value = '';
+  await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-float-ledger').hidden, false);
+  assert.match(ui.get('candidate-float-summary').textContent, /新出现 1 段/u);
+  assert.match(ui.get('candidate-float-count').textContent, /1 组罚分增加/u);
+  const change = ui.get('candidate-float-rows').children[0];
+  assert.equal(change.dataset.worse, 'true');
+  assert.match(change.textContent, /正面纬浮.*无超长段.*1–8（8格）/u);
+  change.lastElementChild.children[0].click();
+  await ui.dispatch('canvas-scale', 'change');
+  assert.match(ui.get('source-meta').textContent, /候选预览，尚未采用/u);
+  assert.equal(ui.get('face-front').getAttribute('aria-pressed'), 'true');
+  assert.match(ui.get('target-trace-readout').textContent, /正面纬浮.*连续 8 格/u);
+  assert.equal(await ui.download('download-current'), original);
+  await ui.click('accept-candidate');
+  assert.equal(ui.get('candidate-float-ledger').hidden, true);
+  await ui.click('review');
+  assert.equal(ui.get('review-float-ledger').hidden, false);
+  assert.match(ui.get('review-float-summary').textContent, /新出现 1 段/u);
+  const report = await ui.download('download-review');
+  assert.match(report, /浮线变化与局部代价/u);
+  assert.match(report, /正面纬浮/u);
+  const projectText = await ui.download('download-project');
+  const reopened = createUI();
+  await reopened.open('float-ledger.json', projectText);
+  await reopened.click('review');
+  assert.equal(reopened.get('review-float-summary').textContent, ui.get('review-float-summary').textContent);
+  const currentRow = reopened.get('review-float-rows').children[0];
+  currentRow.lastElementChild.children[0].click();
+  await reopened.dispatch('canvas-scale', 'change');
+  assert.match(reopened.get('source-meta').textContent, /当前为已编辑稿/u);
+  await ui.click('undo-adoption');
+  assert.equal(ui.get('review-float-ledger').hidden, true);
+});
+
+test('float evidence shows bounded pages and filter changes do not replace the draft or hide total counts', async () => {
+  const ui = createUI();
+  const source = makeWif('Many floats', 64).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _picks, next) => header + Array.from({length: 64}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('many.wif', source);
+  ui.get('detail-row').value = '32';
+  await ui.dispatch('detail-locate', 'submit');
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-float-rows').children.length, 25);
+  assert.match(ui.get('candidate-float-summary').textContent, /分合有变 64 组/u);
+  await ui.click('candidate-float-more');
+  assert.equal(ui.get('candidate-float-rows').children.length, 50);
+  ui.get('candidate-float-filter').value = 'worsened';
+  await ui.dispatch('candidate-float-filter', 'change');
+  assert.equal(ui.get('candidate-float-rows').children.length, 0);
+  assert.match(ui.get('candidate-float-count').textContent, /0 \/ 0 组/u);
+  assert.match(ui.get('candidate-float-summary').textContent, /分合有变 64 组/u);
+  assert.equal(await ui.download('download-current'), source);
+});

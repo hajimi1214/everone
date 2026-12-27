@@ -1,5 +1,5 @@
 import {readFullProject} from './full-project.mjs';
-import {compareWholeDraft} from './whole-analysis.mjs';
+import {compareFloatChanges} from './float-changes.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
 function escapeHtml(text) {
@@ -35,6 +35,66 @@ function rangesText(ranges) {
 
 function penalty(analysis) {
   return analysis.violations.reduce((sum, span) => sum + span.length - analysis.limit, 0);
+}
+
+function floatLabel(entry) {
+  const warp = entry.axis === 'warp';
+  const front = warp ? entry.value === 1 : entry.value === 0;
+  return (front ? '正面' : '背面') + (warp ? '经浮' : '纬浮');
+}
+
+function floatCoordinates(spans) {
+  return spans.length ? spans.map(span => {
+    const range = (span.start + 1) + '–' + (span.start + span.length);
+    return (span.axis === 'warp'
+      ? '第 ' + (span.line + 1) + ' 根经线 · 第 ' + range + ' 梭'
+      : '第 ' + (span.line + 1) + ' 梭 · 第 ' + range + ' 根经线') + '（' + span.length + ' 格）';
+  }).join('；') : '无超 F 段';
+}
+
+function floatEvidence(entry, index) {
+  return '第 ' + (index + 1) + ' 组 · ' + floatLabel(entry) + '：原稿 ' + floatCoordinates(entry.before)
+    + ' → 当前 ' + floatCoordinates(entry.after) + '；组内罚分 '
+    + entry.beforePenalty + ' → ' + entry.afterPenalty + '。';
+}
+
+function renderFloatChanges(comparison) {
+  const {entries, counts, beforeCount, afterCount} = comparison.floatChanges;
+  const visible = entries.slice(0, 200);
+  const omitted = entries.length - visible.length;
+  const kinds = {resolved: '原段无超长后继', introduced: '新出现超长段', reshaped: '仍超长／形状变化'};
+  const increased = entries.filter(entry => entry.afterPenalty > entry.beforePenalty);
+  const introducedIndex = entries.findIndex(entry => entry.kind === 'introduced');
+  const increasedIndex = entries.findIndex(entry => entry.kind !== 'introduced' && entry.afterPenalty > entry.beforePenalty);
+  const penaltyIndex = increasedIndex >= 0 ? increasedIndex
+    : entries.findIndex(entry => entry.afterPenalty > entry.beforePenalty);
+  const evidence = [
+    introducedIndex >= 0 ? '<p><strong>新出现证据：</strong>' + floatEvidence(entries[introducedIndex], introducedIndex) + '</p>' : '',
+    penaltyIndex >= 0 ? '<p><strong>罚分上升证据：</strong>' + floatEvidence(entries[penaltyIndex], penaltyIndex) + '</p>' : '',
+  ].join('');
+  const tableRows = visible.map((entry, index) => '<tr data-float-change="' + entry.kind + '"'
+    + (entry.afterPenalty > entry.beforePenalty ? ' class="float-worse"' : '')
+    + '><th scope="row">' + (index + 1) + '</th><td>' + kinds[entry.kind] + '<br>' + floatLabel(entry)
+    + '</td><td>' + floatCoordinates(entry.before) + '</td><td>' + floatCoordinates(entry.after)
+    + '</td><td>' + entry.beforePenalty + ' → ' + entry.afterPenalty
+    + (entry.afterPenalty > entry.beforePenalty ? '（上升）' : '') + '</td><td>'
+    + entry.beforeLongest + ' → ' + entry.afterLongest + '</td></tr>').join('');
+  return [
+    '<h2>浮线变化与局部代价</h2>',
+    '<p>超 F 段：原稿 ' + beforeCount + ' 段 → 当前 ' + afterCount + ' 段。原段无超长后继 '
+      + counts.resolved + ' 组；新出现 ' + counts.introduced + ' 组；形状变化 ' + counts.reshaped
+      + ' 组；完全未变 ' + counts.unchanged + ' 组。上述分类均按组计数，不是段数。</p>',
+    '<p class="muted">仅将同方向、同线、同值且区间严格相交的前后超 F 段连成一组，仅端点相接不匹配。原段无超长后继（resolved）表示原超 F 段不再与当前超 F 段相交，短残段仍可存在；新出现（introduced）表示当前超 F 段不与原超 F 段相交；形状变化（reshaped）表示前后都有超 F 段，但发生分裂、合并或伸缩。完全未变组不列明细。这些分类不表示浮线全部修完。</p>',
+    '<p' + (counts.introduced || increased.length ? ' class="warning"' : '')
+      + '>需核对：新出现超长段 ' + counts.introduced + ' 组；组内罚分上升 ' + increased.length
+      + ' 组，两项可能重叠。全稿总罚分下降也不能排除局部变差。</p>',
+    evidence,
+    '<p class="muted">浮线坐标表按比较结果顺序显示前 ' + visible.length + ' 个变化组，共 ' + entries.length
+      + ' 组，省略 ' + omitted + ' 组。坐标从 1 起，起止均含尾；同组全部超 F 段分别列出。最长段与罚分仅统计组内超 F 段，无超 F 段记为 0，不代表没有短残段。下方累计动作与交点变化表不受 200 组限制。</p>',
+    '<div class="table-scroll" tabindex="0" role="region" aria-label="浮线变化坐标与罚分证据"><table class="float-changes">',
+    '<thead><tr><th scope="col">组号</th><th scope="col">变化／所在面与方向</th><th scope="col">原稿超 F 段坐标</th><th scope="col">当前超 F 段坐标</th><th scope="col">组内罚分</th><th scope="col">组内最长（格）</th></tr></thead>',
+    '<tbody>' + (tableRows || '<tr><td colspan="6">无超 F 段变化组；完全未变组不列坐标。</td></tr>') + '</tbody></table></div>',
+  ].join('');
 }
 
 function renderReview(review, name) {
@@ -86,12 +146,15 @@ thead { background: #edf2eb; }
 .changes th:nth-child(5) { width: 28%; }
 .changes th:nth-child(6) { width: 13%; }
 .range { white-space: normal; overflow-wrap: anywhere; }
+.float-changes { min-width: 46rem; }
+.float-worse { background: #fff3e8; }
 @media (max-width: 40rem) { body { padding: 1rem; } h1 { font-size: 1.5rem; } }
 @media print {
   body { max-width: none; padding: 0; font-size: 10pt; color: #000; }
   .muted { color: #000; font-size: 9pt; }
   .table-scroll { overflow: visible; }
   .changes { min-width: 0; font-size: 9pt; }
+  .float-changes { min-width: 0; font-size: 9pt; }
   th, td { padding: 1.5mm; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }
@@ -113,6 +176,7 @@ thead { background: #edf2eb; }
 <thead><tr><th scope="col">指标</th><th scope="col">原稿</th><th scope="col">已采用当前稿</th></tr></thead>
 <tbody>${metricRows}</tbody></table></div>
 <p>相对原稿累计修订 ${rows.length} 梭，其中动作集合变化 ${actionChanges} 梭、交点变化 ${comparison.changedRowCount} 梭；累计改格 ${comparison.changedCellCount} 格。</p>
+${renderFloatChanges(comparison)}
 <h2>累计动作与交点变化</h2>
 <p class="muted">梭号、动作编号和经线编号均从 1 起；经线范围包含首尾。仅列表排序改变不列入。动作改变但交点未变的行仍保留；空动作与无改格范围均写为“无”。</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="累计修订梭明细"><table class="changes">
@@ -137,7 +201,7 @@ export function createFullReview(project, name = '未命名织稿') {
   }
   if (typeof name !== 'string') throw new TypeError('织稿名称必须是文本。');
   const drawdown = model => ({columns: model.columns, rows: model.rows, cells: model.cells});
-  const comparison = compareWholeDraft(drawdown(before), drawdown(after), validated.limit, {includeChangedRows: true});
+  const comparison = compareFloatChanges(drawdown(before), drawdown(after), validated.limit, {includeChangedRows: true});
   const lifting = after.mode === 'liftplan';
   const beforeActions = lifting ? before.liftplan : before.treadling;
   const afterActions = lifting ? after.liftplan : after.treadling;
