@@ -22,6 +22,12 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+#placement { width: 100%; padding: .5rem; border: 1px solid var(--rule); border-radius: .2rem; background: var(--paper); color: var(--ink); font: inherit; margin: .4rem 0 1rem; }
+.availability { stroke: #448e7c; stroke-width: 1.1; stroke-linecap: round; opacity: .7; pointer-events: none; }
+.key-availability { background: #448e7c; width: 1.4rem; height: .2rem; }
+.intervals { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; font-size: .75rem; font-variant-numeric: tabular-nums; }
+.intervals li { padding: .2rem .5rem; border: 1px solid #448e7c; color: var(--teal); }
 .piece-heading select { max-width: 100%; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--rule); border-radius: .2rem; }
 .piece-heading label { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; font-size: .78rem; }
 .contour-editor { display: grid; gap: .5rem; margin: 1.4rem 0 0; padding: .8rem; border: 1px solid var(--rule); }

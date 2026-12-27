@@ -2,7 +2,7 @@ import {analyzeProject, SAMPLE} from './engine.mjs';
 import {makeSheet} from './sheet.mjs';
 
 const $ = id => document.getElementById(id);
-const fields = ['offset', 'clearance', 'divisions', 'count'];
+const fields = ['offset', 'clearance', 'divisions', 'count', 'minimumSpacing'];
 const names = ['A', 'B'];
 let solved = analyzeProject(SAMPLE);
 let revision = 0;
@@ -59,42 +59,74 @@ function draw(side) {
     board.append(svg('text', {class: 'alignment-label', x: horizontal - frame.normal[0] * 4,
       y: vertical - frame.normal[1] * 4, 'text-anchor': 'middle', 'dominant-baseline': 'central'}, ['X', 'Y'][index]));
   }
-  for (const site of solved.sites) {
+  if (solved.project.placement === 'continuous') {
+    for (const [start, end] of solved.intervals ?? []) {
+      const positions = [start, end].map(position => {
+        const distance = side && solved.project.reverse ? frame.length - position : position;
+        return frame.start.map((coordinate, axis) => coordinate + distance * frame.direction[axis] / frame.length + solved.project.offset * frame.normal[axis]);
+      });
+      const line = svg('line', {class: 'availability', x1: positions[0][0], y1: positions[0][1], x2: positions[1][0], y2: positions[1][1]});
+      line.append(svg('title', {}, '共同可用区间：距 X ' + mm(start) + ' 至 ' + mm(end)));
+      board.append(line);
+    }
+  }
+  for (const site of solved.project.placement === 'grid' ? solved.sites : []) {
     const {point: [cx, cy], reason, nearest, margin} = site.checks[side];
-    const choice = (solved.selected ?? []).indexOf(site.tick);
-    const mark = svg('circle', {cx, cy, r: choice >= 0 ? 1.15 : .55, class: choice >= 0 ? 'hole selected' : site.admissible ? 'hole' : 'hole reject'});
+    const mark = svg('circle', {cx, cy, r: .55, class: site.admissible ? 'hole' : 'hole reject'});
     mark.append(svg('title', {}, '格点 ' + site.tick + ' · ' + (reason === 'outside' ? '轮廓外' : reason === 'clearance'
       ? '距本片第 ' + (nearest + 1) + ' 边仅 ' + mm(margin) : site.admissible ? '两片均符合边距' : '另一片不符合')));
     board.append(mark);
-    if (choice >= 0) {
-      board.append(svg('text', {class: 'alignment-label', x: cx + frame.normal[0] * 3, y: cy + frame.normal[1] * 3,
-        'text-anchor': 'middle', 'dominant-baseline': 'central'}, choice + 1));
-    }
+  }
+  for (const [index, mark] of solved.marks.entries()) {
+    const [cx, cy] = mark.checks[side].point;
+    board.append(svg('circle', {cx, cy, r: 1.15, class: 'hole selected'}));
+    board.append(svg('text', {class: 'alignment-label', x: cx + frame.normal[0] * 3, y: cy + frame.normal[1] * 3,
+      'text-anchor': 'middle', 'dominant-baseline': 'central'}, index + 1));
   }
   $(side ? 'edge-b' : 'edge-a').textContent = '第 ' + (piece.edge + 1) + ' 边 · ' + mm(frame.length) + ' · X ↔ Y';
 }
 
 function render() {
-  const {status, project, commonCount, selected, maxGap, lengths} = solved;
+  const {status, project, commonCount, maxGap, lengths} = solved;
+  const continuous = project.placement === 'continuous';
   draw(0);
   draw(1);
   $('project-json').disabled = invalidDraft;
   $('plan-svg').disabled = invalidDraft || status !== 'ready';
   $('reverse-help').textContent = project.reverse ? 'A 边的起点，对应 B 边的终点。' : 'A 边的起点，对应 B 边的起点。';
+  $('divisions').disabled = continuous;
+  $('minimumSpacing').disabled = !continuous;
+  $('continuous-notes').hidden = !continuous;
+  $('grid-notes').hidden = continuous;
+  $('availability-key').hidden = !continuous;
+  $('intervals').replaceChildren();
+  for (const [start, end] of solved.intervals ?? []) {
+    const item = document.createElement('li');
+    item.textContent = mm(start) + ' — ' + mm(end);
+    $('intervals').append(item);
+  }
+  $('placement-detail').textContent = continuous ? '按线段的边距等值事件求区间，不是格点抽样。' : '在当前格点中先最小化最大间距，再最小化间距平方和。';
   $('positions').replaceChildren();
   if (status === 'mismatch') {
     $('result').textContent = '两条边长度不同（' + lengths.map(mm).join(' / ') + '）。改选边；不会拉伸轮廓。';
     return;
   }
   if (status === 'shortfall') {
-    $('result').textContent = '两片共同可用 ' + commonCount + ' 个格位，放不下 ' + project.count + ' 个中心。没有输出可打印模板。';
+    $('result').textContent = continuous ? '共同区间无法容纳 ' + project.count + ' 个、彼此至少相距 ' + mm(project.minimumSpacing) + ' 的中心。没有输出模板。'
+      : '两片共同可用 ' + commonCount + ' 个格位，放不下 ' + project.count + ' 个中心。没有输出可打印模板。';
     return;
   }
-  const unit = lengths[0] / project.divisions;
-  $('result').textContent = '最大无孔间距 ' + mm(maxGap * unit) + ' · ' + commonCount + ' 个共用格位 · ' + selected.length + ' 对中心';
-  selected.forEach((tick, index) => {
+  if (status === 'numerical-limit') {
+    $('result').textContent = '浮点区间重放未通过，未生成方案。尝试更宽的边距余量或使用格点模式。';
+    return;
+  }
+  const actualGap = continuous ? solved.gapBracket[1] : maxGap * lengths[0] / project.divisions;
+  $('result').textContent = '最大无孔间距 ' + mm(actualGap) + (continuous ? ' · 连续位置 · ' + solved.intervals.length + ' 段共同区间' : ' · ' + commonCount + ' 个共用格位') + ' · ' + solved.marks.length + ' 对中心';
+  if (continuous) $('placement-detail').textContent += ' 数值搜索括区 [' + solved.gapBracket.map(value => value.toFixed(7)).join(', ')
+    + '] mm。这是浮点定位，不是严格误差证书；未继续优化间距平方和。';
+  solved.marks.forEach((mark, index) => {
     const item = document.createElement('li');
-    item.textContent = '孔 ' + (index + 1) + '：距 X ' + mm(tick * unit);
+    item.textContent = '孔 ' + (index + 1) + '：距 X ' + mm(mark.position);
     $('positions').append(item);
   });
 }
@@ -102,13 +134,14 @@ function render() {
 function syncFields() {
   fields.forEach(id => { $(id).value = solved.project[id]; });
   $('reverse').checked = solved.project.reverse;
+  $('placement').value = solved.project.placement;
   solved.project.pieces.forEach((piece, side) => { $('points-' + names[side].toLowerCase()).value = piece.points.map(point => point.join(', ')).join('\n'); });
 }
 
 function readFields() {
   revision += 1;
   try {
-    solved = analyzeProject({...solved.project, reverse: $('reverse').checked,
+    solved = analyzeProject({...solved.project, reverse: $('reverse').checked, placement: $('placement').value,
       ...Object.fromEntries(fields.map(id => [id, $(id).valueAsNumber]))});
     invalidDraft = false;
     $('status').textContent = '已按当前参数重算。';
@@ -135,6 +168,7 @@ function download(filename, type, content) {
 fields.forEach(id => $(id).addEventListener('input', readFields));
 ['edge-select-a', 'edge-select-b'].forEach((id, side) => $(id).addEventListener('change', event => selectEdge(side, Number(event.target.value), false)));
 $('reverse').addEventListener('change', readFields);
+$('placement').addEventListener('change', readFields);
 $('sample').addEventListener('click', () => {
   revision += 1;
   solved = analyzeProject(SAMPLE);

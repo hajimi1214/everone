@@ -88,6 +88,30 @@ test('detaches validated geometry from caller edits', () => {
   assert.equal(SAMPLE.pieces[0].points[0][0], 0);
 });
 
+test('upgrades original grid projects without silently dropping continuous-mode decisions', () => {
+  const {placement, minimumSpacing, ...legacyFields} = structuredClone(SAMPLE);
+  const upgraded = validateProject({...legacyFields, version: 1});
+  assert.equal(upgraded.version, 2);
+  assert.equal(upgraded.placement, 'grid');
+  assert.deepEqual(analyzeProject(upgraded).selected, analyzeProject(SAMPLE).selected);
+  assert.throws(() => validateProject({...legacyFields, version: 1, placement: 'continuous'}), /版本 2/);
+  const continuous = {...SAMPLE, placement: 'continuous', minimumSpacing: 4.5};
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(continuous))), continuous);
+  assert.equal(placement, 'grid');
+  assert.equal(minimumSpacing, 3);
+});
+
+test('continuous SVG exports actual computed paired points, not nearby grid points', () => {
+  const project = {...SAMPLE, placement: 'continuous'};
+  const result = analyzeProject(project);
+  const output = makeSheet(project);
+  assert.equal((output.match(/data-distance-mm=/g) ?? []).length, project.count * 2);
+  for (const mark of result.marks) {
+    assert.ok(output.includes('data-distance-mm="' + Number(mark.position.toFixed(9)) + '"'));
+  }
+  assert.match(output, /Placement: continuous/);
+});
+
 test('beats the center-first greedy rule on the smallest useful paired-square witness', () => {
   const square = [[0, 0], [6, 0], [6, 6], [0, 6]];
   const result = analyzeProject({

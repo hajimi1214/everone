@@ -1,6 +1,6 @@
 import {analyzeProject} from './engine.mjs';
 
-const rounded = value => String(Number(value.toFixed(5)));
+const rounded = value => String(Number(value.toFixed(9)));
 const pointText = point => point.map(rounded).join(',');
 
 export function makeSheet(project) {
@@ -28,9 +28,9 @@ export function makeSheet(project) {
       const position = [x - 3 * normal[0], y - 3 * normal[1]];
       return '<text x="' + rounded(position[0]) + '" y="' + rounded(position[1]) + '" text-anchor="middle">' + ['X', 'Y'][index] + '</text>';
     }).join('');
-    const marks = solved.selected.map((tick, index) => {
-      const [x, y] = solved.sites[tick - 1].checks[side].point;
-      return '<g data-tick="' + tick + '" transform="translate(' + rounded(x) + ' ' + rounded(y) + ')">'
+    const marks = solved.marks.map((mark, index) => {
+      const [x, y] = mark.checks[side].point;
+      return '<g data-distance-mm="' + rounded(mark.position) + '" transform="translate(' + rounded(x) + ' ' + rounded(y) + ')">'
         + '<path d="M -0.65 0 H .65 M 0 -.65 V .65" stroke="#000" stroke-width="0.16"/>'
         + '<text x="' + rounded(2.5 * normal[0]) + '" y="' + rounded(2.5 * normal[1])
         + '" text-anchor="middle" dominant-baseline="central" font-size="1.7">' + (index + 1) + '</text></g>';
@@ -42,7 +42,7 @@ export function makeSheet(project) {
       + ends + marks + '</g>';
   }).join('');
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + totalWidth + 'mm" height="' + totalHeight + 'mm" viewBox="0 0 ' + totalWidth + ' ' + totalHeight + '">'
-    + '<title>Matchseam alignment template</title><desc>Marks are centers only, not cut paths. Verify printed scale.</desc>'
+    + '<title>Matchseam alignment template</title><desc>Placement: ' + solved.project.placement + '. Marks are centers only, not cut paths. Coordinates rounded to 0.000000001 mm, not a physical precision claim; verify printed scale.</desc>'
     + '<g font-family="sans-serif" font-size="2.6" fill="#000">'
     + '<text x="12" y="10" font-size="4">MATCHSEAM / ' + solved.project.count + ' paired centers</text>'
     + '<text x="12" y="16">Print at 100%. Verify scale. Guide only, not a cut file.</text>'

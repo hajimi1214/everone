@@ -431,7 +431,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
   ]);
   for (const asset of ['recast/index.html', 'recast/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   assert.deepEqual(manifestFiles.filter(asset => asset.startsWith('matchseam/')).sort(), [
-    'matchseam/app.mjs', 'matchseam/engine.mjs', 'matchseam/index.html', 'matchseam/sheet.mjs', 'matchseam/styles.css'
+    'matchseam/app.mjs', 'matchseam/continuous.mjs', 'matchseam/engine.mjs', 'matchseam/index.html', 'matchseam/sheet.mjs', 'matchseam/styles.css'
   ]);
   for (const asset of ['matchseam/index.html', 'matchseam/styles.css']) manifestFiles.splice(manifestFiles.indexOf(asset), 1);
   for (const asset of ['mapmargin/data.json', 'mapmargin/index.html', 'mapmargin/source.json', 'mapmargin/styles.css']) {

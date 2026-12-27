@@ -27,7 +27,7 @@
         </div>
         <div class="intro-note">
           <span class="note-index" aria-hidden="true">A ↔ B</span>
-          <p>给两片纸选一对等长边。在各自轮廓都留足边距后，为它们安排同一组孔中心，让最大的无孔间距尽量小。</p>
+          <p>给两片纸选一对等长边。在各自轮廓都留足边距后，为它们安排同一组孔中心。可以在格位里挑，也可以沿整段连续空间寻找。</p>
           <p class="fine-print">选边 → 对齐方向 → 留出边距 → 带走中心标记</p>
         </div>
       </section>
@@ -71,6 +71,7 @@
             <span><i class="key-site" aria-hidden="true"></i>共同可用格位</span>
             <span><i class="key-selected" aria-hidden="true"></i>选定孔中心</span>
             <span><i class="key-reject" aria-hidden="true"></i>任一片不通过</span>
+            <span id="availability-key" hidden><i class="key-availability" aria-hidden="true"></i>整段共同可用位置</span>
           </div>
           <p class="scale-note">屏幕上的两片纸分别缩放显示，不用屏幕大小比较尺寸。配对时，沿缝边将 X 对 X、Y 对 Y。</p>
         </section>
@@ -82,6 +83,8 @@
           </div>
           <fieldset>
             <legend>方向与边距</legend>
+            <label for="placement">寻找位置的方法</label>
+            <select id="placement"><option value="grid" selected>有限格点 · 格点内全局解</option><option value="continuous">连续位置 · 区间求解</option></select>
             <label class="check-field" for="reverse">
               <input id="reverse" type="checkbox" checked aria-describedby="reverse-help" />
               <span>第二片反向对应<span class="field-help" id="reverse-help">A 边的起点，对应 B 边的终点。</span></span>
@@ -112,6 +115,11 @@
                 <input id="count" type="number" value="5" min="1" max="30" step="1" inputmode="numeric" aria-describedby="count-help" />
                 <p id="count-help" class="field-help">两片使用同一组孔中心编号。</p>
               </div>
+              <div class="field">
+                <label for="minimumSpacing">连续模式：最小孔心间距 <span>mm</span></label>
+                <input id="minimumSpacing" type="number" min="0.1" max="100" step="0.1" value="3" disabled aria-describedby="spacing-help" />
+                <p id="spacing-help" class="field-help">只限制相邻孔心，不限制缝边端点；不是孔径、线距或材料强度。</p>
+              </div>
             </div>
           </fieldset>
           <button id="sample" class="sample-button" type="button"><span aria-hidden="true">↺</span> 还原错位凹口示例</button>
@@ -126,7 +134,11 @@
           <p id="status" class="status" role="status" aria-live="polite" aria-atomic="true">正在摊开纸样，计算只在本机进行。</p>
           <div id="result" class="result" role="region" aria-labelledby="result-title" aria-live="polite" aria-atomic="true">等待计算共同格位。</div>
           <ol id="positions" class="positions" aria-label="各孔中心距共同起点 X 的沿边距离"></ol>
-          <p class="objective-note">最大间距包含缝边两端到最近孔中心的沿边间隔。最优仅限本次等分格位、孔数与边距条件；不是连续位置的最优解。</p>
+          <p class="objective-note">最大间距包含缝边两端到最近孔中心的沿边间隔。</p>
+          <p id="grid-notes" class="objective-note">格点最优仅限本次等分格位、孔数与边距条件；此模式不施加最小孔心间距，不代表连续位置最优。</p>
+          <p id="continuous-notes" class="objective-note" hidden>连续模式解析计算边距事件，再用区间可达集寻找最小最大间距；二分停止尺度 0.000001 mm，不是加密格点。双精度几何与 SVG 坐标舍入不是严格认证，也不表示实际打印或装配精度。</p>
+          <p id="placement-detail" class="objective-note"></p>
+          <ul id="intervals" class="intervals" aria-label="沿缝共同可用区间，单位毫米"></ul>
         </section>
 
         <section class="handoff-sheet" aria-labelledby="handoff-title">
@@ -150,7 +162,7 @@
             <summary>工程结构与保存范围</summary>
             <p>保存两片轮廓、所选边、对应方向、内退距离、最小边距、等分数和孔数。重新打开时按这些输入重算，不采用文件里的旧答案。</p>
             <dl id="project-schema" class="schema">
-              <div><dt>格式</dt><dd><code>everone-matchseam</code> · v1</dd></div>
+              <div><dt>格式</dt><dd><code>everone-matchseam</code> · v2，旧 v1 按格点模式打开</dd></div>
               <div><dt>轮廓</dt><dd>两片简单多边形，各 3–20 个顶点；整数坐标为 0–190 mm。</dd></div>
               <div><dt>选边</dt><dd>每片一个从 0 开始的边序号；配对边须等长。</dd></div>
             </dl>
