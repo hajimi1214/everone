@@ -69,7 +69,7 @@ export function isSolved(level, state) {
 }
 
 export function step(level, state, actor, direction) {
-  if (![0, 1].includes(actor) || isSolved(level, state)) return null;
+  if (![0, 1].includes(actor)) return null;
   const edge = graphFor(level)[state.positions[actor]].find((candidate) => candidate.direction === direction);
   if (!edge || edge.to === state.positions[1 - actor]
     || (state.floors[edge.to] !== 0 && state.floors[edge.to] !== actor + 1)) return null;

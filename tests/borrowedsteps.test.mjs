@@ -66,6 +66,21 @@ test('an illegal overlapping move changes no state', () => {
   assert.deepEqual(state, frozen);
 });
 
+test('arrival does not lock either traveler or the finite garden', () => {
+  const level = LEVELS.find(({ id }) => id === 'one-mark');
+  const answer = solve(level);
+  let state = createState(level);
+  for (const move of answer.moves) state = step(level, state, move.actor, move.direction);
+  assert.equal(isSolved(level, state), true);
+  const nextMove = [0, 1].flatMap((actor) => legalMoves(level, state, actor).map((move) => ({ ...move, actor })))[0];
+  assert.ok(nextMove, 'the solved garden still has ordinary legal moves');
+  const afterArrival = step(level, state, nextMove.actor, nextMove.direction);
+  assert.ok(afterArrival);
+  assert.equal(isSolved(level, afterArrival), false);
+  const replay = makeReplay(level, [...answer.moves, { actor: nextMove.actor, direction: nextMove.direction }]);
+  assert.equal(validateReplay(replay).states.length, answer.moves.length + 2);
+});
+
 test('replays are fully re-derived and reject impossible or malformed histories', () => {
   const level = LEVELS.find(({ id }) => id === 'one-mark');
   const solution = solve(level);
