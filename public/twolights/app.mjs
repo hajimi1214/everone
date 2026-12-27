@@ -1,5 +1,6 @@
 import manifest from './data.json' with { type: 'json' };
 import { evaluatePair } from './spectra.mjs';
+import { createSpectralPassport, renderPassportSvg } from './passport.mjs';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('preview');
@@ -14,7 +15,8 @@ let model = null;
 let solution = null;
 let requestId = 0;
 let busy = true;
-let drawing = false;
+let stroke = null;
+let focusedCell = 0;
 let dirty = false;
 
 function setStatus(message, error = false) {
@@ -81,7 +83,7 @@ function renderMetrics() {
     : d65.maxResidual;
   const gap = solution.optimization.gap;
   byId('contrast').textContent = fmt(Math.abs(solution.underA.yDifference), 5);
-  byId('match-residual').textContent = fmt(matchingResidual, 2) + ' ×10⁻⁸';
+  byId('match-residual').textContent = matchingResidual.toExponential(2);
   byId('dual-gap').textContent = gap.toExponential(2);
   byId('numeric-evidence').textContent = JSON.stringify({ options: solution.options, d65: d65, underA: solution.underA, optimization: solution.optimization }, null, 2);
 }
@@ -92,15 +94,81 @@ function renderSources() {
 
 function renderPattern() {
   const target = byId('pattern');
-  target.innerHTML = tiles.map((on, index) => `<button type="button" class="${on ? 'on' : ''}" data-index="${index}" aria-label="第 ${Math.floor(index / tileCount) + 1} 行第 ${index % tileCount + 1} 列，${on ? '谱 B' : '谱 A'}" aria-pressed="${on}"></button>`).join('');
+  target.innerHTML = tiles.map((on, index) => `<button type="button" class="${on ? 'on' : ''}" data-index="${index}" tabindex="${index === focusedCell ? 0 : -1}" aria-label="第 ${Math.floor(index / tileCount) + 1} 行第 ${index % tileCount + 1} 列，${on ? '谱 B' : '谱 A'}" aria-pressed="${on}"></button>`).join('');
 }
 
-function setTile(index, value) {
+function setTile(index, value, redraw = true) {
   if (index < 0 || index >= tiles.length) return;
   tiles[index] = value;
   const button = byId('pattern').querySelector(`[data-index="${index}"]`);
   if (button) { button.classList.toggle('on', value); button.setAttribute('aria-pressed', String(value)); button.setAttribute('aria-label', `第 ${Math.floor(index / tileCount) + 1} 行第 ${index % tileCount + 1} 列，${value ? '谱 B' : '谱 A'}`); }
+  if (redraw) drawPreview();
+}
+
+function focusCell(index) {
+  const grid = byId('pattern');
+  grid.querySelector(`[data-index="${focusedCell}"]`).tabIndex = -1;
+  focusedCell = index;
+  const button = grid.querySelector(`[data-index="${index}"]`);
+  button.tabIndex = 0;
+  button.focus({ preventScroll: true });
+}
+
+function paintTo(index) {
+  const previous = stroke.previous ?? index;
+  const startRow = Math.floor(previous / tileCount);
+  const startColumn = previous % tileCount;
+  const rowDifference = Math.floor(index / tileCount) - startRow;
+  const columnDifference = index % tileCount - startColumn;
+  const steps = Math.max(1, Math.abs(rowDifference), Math.abs(columnDifference));
+  for (let step = 0; step <= steps; step += 1) {
+    const row = startRow + Math.round(rowDifference * step / steps);
+    const column = startColumn + Math.round(columnDifference * step / steps);
+    setTile(row * tileCount + column, stroke.value, false);
+  }
+  stroke.previous = index;
   drawPreview();
+}
+
+function initializeDrawing() {
+  const grid = byId('pattern');
+  grid.addEventListener('pointerdown', event => {
+    const button = event.target.closest('button[data-index]');
+    if (!button || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    const index = Number(button.dataset.index);
+    focusCell(index);
+    stroke = { pointerId: event.pointerId, value: !tiles[index], previous: null };
+    grid.setPointerCapture(event.pointerId);
+    paintTo(index);
+  });
+  grid.addEventListener('pointermove', event => {
+    if (!stroke || stroke.pointerId !== event.pointerId) return;
+    const button = document.elementFromPoint(event.clientX, event.clientY)?.closest('button[data-index]');
+    if (button && grid.contains(button)) paintTo(Number(button.dataset.index));
+    else stroke.previous = null;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) grid.addEventListener(type, event => {
+    if (stroke?.pointerId === event.pointerId) stroke = null;
+  });
+  grid.addEventListener('click', event => {
+    const button = event.target.closest('button[data-index]');
+    if (!button || event.detail !== 0) return;
+    const index = Number(button.dataset.index);
+    focusCell(index);
+    setTile(index, !tiles[index]);
+  });
+  grid.addEventListener('keydown', event => {
+    const button = event.target.closest('button[data-index]');
+    if (!button) return;
+    const index = Number(button.dataset.index);
+    const row = Math.floor(index / tileCount);
+    const column = index % tileCount;
+    const destination = { ArrowRight: row * tileCount + Math.min(15, column + 1), ArrowLeft: row * tileCount + Math.max(0, column - 1), ArrowDown: Math.min(15, row + 1) * tileCount + column, ArrowUp: Math.max(0, row - 1) * tileCount + column, Home: 0, End: tiles.length - 1 }[event.key];
+    if (destination === undefined) return;
+    event.preventDefault();
+    focusCell(destination);
+  });
 }
 
 function resetPattern() { defaultPattern.forEach((value, index) => { tiles[index] = value; }); renderPattern(); drawPreview(); }
@@ -113,16 +181,12 @@ function download(contents, type, name) {
 }
 
 function witness() {
-  return { schemaVersion: 1, work: 'Two Lights / 异照', source: structuredClone(manifest.sources), grid: structuredClone(manifest.grid), pattern: { rows: tileCount, columns: tileCount, bCells: tiles.flatMap((value, index) => value ? [index] : []) }, solution: structuredClone(solution), boundary: '这是 380–780 nm、5 nm 离散格点上的条件数学见证。反射谱是计算值，不是实测材料；匹配 XYZ 不保证实际视觉、显示器、印刷或灯下复现。A 光源下优化的是亮度 Y 差，不是最大感知色差。' };
+  return createSpectralPassport(manifest, model, solution, tiles);
 }
 
 function exportSvg() {
   if (!solution || dirty) return;
-  const pair = evaluatePair(model, solution, 0);
-  const cells = tiles.map((on, index) => `<rect x="${index % tileCount}" y="${Math.floor(index / tileCount)}" width="1" height="1" fill="${on ? colorBlock(pair.b.rgb) : colorBlock(pair.a.rgb)}"/>`).join('');
-  const curves = [solution.reflectanceA, solution.reflectanceB].map((values, curveIndex) => `<polyline fill="none" stroke="${curveIndex ? '#94bce9' : '#f0b887'}" stroke-width=".012" points="${values.map((value, index) => `${index / 80},${1 - value}`).join(' ')}"/>`).join('');
-  const metadata = htmlEscape(JSON.stringify(witness()));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740"><title>异照 / Two Lights — 条件谱对见证</title><metadata>${metadata}</metadata><rect width="1200" height="740" fill="#171c29"/><g transform="translate(40 40) scale(420)">${cells}</g><g transform="translate(520 80) scale(600 250)">${curves}</g><text x="520" y="370" fill="#f0b887" font-family="sans-serif" font-size="19">D65：同一 XYZ · A：亮度分离 ${Math.abs(solution.underA.yDifference).toFixed(5)}</text><text x="520" y="405" fill="#a3aabd" font-family="sans-serif" font-size="13">380–780 nm · 5 nm 格点 · 来源指纹与完整数值见 SVG metadata</text><text x="40" y="540" fill="#eeece2" font-family="sans-serif" font-size="24">一张图，来自两条不同的反射谱。</text><text x="40" y="580" fill="#a3aabd" font-family="sans-serif" font-size="14">这不是实测油墨、颜料、显示器或真实光源下的复现承诺。</text></svg>`;
+  const svg = renderPassportSvg(witness());
   download(svg, 'image/svg+xml', 'twolights-two-spectra.svg');
 }
 
@@ -138,10 +202,7 @@ function initialize() {
   renderSources();
   tiles.forEach((_, index) => { tiles[index] = defaultPattern[index]; });
   renderPattern();
-  byId('pattern').addEventListener('pointerdown', event => { const button = event.target.closest('button[data-index]'); if (!button) return; drawing = true; setTile(Number(button.dataset.index), !tiles[Number(button.dataset.index)]); button.setPointerCapture?.(event.pointerId); });
-  byId('pattern').addEventListener('pointerover', event => { if (!drawing) return; const button = event.target.closest('button[data-index]'); if (button) setTile(Number(button.dataset.index), true); });
-  window.addEventListener('pointerup', () => { drawing = false; });
-  byId('pattern').addEventListener('keydown', event => { const button = event.target.closest('button[data-index]'); if (!button) return; const index = Number(button.dataset.index); if (event.key === ' ') { event.preventDefault(); setTile(index, !tiles[index]); } else if (event.key === 'ArrowRight') { event.preventDefault(); byId('pattern').querySelector(`[data-index="${Math.min(tiles.length - 1, index + 1)}"]`).focus(); } else if (event.key === 'ArrowLeft') { event.preventDefault(); byId('pattern').querySelector(`[data-index="${Math.max(0, index - 1)}"]`).focus(); } else if (event.key === 'ArrowDown') { event.preventDefault(); byId('pattern').querySelector(`[data-index="${Math.min(tiles.length - 1, index + tileCount)}"]`).focus(); } else if (event.key === 'ArrowUp') { event.preventDefault(); byId('pattern').querySelector(`[data-index="${Math.max(0, index - tileCount)}"]`).focus(); } });
+  initializeDrawing();
   byId('light').addEventListener('input', drawPreview);
   byId('show-d65').addEventListener('click', () => { byId('light').value = '0'; drawPreview(); });
   byId('show-a').addEventListener('click', () => { byId('light').value = '100'; drawPreview(); });
@@ -157,7 +218,7 @@ function initialize() {
     if (message.requestId !== requestId) return;
     if (message.type === 'ready') { model = message.model; setStatus(`CIE 字节、权利元数据与 81 个 5 nm 格点已核对 · CC BY-SA 4.0 数据已就绪`); setBusy(false); byId('instrument').hidden = false; byId('spectrum-form').requestSubmit(); }
     if (message.type === 'result') { solution = message.solution; dirty = false; setBusy(false); renderMetrics(); drawPreview(); drawSpectra(); byId('solve-state').textContent = `已得一组条件谱对 · ${solution.optimization.iterations} 次内点迭代 · 原/对偶间隙 ${solution.optimization.gap.toExponential(2)}`; }
-    if (message.type === 'error') { setBusy(false); dirty = true; byId('solve-state').textContent = message.message; byId('solve-state').style.color = '#f0a383'; }
+    if (message.type === 'error') { dirty = true; setBusy(false); if (!model) setStatus(message.message, true); byId('solve-state').textContent = message.message; byId('solve-state').style.color = '#f0a383'; }
   });
   worker.postMessage({ type: 'init', requestId: ++requestId });
 }

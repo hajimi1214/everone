@@ -1,4 +1,4 @@
-const VERSION = '9e9f756fc110';
+const VERSION = '7cbbcb88fea5';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -108,6 +108,7 @@ const ASSETS = [
   './twolights/data/CIE_xyz_1931_2deg.csv_metadata.json',
   './twolights/index.html',
   './twolights/optimizer.mjs',
+  './twolights/passport.mjs',
   './twolights/spectra.mjs',
   './twolights/styles.css',
   './twolights/worker.mjs',
@@ -381,7 +382,8 @@ const VERSIONED_ASSET_URLS = new Map([
   ['./hotspotledger/app.mjs?v=6f18998', './hotspotledger/app.mjs'],
   ['./hotspotledger/worker.mjs?v=6f18998', './hotspotledger/worker.mjs'],
   ['./mapmargin/app.mjs?v=abf2bfd', './mapmargin/app.mjs'],
-  ['./mapmargin/worker.mjs?v=abf2bfd', './mapmargin/worker.mjs']
+  ['./mapmargin/worker.mjs?v=abf2bfd', './mapmargin/worker.mjs'],
+  ['./twolights/app.mjs?v=passport2', './twolights/app.mjs']
 ].map(([versioned, canonical]) => [new URL(versioned, SCOPE).href, new URL(canonical, SCOPE).href]));
 const INDEX_URL = new URL('./index.html', SCOPE);
 const FILES = ASSETS.filter((asset) => asset !== './').map((asset) => asset.slice(2)).sort();

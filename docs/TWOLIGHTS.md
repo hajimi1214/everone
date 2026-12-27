@@ -13,3 +13,7 @@
 - CIE 标准光源 A（1 nm），DOI [`10.25039/CIE.DS.8jsxjrsn`](https://doi.org/10.25039/CIE.DS.8jsxjrsn)。
 
 程序代码使用本项目 MIT 许可；抽取后的矩阵和计算反射谱属于数据派生物，沿用 CC BY-SA 4.0。W3C [CSS Color 4 sRGB color space](https://www.w3.org/TR/css-color-4/#the-srgb-color-space) 是显示变换的规范参照。Colour 等近邻工具代表成熟的色度学实现；本页不把这一有限实验声明为新算法。
+
+页面把 16×16 网格导出为 schema v2 `public/twolights/passport.mjs` 生成的自足 JSON：包括三组 3×81 归一化矩阵、波长、积分权重、谱解、图案、边界以及 CIE 来源、DOI 和许可声明。接收者不必再取原 CSV 才能复算两端数值。独立 SVG 分别重算 D65 与 A 两端的 256 格图案，在 1200×1160 画布上给出两条反射谱曲线、结果和许可来源；裁切后的 sRGB 图仍只是屏幕预览。
+
+网格以单一 Tab 停靠点支持方向键/Home/End 导航、Enter/空格切换及按下拖动时连续跨格补笔；一次笔画固定为填充或擦除，避免路径中混合状态。下载只对应当前已求解谱对；修改约束后会禁用导出，直到重新求解完成。匹配残差直接以科学计数法显示，避免把浮点误差伪装成零。

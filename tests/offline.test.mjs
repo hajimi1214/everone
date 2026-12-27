@@ -369,7 +369,7 @@ test('shell manifest covers all production modules, imports, worker, HTML and CS
     'twolights/data/CIE_std_illum_A_1nm.csv', 'twolights/data/CIE_std_illum_A_1nm.csv_metadata_v2.json',
     'twolights/data/CIE_std_illum_D65.csv', 'twolights/data/CIE_std_illum_D65.csv_metadata_v2.json',
     'twolights/data/CIE_xyz_1931_2deg.csv', 'twolights/data/CIE_xyz_1931_2deg.csv_metadata.json',
-    'twolights/index.html', 'twolights/optimizer.mjs', 'twolights/spectra.mjs', 'twolights/styles.css', 'twolights/worker.mjs'
+    'twolights/index.html', 'twolights/optimizer.mjs', 'twolights/passport.mjs', 'twolights/spectra.mjs', 'twolights/styles.css', 'twolights/worker.mjs'
   ]);
   for (const asset of ['twolights/data.json', 'twolights/index.html', 'twolights/styles.css',
     'twolights/data/CIE_std_illum_A_1nm.csv', 'twolights/data/CIE_std_illum_A_1nm.csv_metadata_v2.json',
