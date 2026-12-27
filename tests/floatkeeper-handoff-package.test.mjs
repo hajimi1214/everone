@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import test from 'node:test';
+import {createHandoffPackage} from '../public/floatkeeper/handoff-package.mjs';
+
+const currentWif = '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n';
+const sheetHtml = '<!doctype html>\n<html lang="zh-CN"><meta charset="utf-8"><title>逐梭单</title>\n<p>✓ — 🧵 e\u0301</p></html>\n';
+const options = {currentWif, sheetHtml, risingShed: true};
+
+function independentCrc32(bytes) {
+  let checksum = 0xffffffff;
+  for (const byte of bytes) {
+    checksum ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      checksum = (checksum & 1) ? 0xedb88320 ^ (checksum >>> 1) : checksum >>> 1;
+    }
+  }
+  return (~checksum) >>> 0;
+}
+
+function parseArchive(archive) {
+  assert.ok(archive instanceof Uint8Array);
+  const bytes = Buffer.from(archive);
+  const endOffset = bytes.length - 22;
+  assert.equal(bytes.readUInt32LE(endOffset), 0x06054b50);
+  assert.equal(bytes.readUInt16LE(endOffset + 4), 0);
+  assert.equal(bytes.readUInt16LE(endOffset + 6), 0);
+  assert.equal(bytes.readUInt16LE(endOffset + 20), 0);
+  const count = bytes.readUInt16LE(endOffset + 10);
+  assert.equal(count, 3);
+  assert.equal(bytes.readUInt16LE(endOffset + 8), count);
+  const centralSize = bytes.readUInt32LE(endOffset + 12);
+  const centralStart = bytes.readUInt32LE(endOffset + 16);
+  assert.equal(centralStart + centralSize, endOffset);
+  const files = new Map();
+  let centralOffset = centralStart;
+  let nextLocalOffset = 0;
+  for (let index = 0; index < count; index += 1) {
+    assert.equal(bytes.readUInt32LE(centralOffset), 0x02014b50);
+    assert.equal(bytes.readUInt16LE(centralOffset + 4), 20);
+    assert.equal(bytes.readUInt16LE(centralOffset + 6), 20);
+    assert.equal(bytes.readUInt16LE(centralOffset + 8), 0x0800);
+    assert.equal(bytes.readUInt16LE(centralOffset + 10), 0);
+    assert.equal(bytes.readUInt16LE(centralOffset + 12), 0);
+    assert.equal(bytes.readUInt16LE(centralOffset + 14), 0x0021);
+    const checksum = bytes.readUInt32LE(centralOffset + 16);
+    const size = bytes.readUInt32LE(centralOffset + 24);
+    assert.equal(bytes.readUInt32LE(centralOffset + 20), size);
+    const nameLength = bytes.readUInt16LE(centralOffset + 28);
+    assert.equal(bytes.readUInt16LE(centralOffset + 30), 0);
+    assert.equal(bytes.readUInt16LE(centralOffset + 32), 0);
+    assert.equal(bytes.readUInt16LE(centralOffset + 34), 0);
+    assert.equal(bytes.readUInt16LE(centralOffset + 36), 0);
+    assert.equal(bytes.readUInt32LE(centralOffset + 38), 0);
+    const localOffset = bytes.readUInt32LE(centralOffset + 42);
+    assert.equal(localOffset, nextLocalOffset);
+    const nameBytes = bytes.subarray(centralOffset + 46, centralOffset + 46 + nameLength);
+    assert.equal(nameBytes.length, nameLength);
+    const name = new TextDecoder('utf-8', {fatal: true}).decode(nameBytes);
+    assert.equal(files.has(name), false);
+    assert.equal(bytes.readUInt32LE(localOffset), 0x04034b50);
+    assert.equal(bytes.readUInt16LE(localOffset + 4), bytes.readUInt16LE(centralOffset + 6));
+    assert.equal(bytes.readUInt16LE(localOffset + 6), 0x0800);
+    assert.equal(bytes.readUInt16LE(localOffset + 8), 0);
+    assert.equal(bytes.readUInt16LE(localOffset + 10), 0);
+    assert.equal(bytes.readUInt16LE(localOffset + 12), 0x0021);
+    assert.equal(bytes.readUInt32LE(localOffset + 14), checksum);
+    assert.equal(bytes.readUInt32LE(localOffset + 18), size);
+    assert.equal(bytes.readUInt32LE(localOffset + 22), size);
+    assert.equal(bytes.readUInt16LE(localOffset + 26), nameLength);
+    assert.equal(bytes.readUInt16LE(localOffset + 28), 0);
+    const dataStart = localOffset + 30 + nameLength;
+    assert.deepEqual(bytes.subarray(localOffset + 30, dataStart), nameBytes);
+    assert.ok(dataStart + size <= centralStart);
+    const data = bytes.subarray(dataStart, dataStart + size);
+    assert.equal(data.length, size);
+    assert.equal(independentCrc32(data), checksum);
+    files.set(name, {data, checksum});
+    nextLocalOffset = dataStart + size;
+    centralOffset += 46 + nameLength;
+  }
+  assert.equal(nextLocalOffset, centralStart);
+  assert.equal(centralOffset, endOffset);
+  assert.deepEqual([...files.keys()], ['current.wif', 'pick-sheet.html', 'manifest.json']);
+  return files;
+}
+
+function readManifest(files) {
+  return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(files.get('manifest.json').data));
+}
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+test('stores exactly three UTF-8 entries with complete ZIP headers, offsets and independent CRC32 checks', async () => {
+  const archive = await createHandoffPackage(options);
+  const files = parseArchive(archive);
+  assert.deepEqual(files.get('current.wif').data, Buffer.from(currentWif, 'utf8'));
+  assert.deepEqual(files.get('pick-sheet.html').data, Buffer.from(sheetHtml, 'utf8'));
+  const manifest = readManifest(files);
+  assert.deepEqual(manifest, {
+    format: 'everone-floatkeeper-handoff', version: 1,
+    files: {
+      'current.wif': {sha256: sha256(Buffer.from(currentWif, 'utf8'))},
+      'pick-sheet.html': {sha256: sha256(Buffer.from(sheetHtml, 'utf8'))}
+    },
+    shaftOrder: null, risingShed: true,
+    semantics: {
+      shaftOrder: 'user-declared WIF shaft IDs from weaver side to back beam; null means undeclared',
+      risingShed: 'true: listed shafts rise; false: listed shafts sink'
+    }
+  });
+  for (const [name, metadata] of Object.entries(manifest.files)) {
+    assert.match(metadata.sha256, /^[0-9a-f]{64}$/u);
+    assert.equal(metadata.sha256, sha256(files.get(name).data));
+  }
+  assert.deepEqual(await createHandoffPackage(options), archive);
+});
+
+test('retains a detached user-declared permutation and sinking-shed semantics', async () => {
+  const shaftOrder = [3, 1, 2];
+  const pending = createHandoffPackage({...options, shaftOrder, risingShed: false});
+  assert.deepEqual(shaftOrder, [3, 1, 2]);
+  shaftOrder.reverse();
+  const files = parseArchive(await pending);
+  const manifest = readManifest(files);
+  assert.deepEqual(manifest.shaftOrder, [3, 1, 2]);
+  assert.equal(manifest.risingShed, false);
+  assert.match(manifest.semantics.shaftOrder, /user-declared.*weaver side to back beam/u);
+  assert.match(manifest.semantics.risingShed, /false: listed shafts sink/u);
+  assert.deepEqual(files.get('current.wif').data, Buffer.from(currentWif));
+  assert.deepEqual(files.get('pick-sheet.html').data, Buffer.from(sheetHtml));
+  const single = readManifest(parseArchive(await createHandoffPackage({...options, shaftOrder: [1]})));
+  assert.deepEqual(single.shaftOrder, [1]);
+});
+
+test('matches published CRC32 and SHA-256 vectors and accepts empty string payloads', async () => {
+  const files = parseArchive(await createHandoffPackage({currentWif: '123456789', sheetHtml: '', risingShed: true, shaftOrder: null}));
+  assert.equal(files.get('current.wif').checksum, 0xcbf43926);
+  assert.equal(files.get('pick-sheet.html').checksum, 0);
+  assert.equal(files.get('pick-sheet.html').data.length, 0);
+  assert.deepEqual(readManifest(files).files, {
+    'current.wif': {sha256: '15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
+    'pick-sheet.html': {sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}
+  });
+});
+
+test('only serializes approved metadata and preserves payload notes solely in their exact payload', async () => {
+  const source = currentWif + '[TEXT]\r\nAuthor=PAYLOAD_AUTHOR\r\n[NOTES]\r\n1=PAYLOAD_NOTE\r\n';
+  const files = parseArchive(await createHandoffPackage({
+    ...options, currentWif: source, filename: 'PRIVATE_FILENAME.wif', author: 'PRIVATE_AUTHOR', sourceNotes: 'PRIVATE_NOTES'
+  }));
+  assert.deepEqual(files.get('current.wif').data, Buffer.from(source));
+  assert.doesNotMatch(files.get('manifest.json').data.toString('utf8'), /PRIVATE_|PAYLOAD_|filename|author|notes/iu);
+  assert.equal(readManifest(files).files['current.wif'].sha256, sha256(Buffer.from(source)));
+});
+
+test('rejects missing or non-string payloads and non-boolean shed declarations', async () => {
+  await assert.rejects(createHandoffPackage(), TypeError);
+  await assert.rejects(createHandoffPackage(null), TypeError);
+  for (const field of ['currentWif', 'sheetHtml']) {
+    for (const value of [undefined, null, true, false, 0, 42, {}, [], new String('text'), new Uint8Array([65])]) {
+      await assert.rejects(createHandoffPackage({...options, [field]: value}), TypeError);
+    }
+  }
+  for (const risingShed of [undefined, null, 0, 1, 'true', 'false', {}, [], new Boolean(true)]) {
+    await assert.rejects(createHandoffPackage({...options, risingShed}), TypeError);
+  }
+});
+
+test('rejects empty, incomplete, repeated, sparse or non-integer shaft permutations', async () => {
+  const invalidOrders = [
+    [], '1,2', 1, true, {}, {0: 1, length: 1}, new Uint8Array([1, 2]),
+    [0], [-1], [2], [1, 1], [1, 3], [2, 3], [1, 2, 4], [1.5], ['1'], [true], [null], [undefined],
+    [NaN], [Infinity], [Number.MAX_SAFE_INTEGER + 1], new Array(2), [1, , 3]
+  ];
+  for (const shaftOrder of invalidOrders) {
+    await assert.rejects(createHandoffPackage({...options, shaftOrder}), {name: /^(TypeError|RangeError)$/u});
+  }
+  let getterCalls = 0;
+  const accessorOrder = [1];
+  Object.defineProperty(accessorOrder, '0', {get() { getterCalls += 1; return 1; }});
+  await assert.rejects(createHandoffPackage({...options, shaftOrder: accessorOrder}), TypeError);
+  assert.equal(getterCalls, 0);
+});
