@@ -30,7 +30,7 @@ test('real default edit returns the three independent finite-budget witnesses', 
   assert.deepEqual(result.options, { pointIndex: 2, east: 100, north: 0, protectionRadius: 6000, budget: 10 });
   assert.equal(result.grid.points.length, 2145);
   assert.equal(result.grid.protectedIndices.length, 978);
-  assert.equal(result.grid.triangles.length, 3061);
+  assert.equal(result.grid.triangles.length, 2976);
   const expected = [35.735175641185876, 4.260377503183463, 20.042335819832566];
   result.models.forEach((model, index) => {
     assert.ok(Math.abs(model.maximumProtectedDisplacement - expected[index]) < 1e-9);

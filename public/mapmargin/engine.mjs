@@ -148,13 +148,11 @@ function buildGrid(source, options) {
   for (let row = 0; row < GRID_ROWS; row += 1) for (let column = 0; column < GRID_COLUMNS; column += 1) {
     const first = row * (GRID_COLUMNS + 1) + column;
     for (const triangle of [[first, first + 1, first + GRID_COLUMNS + 2], [first, first + GRID_COLUMNS + 2, first + GRID_COLUMNS + 1]]) {
-      const centroid = [0, 0];
-      for (const index of triangle) { centroid[0] += points[index][0] / 3; centroid[1] += points[index][1] / 3; }
-      if (insideMask(centroid, source.mask)) triangles.push(triangle);
+      if (triangle.every(index => insideMask(points[index], source.mask))) triangles.push(triangle);
     }
   }
   if (!protectedIndices.length) throw new RangeError('保护距离过大，没有掩膜内受保护格点；未作空集合预算保证。');
-  return { columns: GRID_COLUMNS, rows: GRID_ROWS, points, triangles, protectedIndices, maskRule: 'Protected vertices are inside/on the mask and at least the protection radius from the edited source landmark. Triangles are included when their source centroid is inside/on the mask; some boundary vertices may be outside.' };
+  return { columns: GRID_COLUMNS, rows: GRID_ROWS, points, triangles, protectedIndices, mask: source.mask.map(point => [...point]), maskRule: 'Protected vertices are inside/on the mask and at least the protection radius from the edited source landmark. Triangles are included only when all three source vertices are inside/on the mask.' };
 }
 
 function cross(first, second) { return first[0] * second[1] - first[1] * second[0]; }
@@ -220,5 +218,5 @@ export function analyzeEdit(input, supplied = {}) {
     const witness = { index: witnessIndex, source: [...grid.points[witnessIndex]], baseline: [...baseline[witnessIndex]], displacement: [...displacements[witnessIndex]] };
     return { id, baseline, displacements, maximumProtectedDisplacement, budgetFraction, witness, firstCollapse: firstTriangleCollapse(baseline, displacements, grid.triangles), baselineSignCounts: baselineSigns(baseline, grid.triangles) };
   });
-  return { options, grid, models, projection: 'EPSG:3857, spherical radius 6378137 m; projected metres, not ground-distance metres', path: 'Only one target landmark changes linearly. All other target landmarks stay fixed. Image-side interpolation weights remain fixed.' };
+  return { options, grid, models, projection: 'EPSG:3857, spherical radius 6378137 m; projected metres, not ground-distance metres', units: 'EPSG:3857 projected metres for displacements; image pixels for source grid/protection radius', path: 'Only one target landmark changes linearly. All other target landmarks stay fixed. Image-side interpolation weights remain fixed.' };
 }
