@@ -189,8 +189,9 @@ function createUI() {
   return {
     get, click, downloads: document.downloads, rasters: document.rasters,
     async open(name, text, input = 'source-file') {
-      const bytes = new TextEncoder().encode(text);
-      get(input).files = [{name, size: bytes.byteLength, async arrayBuffer() { return bytes.buffer; }}];
+      const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : new Uint8Array(text);
+      get(input).files = [{name, size: bytes.byteLength,
+        async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); }}];
       assert.equal(get(input).disabled, false);
       get(input).dispatch('change');
       await settle();
@@ -231,6 +232,14 @@ function storedZipEntries(bytes) {
     offset = start + size;
   }
   return entries;
+}
+
+async function openPackage(ui, name, bytes) {
+  await ui.open(name, bytes);
+  for (let attempt = 0; attempt < 100 && !ui.get('cancel-task').hidden; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.equal(ui.get('cancel-task').hidden, true, 'package import must finish or fail');
 }
 
 async function adoptFirstPick(ui) {
@@ -307,6 +316,91 @@ test('one local ZIP pairs the adopted complete WIF with its mapped sheet without
   await ui.click('download-handoff-package');
   assert.equal(ui.downloads.length, count);
   assert.match(ui.get('task-status').textContent, /完整置换/u);
+});
+
+test('reopening a handoff ZIP restores its WIF, declared shaft positions and float limit, but no project history', async () => {
+  const ui = createUI();
+  const original = makeWif('Roundtrip source', 6);
+  await ui.open('roundtrip.wif', original);
+  await adoptFirstPick(ui);
+  const adopted = await ui.download('download-current');
+  await ui.click('lock-pick');
+  ui.get('float-limit').value = '5';
+  await ui.dispatch('float-limit', 'input');
+  await ui.click('sheet-order-reverse');
+  const sheet = await ui.download('download-pick-sheet');
+  const archive = await downloadAfterAsyncAction(ui, 'download-handoff-package', true);
+  const reopened = createUI();
+  await openPackage(reopened, 'roundtrip-handoff.zip', archive);
+  assert.equal(await reopened.download('download-current'), adopted);
+  assert.equal(await reopened.download('download-original'), adopted);
+  assert.equal(await reopened.download('download-pick-sheet'), sheet);
+  assert.equal(reopened.get('sheet-shaft-order').value, '2, 1');
+  assert.equal(reopened.get('float-limit').value, '5');
+  assert.equal(reopened.get('undo-adoption').disabled, true);
+  assert.equal(reopened.beforeUnload().defaultPrevented, false);
+  const saved = JSON.parse(await reopened.download('download-project'));
+  assert.equal(saved.source, adopted);
+  assert.equal(saved.originalSource, adopted);
+  assert.deepEqual(saved.lockedPicks, []);
+  assert.deepEqual(saved.protectedRegions ?? [], []);
+  assert.equal(saved.limit, 5);
+  assert.equal(Object.hasOwn(saved, 'shaftOrder'), false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+});
+
+test('corrupt packages, invalid WIFs and mismatched loom declarations preserve the current draft and unsaved work', async () => {
+  const ui = createUI();
+  const original = makeWif('Keep this original', 6);
+  await ui.open('keep.wif', original);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  await ui.click('sheet-order-reverse');
+  const options = {currentWif: original, sheetHtml: '<script>throw new Error("never execute package HTML")</script>',
+    risingShed: true, shaftOrder: [2, 1]};
+  const corrupt = await handoffPackage.createHandoffPackage(options);
+  corrupt[corrupt.length - 1] ^= 1;
+  const cases = [corrupt,
+    await handoffPackage.createHandoffPackage({...options, currentWif: '[INVALID]'}),
+    await handoffPackage.createHandoffPackage({...options, risingShed: false}),
+    await handoffPackage.createHandoffPackage({...options, shaftOrder: [1]})];
+  for (const archive of cases) {
+    await openPackage(ui, 'bad.zip', archive);
+    assert.equal(ui.get('replace-panel').hidden, true);
+    assert.equal(ui.get('task-status').dataset.tone, 'error');
+    assert.equal(await ui.download('download-current'), current);
+    assert.equal(await ui.download('download-original'), original);
+    assert.equal(ui.get('sheet-shaft-order').value, '2, 1');
+    assert.equal(ui.get('undo-adoption').disabled, false);
+    assert.equal(ui.beforeUnload().defaultPrevented, true);
+  }
+});
+
+test('legacy ZIP replacement stays transactional and makes its missing settings explicit', async () => {
+  const ui = createUI();
+  const original = makeWif('Previous repair', 6);
+  const incoming = makeWif('Another draft', 4);
+  await ui.open('keep.wif', original);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  await ui.click('sheet-order-forward');
+  const archive = await handoffPackage.createHandoffPackage({currentWif: incoming,
+    sheetHtml: '<p>Unused detached HTML</p>', risingShed: true, shaftOrder: [2, 1]});
+  await openPackage(ui, 'legacy.zip', archive);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.match(ui.get('replace-details').textContent, /旧包未记录浮长上限.*默认 F=3/u);
+  assert.equal(await ui.download('download-original'), original);
+  await ui.click('replace-cancel');
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(ui.get('sheet-shaft-order').value, '1, 2');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await openPackage(ui, 'legacy.zip', archive);
+  await ui.click('replace-confirm');
+  assert.equal(await ui.download('download-current'), incoming);
+  assert.equal(ui.get('sheet-shaft-order').value, '2, 1');
+  assert.equal(ui.get('float-limit').value, '3');
+  assert.match(ui.get('task-status').textContent, /未执行包内 HTML.*新起点/u);
+  assert.equal(ui.get('undo-adoption').disabled, true);
 });
 
 test('returned WIF is checked without adopting it, and changing the current source invalidates the result', async () => {

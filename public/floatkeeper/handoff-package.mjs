@@ -1,6 +1,11 @@
 const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const utf8Flag = 0x0800;
 const dosDate = 0x0021;
+const handoffNames = ['current.wif', 'pick-sheet.html', 'manifest.json'];
+
+export const MAX_HANDOFF_BYTES = 32 * 1024 * 1024;
+
 const crcTable = Uint32Array.from({length: 256}, (_unused, index) => {
   let value = index;
   for (let bit = 0; bit < 8; bit += 1) {
@@ -33,6 +38,108 @@ function readShaftOrder(order) {
     seen.add(shaft);
     return shaft;
   });
+}
+
+function readFloatLimit(limit) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 8) {
+    throw new RangeError('floatLimit 须为 1 至 8 的整数。');
+  }
+  return limit;
+}
+
+function checkHandoffSize(size) {
+  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_HANDOFF_BYTES) {
+    throw new RangeError('交接包大小须为不超过 32 MiB 的非负整数字节数。');
+  }
+}
+
+async function readHandoffBytes(input) {
+  if (!(input instanceof Uint8Array) && !(input instanceof ArrayBuffer)) {
+    if (!input || typeof input.arrayBuffer !== 'function') {
+      throw new TypeError('交接包须为 Uint8Array、ArrayBuffer 或提供 arrayBuffer() 的文件对象。');
+    }
+    const size = input.size;
+    if (size !== undefined) checkHandoffSize(size);
+    input = await input.arrayBuffer();
+    if (!(input instanceof ArrayBuffer)) throw new TypeError('arrayBuffer() 须返回 ArrayBuffer。');
+  }
+  checkHandoffSize(input.byteLength);
+  return new Uint8Array(input instanceof Uint8Array ? input : new Uint8Array(input));
+}
+
+function readStoredEntries(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const endOffset = bytes.length - 22;
+  if (endOffset < 0 || view.getUint32(endOffset, true) !== 0x06054b50
+    || view.getUint16(endOffset + 4, true) !== 0 || view.getUint16(endOffset + 6, true) !== 0
+    || view.getUint16(endOffset + 8, true) !== 3 || view.getUint16(endOffset + 10, true) !== 3
+    || view.getUint16(endOffset + 20, true) !== 0) {
+    throw new TypeError('交接包 ZIP EOCD 无效：须为无注释、单磁盘、恰好三个条目的存储包。');
+  }
+  const centralSize = view.getUint32(endOffset + 12, true);
+  const centralStart = view.getUint32(endOffset + 16, true);
+  if (centralStart + centralSize !== endOffset) throw new RangeError('交接包 ZIP 中央目录范围不符。');
+  const entries = new Map();
+  let centralOffset = centralStart;
+  let nextLocalOffset = 0;
+  const requireRange = (offset, length, end) => {
+    if (offset < 0 || offset + length > end) throw new RangeError('交接包 ZIP 条目截断或范围重叠。');
+  };
+  for (let index = 0; index < 3; index += 1) {
+    requireRange(centralOffset, 46, endOffset);
+    if (view.getUint32(centralOffset, true) !== 0x02014b50
+      || view.getUint16(centralOffset + 4, true) !== 20
+      || view.getUint16(centralOffset + 6, true) !== 20
+      || view.getUint16(centralOffset + 8, true) !== utf8Flag
+      || view.getUint16(centralOffset + 10, true) !== 0
+      || view.getUint16(centralOffset + 12, true) !== 0
+      || view.getUint16(centralOffset + 14, true) !== dosDate
+      || view.getUint16(centralOffset + 30, true) !== 0
+      || view.getUint16(centralOffset + 32, true) !== 0
+      || view.getUint16(centralOffset + 34, true) !== 0
+      || view.getUint16(centralOffset + 36, true) !== 0
+      || view.getUint32(centralOffset + 38, true) !== 0) {
+      throw new TypeError('交接包 ZIP 中央条目元数据无效；仅支持原样导出的 UTF-8 无压缩格式。');
+    }
+    const nameLength = view.getUint16(centralOffset + 28, true);
+    requireRange(centralOffset, 46 + nameLength, endOffset);
+    const nameBytes = bytes.subarray(centralOffset + 46, centralOffset + 46 + nameLength);
+    const name = decoder.decode(nameBytes);
+    if (!handoffNames.includes(name) || entries.has(name)) {
+      throw new TypeError('交接包 ZIP 文件名不符或重复；仅允许 current.wif、pick-sheet.html、manifest.json。');
+    }
+    const checksum = view.getUint32(centralOffset + 16, true);
+    const size = view.getUint32(centralOffset + 24, true);
+    if (view.getUint32(centralOffset + 20, true) !== size) {
+      throw new TypeError('交接包 ZIP 存储条目的压缩与原始字节数不符。');
+    }
+    const localOffset = view.getUint32(centralOffset + 42, true);
+    if (localOffset !== nextLocalOffset) throw new RangeError('交接包 ZIP 本地条目偏移不连续或重叠。');
+    requireRange(localOffset, 30 + nameLength + size, centralStart);
+    if (view.getUint32(localOffset, true) !== 0x04034b50 || view.getUint16(localOffset + 28, true) !== 0) {
+      throw new TypeError('交接包 ZIP 本地条目头无效。');
+    }
+    for (let offset = 0; offset < 24; offset += 1) {
+      if (bytes[localOffset + 4 + offset] !== bytes[centralOffset + 6 + offset]) {
+        throw new TypeError('交接包 ZIP 本地与中央条目元数据不一致。');
+      }
+    }
+    for (let offset = 0; offset < nameLength; offset += 1) {
+      if (bytes[localOffset + 30 + offset] !== nameBytes[offset]) {
+        throw new TypeError('交接包 ZIP 本地与中央条目文件名不一致。');
+      }
+    }
+    const dataStart = localOffset + 30 + nameLength;
+    const data = bytes.subarray(dataStart, dataStart + size);
+    if (crc32(data) !== checksum) throw new TypeError('交接包 ZIP 条目 CRC32 校验失败。');
+    entries.set(name, data);
+    nextLocalOffset = dataStart + size;
+    centralOffset += 46 + nameLength;
+  }
+  if (nextLocalOffset !== centralStart || centralOffset !== endOffset) {
+    throw new RangeError('交接包 ZIP 含未声明数据或目录长度不符。');
+  }
+  return entries;
 }
 
 async function sha256(bytes) {
@@ -87,12 +194,13 @@ function zipStored(payloads) {
   return output;
 }
 
-export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = null, risingShed}) {
+export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = null, risingShed, floatLimit}) {
   if (typeof currentWif !== 'string' || typeof sheetHtml !== 'string') {
     throw new TypeError('currentWif 与 sheetHtml 必须是字符串。');
   }
   if (typeof risingShed !== 'boolean') throw new TypeError('risingShed 必须是布尔值。');
   const order = readShaftOrder(shaftOrder);
+  if (floatLimit !== undefined) readFloatLimit(floatLimit);
   const wifBytes = encoder.encode(currentWif);
   const sheetBytes = encoder.encode(sheetHtml);
   const [wifHash, sheetHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes)]);
@@ -106,9 +214,41 @@ export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = 
       risingShed: 'true: listed shafts rise; false: listed shafts sink'
     }
   };
+  if (floatLimit !== undefined) manifest.floatLimit = floatLimit;
   return zipStored([
     ['current.wif', wifBytes],
     ['pick-sheet.html', sheetBytes],
     ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + '\n')]
   ]);
+}
+
+export async function readHandoffPackage(input) {
+  const entries = readStoredEntries(await readHandoffBytes(input));
+  const manifest = JSON.parse(decoder.decode(entries.get('manifest.json')));
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+    || manifest.format !== 'everone-floatkeeper-handoff' || manifest.version !== 1) {
+    throw new TypeError('交接包 manifest 格式或版本无效。');
+  }
+  if (typeof manifest.risingShed !== 'boolean') throw new TypeError('manifest.risingShed 必须是布尔值。');
+  const shaftOrder = readShaftOrder(manifest.shaftOrder);
+  const floatLimit = Object.hasOwn(manifest, 'floatLimit') ? readFloatLimit(manifest.floatLimit) : undefined;
+  const files = manifest.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length !== 2
+    || !Object.hasOwn(files, 'current.wif') || !Object.hasOwn(files, 'pick-sheet.html')) {
+    throw new TypeError('manifest.files 须恰好声明 current.wif 与 pick-sheet.html。');
+  }
+  await Promise.all(handoffNames.slice(0, 2).map(async name => {
+    const metadata = files[name];
+    const bytes = entries.get(name);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || !Number.isSafeInteger(metadata.bytes) || metadata.bytes !== bytes.length) {
+      throw new TypeError('manifest 中 ' + name + ' 的字节数不符。');
+    }
+    if (typeof metadata.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(metadata.sha256)
+      || metadata.sha256 !== await sha256(bytes)) {
+      throw new TypeError('manifest 中 ' + name + ' 的 SHA-256 校验失败。');
+    }
+  }));
+  return {currentWif: decoder.decode(entries.get('current.wif')), sheetHtml: decoder.decode(entries.get('pick-sheet.html')),
+    shaftOrder, risingShed: manifest.risingShed, floatLimit, manifest};
 }

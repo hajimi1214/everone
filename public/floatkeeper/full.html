@@ -19,8 +19,9 @@
       <div class="intro-meta"><span><i></i> 文件仅在本机处理</span><span>WIF ≤ 512 KiB</span><span>不截断、不提取周期</span></div>
     </section>
     <section class="file-band" aria-labelledby="input-title">
-      <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF，或重新打开本工作台保存的工程 JSON。</p></div>
-      <div class="file-actions"><label for="source-file" class="button primary">打开 WIF 或工程</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,application/json,text/plain" aria-label="打开本机 WIF 或工程 JSON" /><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button></div>
+      <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON，或本工作台生成的交接 ZIP。</p></div>
+      <div class="file-actions"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON 或交接 ZIP" /><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button></div>
+      <p class="source-link">本工具交接 ZIP 可直接重开（≤ 32 MiB）：校验后只读取 WIF，并恢复已声明的综位与记录的浮长上限，不执行包内 HTML。ZIP 不含原稿历史或保护设置；继续同一修补工程请打开工程 JSON。</p>
       <p class="source-link">没有稿件？可从 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a> 自行取得来源 WIF，再选择本机文件。本页不捆绑、不自动获取样例。</p>
     </section>
     <p id="task-status" class="task-status" role="status" aria-live="polite">打开一个文件即可开始。</p>

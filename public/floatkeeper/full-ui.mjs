@@ -2,7 +2,7 @@ import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-proj
 import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
-import {createHandoffPackage} from './handoff-package.mjs';
+import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -98,7 +98,7 @@ async function loadSource(source, settings, operation) {
 
 function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
-  byId('sheet-shaft-order').value = ''; state.sheetSource = source;
+  byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
   state.lockedPicks = new Set(settings.lockedPicks ?? []);
   state.protectedRegions = validateProtectedRegions(settings.protectedRegions ?? [], result.model.columns, result.model.rows);
   state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
@@ -118,16 +118,35 @@ async function openFile(file) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
-    if (file.size > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
-    const sourceText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
+    const zipName = /[.]zip$/i.test(file.name);
+    if (file.size > (zipName ? MAX_HANDOFF_BYTES : MAX_PROJECT_BYTES)) {
+      throw new RangeError(zipName ? '交接包超过 32 MiB；没有载入或截断。' : '工程超过 3 MiB；没有载入或截断。');
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
     if (operation !== state.operation) return;
-    const clean = sourceText.startsWith(String.fromCharCode(0xfeff)) ? sourceText.slice(1) : sourceText;
-    const isProject = /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
-    const project = isProject ? readFullProject(JSON.parse(clean)) : null;
-    const settings = project ? {...project, start: project.startPick, end: project.endPick}
-      : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
+    const isZip = zipName || bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
+    let settings;
+    if (isZip) {
+      const bundle = await readHandoffPackage(bytes);
+      if (operation !== state.operation) return;
+      settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
+        shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
+        defaultPackageLimit: bundle.floatLimit === undefined};
+    } else {
+      if (bytes.byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
+      const sourceText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+      const clean = sourceText.startsWith(String.fromCharCode(0xfeff)) ? sourceText.slice(1) : sourceText;
+      const isProject = /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
+      const project = isProject ? readFullProject(JSON.parse(clean)) : null;
+      settings = project ? {...project, start: project.startPick, end: project.endPick}
+        : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
+    }
     const result = await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
+    if (settings.importedPackage && (result.model.risingShed !== settings.risingShed
+      || settings.shaftOrder && settings.shaftOrder.length !== result.model.shafts)) {
+      throw new RangeError('交接包声明的综位数量或升沉综方向与 WIF 不一致；未载入。');
+    }
     if (hasUnexportedWork()) {
       state.pending = {result, source: settings.source, name: file.name, settings};
       renderReplacement();
@@ -137,9 +156,17 @@ async function openFile(file) {
       return;
     }
     commit(result, settings.source, file.name, settings);
-    say('已完整载入 ' + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。' + assessment(result.analysis));
+    say('已完整载入 ' + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。'
+      + packageImportNote(settings) + assessment(result.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
+}
+
+function packageImportNote(settings) {
+  return settings.importedPackage ? '交接包文件字节校验一致；只载入 WIF，未执行包内 HTML。'
+    + (settings.shaftOrder ? '已恢复用户声明的综位顺序，实际位置仍须自核。' : '包内未声明机台综位。')
+    + (settings.defaultPackageLimit ? '旧包未记录浮长上限，按默认 F=3 重新分析。' : '已恢复浮长上限 F=' + settings.limit + '。')
+    + '交接包不含最初原稿、保护设置或工程历史；本次将包内 WIF 作为新起点。' : '';
 }
 
 function currentView() {
@@ -287,7 +314,8 @@ function renderReplacement() {
   if (!state.pending) return;
   const unexported = hasUnexportedWork();
   byId('replace-details').textContent = '当前“' + state.name + (unexported ? '”有尚未导出的改动或设置。' : '”的工程已发起下载。')
-    + '新文件“' + state.pending.name + '”已验证成功；选择前不会替换任何稿件。';
+    + '新文件“' + state.pending.name + '”已验证成功；选择前不会替换任何稿件。'
+    + packageImportNote(state.pending.settings);
   byId('replace-confirm').textContent = unexported ? '放弃当前未导出工作，打开新文件' : '已发起工程下载，打开新文件';
 }
 
@@ -1245,7 +1273,7 @@ async function adoptHandoff() {
 }
 
 function download(contents, type, suffix) {
-  const stem = (state.name || 'floatkeeper').replace(/[.](wif|json)$/i, '');
+  const stem = (state.name || 'floatkeeper').replace(/[.](wif|json|zip)$/i, '');
   const blob = new Blob([typeof contents === 'string' ? encoder.encode(contents) : contents], {type}); const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = stem + suffix; document.body.append(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
@@ -1379,10 +1407,11 @@ async function downloadPickSheet(packaged = false) {
   try { shaftOrder = readSheetOrder(); }
   catch (error) { say(error.message + ' 阅读单未下载，当前稿保持不变。', true); return; }
   const currentWif = state.source;
+  const floatLimit = state.limit;
   const operation = begin(packaged ? '正在把已采用当前 WIF 与同稿阅读单打包；不包含预览候选或工程…'
     : '正在将已采用当前稿的全部梭与穿综整理成阅读单；不使用预览候选…');
   try {
-    const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: state.limit,
+    const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: floatLimit,
       ...(shaftOrder ? {shaftOrder} : {})}, operation);
     if (operation !== state.operation) return;
     if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows
@@ -1394,7 +1423,7 @@ async function downloadPickSheet(packaged = false) {
     }
     if (packaged) {
       const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html,
-        shaftOrder: shaftOrder ?? null, risingShed: sheet.risingShed});
+        shaftOrder: shaftOrder ?? null, risingShed: sheet.risingShed, floatLimit});
       if (operation !== state.operation) return;
       download(archive, 'application/zip', '-handoff.zip');
     } else download(sheet.html, 'text/html;charset=utf-8', '-pick-sheet.html');
@@ -1467,7 +1496,7 @@ byId('replace-confirm').addEventListener('click', () => {
   commit(result, source, name, settings);
   if (handoffAdoption) state.editRevision += 1;
   controls();
-  say('已按你的选择打开新文件。' + assessment(state.analysis));
+  say('已按你的选择打开新文件。' + packageImportNote(settings) + assessment(state.analysis));
 });
 for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; state.selectedViolation = -1; invalidateRaster(); render(); });
 for (const [id, face] of [['face-front', false], ['face-back', true]]) byId(id).addEventListener('click', () => { state.face = face; invalidateRaster(); render(); });
