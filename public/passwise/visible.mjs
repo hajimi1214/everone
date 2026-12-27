@@ -1,4 +1,11 @@
 import { validateDesign } from './engine.mjs';
+import { convexCells } from './arrangement.mjs';
+
+function terminalConstraints(shapes, regions) {
+  return shapes.map((shape, index) => [...new Set(regions
+    .filter(region => (region.coveringMask & 1 << index) && region.targetColor !== shape.color)
+    .map(region => region.targetMask))]);
+}
 
 function rectangleCells(raw) {
   const { shapes } = validateDesign(raw);
@@ -43,15 +50,7 @@ function rectangleCells(raw) {
       }
     }
   }
-  const constraints = shapes.map((shape, index) => {
-    const badRegions = [];
-    for (const region of regions.values()) {
-      if ((region.coveringMask & 1 << index) && region.targetColor !== shape.color) {
-        badRegions.push(region.targetMask);
-      }
-    }
-    return [...new Set(badRegions)];
-  });
+  const constraints = terminalConstraints(shapes, [...regions.values()]);
   return { shapes, regions: [...regions.values()], constraints, cellCount };
 }
 
@@ -116,13 +115,12 @@ function exactVisibleSchedule(shapes, constraints, colors) {
   return { steps: batchRuns(reversed.reverse()), visitedStates, stateCount };
 }
 
-export function analyzeVisibleRectangles(raw) {
-  const { shapes, regions, constraints, cellCount } = rectangleCells(raw);
+function analyzeCells({ shapes, regions, constraints, cellCount }, model) {
   const colors = [...new Set(shapes.map(shape => shape.color))];
   const exact = exactVisibleSchedule(shapes, constraints, colors);
   const greedy = batchRuns(shapes);
   return {
-    model: 'visible-rectangles', objectCount: shapes.length, colorCount: colors.length,
+    model, objectCount: shapes.length, colorCount: colors.length,
     referenceLabel: 'source-order',
     dependencyCount: null, dependencies: [], cellCount, regionCount: regions.length,
     constraintCount: constraints.reduce((total, list) => total + list.length, 0),
@@ -132,8 +130,21 @@ export function analyzeVisibleRectangles(raw) {
   };
 }
 
+export function analyzeVisibleRectangles(raw) {
+  return analyzeCells(rectangleCells(raw), 'visible-rectangles');
+}
+
+export function analyzeVisiblePolygons(raw) {
+  const partition = convexCells(raw);
+  return {
+    ...analyzeCells({ ...partition, constraints: terminalConstraints(partition.shapes, partition.regions) }, 'visible-polygons'),
+    geometry: { method: 'exact-rational-vertical-decomposition', slabCount: partition.slabCount },
+    regions: partition.regions
+  };
+}
+
 export function renderVisibleSvg(raw, schedule) {
-  const { shapes, regions } = rectangleCells(raw);
+  const { shapes, regions } = convexCells(raw);
   if (!Array.isArray(schedule) || schedule.some(step => !step || !Array.isArray(step.shapeIds))
     || schedule.reduce((total, step) => total + step.shapeIds.length, 0) !== shapes.length) {
     throw new TypeError('导出次序必须恰好含全部原图形一次。');
@@ -158,7 +169,7 @@ export function renderVisibleSvg(raw, schedule) {
     return `  <g id="pass-${index + 1}" data-color="${step.color}">\n${polygons.join('\n')}\n  </g>`;
   });
   if (placed.size !== shapes.length || regions.some(region => finalColors.get(region.coveringMask) !== region.targetColor)) {
-    throw new RangeError('导出次序改变了至少一个矩形分区的最终实色。');
+    throw new RangeError('导出次序改变了至少一个多边形开区域的最终实色。');
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img">\n${groups.join('\n')}\n</svg>\n`;
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#efeee8" />
-  <meta name="description" content="并序：选择交叠对保序，或只保轴对齐矩形的最终连续实色画面；精确搜索最多16个原色图形的最少颜色批次。" />
+  <meta name="description" content="并序：选择异色遮挡保序，或以精确有理数垂直分解保严格凸多边形的最终实色；支持边界严格校验的 SVG 导入。" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
   <script type="module" src="./app.mjs"></script>
@@ -13,15 +13,15 @@
 <body>
   <header class="topbar"><a class="brand" href="../index.html">EVERONE</a><span>实色图形 · 精确颜色分批</span><a href="#limits">输入边界 ↓</a></header>
   <main>
-    <section class="intro"><div><p class="eyebrow">PAINT ORDER / SAME COLOR PASS</p><h1>并序<span>。</span></h1></div><div class="question"><h2>只保最后的画面，<br />能再少换几次笔吗？</h2><p>比较两种保留条件：守住每一对异色遮挡先后，或只守住矩形的最终连续实色。原图形与原颜色都不变。</p></div></section>
+    <section class="intro"><div><p class="eyebrow">PAINT ORDER / SAME COLOR PASS</p><h1>并序<span>。</span></h1></div><div class="question"><h2>只保最后的画面，<br />能再少换几次笔吗？</h2><p>比较异色遮挡保序，或保留严格凸多边形精确有理数垂直分解下全部开区域的最终实色；不是像素抽样。默认仍按交叠对保序。</p></div></section>
     <div class="workspace">
       <section class="editor panel" aria-labelledby="editor-title"><div class="panel-head"><div><p class="eyebrow">01 / SOURCE SEQUENCE</p><h2 id="editor-title">原画先后</h2></div><span id="object-count" class="aside"></span></div>
-        <div class="preservation-control"><label for="preservation-mode">保留条件</label><select id="preservation-mode" aria-describedby="preservation-description"><option value="pairwise" selected>交叠对保序（默认）</option><option value="visible-rectangles">最终画面（仅轴对齐矩形）</option></select><p id="preservation-description" class="board-help"></p></div>
+        <div class="preservation-control"><label for="preservation-mode">保留条件</label><select id="preservation-mode" aria-describedby="preservation-description"><option value="pairwise" selected>交叠对保序（默认）</option><option value="visible-polygons">最终画面（严格凸多边形）</option></select><p id="preservation-description" class="board-help"></p></div>
         <div id="source-board" class="board"><svg id="source-svg" viewBox="0 0 100 100" role="group" aria-label="按编号绘制的原始实心多边形；方向键移动一个网格，Shift 加方向键移动五格"></svg></div>
         <p class="board-help">拖动图形，或先选中后按方向键移动。编号只是说明层次，不属于导出的图形。</p>
         <div id="shape-tools" class="shape-tools" aria-label="编辑选中图形"></div>
         <div class="actions"><button id="add-rectangle" type="button">＋ 实心矩形</button><button id="add-triangle" type="button">＋ 实心三角</button><button id="remove-shape" type="button" class="quiet">删除所选</button></div>
-        <div class="actions modes"><button id="greedy-example" type="button">换色陷阱 ↺</button><button id="triangle-example" type="button">斜角净空 · 切回保序 ↺</button><button id="reset-example" type="button" class="quiet">重置当前示意</button></div>
+        <div class="actions modes"><button id="greedy-example" type="button">换色陷阱 ↺</button><button id="triangle-example" type="button">斜角净空 ↺</button><button id="reset-example" type="button" class="quiet">重置当前示意</button></div>
         <p id="notice" class="notice" role="status" aria-live="polite"></p>
       </section>
       <section class="result panel" aria-labelledby="result-title"><div class="panel-head"><div><p class="eyebrow">02 / EXACT BATCHES</p><h2 id="result-title">不添一笔，少换几次</h2></div><span id="search-states" class="aside"></span></div>
@@ -29,12 +29,13 @@
         <div class="board output-board"><svg id="output-svg" viewBox="0 0 100 100" role="img" aria-label="按全局最少换色批次顺序排列的同一组图形"></svg></div>
         <h3>色批读数</h3><ol id="batch-list" class="batch-list"></ol>
         <details class="precedence"><summary><span id="constraint-title">展开遮挡先后表</span> <span id="edge-count"></span></summary><div id="edge-list"></div></details>
-        <div class="actions export-actions"><button id="export-svg" type="button" class="primary">导出最少色批 SVG ↓</button><button id="export-json" type="button">保存设计与证明 JSON ↓</button><label class="file-button">打开 JSON 设计<input id="open-json" type="file" accept="application/json,.json" /></label></div>
+        <div class="actions export-actions"><button id="export-svg" type="button" class="primary">导出最少色批 SVG ↓</button><button id="export-json" type="button">保存设计与证明 JSON ↓</button><label class="file-button">打开 JSON 设计<input id="open-json" type="file" accept="application/json,.json" /></label><label class="file-button">严格导入 SVG<input id="open-svg" type="file" accept="image/svg+xml,.svg" /></label></div>
+        <details class="svg-policy"><summary>SVG 导入：支持什么、拒绝什么？</summary><div class="svg-policy-grid"><p><strong>接受</strong> 不超过 200000 字节的单一 svg 根元素，viewBox 必须正好是 0 0 100 100；svg 内仅可含 polygon、无圆角 rect 和无样式 g 容器。最多 16 个严格凸三至八边形、0–100 整数顶点。fill 允许从 g 或 svg 继承 #RGB / #RRGGBB。导出的色批 SVG 可回导。</p><p><strong>整文件拒绝</strong> CSS、style/class、transform、描边、透明度、滤镜、外链、脚本、DTD、未知元素或属性、事件属性、路径和椭圆。data-*、aria-* 与 role 仅忽略为元数据；事件属性一律拒绝。解析失败不会替换当前设计。</p><p><strong>回导边界</strong> 保留 SVG 当前可见绘制顺序、原色与顶点；色批重排后的 SVG 不会复原导出前的原始层序。根据当前保留模式完整验证并重算。坐标、颜色及次序不会自动缩放、取整或截断；回导后须重新选择并计算新的色批次序。</p></div></details>
         <p class="board-help">SVG 只含填充面，不含编号、网格或工具；输入和输出对照于几何假设下的同一合成图。</p>
         <p id="export-status" class="notice" role="status"></p>
       </section>
     </div>
-    <section id="limits" class="limits"><p class="eyebrow">THE PROMISE IS FINITE</p><h2>只优化这里定义的问题。</h2><div class="limit-grid"><p><strong>16 个以内</strong>整数网格上严格凸的 3–8 顶点多边形；最终画面模式仅接受严格轴对齐矩形。搜索完成对象集合，最终画面模式另记末次颜色。</p><p><strong>两种保留条件</strong>交叠对保序：用精确整数分离轴检测保留异色正面积重叠的原序。最终画面：按矩形边界精确坐标分区，保留单元内终色，可改变成对先后；不是像素抽样。</p><p><strong>优化目标与参照</strong>精确求全局最少连续颜色批次。交叠对保序比较“最大就绪颜色贪心”；最终画面比较“来源序参照”。每个原图形按原色画一次；笔移、路径内部顺序、干燥与机器工艺不在内。</p><p><strong>图形不变条件</strong>不支持空洞、透明度、描边、滤镜或曲线；没有 SVG 导入解析。矩形单元内部的连续实色保证不包含边界、抗锯齿或实体输出，也不是完整 SVG 等价或工艺认证。</p></div><p class="comparison-source">邻近工具：<a href="https://github.com/abey79/vpype/issues/582" target="_blank" rel="noopener noreferrer">vpype 的颜色与遮挡绕行记录</a>、<a href="https://github.com/tsevis/Diastasis" target="_blank" rel="noopener noreferrer">Diastasis 的分色与图层搜索</a>、<a href="https://github.com/kaboomfox/stitchcraft" target="_blank" rel="noopener noreferrer">StitchCraft 的先后保序与最近同线导航</a>。这些覆盖图层、分色或可制造任务；本页窄而有限，不声称普遍优越。</p></section>
+    <section id="limits" class="limits"><p class="eyebrow">THE PROMISE IS FINITE</p><h2>只优化这里定义的问题。</h2><div class="limit-grid"><p><strong>最多 16 个</strong>连续输入网格上严格凸的 3–8 顶点形状，0–100 整数坐标；两种模式都保留这些顶点和原色各一次。最终画面模式支持三角形。</p><p><strong>两种保留条件</strong>交叠对保序用精确整数分离轴，保留异色正面积相交图形的原序。最终画面模式用严格凸多边形的精确有理数垂直分解，检查全部开区域最终实色，不做像素抽样；可改变成对先后。</p><p><strong>优化目标与参照</strong>精确求全局最少连续颜色批次。交叠对保序参照最大就绪颜色贪心；最终画面参照来源序。每个原图形按原色绘制一次；不计算笔移、干燥或机器工艺。</p><p><strong>严格 SVG 子集</strong>仅允许固定 viewBox、polygon、无圆角 rect 与纯 hex fill 的 g 容器。CSS、变换、描边、透明度、滤镜、外链、脚本及其他元素或属性均整文件拒绝；有理见证点不是完整开区域边界，也不代表边界、抗锯齿或实体输出。</p></div><p class="comparison-source">邻近工具：<a href="https://github.com/abey79/vpype/issues/582" target="_blank" rel="noopener noreferrer">vpype 的颜色与遮挡绕行记录</a>、<a href="https://github.com/tsevis/Diastasis" target="_blank" rel="noopener noreferrer">Diastasis 的分色与图层搜索</a>、<a href="https://github.com/kaboomfox/stitchcraft" target="_blank" rel="noopener noreferrer">StitchCraft 的先后保序与最近同线导航</a>。这些覆盖图层、分色或可制造任务；本页窄而有限，不声称普遍优越。</p></section>
   </main>
   <footer><span>EVERONE / 并序 · PASSWISE</span><span>保留条件明示，分色次序重新算。</span></footer>
 </body>
