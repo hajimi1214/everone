@@ -176,6 +176,7 @@ function controls() {
   byId('download-liftplan').disabled = !idle;
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
+  byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
   byId('download-handoff').disabled = !idle || !state.handoff;
   byId('handoff-clear').disabled = !idle || !state.handoff;
   byId('handoff-more').disabled = !idle;
@@ -380,7 +381,8 @@ async function checkHandoff(file) {
     if (operation !== state.operation) return;
     if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
       || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');
-    state.handoff = {review: handoff, source: state.source, visible: 25};
+    state.handoff = {review: handoff, source: state.source, returnedSource,
+      returnedName: file.name, visible: 25};
     byId('handoff-status').textContent = '已在本机核对“' + file.name + '”。仅对照当前已采用稿，不含预览候选。';
     render(); say('回导核对已完成，当前稿、候选、保护梭和工程保持不变。');
   } catch (error) {
@@ -1024,6 +1026,31 @@ async function undoAdoption() {
   finish(operation);
 }
 
+async function adoptHandoff() {
+  const handoff = state.handoff;
+  if (!handoff || state.busy || state.pending || handoff.source !== state.source
+    || !handoff.review.sameDimensions) return;
+  const operation = begin('正在重新解析已核对的回导稿；当前稿尚未替换…');
+  const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
+    lockedPicks: [...state.lockedPicks], originalSource: state.original};
+  try {
+    const result = await loadSource(handoff.returnedSource, settings, operation);
+    if (operation !== state.operation) return;
+    if (hasUnexportedWork()) {
+      state.pending = {result, source: handoff.returnedSource, name: handoff.returnedName, settings, handoffAdoption: true};
+      renderReplacement(); say('回导稿已复核，但当前工程仍有未导出工作。请先保留当前、下载工程或明确放弃。');
+      finish(operation); byId('replace-cancel').focus(); return;
+    }
+    const previous = state.source;
+    commit(result, handoff.returnedSource, state.name, settings);
+    state.previous = previous;
+    if (previous !== handoff.returnedSource) state.editRevision += 1;
+    render();
+    say('已采用回导稿为当前稿；原稿仍保留，可继续修补或撤销。' + assessment(state.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 function download(contents, type, suffix) {
   const stem = (state.name || 'floatkeeper').replace(/[.](wif|json)$/i, '');
   const blob = new Blob([encoder.encode(contents)], {type}); const url = URL.createObjectURL(blob);
@@ -1056,6 +1083,7 @@ byId('lock-pick').addEventListener('click', () => {
 });
 byId('accept-candidate').addEventListener('click', acceptCandidate);
 byId('undo-adoption').addEventListener('click', undoAdoption);
+byId('adopt-handoff').addEventListener('click', adoptHandoff);
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
 byId('download-liftplan').addEventListener('click', async () => {
@@ -1126,8 +1154,10 @@ byId('replace-cancel').addEventListener('click', () => {
 });
 byId('replace-confirm').addEventListener('click', () => {
   if (!state.pending || state.busy) return;
-  const {result, source, name, settings} = state.pending;
+  const {result, source, name, settings, handoffAdoption} = state.pending;
   commit(result, source, name, settings);
+  if (handoffAdoption) state.editRevision += 1;
+  controls();
   say('已按你的选择打开新文件。' + assessment(state.analysis));
 });
 for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; state.selectedViolation = -1; invalidateRaster(); render(); });

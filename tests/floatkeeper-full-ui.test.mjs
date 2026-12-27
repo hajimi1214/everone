@@ -225,6 +225,7 @@ test('returned WIF is checked without adopting it, and changing the current sour
   assert.match(ui.get('handoff-float-heading').textContent, /F = 3/u);
   assert.equal(ui.get('handoff-float-rows').children.length, 6);
   assert.deepEqual(ui.get('handoff-float-rows').children[0].children.map(cell => cell.textContent), ['超长浮线段', '0', '0']);
+  assert.equal(ui.get('adopt-handoff').disabled, false);
   assert.equal(ui.get('candidate-panel').hidden, false);
   assert.equal(await ui.download('download-current'), source);
   const firstDifference = ui.get('handoff-rows').children[0];
@@ -238,8 +239,70 @@ test('returned WIF is checked without adopting it, and changing the current sour
   assert.equal(ui.get('handoff-results').hidden, true);
   assert.equal(ui.get('download-handoff').disabled, true);
   assert.equal(await ui.download('download-current'), returned);
+  await ui.download('download-project');
+  await ui.open('returned.wif', source, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /24 个交点不同，涉及 1 梭/u);
+  assert.equal(ui.get('adopt-handoff').disabled, false);
+  await ui.click('adopt-handoff');
+  assert.equal(ui.get('source-name').textContent, 'base.wif');
+  assert.equal(ui.get('download-handoff').disabled, true);
+  assert.equal(ui.get('undo-adoption').disabled, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(await ui.download('download-original'), source);
+  const savedProject = JSON.parse(await ui.download('download-project'));
+  assert.equal(savedProject.source, source);
+  assert.equal(savedProject.originalSource, source);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), returned);
+  assert.equal(await ui.download('download-original'), source);
+  await ui.click('review');
+  const reopened = createUI();
+  await reopened.open('adopted.json', await ui.download('download-project'));
+  assert.equal(await reopened.download('download-current'), returned);
+  assert.equal(await reopened.download('download-original'), source);
+});
+
+test('different-size handoff scans remain exportable but cannot be adopted as a coordinate-aligned draft', async () => {
+  const ui = createUI();
+  await ui.open('base.wif', makeWif('Base'));
+  await ui.open('wider.wif', makeWif('Wider', 20), 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /尺寸不同/u);
+  assert.equal(ui.get('adopt-handoff').disabled, true);
+  assert.equal(ui.get('download-handoff').disabled, false);
+  assert.equal(await ui.download('download-current'), makeWif('Base'));
+});
+
+test('adopting a reviewed WIF asks to preserve existing unsaved work before replacing anything', async () => {
+  const ui = createUI();
+  const source = makeWif('Unexported original');
+  const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  await ui.open('base.wif', source);
+  await adoptFirstPick(ui);
+  await ui.click('lock-pick');
   await ui.open('returned.wif', returned, 'handoff-file');
-  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  await ui.click('adopt-handoff');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'base.wif');
+  await ui.click('replace-cancel');
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('lock-pick').getAttribute('aria-pressed'), 'true');
+  assert.match(ui.get('source-meta').textContent, /当前为已编辑稿/u);
+  assert.equal(await ui.download('download-current'), source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2'));
+  await ui.click('adopt-handoff');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  await ui.click('replace-save');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  await ui.click('replace-confirm');
+  assert.equal(await ui.download('download-current'), returned);
+  assert.equal(await ui.download('download-original'), source);
+  assert.equal(ui.get('lock-pick').getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  const saved = JSON.parse(await ui.download('download-project'));
+  assert.equal(saved.source, returned);
+  assert.equal(saved.originalSource, source);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
 test('canceling a validated replacement preserves adopted WIF, original, protection and working undo until explicit confirmation', async () => {
