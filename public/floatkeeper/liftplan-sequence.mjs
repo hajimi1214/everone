@@ -1,0 +1,276 @@
+import {parseWholeWif} from './whole-wif.mjs';
+import {scanWholeDraft} from './whole-analysis.mjs';
+import {protectedCellMask} from './protected-regions.mjs';
+
+export const LIFTPLAN_SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 2000000,
+  transitions: 40000000, wordVisits: 128000000, reconstructionVisits: 128000000});
+
+function integer(value, minimum, maximum, label) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new RangeError(label + ' 须为 ' + minimum + '–' + maximum + ' 的整数。');
+  return value;
+}
+
+function optionsFor(input, model) {
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype) throw new TypeError('整段提综选项须为普通对象。');
+  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions'];
+  for (const key of Reflect.ownKeys(input)) {
+    const field = Object.getOwnPropertyDescriptor(input, key);
+    if (!allowed.includes(key) || !field.enumerable || !Object.hasOwn(field, 'value')) throw new TypeError('整段提综选项字段无效。');
+  }
+  const start = integer(input.startPick === undefined ? 0 : input.startPick, 0, model.rows - 1, '首梭');
+  const end = integer(input.endPick === undefined ? model.rows - 1 : input.endPick, start, model.rows - 1, '末梭');
+  const locks = input.lockedPicks === undefined ? [] : input.lockedPicks;
+  if (!Array.isArray(locks) || Object.getPrototypeOf(locks) !== Array.prototype
+    || Reflect.ownKeys(locks).length !== locks.length + 1) throw new TypeError('保护梭须为稠密编号数组。');
+  const locked = new Set();
+  for (let index = 0; index < locks.length; index += 1) {
+    const field = Object.getOwnPropertyDescriptor(locks, String(index));
+    if (!field?.enumerable || !Object.hasOwn(field, 'value')) throw new TypeError('保护梭不能含空项或访问器。');
+    const row = integer(field.value, 0, model.rows - 1, '保护梭');
+    if (locked.has(row)) throw new RangeError('保护梭不能重复。');
+    locked.add(row);
+  }
+  const mask = protectedCellMask(input.protectedRegions === undefined ? [] : input.protectedRegions, model.columns, model.rows);
+  return {start, end, locked, mask};
+}
+
+function spend(work, field, amount, label) {
+  if (amount > LIFTPLAN_SEQUENCE_LIMITS[field] - work[field]) throw new RangeError(label + '超出整段提综预算；未截断搜索或改变稿件。');
+  work[field] += amount;
+}
+
+function popcount(value) {
+  value -= (value >>> 1) & 0x55555555;
+  value = (value & 0x33333333) + ((value >>> 2) & 0x33333333);
+  return (((value + (value >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+function packRow(cells, offset, columns, work) {
+  const wordCount = Math.ceil(columns / 32);
+  spend(work, 'reconstructionVisits', columns, '交点重建');
+  spend(work, 'wordVisits', wordCount, '位集访问');
+  const words = new Uint32Array(wordCount);
+  for (let word = 0; word < wordCount; word += 1) {
+    let bits = 0;
+    for (let column = word * 32; column < Math.min(columns, word * 32 + 32); column += 1) {
+      if (cells[offset + column]) bits |= 1 << (column & 31);
+    }
+    words[word] = bits;
+  }
+  return words;
+}
+
+function horizontalPenalty(words, columns, limit, work) {
+  spend(work, 'reconstructionVisits', columns, '行模式重建');
+  spend(work, 'wordVisits', words.length, '位集访问');
+  let penalty = 0; let length = 0; let previous;
+  for (let word = 0; word < words.length; word += 1) {
+    const bits = words[word];
+    for (let bit = 0; bit < Math.min(32, columns - word * 32); bit += 1) {
+      const value = (bits >>> bit) & 1;
+      length = value === previous ? length + 1 : 1;
+      if (length > limit) penalty += 1;
+      previous = value;
+    }
+  }
+  return penalty;
+}
+
+function makeDomains(model, settings, limit, work) {
+  const shaftColumns = Array.from({length: model.shafts + 1}, () => []);
+  let threadingLinks = 0;
+  for (let column = 0; column < model.columns; column += 1) {
+    const shafts = [].concat(model.threading[column]);
+    spend(work, 'reconstructionVisits', shafts.length, '穿综重建');
+    threadingLinks += shafts.length;
+    for (const shaft of shafts) shaftColumns[shaft].push(column);
+  }
+  const patterns = []; const patternMap = new Map(); const domains = [];
+  function intern(words) {
+    spend(work, 'wordVisits', words.length, '位集访问');
+    const key = words.join(',');
+    if (patternMap.has(key)) return patternMap.get(key);
+    const index = patterns.length;
+    patterns.push({words, horizontal: horizontalPenalty(words, model.columns, limit, work)});
+    patternMap.set(key, index);
+    return index;
+  }
+  for (let row = 0; row < model.rows; row += 1) {
+    const offset = row * model.columns; const original = packRow(model.cells, offset, model.columns, work);
+    const originalPattern = intern(original);
+    const domain = [{pattern: originalPattern, edits: 0, toggle: 0}];
+    domains.push(domain);
+    if (row < settings.start || row > settings.end || settings.locked.has(row)) continue;
+    const protectedWords = packRow(settings.mask, offset, model.columns, work);
+    const active = new Set(model.liftplan[row]); const counts = new Uint16Array(model.columns);
+    for (const shaft of active) {
+      spend(work, 'reconstructionVisits', shaftColumns[shaft].length, '提综重建');
+      for (const column of shaftColumns[shaft]) counts[column] += 1;
+    }
+    const seen = new Set([originalPattern]);
+    for (let shaft = 1; shaft <= model.shafts; shaft += 1) {
+      spend(work, 'wordVisits', original.length * 2, '位集访问');
+      const words = original.slice(); const requiredCount = active.has(shaft) ? 1 : 0;
+      spend(work, 'reconstructionVisits', shaftColumns[shaft].length, '单综动作重建');
+      for (const column of shaftColumns[shaft]) {
+        if (counts[column] !== requiredCount) continue;
+        spend(work, 'wordVisits', 2, '位集访问');
+        words[column >>> 5] ^= 1 << (column & 31);
+      }
+      let edits = 0; let blocked = false;
+      spend(work, 'wordVisits', words.length * 3, '位集访问');
+      for (let word = 0; word < words.length; word += 1) {
+        const delta = words[word] ^ original[word];
+        if (delta & protectedWords[word]) blocked = true;
+        edits += popcount(delta);
+      }
+      if (blocked || !edits) continue;
+      const pattern = intern(words);
+      if (seen.has(pattern)) continue;
+      seen.add(pattern);
+      domain.push({pattern, edits, toggle: shaft});
+    }
+  }
+  return {patterns, domains, threadingLinks};
+}
+
+function historyEncoding(count, depth) {
+  let power = 1;
+  for (let index = 0; index < depth; index += 1) {
+    if (power > Number.MAX_SAFE_INTEGER / count) return {numeric: false, tail: 0};
+    power *= count;
+  }
+  return {numeric: true, tail: depth ? power / count : 1};
+}
+
+function minimumSequence(model, limit, patterns, domains, work) {
+  const depth = limit < model.rows ? limit : 0; const count = patterns.length;
+  const {numeric, tail} = historyEncoding(count, depth); const factor = model.cells.length + 1;
+  const wordCount = Math.ceil(model.columns / 32); const remainder = model.columns % 32;
+  const finalMask = remainder ? 2 ** remainder - 1 : 0xffffffff;
+  const vertical = new Uint16Array(Math.max(...domains.map(domain => domain.length)));
+  const history = new Array(depth); const trace = [];
+  let frontier = [{key: numeric ? 0 : '', cost: 0}]; let peak = 1; let traceEntries = 0;
+  for (let row = 0; row < model.rows; row += 1) {
+    const domain = domains[row]; const domainCount = domain.length;
+    spend(work, 'wordVisits', wordCount * domainCount * 2, '位集访问');
+    const rowWords = new Uint32Array(wordCount * domainCount);
+    for (let word = 0; word < wordCount; word += 1) {
+      for (let action = 0; action < domainCount; action += 1) rowWords[word * domainCount + action] = patterns[domain[action].pattern].words[word];
+    }
+    const next = []; const indices = new Map();
+    for (let parent = 0; parent < frontier.length; parent += 1) {
+      const state = frontier[parent];
+      spend(work, 'transitions', domainCount, '状态转移');
+      vertical.fill(0, 0, domainCount);
+      if (depth && row >= limit) {
+        if (numeric) {
+          let value = state.key;
+          for (let distance = 0; distance < depth; distance += 1) { history[distance] = value % count; value = Math.floor(value / count); }
+        } else {
+          const values = state.key.split(',');
+          for (let distance = 0; distance < depth; distance += 1) history[distance] = Number(values[distance]);
+        }
+        spend(work, 'wordVisits', wordCount * (depth + domainCount), '经向位集访问');
+        for (let word = 0; word < wordCount; word += 1) {
+          let ones = word === wordCount - 1 ? finalMask : 0xffffffff; let zeros = ones;
+          for (let distance = 0; distance < depth; distance += 1) {
+            const bits = patterns[history[distance]].words[word];
+            ones &= bits; zeros &= ~bits;
+          }
+          for (let action = 0; action < domainCount; action += 1) {
+            const bits = rowWords[word * domainCount + action];
+            vertical[action] += popcount((ones & bits) | (zeros & ~bits));
+          }
+        }
+      }
+      let prefix;
+      if (numeric) prefix = depth ? (state.key % tail) * count : 0;
+      else { prefix = row < depth ? state.key : state.key.slice(state.key.indexOf(',') + 1); if (prefix) prefix += ','; }
+      for (let action = 0; action < domainCount; action += 1) {
+        const choice = domain[action]; const pattern = patterns[choice.pattern];
+        const key = !depth ? 0 : prefix + choice.pattern;
+        const cost = state.cost + (pattern.horizontal + vertical[action]) * factor + choice.edits;
+        const existing = indices.get(key);
+        if (existing !== undefined) {
+          if (cost < next[existing].cost) { next[existing].cost = cost; next[existing].parent = parent; next[existing].action = action; }
+          continue;
+        }
+        if (next.length >= LIFTPLAN_SEQUENCE_LIMITS.states) throw new RangeError('整段提综可达状态数超限，未截断搜索或改变稿件。');
+        if (traceEntries + next.length >= LIFTPLAN_SEQUENCE_LIMITS.traceEntries) throw new RangeError('整段提综回溯条目超限，未截断搜索或改变稿件。');
+        indices.set(key, next.length); next.push({key, cost, parent, action});
+      }
+    }
+    peak = Math.max(peak, next.length); traceEntries += next.length;
+    const parents = new Int32Array(next.length); const actions = new Uint16Array(next.length);
+    for (let index = 0; index < next.length; index += 1) { parents[index] = next[index].parent; actions[index] = next[index].action; }
+    trace.push({parents, actions}); frontier = next;
+  }
+  let selected = 0;
+  for (let index = 1; index < frontier.length; index += 1) if (frontier[index].cost < frontier[selected].cost) selected = index;
+  const cost = frontier[selected].cost;
+  if (!Number.isSafeInteger(cost)) throw new Error('整段提综未得到完整有限路径，保留当前稿。');
+  spend(work, 'reconstructionVisits', model.rows, '回溯重建');
+  const path = new Uint16Array(model.rows);
+  for (let row = model.rows - 1; row >= 0; row -= 1) {
+    if (selected < 0 || selected >= trace[row].parents.length) throw new Error('整段提综回溯缺失，保留当前稿。');
+    path[row] = trace[row].actions[selected]; selected = trace[row].parents[selected];
+  }
+  if (selected !== 0) throw new Error('整段提综回溯起点无效，保留当前稿。');
+  return {path, cost, factor, peak, traceEntries};
+}
+
+function reconstruct(model, settings, patterns, domains, solution, threadingLinks, work) {
+  spend(work, 'reconstructionVisits', model.cells.length, '完整交点分配');
+  const cells = new Array(model.cells.length); const liftplan = []; const changes = [];
+  for (let row = 0; row < model.rows; row += 1) {
+    const choice = domains[row][solution.path[row]]; const original = model.liftplan[row];
+    spend(work, 'reconstructionVisits', original.length + model.shafts + threadingLinks + model.columns, '全稿提综重建');
+    const action = choice.toggle ? original.includes(choice.toggle) ? original.filter(shaft => shaft !== choice.toggle)
+      : [...original, choice.toggle] : [...original];
+    if (choice.toggle) action.sort((first, second) => first - second);
+    liftplan.push(action);
+    const active = new Uint8Array(model.shafts + 1);
+    for (const shaft of action) active[shaft] = 1;
+    let changedCells = 0; const words = patterns[choice.pattern].words;
+    spend(work, 'wordVisits', words.length, '回溯位集访问');
+    for (let word = 0; word < words.length; word += 1) {
+      const bits = words[word];
+      for (let column = word * 32; column < Math.min(model.columns, word * 32 + 32); column += 1) {
+        let affected = false;
+        for (const shaft of [].concat(model.threading[column])) if (active[shaft]) affected = true;
+        const value = Number(model.risingShed ? affected : !affected); const index = row * model.columns + column;
+        if (value !== ((bits >>> (column & 31)) & 1)) throw new Error('提综动作与回溯交点不一致，保留当前稿。');
+        cells[index] = value;
+        if (value === model.cells[index]) continue;
+        if (settings.mask[index] || row < settings.start || row > settings.end || settings.locked.has(row)) throw new Error('整段提综改变了受保护交点，保留当前稿。');
+        changedCells += 1;
+      }
+    }
+    if (changedCells !== choice.edits || Boolean(changedCells) !== Boolean(choice.toggle)) throw new Error('提综改格与回溯不一致，保留当前稿。');
+    if (changedCells) changes.push({row, before: [...original], after: [...action], changedCells});
+  }
+  return {cells, liftplan, changes};
+}
+
+export function solveLiftplanSequence(source, limit, options = {}) {
+  const model = parseWholeWif(source);
+  if (model.mode !== 'liftplan' || model.treadling !== null) throw new RangeError('整段提综精确求解只支持单一 LIFTPLAN，不支持 TIEUP + TREADLING 或双表示。');
+  integer(limit, 1, 64, '浮长上限');
+  const settings = optionsFor(options, model); const work = {wordVisits: 0, reconstructionVisits: 0, transitions: 0};
+  const {patterns, domains, threadingLinks} = makeDomains(model, settings, limit, work);
+  const solution = minimumSequence(model, limit, patterns, domains, work);
+  const {cells, liftplan, changes} = reconstruct(model, settings, patterns, domains, solution, threadingLinks, work);
+  spend(work, 'reconstructionVisits', model.cells.length * 6, '全稿重扫');
+  const before = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  const after = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
+  const penaltyOf = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+  const afterPenalty = penaltyOf(after); const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0);
+  if (afterPenalty !== Math.floor(solution.cost / solution.factor) || changedCells !== solution.cost % solution.factor) throw new Error('整段提综得分与全稿重扫不一致，保留当前稿。');
+  return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, liftplan, changes,
+    beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, mode: 'liftplan',
+      domain: 'per-pick-single-shaft-toggle', maxTogglesPerPick: 1, patternCount: patterns.length,
+      states: solution.peak, traceEntries: solution.traceEntries, evaluated: work.transitions, wordVisits: work.wordVisits,
+      startPick: settings.start, endPick: settings.end, minimumPenalty: afterPenalty, minimumChangedCells: changedCells,
+      rowDomainCounts: domains.map(domain => domain.length)}};
+}

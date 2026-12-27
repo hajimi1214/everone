@@ -1181,6 +1181,52 @@ test('whole-sequence preview explains its independent scope and survives adoptio
   assert.equal(await ui.download('download-current'), source);
 });
 
+test('native liftplan sequence closes preview, source-bound certificate, adoption, project reopening and undo without inventing treadles', async () => {
+  const ui = createUI();
+  const source = makeWif('Native sequence', 8).replace('TIEUP=yes\nTREADLING=yes', 'LIFTPLAN=yes')
+    .replace('[TIEUP]\n1=1\n2=2\n[TREADLING]', '[LIFTPLAN]')
+    .replace(/(\[LIFTPLAN\]\n)([\s\S]*?)(\[NOTES\])/u,
+      (_match, header, _actions, next) => header
+        + Array.from({length: 8}, (_unused, row) => (row + 1) + '=1,2').join('\n') + '\n' + next);
+  await ui.open('native-sequence.wif', source);
+  ui.get('max-changes').value = '0'; await ui.dispatch('max-changes', 'input');
+  assert.equal(ui.get('repair').disabled, true);
+  assert.equal(ui.get('solve-sequence').disabled, false);
+  assert.match(ui.get('sequence-eligibility').textContent, /增／删一片原编号综/u);
+  await ui.click('solve-sequence');
+  assert.equal(ui.get('sequence-minimum').textContent, '0');
+  assert.equal(ui.get('sequence-edits').textContent, '32');
+  assert.match(ui.get('sequence-domain').textContent, /本次原生提综域/u);
+  assert.match(ui.get('sequence-scope').textContent, /峰值可达状态/u);
+  assert.match(ui.get('candidate-details').textContent, /不是任意提综集合/u);
+  const certificateText = await downloadAfterAsyncAction(ui, 'download-sequence-report');
+  const certificate = JSON.parse(certificateText);
+  assert.equal(certificate.version, 2);
+  assert.equal(certificate.scope.mode, 'liftplan');
+  assert.equal(certificate.scope.actionDomain, 'per-pick-single-shaft-toggle');
+  assert.equal(certificate.scope.maxTogglesPerPick, 1);
+  assert.equal(certificate.scope.rowDomainCounts.length, 8);
+  assert.ok(certificate.scope.rowDomainCounts.every(count => count === 3));
+  assert.equal(certificate.scope.statesMeaning, 'peak reachable frontier size');
+  assert.equal(certificate.result.minimumPenalty, 0);
+  assert.equal(certificate.result.minimumChangedCrossings, 32);
+  assert.equal(certificateText.includes('Native sequence'), false);
+  assert.equal(certificateText.includes(source), false);
+  assert.equal(await ui.download('download-current'), source);
+  await ui.click('accept-candidate');
+  const current = await ui.download('download-current');
+  const parsed = parseWholeWif(current);
+  assert.equal(parsed.mode, 'liftplan');
+  assert.deepEqual(parsed.threading, parseWholeWif(source).threading);
+  const projectText = await ui.download('download-project');
+  const reopened = createUI();
+  await reopened.open('native-project.json', projectText);
+  assert.equal(await reopened.download('download-current'), current);
+  assert.equal(await reopened.download('download-original'), source);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
 test('a fully protected sequence reports a domain-specific nonzero minimum without changing or adopting the draft', async () => {
   const ui = createUI();
   const source = makeWif('Protected sequence', 8).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,

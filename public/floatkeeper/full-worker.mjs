@@ -10,6 +10,7 @@ import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
+import {solveLiftplanSequence} from './liftplan-sequence.mjs';
 import {createPickSheet} from './pick-sheet.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
@@ -85,7 +86,7 @@ self.addEventListener('message', ({data}) => {
         beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
         changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
           after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
-    } else if (data.type === 'sequence') result = solveTreadlingSequence(data.source, limit, {startPick: data.startPick,
+    } else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
       endPick: data.endPick, lockedPicks, protectedRegions});
     else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
@@ -104,6 +105,8 @@ self.addEventListener('message', ({data}) => {
     const comparison = compareFloatChanges(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
     if (result.sequence) {
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+      if (lifting && (result.sequence.mode !== 'liftplan' || result.sequence.domain !== 'per-pick-single-shaft-toggle'
+        || result.sequence.maxTogglesPerPick !== 1)) throw new Error('原生提综整段动作域不一致，保留当前稿。');
       if (!result.sequence.complete || result.beforePenalty !== penalty(comparison.before)
         || result.afterPenalty !== penalty(comparison.after) || result.sequence.minimumPenalty !== result.afterPenalty
         || result.sequence.minimumChangedCells !== comparison.changedCellCount) {

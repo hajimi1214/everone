@@ -200,16 +200,23 @@ async function downloadSequenceReport() {
     const [inputSha256, candidateSha256] = await Promise.all([digest(source), digest(candidateSource)]);
     if (state.candidate !== candidate || state.source !== source) { say('求解候选已改变，证书未导出。', true); return; }
     const evidence = candidate.sequence; const comparison = candidate.comparison;
+    const nativeLiftplan = evidence.mode === 'liftplan';
     const report = {
-      format: 'everday-floatkeeper-sequence-certificate', version: 1, complete: evidence.complete,
-      algorithm: 'dynamic programming over the last F binary row patterns',
+      format: 'everday-floatkeeper-sequence-certificate', version: nativeLiftplan ? 2 : 1, complete: evidence.complete,
+      algorithm: nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
+        : 'dynamic programming over the last F binary row patterns',
       objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
       scope: {columns: state.model.columns, rows: state.model.rows, floatLimit: state.limit,
         editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
         lockedPicks: [...state.lockedPicks].sort((first, second) => first - second),
         protectedRegions: state.protectedRegions.map(region => ({...region})),
         patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
-        allowedActions: 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model'},
+        allowedActions: nativeLiftplan
+          ? 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
+          : 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model',
+        ...(nativeLiftplan ? {mode: evidence.mode, actionDomain: evidence.domain, maxTogglesPerPick: 1,
+          statesMeaning: 'peak reachable frontier size', traceEntries: evidence.traceEntries,
+          bitsetWordVisits: evidence.wordVisits, rowDomainCounts: [...evidence.rowDomainCounts]} : {})},
       input: {sha256: inputSha256}, candidate: {sha256: candidateSha256},
       result: {minimumPenalty: evidence.minimumPenalty, minimumChangedCrossings: evidence.minimumChangedCells,
         inputPenalty: candidate.beforePenalty, inputOverlengthSpans: comparison.before.violationCount,
@@ -251,10 +258,12 @@ function controls() {
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
-  byId('solve-sequence').disabled = !idle || state.model?.mode !== 'tieup';
+  byId('solve-sequence').disabled = !idle || !repairable();
   byId('sequence-eligibility').textContent = state.model?.mode === 'tieup'
-    ? '当前首末梭区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
-    : '整段精确求解仅对单一踏法稿开放；原生提综仍可使用上方局部修补。';
+    ? '踏法域：各单踏板与本稿已用的踏板组合。区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
+    : state.model?.mode === 'liftplan'
+      ? '提综域：每梭保持原动作，或相对本次当前稿只增／删一片原编号综。可联动多梭，不受局部 0–8 梭限制；不搜索任意综片子集。'
+      : '整段精确求解支持单一踏法或单一原生提综稿；双表示仅诊断。';
   const target = selectedTarget();
   byId('search-target').disabled = !idle || !target;
   byId('target-context').textContent = !loaded ? '点选当前稿的一段超长浮线。'
@@ -970,7 +979,8 @@ function candidateUI() {
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
   const method = candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
     + ' 格；只改一梭，不代表其他浮线达标。'
-    : candidate.sequence ? '已完整求解当前有限行模式序列：先最小全稿罚分，再最少改格。不是所有系综动作或织造方案的最优。'
+    : candidate.sequence ? '已完整求解当前有限行模式序列：先最小全稿罚分，再最少改格。'
+      + (candidate.sequence.mode === 'liftplan' ? '每梭最多增／删一片综；不是任意提综集合的最优。' : '不是所有系综动作或织造方案的最优。')
       : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
@@ -987,7 +997,11 @@ function candidateUI() {
         + state.limit + ' 的序列。改变约束可能改变结论；不表示织稿在其他方法下不可修。';
     byId('sequence-scope').textContent = '本次以载入的当前稿计算改格；第 ' + (result.startPick + 1) + '–' + (result.endPick + 1)
       + ' 梭可变，区外固定。' + result.patternCount + ' 种二值行模式，' + result.states.toLocaleString('zh-CN')
-      + ' 个记忆状态，实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。罚分为两向超限总超出量，不是段数或物理长度。';
+      + (result.mode === 'liftplan' ? ' 个峰值可达状态，' : ' 个记忆状态，')
+      + '实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。罚分为两向超限总超出量，不是段数或物理长度。';
+    byId('sequence-domain').textContent = result.mode === 'liftplan'
+      ? '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
+      : '动作域只含当前 WIF 各单踏板与已用踏板组合，不包含所有踏板子集、新系综或穿综改变。同一二值行可用多个动作表达时，未改行保持原动作，改行使用确定的原编号表达。不是织机或材料证明。';
   }
   for (const change of candidate.changes) {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);

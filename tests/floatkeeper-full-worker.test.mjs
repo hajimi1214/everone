@@ -89,6 +89,43 @@ test('both manual and automatic requests respect hard protected picks', () => {
   assert.match(send({type: 'repair', lockedPicks: [1, 1]}).error, /保护梭/);
 });
 
+test('native liftplan sequence worker preserves representation, shed and protection while returning exact-domain evidence', () => {
+  for (const rising of [true, false]) {
+    const native = source.replace('TIEUP=yes\nTREADLING=yes', 'LIFTPLAN=yes')
+      .replace('[TIEUP]\n1=1\n2=2\n[TREADLING]\n1=1\n2=2\n3=1\n4=2',
+        '[LIFTPLAN]\n1=1,2\n2=1,2\n3=1,2\n4=1,2')
+      .replace('Rising Shed=yes', 'Rising Shed=' + (rising ? 'yes' : 'no'));
+    const result = send({type: 'sequence', source: native, maxChanges: 0});
+    assert.equal(result.error, undefined);
+    const candidate = result.candidate;
+    assert.equal(candidate.model.mode, 'liftplan');
+    assert.equal(candidate.model.risingShed, rising);
+    assert.equal(candidate.sequence.mode, 'liftplan');
+    assert.equal(candidate.sequence.domain, 'per-pick-single-shaft-toggle');
+    assert.equal(candidate.sequence.minimumPenalty, 0);
+    assert.equal(candidate.sequence.minimumChangedCells, 8);
+    assert.deepEqual(parseWholeWif(candidate.source).cells, candidate.model.cells);
+    assert.deepEqual(candidate.model.threading, result.model.threading);
+    assert.equal(candidate.source.slice(0, candidate.source.indexOf('[LIFTPLAN]')),
+      native.slice(0, native.indexOf('[LIFTPLAN]')));
+    assert.ok(candidate.source.endsWith('[NOTES]\n1=unchanged note\n'));
+    for (const change of candidate.changes) {
+      const before = new Set(change.before);
+      const after = new Set(change.after);
+      assert.equal([...before].filter(shaft => !after.has(shaft)).length
+        + [...after].filter(shaft => !before.has(shaft)).length, 1);
+    }
+    const locked = send({type: 'sequence', source: native, lockedPicks: [0, 1, 2, 3]});
+    assert.equal(locked.error, undefined);
+    assert.equal(locked.candidate.sequence.minimumChangedCells, 0);
+    assert.equal(locked.candidate.source, native);
+    const protectedResult = send({type: 'sequence', source: native,
+      protectedRegions: [{startRow: 0, endRow: 3, startColumn: 0, endColumn: 0}]});
+    assert.equal(protectedResult.error, undefined);
+    for (let row = 0; row < 4; row += 1) assert.equal(protectedResult.candidate.model.cells[row * 4], rising ? 1 : 0);
+  }
+});
+
 test('whole-sequence worker returns a complete minimum and a replayable candidate independently of the local edit cap', () => {
   const input = source.replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1');
   const result = send({type: 'sequence', source: input, maxChanges: 0});
