@@ -6,17 +6,38 @@ const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
 self.addEventListener('message', ({data}) => {
   try {
-    if (!['load', 'analyze', 'repair'].includes(data.type)) throw new RangeError('未知的全稿操作。');
+    if (!['load', 'analyze', 'repair', 'edit'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const limit = data.limit ?? 3;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');
     const analysis = scanWholeDraft(drawdown(model), limit);
-    if (data.type !== 'repair') {
+    if (data.type === 'load' || data.type === 'analyze') {
       self.postMessage({id: data.id, model, analysis});
       return;
     }
-    const result = suggestTreadlingRepair(model, limit, {startPick: data.startPick,
-      endPick: data.endPick, maxChanges: data.maxChanges ?? 8});
+    const lockedPicks = data.lockedPicks ?? [];
+    if (!Array.isArray(lockedPicks) || Object.keys(lockedPicks).length !== lockedPicks.length
+      || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)
+      || new Set(lockedPicks).size !== lockedPicks.length) throw new RangeError('保护梭列表无效。');
+    let result;
+    if (data.type === 'edit') {
+      if (model.mode !== 'tieup') throw new RangeError('只有单一系综与踏法表示可以改踏法。');
+      if (!Number.isSafeInteger(data.row) || data.row < 0 || data.row >= model.rows) throw new RangeError('手工梭号超出织稿。');
+      if (lockedPicks.includes(data.row)) throw new RangeError('这梭已保护，请先解除保护。');
+      const picks = model.treadling.map(pick => [...pick]);
+      picks[data.row] = data.picks;
+      const editedSource = replaceTreadling(data.source, picks);
+      const edited = parseWholeWif(editedSource);
+      const changedCells = edited.cells.slice(data.row * model.columns, (data.row + 1) * model.columns)
+        .filter((value, column) => value !== model.cells[data.row * model.columns + column]).length;
+      const editedAnalysis = scanWholeDraft(drawdown(edited), limit);
+      const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+      result = {status: 'manual', treadling: edited.treadling, cells: edited.cells,
+        beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
+        changes: editedSource === data.source ? [] : [{row: data.row, before: model.treadling[data.row],
+          after: edited.treadling[data.row], changedCells}]};
+    } else result = suggestTreadlingRepair(model, limit, {startPick: data.startPick,
+      endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks});
     if (result.status === 'liftplan-only') {
       self.postMessage({id: data.id, model, analysis, candidate: result});
       return;

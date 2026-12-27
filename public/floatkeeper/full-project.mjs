@@ -1,0 +1,101 @@
+import {parseWholeWif} from './whole-wif.mjs';
+
+export const MAX_PROJECT_BYTES = 3 * 1024 * 1024;
+
+const MAX_SOURCE_BYTES = 512 * 1024;
+const encoder = new TextEncoder();
+const stateFields = ['source', 'originalSource', 'limit', 'startPick', 'endPick', 'maxChanges', 'lockedPicks'];
+const projectFields = ['format', 'version', ...stateFields];
+const legacyFields = projectFields.filter(key => key !== 'originalSource' && key !== 'lockedPicks');
+
+function fields(input, required) {
+  if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype
+    || Reflect.ownKeys(input).length !== required.length) {
+    throw new TypeError('完整 WIF 工程字段不完整或含额外字段；不读取候选答案。');
+  }
+  const output = {};
+  for (const key of required) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError('完整 WIF 工程的 ' + key + ' 必须是自有数据字段。');
+    }
+    output[key] = descriptor.value;
+  }
+  return output;
+}
+
+function projectSize(text) {
+  if (text.length > MAX_PROJECT_BYTES || encoder.encode(text).byteLength > MAX_PROJECT_BYTES) {
+    throw new RangeError('完整工程 JSON 超过 3 MiB 上限。');
+  }
+}
+
+function sourceModel(text, label) {
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_SOURCE_BYTES
+    || encoder.encode(text).byteLength > MAX_SOURCE_BYTES) {
+    throw new RangeError(label + ' 须为非空 UTF-8 WIF 文本，且不超过 512 KiB。');
+  }
+  return parseWholeWif(text);
+}
+
+function integer(value, minimum, maximum, label) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new RangeError(label + ' 必须是 ' + minimum + '–' + maximum + ' 的整数。');
+  }
+  return value === 0 ? 0 : value;
+}
+
+function structureKey(model) {
+  return JSON.stringify([model.columns, model.rows, model.shafts, model.treadles, model.threading,
+    model.tieup?.map(tie => [...tie].sort((left, right) => left - right)) ?? null, model.risingShed, model.mode]);
+}
+
+function protectedPicks(input, rows) {
+  if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype || input.length > rows
+    || Reflect.ownKeys(input).length !== input.length + 1) {
+    throw new TypeError('lockedPicks 须为无额外字段的稠密保护梭数组。');
+  }
+  const picks = Array.from({length: input.length}, (_unused, index) => {
+    const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError('lockedPicks 不能含空项或访问器。');
+    }
+    return integer(descriptor.value, 0, rows - 1, '保护梭号');
+  });
+  if (new Set(picks).size !== picks.length) throw new RangeError('lockedPicks 不能含重复保护梭号。');
+  return picks.sort((left, right) => left - right);
+}
+
+function validateState(state) {
+  const current = sourceModel(state.source, 'source');
+  const original = sourceModel(state.originalSource, 'originalSource');
+  if (structureKey(current) !== structureKey(original)) {
+    throw new RangeError('当前稿与原稿的尺寸、穿综、系综、升沉综方向和表示模式须一致。');
+  }
+  const limit = integer(state.limit, 1, 8, '浮长上限');
+  const startPick = integer(state.startPick, 0, current.rows - 1, '首个可改梭号');
+  const endPick = integer(state.endPick, startPick, current.rows - 1, '最后可改梭号');
+  const maxChanges = integer(state.maxChanges, 0, 8, '最大修改步数');
+  const lockedPicks = protectedPicks(state.lockedPicks, current.rows);
+  const record = {format: 'everday-full-weave', version: 2, source: state.source, originalSource: state.originalSource,
+    limit, startPick, endPick, maxChanges, lockedPicks};
+  projectSize(JSON.stringify(record));
+  return record;
+}
+
+export function readFullProject(raw) {
+  if (typeof raw === 'string') {
+    projectSize(raw);
+    raw = JSON.parse(raw);
+  }
+  const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
+  const input = fields(raw, version === 1 ? legacyFields : projectFields);
+  if (input.format !== 'everday-full-weave' || (input.version !== 1 && input.version !== 2)) {
+    throw new TypeError('只接受 everday-full-weave v1 或 v2 完整工程。');
+  }
+  return validateState(input.version === 1 ? {...input, originalSource: input.source, lockedPicks: []} : input);
+}
+
+export function createFullProject(state) {
+  return validateState(fields(state, stateFields));
+}

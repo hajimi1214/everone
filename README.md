@@ -1,6 +1,6 @@
 # EVERDAY Lab
 
-[打开实验室](https://hajimi1214.github.io/everone/) · [进入补纬工作台](https://hajimi1214.github.io/everone/floatkeeper/index.html) · [保留的共荫](https://hajimi1214.github.io/everone/commonshade.html)
+[打开实验室](https://hajimi1214.github.io/everone/) · [进入补纬全稿工作台](https://hajimi1214.github.io/everone/floatkeeper/full.html) · [保留的共荫](https://hajimi1214.github.io/everone/commonshade.html)
 
 EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实工作流程的工具：补纬组织图诊断与修补；少量作品展出，其余保留在首页实验档案。仓库仍名为 EVERONE。补纬现阶段不是已验证的完整织造 CAD，入口明确区分小周期求解实验和真实织稿任务。
 
@@ -10,7 +10,7 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 给两个轮廓选等长边，同时检查两片边距。比较有限格点解与连续区间求解；后者不依靠加密取样，还可设最小相邻孔心距。导出带标尺的 SVG 与可重开工程 JSON；不声称制造或装配已验证。
 
-**当前研发重心：补纬 / Floatkeeper。** 已知真实输入是 192×192 与 192×386 两版 WIF：织工想复用已上机的余经，允许某些踏法重复，却不想让心形花块随之拉长。现有工作台只能求 4–16 格单元；本轮不把这个演示称为完整织稿修补。详见 [真实工作流方向记录](docs/JOURNAL.md)。
+**当前研发重心：补纬 / Floatkeeper。** 全稿工作台支持本机 WIF 的浮长诊断、保护指定梭、手动与自动踏法预览、单层撤销，以及分开下载原稿与当前稿。目标是帮助已经用 WIF 的织作者复用已有穿综和系综，不取代设计软件。两份真实 192×192 与 192×386 WIF 已用于本地解析；其中三份 192×192 结果又由固定版本 PyWeaving 独立重建并逐格核对。部分改进不等于织稿达标。详见 [格式和适用范围](docs/FLOATKEEPER.md)。
 
 ## Portal
 

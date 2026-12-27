@@ -1,7 +1,10 @@
+import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
+
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
-const state = {source: '', original: '', accepted: '', name: '', model: null, analysis: null, candidate: null,
+const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
+  lockedPicks: new Set(), pickEditorRow: null, pickEditorModel: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -75,30 +78,17 @@ function sourceSize(source) {
   }
 }
 
-function readProject(raw) {
-  const keys = ['format', 'version', 'source', 'limit', 'startPick', 'endPick', 'maxChanges'];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length !== keys.length
-    || keys.some((key) => !Object.hasOwn(raw, key)) || raw.format !== 'everday-full-weave' || raw.version !== 1) {
-    throw new TypeError('只接受 everday-full-weave v1 完整工程，不读取旧候选答案。');
-  }
-  sourceSize(raw.source);
-  if (!Number.isInteger(raw.limit) || raw.limit < 1 || raw.limit > 8
-    || !Number.isInteger(raw.startPick) || raw.startPick < 0
-    || !Number.isInteger(raw.endPick) || raw.endPick < raw.startPick
-    || !Number.isInteger(raw.maxChanges) || raw.maxChanges < 0 || raw.maxChanges > 8) throw new RangeError('工程参数超出工作台范围。');
-  return {source: raw.source, limit: raw.limit, start: raw.startPick, end: raw.endPick, maxChanges: raw.maxChanges};
-}
-
 async function loadSource(source, settings, operation) {
   sourceSize(source);
-  let result = validResponse(await request({type: 'load', source}, operation));
-  if (result.analysis.limit !== settings.limit) result = validResponse(await request({type: 'analyze', source, limit: settings.limit}, operation));
+  const result = validResponse(await request({type: 'load', source, limit: settings.limit}, operation));
   if (settings.end !== null && settings.end >= result.model.rows) throw new RangeError('工程中的梭范围超出本份 WIF。');
   return result;
 }
 
 function commit(result, source, name, settings) {
-  state.source = source; state.original = source; state.accepted = ''; state.name = name;
+  state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
+  state.lockedPicks = new Set(settings.lockedPicks ?? []);
+  state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
@@ -109,12 +99,14 @@ async function openFile(file) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
-    if (file.size > MAX_BYTES) throw new RangeError('文件超过 512 KiB；没有载入或截断。');
+    if (file.size > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
     const sourceText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
     if (operation !== state.operation) return;
     const clean = sourceText.startsWith(String.fromCharCode(0xfeff)) ? sourceText.slice(1) : sourceText;
     const isProject = /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
-    const settings = isProject ? readProject(JSON.parse(clean)) : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
+    const project = isProject ? readFullProject(JSON.parse(clean)) : null;
+    const settings = project ? {...project, start: project.startPick, end: project.endPick}
+      : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
     const result = await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
     commit(result, settings.source, file.name, settings);
@@ -148,7 +140,14 @@ function controls() {
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
   byId('download-original').disabled = !loaded;
   byId('download-project').disabled = !idle;
-  byId('download-current').disabled = !idle || !state.accepted || state.accepted !== state.source;
+  byId('download-current').disabled = !idle;
+  byId('undo-adoption').disabled = !idle || !state.previous;
+  const locked = state.lockedPicks.has(state.row);
+  byId('lock-pick').disabled = !idle || !repairable();
+  byId('pick-treadles').disabled = !idle || !repairable() || locked;
+  byId('preview-pick').disabled = byId('pick-treadles').disabled;
+  byId('lock-pick').setAttribute('aria-pressed', String(locked));
+  byId('lock-pick').textContent = locked ? '解除这一梭的保护' : '保护这一梭';
   byId('view-candidate').disabled = !idle || !state.candidate?.model;
   byId('accept-candidate').disabled = !idle || !state.candidate?.source || !state.candidate?.model
     || !state.candidate.changes?.length || state.candidate.status === 'liftplan-only';
@@ -226,6 +225,8 @@ function draw() {
   for (const row of [...new Set([0, Math.floor((model.rows - 1) / 2), model.rows - 1])]) context.fillText(String(row + 1), left - 5, top + (row + 0.5) * scale + 3);
   context.strokeStyle = 'rgba(24,72,47,0.60)'; context.lineWidth = 1; context.setLineDash([4, 3]);
   context.strokeRect(left - 1, top + state.start * scale, width + 2, (state.end - state.start + 1) * scale); context.setLineDash([]);
+  context.fillStyle = '#254cf1';
+  for (const row of state.lockedPicks) context.fillRect(left - 7, top + row * scale, 4, Math.max(2, scale));
   context.fillStyle = 'rgba(255,255,255,0.20)';
   if (state.axis === 'weft') context.fillRect(left, top + state.row * scale, width, Math.max(1, scale));
   else context.fillRect(left + state.column * scale, top, Math.max(1, scale), height);
@@ -295,12 +296,14 @@ function candidateUI() {
     byId('candidate-details').textContent = '原稿下载仍可使用；当前来源没有被改写。'; return;
   }
   const comparison = candidate.comparison;
-  const changedRows = comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
+  const changedRows = candidate.status === 'manual' ? candidate.changes.length
+    : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
+  const method = candidate.status === 'manual' ? '手工踏法预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
-    + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。罚分降低不等于完全达标；这是有限局部改进，不是最优证明。橙色格为候选与当前稿不同之处。'
-    + (candidate.changes.length ? '采用后才可下载修补 WIF。' : '本次没有找到改进，不提供采用。');
+    + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method + '橙色格为候选与当前稿不同之处。'
+    + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生踏法改动，不提供采用。');
   for (const change of candidate.changes) {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
     button.addEventListener('click', () => { state.preview = true; state.axis = 'weft'; state.row = change.row; invalidateRaster(); render(); }); cell.append(button); row.append(cell);
@@ -309,18 +312,37 @@ function candidateUI() {
   }
 }
 
+function renderPickEditor() {
+  if (!state.model) return;
+  const local = state.model.treadling?.[state.row];
+  if (state.pickEditorRow !== state.row || state.pickEditorModel !== state.model) {
+    byId('pick-treadles').value = local?.join(',') ?? '';
+    state.pickEditorRow = state.row; state.pickEditorModel = state.model;
+  }
+  byId('pick-edit-context').textContent = '第 ' + (state.row + 1) + ' 梭 · 当前 ' + (local?.length ? local.join(' + ') : '无踏法')
+    + (state.lockedPicks.has(state.row) ? ' · 已保护' : '');
+  byId('locked-summary').textContent = '已保护 ' + state.lockedPicks.size + ' 梭；保护覆盖自动搜索选区。';
+  const list = byId('locked-picks');
+  list.replaceChildren(...[...state.lockedPicks].sort((first, second) => first - second).map(row => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button ghost'; button.textContent = '第 ' + (row + 1) + ' 梭';
+    button.addEventListener('click', () => { state.row = row; state.axis = 'weft'; render(); byId('lock-pick').focus(); });
+    return button;
+  }));
+}
+
 function render() {
   settingsUI();
   if (state.model) {
     const {model, analysis} = currentView(); byId('grid-empty').hidden = true; byId('source-name').textContent = state.name;
     byId('source-meta').textContent = model.columns + ' 根经线 × ' + model.rows + ' 梭 · ' + model.shafts + ' 综 · ' + model.treadles + ' 踏板 · '
-      + (model.risingShed ? '升综' : '沉综') + ' · ' + (state.preview ? '候选预览，尚未采用' : state.accepted ? '当前为已采用稿' : '本次载入稿');
+      + (model.risingShed ? '升综' : '沉综') + ' · ' + (state.preview ? '候选预览，尚未采用' : state.source !== state.original ? '当前为已编辑稿' : '原稿');
     byId('longest-warp').textContent = analysis.longestWarp === null ? '不定' : analysis.longestWarp + ' 格';
     byId('longest-weft').textContent = analysis.longestWeft === null ? '不定' : analysis.longestWeft + ' 格';
     byId('violation-count').textContent = analysis.violationCount.toLocaleString('zh-CN');
     byId('violating-cells').textContent = analysis.violatingCellCount.toLocaleString('zh-CN'); inspect(); scheduleDraw();
   }
-  candidateUI(); controls();
+  candidateUI(); renderPickEditor(); controls();
 }
 
 async function analyze() {
@@ -335,11 +357,12 @@ async function analyze() {
   finish(operation);
 }
 
-async function repair() {
+async function repair(edit = null) {
   if (!state.model || state.busy || !repairable()) return;
-  const operation = begin('正在限定范围内寻找踏法候选；当前稿不变，可取消…');
+  const operation = begin(edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找踏法候选；当前稿不变，可取消…');
   try {
-    const result = validResponse(await request({type: 'repair', source: state.source, limit: state.limit, startPick: state.start, endPick: state.end, maxChanges: state.maxChanges}, operation));
+    const result = validResponse(await request({type: edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks], ...edit}, operation));
     if (operation !== state.operation) return;
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
@@ -359,9 +382,23 @@ async function acceptCandidate() {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges};
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
-    state.source = candidate.source; state.accepted = candidate.source; state.model = result.model; state.analysis = result.analysis;
+    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+async function undoAdoption() {
+  if (state.busy || !state.previous) return;
+  const source = state.previous;
+  const operation = begin('正在重读上一版完整 WIF…');
+  try {
+    const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
+    if (operation !== state.operation) return;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis;
+    state.candidate = null; state.preview = false; invalidateRaster(); render();
+    say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -376,16 +413,33 @@ function download(contents, type, suffix) {
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
 byId('cancel-task').addEventListener('click', () => { state.operation += 1; stopWorker(); state.busy = false; say('已取消；当前载入稿和已有原稿保持不变。'); controls(); });
 byId('analyze').addEventListener('click', analyze);
-byId('repair').addEventListener('click', repair);
+byId('repair').addEventListener('click', () => { void repair(); });
+byId('preview-pick').addEventListener('click', () => {
+  const raw = byId('pick-treadles').value.trim();
+  const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
+  if (tokens.some(token => !/^[0-9]+$/u.test(token))) { say('踏板须用逗号分隔的正整数编号。', true); return; }
+  void repair({row: state.row, picks: tokens.map(Number)});
+});
+byId('lock-pick').addEventListener('click', () => {
+  if (state.busy || !repairable()) return;
+  if (state.lockedPicks.has(state.row)) state.lockedPicks.delete(state.row);
+  else state.lockedPicks.add(state.row);
+  state.candidate = null; state.preview = false; invalidateRaster(); render();
+  say('保护梭已更新；旧候选已清除，当前 WIF 未改。');
+});
 byId('accept-candidate').addEventListener('click', acceptCandidate);
+byId('undo-adoption').addEventListener('click', undoAdoption);
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
-byId('download-current').addEventListener('click', () => { if (!state.busy && state.accepted === state.source && state.accepted) download(state.accepted, 'text/plain;charset=utf-8', '-accepted.wif'); });
+byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
 byId('download-project').addEventListener('click', () => {
   if (!state.model || state.busy) return;
-  const project = {format: 'everday-full-weave', version: 1, source: state.source, limit: state.limit, startPick: state.start, endPick: state.end, maxChanges: state.maxChanges};
-  const text = JSON.stringify(project, null, 2) + String.fromCharCode(10);
-  if (encoder.encode(text).byteLength > MAX_BYTES) { say('工程 JSON 编码后超过 512 KiB，未下载不可重开的文件；请先单独下载 WIF。', true); return; }
-  download(text, 'application/json;charset=utf-8', '-project.json');
+  try {
+    const project = createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks]});
+    const text = JSON.stringify(project, null, 2) + String.fromCharCode(10);
+    if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 3 MiB，请分开下载两份 WIF。');
+    download(text, 'application/json;charset=utf-8', '-project.json');
+  } catch (error) { say(error.message, true); }
 });
 for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; state.selectedViolation = -1; invalidateRaster(); render(); });
 for (const [id, face] of [['face-front', false], ['face-back', true]]) byId(id).addEventListener('click', () => { state.face = face; invalidateRaster(); render(); });

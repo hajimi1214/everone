@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+
+const source = [
+  '[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+  'TIEUP=yes', 'TREADLING=yes', 'NOTES=yes', '[WEAVING]', 'Shafts=2', 'Treadles=2', 'Rising Shed=yes',
+  '[WARP]', 'Threads=4', '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '2=2', '3=1', '4=2',
+  '[TIEUP]', '1=1', '2=2', '[TREADLING]', '1=1', '2=2', '3=1', '4=2', '[NOTES]', '1=unchanged note', ''
+].join(String.fromCharCode(10));
+let handler;
+let response;
+const previous = globalThis.self;
+globalThis.self = {addEventListener(_type, listener) { handler = listener; }, postMessage(value) { response = value; }};
+await import('../public/floatkeeper/full-worker.mjs');
+
+function send(data) {
+  const saved = globalThis.self;
+  globalThis.self = {postMessage(value) { response = value; }};
+  try { handler({data: {id: 5, source, limit: 1, ...data}}); return response; }
+  finally { globalThis.self = saved; }
+}
+globalThis.self = previous;
+
+test('manual pick previews may worsen floats but round-trip exact treadling without applying the source', () => {
+  const result = send({type: 'edit', row: 1, picks: [1]});
+  assert.equal(result.error, undefined);
+  assert.equal(result.candidate.status, 'manual');
+  assert.ok(result.candidate.afterPenalty > result.candidate.beforePenalty);
+  assert.equal(result.candidate.comparison.changedCellCount, 4);
+  assert.deepEqual(result.model.treadling[1], [2]);
+  assert.deepEqual(parseWholeWif(result.candidate.source).treadling[1], [1]);
+  assert.ok(result.candidate.source.endsWith('[NOTES]' + String.fromCharCode(10) + '1=unchanged note' + String.fromCharCode(10)));
+});
+
+test('both manual and automatic requests respect hard protected picks', () => {
+  assert.match(send({type: 'edit', row: 1, picks: [1], lockedPicks: [1]}).error, /已保护/);
+  const bad = send({type: 'edit', row: 1, picks: [1]}).candidate.source;
+  const result = send({type: 'repair', source: bad, lockedPicks: [0, 1, 2, 3], maxChanges: 8});
+  assert.equal(result.error, undefined);
+  assert.equal(result.candidate.source, bad);
+  assert.deepEqual(result.candidate.changes, []);
+  assert.match(send({type: 'repair', lockedPicks: [1, 1]}).error, /保护梭/);
+});
+
+test('invalid manual inputs and unknown operations do not return an adoptable candidate', () => {
+  for (const data of [{row: -1, picks: [1]}, {row: 0, picks: [3]}, {row: 0, picks: [1, 1]}]) {
+    const result = send({type: 'edit', ...data});
+    assert.ok(result.error);
+    assert.equal(result.candidate, undefined);
+  }
+  assert.match(send({type: 'unknown'}).error, /未知/);
+});

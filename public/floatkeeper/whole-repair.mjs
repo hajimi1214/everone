@@ -175,18 +175,24 @@ function beforeCandidate(first, second) {
   return first.selection.treadles.length < second.selection.treadles.length;
 }
 
-export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, maxChanges = 8} = {}) {
+export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, maxChanges = 8, lockedPicks = []} = {}) {
   const validated = validateModel(model);
   integer(limit, 1, MAX_DIMENSION, '浮长上限');
   const start = integer(startPick, 0, validated.rows - 1, '首个可改梭号');
   const end = integer(endPick === undefined ? validated.rows - 1 : endPick, start, validated.rows - 1, '最后可改梭号');
   const changeCap = integer(maxChanges, 0, MAX_DIMENSION, '最大修改步数');
+  if (!Array.isArray(lockedPicks) || Object.keys(lockedPicks).length !== lockedPicks.length
+    || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= validated.rows)
+    || new Set(lockedPicks).size !== lockedPicks.length) throw new RangeError('保护梭须为不重复的有效梭号。');
+  const protectedRows = new Set(lockedPicks);
   const beforePenalty = scoreCells(validated.cells, validated.columns, validated.rows, limit);
   if (validated.treadling === null) {
     return {status: 'liftplan-only', treadling: null, cells: [...validated.cells], changes: [], beforePenalty, afterPenalty: beforePenalty};
   }
   const candidates = candidateSelections(validated);
-  const candidateBudget = (end - start + 1) * candidates.length * changeCap;
+  const editableCount = Array.from({length: end - start + 1}, (_unused, index) => start + index)
+    .filter(row => !protectedRows.has(row)).length;
+  const candidateBudget = editableCount * candidates.length * changeCap;
   if (candidateBudget > WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS) {
     throw new RangeError('候选踏法预算超限：最多 '
       + WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS + ' 次增量评估；请缩小梭范围或 maxChanges。');
@@ -204,6 +210,7 @@ export function suggestTreadlingRepair(model, limit, {startPick = 0, endPick, ma
     const deltas = flipDeltas(cells, columns, rows, start, end, limit);
     let best = null;
     for (let row = start; row <= end; row += 1) {
+      if (protectedRows.has(row)) continue;
       const offset = row * columns;
       const deltaOffset = (row - start) * columns;
       const oldRowPenalty = rowPenalties[row];

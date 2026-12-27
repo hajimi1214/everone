@@ -32,12 +32,12 @@
 
     <section class="workshop section" id="workshop" aria-labelledby="workshop-title">
       <div class="section-label"><span>01 / 正在深入</span><span>THE WORKSHOP</span></div>
-      <div class="workshop-heading"><h2 id="workshop-title">不只画一块织物，<br />让它<span>可以继续被设计。</span></h2><p>补纬 Floatkeeper 研究一个具体问题：<br />在保留指定交点与穿综关系时，<br />怎样用更少改动缩短过长浮线？</p></div>
+      <div class="workshop-heading"><h2 id="workshop-title">不只画一块织物，<br />让它<span>可以继续被设计。</span></h2><p>补纬 Floatkeeper 面向已在使用 WIF 的织作者：不重新穿综或绑踏板，先看整稿的长浮线，再调整允许改动的梭。</p></div>
       <div class="product-panel">
-        <div class="product-copy"><span class="product-status">研发中的工具 / FLOATKEEPER</span><h3>图案有想法，<br />修补有依据。</h3><p>带入 WIF 组织图，标出不能改的地方，把约束交给求解器。先看改了哪里，再决定是否采用；带走图样，也带走这次修补的条件。</p><div class="product-links"><a class="button button-blue" href="./floatkeeper/index.html">打开补纬工作台 <span>↗</span></a><a href="https://github.com/hajimi1214/everone/blob/main/docs/FLOATKEEPER.md">使用范围与格式说明 ↗</a></div><p class="product-limit">当前精确编辑单元为 4–16 格；较大 WIF 仅在存在完全重复单元时可提取。不是任意织造 CAD，也不认证具体织机或材料。</p></div>
+        <div class="product-copy"><span class="product-status">研发中的工具 / FLOATKEEPER</span><h3>看全稿，<br />只改该动的梭。</h3><p>打开完整 WIF，逐梭定位超长段，保护不动的梭。手工试一梭，或让程序在选区内找踏法；先看整稿前后，再采用或撤销。</p><div class="product-links"><a class="button button-blue" href="./floatkeeper/full.html">打开补纬工作台 <span>↗</span></a><a href="https://github.com/hajimi1214/everone/blob/main/docs/FLOATKEEPER.md">使用范围与格式说明 ↗</a></div><p class="product-limit">完整组织稿最大 512 × 512。修补限支持的升综踏法 WIF；仅升综表文件可诊断。右侧 8 × 8 是独立的小周期算法演示，不是全稿修补结果。</p></div>
         <div class="live-solve"><div class="demo-heading"><p class="eyebrow">不是预录动画 · 点击后实际求解</p><span class="demo-badge">8 × 8 / 合成组织图</span></div><div class="demo-grid" id="demo-grid" role="img" aria-label="八乘八合成织物组织图，蓝色为经线在上"></div><div class="demo-readout"><div><span>超出浮长的窗口</span><strong id="violation-count">—</strong></div><div><span>相对原图改动</span><strong id="edit-count">0</strong></div><div><span>搜索状态</span><strong id="solver-state">未求解</strong></div></div><div class="demo-actions"><button id="solve-demo" class="button button-dark" type="button">计算一次修补 <span>→</span></button><button id="reset-demo" type="button">回到原图 ↺</button></div><p class="demo-note" id="demo-status" role="status" aria-live="polite">同时限制经纬、正反两面的连续浮长，最多 3 格。橙色标记显示改动，不代表实体纱线。</p></div>
       </div>
-      <ol class="workflow"><li><span>01</span><h3>带入原稿</h3><p>本地 WIF 或完整修补工程。</p></li><li><span>02</span><h3>留下不能改的</h3><p>锁定交点，选择穿综和浮长约束。</p></li><li><span>03</span><h3>看清每处改变</h3><p>先比较候选与搜索界限，再采用。</p></li><li><span>04</span><h3>回到自己的工作流</h3><p>输出 WIF、SVG 或可续作工程。</p></li></ol>
+      <ol class="workflow"><li><span>01</span><h3>带入整稿</h3><p>本地 WIF 或可续作工程。</p></li><li><span>02</span><h3>留下不能改的</h3><p>保护指定梭，圈定修补范围。</p></li><li><span>03</span><h3>看清每处改变</h3><p>对照候选与原稿的浮长证据，再采用。</p></li><li><span>04</span><h3>回到自己的软件</h3><p>下载完整 WIF，工程中同时保留原稿。</p></li></ol>
     </section>
 
     <section class="selected section" id="selected" aria-labelledby="selected-title">
