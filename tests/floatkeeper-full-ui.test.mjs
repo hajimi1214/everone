@@ -9,6 +9,7 @@ import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
+import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
 import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
@@ -210,10 +211,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'document', 'window', 'Worker', 'Option', 'URL',
+    .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, pickReader, workspaceModule, sampleAttribution, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -1062,6 +1064,7 @@ test('cumulative review excludes pending candidates, survives project reopening 
   assert.equal(ui.get('review-results').hidden, false);
   assert.equal(ui.get('review-rows').children.length, 2);
   assert.match(ui.get('review-summary').textContent, /改变 2 梭、12 格/u);
+  assert.equal(ui.get('download-review-record').disabled, false);
   const reopened = createUI();
   await reopened.open('cumulative.json', await ui.download('download-project'));
   await reopened.click('review');
@@ -1073,15 +1076,24 @@ test('cumulative review excludes pending candidates, survives project reopening 
   await ui.click('review');
   assert.equal(ui.get('review-rows').children.length, 2);
   assert.match(await ui.download('download-review'), /累计修订 2 梭/u);
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-review-record'));
+  assert.equal(record.format, 'everone-floatkeeper-revision-record');
+  assert.equal(record.rows.length, 2);
+  assert.match(record.identity.originalWifSha256, /^[0-9a-f]{64}$/u);
+  assert.match(record.identity.currentWifSha256, /^[0-9a-f]{64}$/u);
+  assert.equal(JSON.stringify(record).includes('Cumulative'), false);
+  assert.equal(JSON.stringify(record).includes('retain this source note'), false);
   await ui.click('undo-adoption');
   assert.equal(ui.get('review-results').hidden, true);
   assert.equal(ui.get('download-review').disabled, true);
+  assert.equal(ui.get('download-review-record').disabled, true);
   await ui.click('review');
   assert.equal(ui.get('review-rows').children.length, 1);
   ui.get('float-limit').value = '4';
   await ui.dispatch('float-limit', 'input');
   assert.equal(ui.get('review-results').hidden, true);
   assert.equal(ui.get('download-review').disabled, true);
+  assert.equal(ui.get('download-review-record').disabled, true);
   await ui.click('review');
   await ui.download('download-review');
   assert.equal(ui.beforeUnload().defaultPrevented, true);

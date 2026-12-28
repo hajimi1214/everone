@@ -6,6 +6,7 @@ import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './han
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
+import {createRevisionRecord} from './full-review.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -366,6 +367,7 @@ function controls() {
     ? '双表示累计清单以原踏板编号列出全部已采用修订；提综按原系综同步，两个表示在完整重解析时逐梭核对。'
     : '从文件第 1 梭开始编号；清单包含全部已采用修订，不受本次自动搜索选区限制。';
   byId('download-review').disabled = !idle || !state.review;
+  byId('download-review-record').disabled = !idle || !state.review;
   byId('undo-adoption').disabled = !idle || !state.previous;
   byId('workspace-save').disabled = !idle;
   byId('workspace-undo').disabled = !idle || !state.previous;
@@ -2620,6 +2622,22 @@ for (const prefix of ['candidate', 'review']) {
 byId('download-review').addEventListener('click', () => {
   if (!state.busy && !state.pending && state.review) download(state.review.html, 'text/html;charset=utf-8', '-changes.html');
 });
+async function downloadReviewRecord() {
+  if (state.busy || state.pending || !state.review) return;
+  const review = state.review; const original = state.original; const current = state.source;
+  const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    const [originalSha256, currentSha256] = await Promise.all([digest(original), digest(current)]);
+    if (state.review !== review || state.original !== original || state.source !== current) {
+      say('修订记录对应的稿件已改变，未导出。', true); return;
+    }
+    const text = JSON.stringify(createRevisionRecord(review, {originalSha256, currentSha256}), null, 2) + '\n';
+    download(text, 'application/json;charset=utf-8', '-changes.json');
+    say('已下载结构化修订记录 JSON；它不含 WIF 文本，可与外部保存的两份 WIF 按 SHA-256 核对。');
+  } catch (error) { say('修订记录未导出：' + error.message, true); }
+}
+byId('download-review-record').addEventListener('click', () => { void downloadReviewRecord(); });
 function downloadProject() {
   if (!state.model || state.busy) return;
   try {

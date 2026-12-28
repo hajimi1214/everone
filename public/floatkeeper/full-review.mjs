@@ -229,3 +229,43 @@ export function createFullReview(project, name = '未命名织稿') {
     ...(after.mode === 'both' ? {dualRepresentation: true} : {})};
   return {...review, html: renderReview(review, name)};
 }
+
+function scanRecord(scan) {
+  return {limit: scan.limit, valid: scan.valid, violationCount: scan.violationCount,
+    violatingCellCount: scan.violatingCellCount, longestWarp: scan.longestWarp, longestWeft: scan.longestWeft,
+    penalty: penalty(scan)};
+}
+
+function sha256Record(value, label) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/u.test(value)) {
+    throw new TypeError(label + ' 必须是 64 位小写 SHA-256。');
+  }
+  return value;
+}
+
+export function createRevisionRecord(review, {originalSha256, currentSha256} = {}) {
+  if (!review || typeof review !== 'object' || !review.comparison || !Array.isArray(review.rows)
+    || !Number.isSafeInteger(review.columns) || !Number.isSafeInteger(review.picks)
+    || typeof review.actionLabel !== 'string' || typeof review.risingShed !== 'boolean') {
+    throw new TypeError('累计修订结果不完整，不能生成 JSON 记录。');
+  }
+  const comparison = review.comparison;
+  return {
+    format: 'everone-floatkeeper-revision-record',
+    version: 1,
+    identity: {originalWifSha256: sha256Record(originalSha256, '原稿 SHA-256'),
+      currentWifSha256: sha256Record(currentSha256, '当前稿 SHA-256'), columns: review.columns, picks: review.picks,
+      actionLabel: review.actionLabel, risingShed: review.risingShed,
+      ...(review.dualRepresentation ? {dualRepresentation: true} : {})},
+    comparison: {limit: comparison.limit, periodic: comparison.periodic,
+      changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
+      before: scanRecord(comparison.before), after: scanRecord(comparison.after)},
+    rows: review.rows.map(row => ({pick: row.pick, before: [...row.before], after: [...row.after],
+      changedCells: row.changedCells, changedEnds: row.changedEnds.map(range => [...range]), protected: row.protected})),
+    protection: {lockedPicks: [...review.lockedPicks],
+      protectedRegions: review.protectedRegions.map(region => ({...region}))},
+    claims: ['记录只描述两个已采用 WIF 的有限二元交织比较，不包含 WIF 文本、路径、作者、Notes 或颜色元数据。',
+      'SHA-256 只用于匹配外部保存的 WIF 字节，不证明来源、最优性、织机兼容性或物理性能。',
+      '改格范围按 1-based 经线编号且首尾包含；保护字段反映当前标记，不证明历史上从未修改。']
+  };
+}

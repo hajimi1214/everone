@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createFullProject} from '../public/floatkeeper/full-project.mjs';
-import {createFullReview} from '../public/floatkeeper/full-review.mjs';
+import {createFullReview, createRevisionRecord} from '../public/floatkeeper/full-review.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
@@ -83,6 +83,26 @@ test('累计两次采用相对原稿列全，并在撤回后排除已恢复的�
   assert.deepEqual(createFullReview({...project, source: originalSource}).rows, []);
   review.lockedPicks.push(2);
   assert.deepEqual(project, snapshot);
+});
+
+test('结构化修订记录只输出可核对的梭级数据和 WIF 身份，不泄露来源文本', () => {
+  const originalSource = makeWif({threading: [[1], [1], [2], [1], [2], [2]],
+    actions: [[1], [2], [1], [2], [1, 2]]});
+  const actions = parseWholeWif(originalSource).treadling; actions[1] = [1, 2];
+  const currentSource = replaceTreadling(originalSource, actions);
+  const review = createFullReview(makeProject(originalSource, currentSource, {lockedPicks: [0]}));
+  const record = createRevisionRecord(review, {originalSha256: 'a'.repeat(64), currentSha256: 'b'.repeat(64)});
+  assert.equal(record.format, 'everone-floatkeeper-revision-record');
+  assert.equal(record.version, 1);
+  assert.equal(record.identity.originalWifSha256, 'a'.repeat(64));
+  assert.equal(record.identity.currentWifSha256, 'b'.repeat(64));
+  assert.equal(record.comparison.changedCellCount, review.comparison.changedCellCount);
+  assert.deepEqual(record.rows, review.rows);
+  assert.deepEqual(record.protection.lockedPicks, [0]);
+  const text = JSON.stringify(record);
+  assert.equal(text.includes(originalSource), false);
+  assert.equal(text.includes('PRIVATE_NOTES'), false);
+  assert.throws(() => createRevisionRecord(review, {originalSha256: 'bad', currentSha256: 'b'.repeat(64)}), /SHA-256/u);
 });
 
 test('v3 累计报告分离当前保护花块，花块内历史改格仍按原稿累计', () => {
