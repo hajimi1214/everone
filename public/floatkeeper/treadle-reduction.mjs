@@ -27,21 +27,23 @@ function readPatterns(model) {
 }
 
 function treadlePatternClosure(targets) {
-  const known = new Set();
+  const known = new Set(targets);
+  const masks = [...targets];
   let operations = 0;
-  for (const target of targets) {
-    let pattern = target;
-    while (pattern !== 0n) {
+  for (let cursor = 0; cursor < masks.length; cursor += 1) {
+    for (const target of targets) {
       operations += 1;
-      if (operations > MAX_PATTERN_ENUMERATIONS) return {status: 'unknown', reason: 'subset-enumeration-budget', patterns: known.size};
-      if (!known.has(pattern) && known.size >= MAX_INTERSECTION_PATTERNS) {
+      if (operations > MAX_PATTERN_ENUMERATIONS) return {status: 'unknown', reason: 'intersection-enumeration-budget', patterns: known.size};
+      const pattern = masks[cursor] & target;
+      if (pattern === 0n || known.has(pattern)) continue;
+      if (known.size >= MAX_INTERSECTION_PATTERNS) {
         return {status: 'unknown', reason: 'treadle-pattern-limit', patterns: known.size};
       }
       known.add(pattern);
-      pattern = (pattern - 1n) & target;
+      masks.push(pattern);
     }
   }
-  return {status: 'complete', masks: [...known].sort(compareMasks), operations};
+  return {status: 'complete', masks: masks.sort(compareMasks), operations};
 }
 
 function createOptions(targets, candidates) {

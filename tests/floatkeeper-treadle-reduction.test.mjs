@@ -14,6 +14,30 @@ function makeDraft(treadleSets, rowTreadles) {
 
 const family = [[1, 2], [2, 3], [1, 3], [1, 2, 3]];
 
+function bitCount(value) {
+  let remaining = value;
+  let count = 0;
+  while (remaining > 0) {
+    count += remaining & 1;
+    remaining = Math.floor(remaining / 2);
+  }
+  return count;
+}
+
+function minimumBasisSize(targets) {
+  let minimum = Infinity;
+  for (let basisMask = 1; basisMask < 128; basisMask += 1) {
+    const size = bitCount(basisMask);
+    if (size >= minimum) continue;
+    const basis = Array.from({length: 7}, (_unused, index) => index + 1)
+      .filter((_candidate, index) => basisMask & (1 << index));
+    const covered = targets.every(target => basis.some(first => first === target)
+      || basis.some((first, index) => basis.slice(index + 1).some(second => (first | second) === target)));
+    if (covered) minimum = size;
+  }
+  return minimum;
+}
+
 test('public Pankratz herringbone sample proves its four-treadle minimum', () => {
   const source = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
   const model = parseWholeWif(source);
@@ -24,6 +48,20 @@ test('public Pankratz herringbone sample proves its four-treadle minimum', () =>
   assert.equal(result.minimumProven, true);
   assert.equal(result.minimumTreadles, 4);
   assert.equal(result.tieup.length, 4);
+});
+
+test('intersection closure preserves the exact minimum for all 127 three-shaft target families', () => {
+  for (let familyMask = 1; familyMask < 128; familyMask += 1) {
+    const targets = Array.from({length: 7}, (_unused, index) => index + 1)
+      .filter((_target, index) => familyMask & (1 << index));
+    const model = {shafts: 3, rows: targets.length, effectiveLiftplan: targets.map(target =>
+      Array.from({length: 3}, (_unused, index) => index + 1).filter(shaft => target & (1 << (shaft - 1))))};
+    const expected = minimumBasisSize(targets);
+    const result = solveTreadleReduction(model, {maxTreadles: 7, maxPressed: 2});
+    assert.equal(result.status, 'feasible', 'target family ' + familyMask);
+    assert.equal(result.minimumProven, true, 'target family ' + familyMask);
+    assert.equal(result.minimumTreadles, expected, 'target family ' + familyMask);
+  }
 });
 
 test('two-treadle WIF export preserves threading, effective lift plan, drawdown and source notes', () => {

@@ -1786,7 +1786,7 @@ function renderTreadleReduction() {
           ? result.distinctPatterns + ' 种逐梭受动综片超过所限踏板在每梭最多两踏时的组合上界 ' + result.maximumEncodablePatterns + '。'
           : '完整有限踏板模式搜索结束：在最多 ' + result.maxTreadles + ' 踏、每梭最多两踏的组合中没有方案。'
       : '当前为未知，原因：' + (result.reason === 'treadle-pattern-limit' ? '踏板候选超过上限。'
-        : result.reason === 'subset-enumeration-budget' ? '枚举受动综片子集达到计算预算。'
+        : result.reason === 'intersection-enumeration-budget' ? '枚举受动综片交集闭包达到计算预算。'
           : result.reason === 'pair-combination-limit' ? '候选踏板对的组合超过计算预算。'
             : result.proof === 'search-operation-limit' ? '逐项搜索操作达到计算预算。'
               : '有限搜索状态达到计算上限。') + '未知不代表不可行。';
@@ -1802,7 +1802,7 @@ function renderTreadleReduction() {
         + (result.minimumSearchReason ? '（' + (result.minimumSearchReason === 'search-state-limit' ? '状态预算耗尽'
           : result.minimumSearchReason === 'search-operation-limit' ? '操作预算耗尽'
             : result.minimumSearchReason === 'pair-combination-limit' ? '踏板对上限'
-              : result.minimumSearchReason === 'subset-enumeration-budget' ? '踏板子集枚举上限'
+              : result.minimumSearchReason === 'intersection-enumeration-budget' ? '踏板交集枚举上限'
                 : result.minimumSearchReason === 'treadle-pattern-limit' ? '候选踏板模式上限'
                   : result.minimumSearchReason === 'WIF-no-op-treadle-required' ? '空梭由 WIF 无动作踏板占位规则保留'
                     : '搜索预算未知') + '）。' : '。'))
