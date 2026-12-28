@@ -303,7 +303,8 @@ test('open licensed sample uses the real file workflow and supports explicit edi
 
 test('candidate review exposes a binary structure fingerprint without pretending to score pattern quality', async () => {
   const ui = createUI();
-  await ui.open('pattern-fingerprint.wif', makeWif('Pattern fingerprint', 6));
+  const source = makeWif('Pattern fingerprint', 6);
+  await ui.open('pattern-fingerprint.wif', source);
   ui.get('pick-treadles').value = '2';
   await ui.click('preview-pick');
   assert.equal(ui.get('candidate-pattern').hidden, false);
@@ -316,6 +317,11 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.equal(report.actions.length, 1);
   assert.equal(typeof report.identity.currentWifSha256, 'string');
   assert.doesNotMatch(JSON.stringify(report), /\[WIF\]|source=/u);
+  const candidateWif = await ui.download('download-candidate');
+  assert.equal(parseWholeWif(candidateWif).cells.length, 6 * 6);
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
 test('four-class threshold profile compares the current draft and an unadopted candidate without changing the repair F', async () => {

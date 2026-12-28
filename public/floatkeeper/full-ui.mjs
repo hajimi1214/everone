@@ -440,6 +440,12 @@ async function downloadCandidateReport() {
   } catch (error) { say('候选审阅下载失败：' + error.message, true); }
 }
 
+function downloadCandidate() {
+  if (!state.candidate?.source || state.busy || state.pending) return;
+  download(state.candidate.source, 'text/plain;charset=utf-8', '-candidate.wif');
+  say('已另存未采用候选 WIF；当前稿、候选状态、工程保存状态和撤销历史均未改变。请在目标软件核对后再决定是否采用。');
+}
+
 function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
@@ -480,6 +486,7 @@ function controls() {
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
@@ -2559,6 +2566,7 @@ byId('sequence-budget').addEventListener('input', () => {
 });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('download-candidate-report').addEventListener('click', () => { void downloadCandidateReport(); });
+byId('download-candidate').addEventListener('click', downloadCandidate);
 byId('sequence-tradeoff-choice').addEventListener('input', () => {
   if (state.busy || state.pending || !sequenceTradeoff.evidence) return;
   const index = Number(byId('sequence-tradeoff-choice').value);
