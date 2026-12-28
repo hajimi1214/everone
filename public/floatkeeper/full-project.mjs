@@ -90,7 +90,38 @@ function protectedPicks(input, rows) {
   return picks.sort((left, right) => left - right);
 }
 
-function validateState(state) {
+function sameThreading(left, right) {
+  return left.length === right.length && left.every((entry, index) => {
+    const other = right[index];
+    if (typeof entry === 'number' || typeof other === 'number') return entry === other;
+    return Array.isArray(entry) && Array.isArray(other) && entry.length === other.length
+      && entry.every((shaft, shaftIndex) => shaft === other[shaftIndex]);
+  });
+}
+
+function samePicks(left, right) {
+  return left.length === right.length && left.every((pick, index) => {
+    const other = right[index];
+    if (pick.length !== other.length) return false;
+    const sortedPick = [...pick].sort((first, second) => first - second);
+    const sortedOther = [...other].sort((first, second) => first - second);
+    return sortedPick.every((shaft, shaftIndex) => shaft === sortedOther[shaftIndex]);
+  });
+}
+
+function validateTreadleSourceWif(text, baseline) {
+  const candidate = sourceModel(text, 'treadleSourceWif');
+  if (candidate.columns !== baseline.columns || candidate.rows !== baseline.rows || candidate.shafts !== baseline.shafts
+    || candidate.risingShed !== baseline.risingShed || !sameThreading(candidate.threading, baseline.threading)
+    || !samePicks(candidate.effectiveLiftplan, baseline.effectiveLiftplan)
+    || candidate.cells.length !== baseline.cells.length
+    || candidate.cells.some((cell, index) => cell !== baseline.cells[index])) {
+    throw new RangeError('treadleSourceWif 的尺寸、综数、升／沉综方向、完整穿综、逐梭受动综片和交点须与 originalSource 一致。');
+  }
+  return text;
+}
+
+function validateState(state, storedVersion) {
   const current = sourceModel(state.source, 'source');
   const original = sourceModel(state.originalSource, 'originalSource');
   if (structureKey(current) !== structureKey(original)) {
@@ -115,6 +146,10 @@ function validateState(state) {
     ? integer(state.maxChangedCells, 0, current.cells.length, '实际净改格上限') : undefined;
   const hasTreadlePlan = Object.hasOwn(state, 'treadlePlan');
   const treadlePlan = hasTreadlePlan ? validatedTreadlePlan(state.treadlePlan) : undefined;
+  const hasTreadleSourceWif = Object.hasOwn(state, 'treadleSourceWif');
+  if (hasTreadleSourceWif && !hasTreadlePlan) throw new TypeError('treadleSourceWif 只能与 treadlePlan 一起保存。');
+  const treadleSourceWif = hasTreadleSourceWif
+    ? validateTreadleSourceWif(state.treadleSourceWif, original) : undefined;
   if (hasCellBudget && (current.mode !== 'liftplan' || current.treadling !== null)) {
     throw new RangeError('实际净改格上限只支持单一 [LIFTPLAN]，不支持踏法或双表示。');
   }
@@ -135,8 +170,9 @@ function validateState(state) {
     if (hasCellBudget) record.maxChangedCells = maxChangedCells;
   }
   if (hasTreadlePlan) {
-    record.version = 6;
+    record.version = storedVersion === 6 ? 6 : 7;
     record.treadlePlan = treadlePlan;
+    if (hasTreadleSourceWif) record.treadleSourceWif = treadleSourceWif;
   }
   projectSize(JSON.stringify(record));
   return record;
@@ -152,33 +188,41 @@ function version6ProjectFields(input) {
   return [...base, 'treadlePlan'];
 }
 
+function version7ProjectFields(input) {
+  const fields = version6ProjectFields(input);
+  return Object.hasOwn(input, 'treadleSourceWif') ? [...fields, 'treadleSourceWif'] : fields;
+}
+
 export function readFullProject(raw) {
   if (typeof raw === 'string') {
     projectSize(raw);
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const selectedFields = version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
+  const selectedFields = version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
     : version === 3 ? regionProjectFields : version === 4 ? budgetProjectFields : version === 5
       ? Object.hasOwn(raw, 'maxChangedCells') ? Object.hasOwn(raw, 'protectedRegions')
         ? undoBudgetRegionProjectFields : undoBudgetProjectFields
         : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields;
   const selectedInput = fields(raw, selectedFields);
-  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6].includes(selectedInput.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5 或 v6 完整工程。');
+  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7].includes(selectedInput.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5、v6 或 v7 完整工程。');
   }
   return validateState(selectedInput.version === 1
-    ? {...selectedInput, originalSource: selectedInput.source, lockedPicks: []} : selectedInput);
+    ? {...selectedInput, originalSource: selectedInput.source, lockedPicks: []} : selectedInput, selectedInput.version);
 }
 
 export function createFullProject(state) {
   const hasRegions = state && typeof state === 'object' && Object.hasOwn(state, 'protectedRegions');
   const hasCellBudget = state && typeof state === 'object' && Object.hasOwn(state, 'maxChangedCells');
   const hasPrevious = state && typeof state === 'object' && Object.hasOwn(state, 'previousSource');
+  const hasTreadlePlan = state && typeof state === 'object' && Object.hasOwn(state, 'treadlePlan');
+  const hasTreadleSourceWif = state && typeof state === 'object' && Object.hasOwn(state, 'treadleSourceWif');
   const required = hasPrevious ? hasCellBudget ? hasRegions ? undoBudgetRegionStateFields : undoBudgetStateFields
     : hasRegions ? undoRegionStateFields : undoStateFields
     : hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
     : hasRegions ? regionStateFields : stateFields;
-  const hasTreadlePlan = state && typeof state === 'object' && Object.hasOwn(state, 'treadlePlan');
-  return validateState(fields(state, hasTreadlePlan ? [...required, 'treadlePlan'] : required));
+  const treadleFields = hasTreadlePlan ? ['treadlePlan', ...(hasTreadleSourceWif ? ['treadleSourceWif'] : [])]
+    : hasTreadleSourceWif ? ['treadleSourceWif'] : [];
+  return validateState(fields(state, [...required, ...treadleFields]));
 }

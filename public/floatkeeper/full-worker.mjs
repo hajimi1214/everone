@@ -170,8 +170,14 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'load' || data.type === 'analyze') {
       if (data.type === 'load' && Object.hasOwn(data, 'treadlePlan')) {
         const workerSelf = self;
-        Promise.resolve().then(() => inspectTreadlePlan({currentWif: data.treadlePlanWif ?? data.source, record: data.treadlePlan}))
-          .then(treadleDelivery => workerSelf.postMessage({id: data.id, model, analysis, colors, treadleDelivery}))
+        Promise.resolve().then(async () => {
+          const treadleDelivery = await inspectTreadlePlan({currentWif: data.treadlePlanWif ?? data.source, record: data.treadlePlan});
+          if (data.treadleSourceWif === undefined) return {treadleDelivery};
+          const verification = await verifyTreadlePlanSource({currentWif: data.treadlePlanWif ?? data.source,
+            sourceWif: data.treadleSourceWif, record: data.treadlePlan});
+          return {treadleDelivery: {...treadleDelivery, verification}};
+        })
+          .then(({treadleDelivery}) => workerSelf.postMessage({id: data.id, model, analysis, colors, treadleDelivery}))
           .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
         return;
       }

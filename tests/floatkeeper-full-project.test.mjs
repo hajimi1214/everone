@@ -7,7 +7,9 @@ import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatk
 const encoder = new TextEncoder();
 const MAX_SOURCE_BYTES = 512 * 1024;
 
-function makeWif({columns = 4, rows = 5, shafts = 2, treadles = 2, risingShed = true, mode = 'tieup'} = {}) {
+function makeWif({columns = 4, rows = 5, shafts = 2, treadles = 2, risingShed = true, mode = 'tieup',
+  threadingEntries = Array.from({length: columns}, (_unused, index) => String(index % 2 + 1)),
+  tieupRows = ['1=1', '2=2'], pickRows = ['1', '2', '1,2', '0', '1']} = {}) {
   const enabled = ['WEAVING', 'WARP', 'WEFT', 'THREADING', 'TEXT'];
   if (mode !== 'liftplan') enabled.push('TIEUP', 'TREADLING');
   if (mode !== 'tieup') enabled.push('LIFTPLAN');
@@ -18,10 +20,10 @@ function makeWif({columns = 4, rows = 5, shafts = 2, treadles = 2, risingShed = 
     ['WEAVING', 'Shafts=' + shafts + '\nTreadles=' + treadles + '\nRising Shed=' + (risingShed ? 'yes' : 'no')],
     ['WARP', 'Threads=' + columns + '\nUnits=Centimeters\nVendor Density=未解析'],
     ['WEFT', 'Threads=' + rows],
-    ['THREADING', Array.from({length: columns}, (_unused, index) => (index + 1) + '=' + (index % 2 + 1)).join('\n')],
-    ['TIEUP', '1=1\n2=2'],
-    ['TREADLING', Array.from({length: rows}, (_unused, index) => (index + 1) + '=' + picks[index % picks.length]).join('\n')],
-    ['LIFTPLAN', Array.from({length: rows}, (_unused, index) => (index + 1) + '=' + picks[index % picks.length]).join('\n')],
+    ['THREADING', Array.from({length: columns}, (_unused, index) => (index + 1) + '=' + threadingEntries[index % threadingEntries.length]).join('\n')],
+    ['TIEUP', tieupRows.join('\n')],
+    ['TREADLING', Array.from({length: rows}, (_unused, index) => (index + 1) + '=' + pickRows[index % pickRows.length]).join('\n')],
+    ['LIFTPLAN', Array.from({length: rows}, (_unused, index) => (index + 1) + '=' + pickRows[index % pickRows.length]).join('\n')],
     ['TEXT', 'Title=保留 BOM、换行与注释\nUnknown Metadata=opaque ; 原始注释']
   ].filter(([name]) => name === 'WIF' || name === 'CONTENTS' || enabled.includes(name));
   return '\uFEFF; 不重新生成 WIF\r\n' + sections.map(([name, body]) => '[' + name + ']\n' + body).join('\n').replaceAll('\n', '\r\n') + '\r\n';
@@ -288,7 +290,7 @@ test('v5 stores one previous WIF for cross-session undo and retains current prot
   assert.deepEqual(readFullProject(noPrevious), noPrevious);
 });
 
-test('v6 treadle plans follow every existing optional feature shape', () => {
+test('v7 treadle plans follow every existing optional feature shape', () => {
   const cases = [
     {regions: false, budget: false, previous: false, mode: 'tieup'},
     {regions: true, budget: false, previous: false, mode: 'tieup'},
@@ -307,7 +309,7 @@ test('v6 treadle plans follow every existing optional feature shape', () => {
     if (configuration.budget) state.maxChangedCells = 0;
     if (configuration.previous) state.previousSource = originalSource;
     const saved = createFullProject(state);
-    assert.equal(saved.version, 6, JSON.stringify(configuration));
+    assert.equal(saved.version, 7, JSON.stringify(configuration));
     assert.equal(Object.hasOwn(saved, 'treadlePlan'), true);
     assert.equal(Object.hasOwn(saved, 'protectedRegions'),
       configuration.regions || configuration.budget || configuration.previous);
@@ -317,7 +319,7 @@ test('v6 treadle plans follow every existing optional feature shape', () => {
   }
 });
 
-test('v6 treadle plans round trip completely and detach caller, saved, and reopened records', () => {
+test('v7 treadle plans round trip completely and detach caller, saved, and reopened records', () => {
   const originalSource = makeWif();
   const source = changedWif(originalSource);
   const plan = makeTreadlePlan();
@@ -341,8 +343,11 @@ test('v6 treadle plans round trip completely and detach caller, saved, and reope
   assert.notEqual(fromJson.treadlePlan, saved.treadlePlan);
 });
 
-test('v6 rejects malformed treadle plans, undeclared fields, and generated-hash accessors', () => {
+test('v7 rejects malformed treadle plans, undeclared fields, and generated-hash accessors', () => {
   const valid = createFullProject({...makeState(), treadlePlan: makeTreadlePlan()});
+  const version6 = {...valid, version: 6};
+  assert.deepEqual(readFullProject(version6), version6);
+  assert.throws(() => readFullProject({...version6, treadleSourceWif: makeWif()}));
   const plan = makeTreadlePlan();
   const invalidPlans = [
     {...plan, extra: true}, {...plan, kind: 'other'}, {...plan, version: 2},
@@ -367,7 +372,58 @@ test('v6 rejects malformed treadle plans, undeclared fields, and generated-hash 
   assert.equal(invoked, false);
 });
 
-test('v1 through v5 remain readable without adding a null treadlePlan field', () => {
+test('v7 optionally retains a distinct verified-source WIF against the untouched generated baseline', () => {
+  const originalSource = makeWif();
+  const source = changedWif(originalSource);
+  const treadleSourceWif = originalSource.replace('Title=保留 BOM、换行与注释', 'Title=踏板配置前的来源稿');
+  assert.notEqual(treadleSourceWif, originalSource);
+  const plan = {...makeTreadlePlan(), generatedWifSha256: 'c'.repeat(64)};
+  const state = {...makeState(source), originalSource, treadlePlan: plan, treadleSourceWif};
+  const before = structuredClone(state);
+  const saved = createFullProject(state);
+  assert.equal(saved.version, 7);
+  assert.equal(saved.treadleSourceWif, treadleSourceWif);
+  assert.deepEqual(state, before);
+  assert.deepEqual(readFullProject(saved), saved);
+  assert.deepEqual(readFullProject(JSON.stringify(saved)), saved);
+  assert.equal(readFullProject(saved).treadleSourceWif, treadleSourceWif);
+  saved.treadleSourceWif = 'detached';
+  assert.equal(state.treadleSourceWif, treadleSourceWif);
+
+  const withoutSource = createFullProject({...makeState(originalSource), treadlePlan: plan});
+  assert.equal(withoutSource.version, 7);
+  assert.equal(Object.hasOwn(withoutSource, 'treadleSourceWif'), false);
+  assert.deepEqual(readFullProject(withoutSource), withoutSource);
+});
+
+test('v7 requires a treadle plan and fully validates an optional source WIF against originalSource', () => {
+  const originalSource = makeWif({pickRows: ['1,2', '1,2', '1,2', '0', '1,2']});
+  const valid = createFullProject({...makeState(originalSource), treadlePlan: makeTreadlePlan(), treadleSourceWif: originalSource});
+  assert.throws(() => readFullProject({...valid, treadlePlan: undefined}));
+  assert.throws(() => createFullProject({...makeState(originalSource), treadleSourceWif: originalSource}));
+  const sameDrawdownDifferentThreading = makeWif({threadingEntries: ['2', '2', '1', '2'],
+    pickRows: ['1,2', '1,2', '1,2', '0', '1,2']});
+  assert.notDeepEqual(parseWholeWif(originalSource).threading, parseWholeWif(sameDrawdownDifferentThreading).threading);
+  assert.deepEqual(parseWholeWif(originalSource).effectiveLiftplan, parseWholeWif(sameDrawdownDifferentThreading).effectiveLiftplan);
+  assert.deepEqual(parseWholeWif(originalSource).cells, parseWholeWif(sameDrawdownDifferentThreading).cells);
+  for (const treadleSourceWif of ['', originalSource + ' '.repeat(MAX_SOURCE_BYTES),
+    makeWif({columns: 3}), makeWif({risingShed: false}),
+    sameDrawdownDifferentThreading,
+    makeWif({pickRows: ['2', '2', '1,2', '0', '1']})]) {
+    assert.throws(() => createFullProject({...makeState(originalSource), treadlePlan: makeTreadlePlan(), treadleSourceWif}));
+    assert.throws(() => readFullProject({...valid, treadleSourceWif}));
+  }
+  const withAccessor = {...makeState(originalSource), treadlePlan: makeTreadlePlan()};
+  let invoked = false;
+  Object.defineProperty(withAccessor, 'treadleSourceWif', {enumerable: true, get() {
+    invoked = true;
+    return originalSource;
+  }});
+  assert.throws(() => createFullProject(withAccessor));
+  assert.equal(invoked, false);
+});
+
+test('v1 through v6 remain readable without adding a null treadlePlan field', () => {
   const source = makeWif();
   const legacy = {format: 'everday-full-weave', version: 1, source, limit: 3, startPick: 0, endPick: 4, maxChanges: 8};
   const records = [

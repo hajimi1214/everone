@@ -120,7 +120,8 @@ function sourceSize(source) {
 async function loadSource(source, settings, operation) {
   sourceSize(source);
   const result = validResponse(await request({type: 'load', source, limit: settings.limit,
-    ...(settings.treadlePlan ? {treadlePlan: settings.treadlePlan, treadlePlanWif: settings.originalSource ?? source} : {})}, operation));
+    ...(settings.treadlePlan ? {treadlePlan: settings.treadlePlan, treadlePlanWif: settings.originalSource ?? source,
+      ...(settings.treadleSourceWif ? {treadleSourceWif: settings.treadleSourceWif} : {})} : {})}, operation));
   if (settings.end !== null && settings.end >= result.model.rows) throw new RangeError('工程中的梭范围超出本份 WIF。');
   return result;
 }
@@ -137,7 +138,8 @@ function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source;
   state.treadleDelivery = settings.treadlePlan ? {source: settings.originalSource ?? source, snapshot: result.treadleDelivery,
     record: result.treadleDelivery.record, baselineVerified: Boolean(settings.originalSource),
-    verification: null, notice: '', error: false} : null;
+    sourceWif: settings.treadleSourceWif ?? null, verification: result.treadleDelivery?.verification ?? null,
+    notice: '', error: false} : null;
   state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   state.motifs = null;
@@ -1959,8 +1961,8 @@ async function verifyTreadleSourceFile(file) {
     if (state.treadleDelivery !== delivery || state.source !== delivery.source || !verification?.verified) {
       throw new Error('当前稿或配置记录已改变，本次原稿核对无效。');
     }
-    delivery.verification = verification; delivery.notice = '';
-    say('配置前原稿与生成稿的文件指纹和完整组织核对通过；当前稿未改。它不验证记录作者身份、真实织机或实织。');
+    delivery.verification = verification; delivery.sourceWif = sourceWif; delivery.baselineVerified = true; delivery.notice = '';
+    say('配置前原稿与生成稿指纹和完整组织核对通过。保存完整工程 JSON / ZIP 会一并保存这份原稿以便离线重核；它不验证作者身份、织机或实织。');
   } catch (error) {
     if (operation === state.operation) {
       delivery.error = true; delivery.notice = '未通过原稿核对：' + error.message + ' 当前稿未改。';
@@ -2544,7 +2546,9 @@ function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
     protectedRegions: state.protectedRegions, previousSource: state.previous || null,
-    ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record} : {}), ...sequenceBudgetState()});
+    ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
+      ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
+    ...sequenceBudgetState()});
 }
 
 async function reviewChanges() {
