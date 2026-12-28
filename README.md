@@ -30,6 +30,8 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
+回导核对面板另可导出不含 WIF 文本的 everone-floatkeeper-handoff-review JSON：记录两份完整 WIF 的 SHA-256、同尺寸逐格变化、结构字段、有限方向假设计数和相同 F 下的浮线摘要，供协作者复核同一次本机比较。它不是签名、CAD 兼容证书或织机结论；换稿或新的回导结果会使旧记录失去当前上下文。
+
 ## 留个位 / A Place Held — 一把空椅，六个动作
 
 [阅读并排演](https://hajimi1214.github.io/everone/recast/index.html) · [动作谱与空间站位](docs/RECAST.md)
