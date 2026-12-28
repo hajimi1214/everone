@@ -2,6 +2,8 @@
 
 ## Full WIF workbench
 
+**Direct rectangular selection.** Explicitly enable 在组织图拖框选区域 to drag across the full-grid or magnified canvas; the same pointer interaction accepts touch on the zoom view. Endpoints are clamped to actual cell coordinates and included in either drag direction. A teal dashed selection fills the four coordinate fields, remains visibly unprotected, and must still be confirmed through 保护这块组织. Pointer cancellation leaves the existing draft and lock set unchanged. Disable the mode to restore ordinary click-to-locate; numeric entry and corner buttons remain available. The gesture does not infer a motif, duplicate, color group or protection policy.
+
 多轮实跑边界：Bronson 修订稿 192×386、F=3，单轮罚分 4,872→4,680（净改 8 梭／64 格）。**默认平纹保护**在 56 轮后停在罚分 4（尚余 2 段、经／纬最大 3／5 格；净改 161 梭／2,432 格），拒绝下一步会触发的平纹退化。被拒候选本身能把罚分降至 0，但两向最大浮长都为 1、原蕾丝组织消失。操作者可勾选“允许出现全平纹候选”，明确覆盖此保护并重跑；只有这样的显式重跑才得到 57 轮、162 梭／2,436 格、罚分 0 的平纹稿。这道保护只拦全平纹，不保证其它花纹保留；可从一块手选组织开始预览完全相同的非周期重复块，再由操作者勾选并批量加硬保护。两种运行都计入同一个 4,000,000 次预算，默认流程本机用 2,237,703 次。默认候选的 WIF、33,819 字节工程 JSON 和 305,559 字节 ZIP 已读回核对全部 74,112 交点；这证明文件流程，不证明织造价值。可重放：`node research/floatkeeper/improve-draft.mjs artifacts/local/bronson-revised.wif 3 <尚无输出文件的本机目录>`；旧式平纹目标须明确附 `--allow-plain-weave`。真实源和输出只留在已忽略本机目录，不重分发。
 
 **多轮全稿减罚。** 每轮调用已有有限局部贪心、至多 8 梭；后续轮可以再次改动先前改过的梭。仅接受独立全稿罚分严格下降，预览不自动采用，并沿用原稿、保护区、采用／撤销、项目 JSON。默认停止在原先非平纹稿即将退化成全平纹之前；这只拦截单一已知灾难性结果，不能证明其余花纹都保留。操作者可勾选覆盖并重跑，此时保留显式平纹警告。完整非周期经纬罚分、实际轮次、净改交点及停止原因可见；0 仅指此位图的浮长格数规则，不证明花纹、纱线或织机合适。64 轮与总候选预算都是计算上限；局部停止不是全局不可行证明。对单一升沉提综和踏法不改穿综或造新踏板。可复放源样本且不输出到工作区：`node research/floatkeeper/improve-draft.mjs artifacts/local/bronson-revised.wif 3 <尚无输出文件的目录>`；若确定想要全平纹，可添加 `--allow-plain-weave`。

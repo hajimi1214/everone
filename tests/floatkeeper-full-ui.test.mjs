@@ -1106,6 +1106,42 @@ test('repeated motif preview is opt-in, batch protection survives projects and d
   assert.equal(await reopened.download('download-current'), sourceWif);
 });
 
+test('canvas drag selection previews an inclusive block before explicit protection and pointer cancellation keeps the draft', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Drag-select protection', 6);
+  await ui.open('drag.wif', sourceWif);
+  await ui.click('region-drag-toggle');
+  assert.equal(ui.get('region-drag-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.get('full-grid').classList.contains('region-selecting'), true);
+  await ui.dispatch('full-grid', 'pointerdown', {button: 0, pointerId: 11, clientX: 160, clientY: 28});
+  await ui.dispatch('full-grid', 'pointermove', {pointerId: 11, clientX: 360, clientY: 170});
+  await ui.dispatch('full-grid', 'pointercancel', {pointerId: 11});
+  assert.equal(ui.get('region-start-row').value, '1');
+  assert.equal(ui.get('region-end-row').value, '1');
+  assert.match(ui.get('region-status').textContent, /0 块、0 个交点/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.dispatch('full-grid', 'pointerdown', {button: 0, pointerId: 13, clientX: 160, clientY: 28});
+  await ui.dispatch('full-grid', 'pointerup', {pointerId: 13, clientX: 160, clientY: 28});
+  await ui.dispatch('full-grid', 'pointerdown', {button: 0, pointerId: 14, clientX: 220, clientY: 60});
+  await ui.dispatch('full-grid', 'pointermove', {pointerId: 14, clientX: 360, clientY: 170});
+  await ui.dispatch('full-grid', 'pointercancel', {pointerId: 14});
+  assert.deepEqual(['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']
+    .map(id => ui.get(id).value), ['1', '1', '1', '1']);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.dispatch('detail-current', 'pointerdown', {button: 0, pointerId: 12, clientX: 340, clientY: 190});
+  await ui.dispatch('detail-current', 'pointermove', {pointerId: 12, clientX: 142, clientY: 48});
+  await ui.dispatch('detail-current', 'pointerup', {pointerId: 12, clientX: 142, clientY: 48});
+  assert.deepEqual(['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']
+    .map(id => ui.get(id).value), ['1', '3', '1', '4']);
+  assert.match(ui.get('task-status').textContent, /尚未保护/u);
+  assert.match(ui.get('region-status').textContent, /0 块、0 个交点/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.dispatch('region-form', 'submit');
+  assert.match(ui.get('region-status').textContent, /1 块、12 个交点/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.equal(await ui.download('download-current'), sourceWif);
+});
+
 test('motif pages retain explicit choices, enforce the shared 64-block cap and invalidate after template or draft edits', async () => {
   const ui = createUI(); await ui.open('many.wif', makeWif('Many blocks', 24));
   await ui.click('find-motifs');

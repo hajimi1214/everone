@@ -12,7 +12,8 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
   colors: null, colorMode: 'source', sheetSource: '',
   review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
-  detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
+  detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
+  regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
@@ -106,6 +107,7 @@ async function loadSource(source, settings, operation) {
 }
 
 function commit(result, source, name, settings) {
+  state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
   state.motifs = null;
   byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
@@ -255,7 +257,8 @@ function controls() {
   }
   renderSheetOrder();
   for (const id of ['region-first', 'region-last', 'region-window', 'region-start-row', 'region-end-row',
-    'region-start-column', 'region-end-column', 'protect-region', 'find-motifs']) byId(id).disabled = !idle || state.preview;
+    'region-start-column', 'region-end-column', 'protect-region', 'find-motifs', 'region-drag-toggle']) byId(id).disabled = !idle || state.preview
+      || (id === 'region-drag-toggle' && state.protectedRegions.length >= 64);
   byId('protect-region').disabled ||= state.protectedRegions.length >= 64;
   for (const item of byId('protected-regions').children) {
     item.children[1].disabled = !idle; item.children[2].disabled = !idle;
@@ -599,12 +602,19 @@ function detailFrame() {
 }
 
 function drawProtectedRegions(context, frame, left, top, scale) {
-  if (!state.overlays) return;
-  const preview = activeMotifs();
+  const preview = state.overlays ? activeMotifs() : null;
   const pending = preview ? [preview.region, ...[...preview.selected].map(index => preview.matches[index]),
     ...(preview.focus === null ? [] : [preview.matches[preview.focus]])] : [];
-  for (const [region, temporary] of [...state.protectedRegions.map(region => [region, false]),
-    ...(!state.preview ? pending.map(region => [region, true]) : [])]) {
+  if (state.regionSelection) pending.push(state.regionSelection);
+  if (state.regionDrag) {
+    const first = state.regionDrag.start; const last = state.regionDrag.current;
+    pending.push({startRow: Math.min(first.row, last.row), endRow: Math.max(first.row, last.row),
+      startColumn: Math.min(first.column, last.column), endColumn: Math.max(first.column, last.column)});
+  }
+  const entries = [...(state.overlays ? state.protectedRegions.map(region => [region, false]) : []),
+    ...(!state.preview ? pending.map(region => [region, true]) : [])];
+  if (!entries.length) return;
+  for (const [region, temporary] of entries) {
     const row = Math.max(region.startRow, frame.row); const column = Math.max(region.startColumn, frame.column);
     const lastRow = Math.min(region.endRow + 1, frame.row + frame.rows);
     const lastColumn = Math.min(region.endColumn + 1, frame.column + frame.columns);
@@ -915,6 +925,7 @@ function locateFloatChange(prefix, comparison, entry, span, after) {
   if (prefix === 'candidate' && state.candidate?.comparison !== comparison) return;
   if (prefix === 'review' && state.review?.comparison !== comparison) return;
   state.preview = prefix === 'candidate' && after;
+  if (state.preview) setRegionDragMode(false, false);
   jumpTo(span);
   const label = prefix === 'candidate' ? after ? '候选' : '当前稿' : '已采用当前稿';
   say('定位' + label + '：' + spanLabel(span) + '。' + floatChangeLabels[entry.kind] + '，本组罚分 '
@@ -1057,7 +1068,7 @@ function candidateUI() {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
     button.addEventListener('click', () => {
       if (state.busy || state.pending) return;
-      state.preview = true; state.axis = 'weft'; state.row = change.row; state.selectedViolation = -1;
+      state.preview = true; setRegionDragMode(false, false); state.axis = 'weft'; state.row = change.row; state.selectedViolation = -1;
       const offset = change.row * state.model.columns;
       const column = state.model.cells.slice(offset, offset + state.model.columns)
         .findIndex((value, index) => value !== candidate.model.cells[offset + index]);
@@ -1077,6 +1088,61 @@ function regionLabel(region) {
 
 function regionKey(region) {
   return [region.startRow, region.endRow, region.startColumn, region.endColumn].join(':');
+}
+
+function setRegionDragMode(enabled, announce = true) {
+  state.regionDragMode = Boolean(enabled && state.model && !state.busy && !state.pending && !state.preview);
+  if (!state.regionDragMode && state.regionDrag) state.regionSelection = state.regionDrag.previousSelection;
+  state.regionDrag = null;
+  byId('region-drag-toggle').setAttribute('aria-pressed', String(state.regionDragMode));
+  byId('region-drag-toggle').textContent = state.regionDragMode ? '退出画布拖框选区' : '在组织图拖框选区域';
+  byId('region-drag-help').textContent = state.regionDragMode
+    ? '拖框模式已开：在全稿图或放大图按住左键／单指，从一个交点拖到另一个。青绿色框只是未确认范围；仍须点击“保护这块组织”。键盘定位和数字输入仍可用。'
+    : '直接输入梭号／经线号，或开启拖框，在全稿图与放大图上按住拖过要保留的组织。拖框只填入并预览矩形；仍须点击“保护这块组织”确认。退出拖框模式可照常点选定位。';
+  for (const id of ['full-grid', 'detail-current', 'detail-candidate']) {
+    byId(id).classList.toggle('region-selecting', state.regionDragMode);
+  }
+  if (announce) say(state.regionDragMode
+    ? '拖框已开启；选区不会自动加锁，拖动后仍须明确确认保护。'
+    : '已退出拖框；当前保护和 WIF 未改。');
+}
+
+function pointInCanvas(canvasId, event, clamp = false) {
+  if (!state.model) return null;
+  const fit = canvasId === 'full-grid' ? state.fit : state.detailFits.get(canvasId);
+  if (!fit) return null;
+  const bounds = event.currentTarget.getBoundingClientRect();
+  let x = event.clientX - bounds.left - fit.left;
+  let y = event.clientY - bounds.top - fit.top;
+  const {width, height} = fit;
+  if (!clamp && (x < 0 || y < 0 || x >= width || y >= height)) return null;
+  x = Math.max(0, Math.min(width - Number.EPSILON, x));
+  y = Math.max(0, Math.min(height - Number.EPSILON, y));
+  return {row: (fit.row ?? 0) + Math.floor(y / fit.scale),
+    column: (fit.column ?? 0) + Math.floor(x / fit.scale)};
+}
+
+function finishRegionDrag(event) {
+  const drag = state.regionDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  const point = pointInCanvas(drag.canvas, event, true);
+  if (!point) {
+    state.regionSelection = drag.previousSelection;
+    state.regionDrag = null; scheduleDraw(); return;
+  }
+  const start = drag.start;
+  const region = {startRow: Math.min(start.row, point.row), endRow: Math.max(start.row, point.row),
+    startColumn: Math.min(start.column, point.column), endColumn: Math.max(start.column, point.column)};
+  state.regionDrag = null; state.regionSelection = region;
+  byId('region-start-row').value = region.startRow + 1;
+  byId('region-end-row').value = region.endRow + 1;
+  byId('region-start-column').value = region.startColumn + 1;
+  byId('region-end-column').value = region.endColumn + 1;
+  state.row = point.row; state.column = point.column; state.selectedViolation = -1; state.traceTarget = null;
+  if (state.motifs) state.motifs.stale = true;
+  render();
+  say('已选第 ' + (region.startRow + 1) + '–' + (region.endRow + 1) + ' 梭 × 第 '
+    + (region.startColumn + 1) + '–' + (region.endColumn + 1) + ' 根经线。尚未保护；检查青绿色框后点击“保护这块组织”。');
 }
 
 function readRegionForm() {
@@ -1383,7 +1449,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
       candidate.target = {span, remaining: option.remaining};
     }
     state.model = result.model; state.analysis = result.analysis; state.candidate = candidate;
-    state.preview = Boolean(candidate.model); state.selectedViolation = -1; invalidateRaster(); render();
+    state.preview = Boolean(candidate.model); if (state.preview) setRegionDragMode(false, false);
+    state.selectedViolation = -1; invalidateRaster(); render();
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
       : sequence ? '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。' + assessment(candidate.analysis)
         : iterative ? '多轮修补已停止；净改 ' + candidate.changes.length + ' 梭，候选未采用。' + assessment(candidate.analysis)
@@ -1481,8 +1548,10 @@ byId('allow-plain-weave').addEventListener('change', () => {
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('find-motifs').addEventListener('click', () => { void findMotifs(); });
+byId('region-drag-toggle').addEventListener('click', () => setRegionDragMode(!state.regionDragMode));
 for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) {
   byId(id).addEventListener('input', () => {
+    state.regionSelection = null;
     if (state.motifs) state.motifs.stale = true;
     controls(); scheduleDraw();
   });
@@ -1526,6 +1595,7 @@ byId('protect-motifs').addEventListener('click', () => {
 byId('search-target').addEventListener('click', searchTarget);
 for (const [id, ending] of [['region-first', 'start'], ['region-last', 'end']]) byId(id).addEventListener('click', () => {
   if (!state.model || state.busy || state.pending || state.preview) return;
+  state.regionSelection = null;
   byId('region-' + ending + '-row').value = state.row + 1;
   byId('region-' + ending + '-column').value = state.column + 1;
   if (state.motifs) state.motifs.stale = true;
@@ -1535,6 +1605,7 @@ for (const [id, ending] of [['region-first', 'start'], ['region-last', 'end']]) 
 });
 byId('region-window').addEventListener('click', () => {
   if (!state.model || state.busy || state.pending || state.preview) return;
+  state.regionSelection = null;
   const frame = detailFrame();
   byId('region-start-row').value = frame.row + 1; byId('region-end-row').value = frame.row + frame.rows;
   byId('region-start-column').value = frame.column + 1; byId('region-end-column').value = frame.column + frame.columns;
@@ -1753,7 +1824,7 @@ byId('replace-confirm').addEventListener('click', () => {
   controls();
   say('已按你的选择打开新文件。' + packageImportNote(settings) + assessment(state.analysis));
 });
-for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; state.selectedViolation = -1; invalidateRaster(); render(); });
+for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; if (preview) setRegionDragMode(false, false); state.selectedViolation = -1; invalidateRaster(); render(); });
 for (const [id, face] of [['face-front', false], ['face-back', true]]) byId(id).addEventListener('click', () => { state.face = face; invalidateRaster(); render(); });
 for (const [id, axis] of [['axis-weft', 'weft'], ['axis-warp', 'warp']]) byId(id).addEventListener('click', () => { state.axis = axis; state.traceTarget = null; render(); });
 byId('line-number').addEventListener('input', (event) => { if (state.axis === 'weft') state.row = Number(event.target.value) - 1; else state.column = Number(event.target.value) - 1; state.selectedViolation = -1; state.traceTarget = null; render(); });
@@ -1785,6 +1856,7 @@ byId('detail-locate').addEventListener('submit', event => {
   byId('detail-current').focus();
 });
 for (const id of ['detail-current', 'detail-candidate']) byId(id).addEventListener('click', event => {
+  if (state.regionDragMode) return;
   const fit = state.detailFits.get(id);
   if (!state.model || !fit || state.busy) return;
   const bounds = event.currentTarget.getBoundingClientRect();
@@ -1794,12 +1866,37 @@ for (const id of ['detail-current', 'detail-candidate']) byId(id).addEventListen
   state.preview = id === 'detail-candidate'; state.selectedViolation = -1; state.traceTarget = null; render();
 });
 byId('full-grid').addEventListener('click', (event) => {
+  if (state.regionDragMode) return;
   if (!state.model || !state.fit) return;
   const bounds = event.currentTarget.getBoundingClientRect(); const horizontal = event.clientX - bounds.left; const vertical = event.clientY - bounds.top;
   const {left, top, scale, width, height} = state.fit;
   if (horizontal < left || horizontal >= left + width || vertical < top || vertical >= top + height) return;
   state.column = Math.min(state.model.columns - 1, Math.floor((horizontal - left) / scale)); state.row = Math.min(state.model.rows - 1, Math.floor((vertical - top) / scale)); state.selectedViolation = -1; state.traceTarget = null; render();
 });
+for (const id of ['full-grid', 'detail-current', 'detail-candidate']) {
+  byId(id).addEventListener('pointerdown', event => {
+    if (!state.regionDragMode || !state.model || state.busy || state.pending || state.preview || event.button !== 0) return;
+    const start = pointInCanvas(id, event);
+    if (!start) return;
+    event.preventDefault();
+    const previousSelection = state.regionSelection;
+    state.regionSelection = null;
+    state.regionDrag = {canvas: id, pointerId: event.pointerId, start, current: start, previousSelection};
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    scheduleDraw();
+  });
+  byId(id).addEventListener('pointermove', event => {
+    if (!state.regionDrag || state.regionDrag.canvas !== id || state.regionDrag.pointerId !== event.pointerId) return;
+    const current = pointInCanvas(id, event, true);
+    if (current) { state.regionDrag.current = current; scheduleDraw(); }
+  });
+  byId(id).addEventListener('pointerup', finishRegionDrag);
+  byId(id).addEventListener('pointercancel', event => {
+    if (!state.regionDrag || state.regionDrag.canvas !== id || state.regionDrag.pointerId !== event.pointerId) return;
+    state.regionSelection = state.regionDrag.previousSelection;
+    state.regionDrag = null; scheduleDraw(); say('拖框已取消；先前选区与保护保持不变。');
+  });
+}
 byId('line-grid').addEventListener('click', (event) => {
   if (!state.model || !state.local) return;
   const bounds = event.currentTarget.getBoundingClientRect(); const offset = Math.floor((event.clientX - bounds.left - 6) / state.local.cellWidth);
