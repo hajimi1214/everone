@@ -1099,6 +1099,12 @@ test('returned WIF is checked without adopting it, and changing the current sour
   assert.equal(ui.get('handoff-float-rows').children.length, 6);
   assert.deepEqual(ui.get('handoff-float-rows').children[0].children.map(cell => cell.textContent), ['超长浮线段', '0', '0']);
   assert.equal(ui.get('adopt-handoff').disabled, false);
+  const record = JSON.parse(await ui.download('download-handoff-record'));
+  assert.equal(record.format, 'everone-floatkeeper-handoff-review');
+  assert.equal(record.comparison.changedCells, 24);
+  assert.equal(record.comparison.changedRows[0].row, 0);
+  assert.equal(typeof record.identity.currentWifSha256, 'string');
+  assert.doesNotMatch(JSON.stringify(record), /not copied to the report|returned\.wif|<script|pick-sheet/iu);
   assert.equal(ui.get('candidate-panel').hidden, false);
   assert.equal(await ui.download('download-current'), source);
   const firstDifference = ui.get('handoff-rows').children[0];

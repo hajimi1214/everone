@@ -562,6 +562,7 @@ function controls() {
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
   byId('download-handoff').disabled = !idle || !state.handoff;
+  byId('download-handoff-record').disabled = !idle || !state.handoff;
   byId('handoff-clear').disabled = !idle || !state.handoff;
   byId('handoff-more').disabled = !idle;
   for (const row of byId('handoff-rows').children) row.lastElementChild.lastElementChild.disabled = !idle;
@@ -2889,6 +2890,39 @@ byId('download-handoff').addEventListener('click', () => {
     download(state.handoff.review.html, 'text/html;charset=utf-8', '-handoff.html');
   }
 });
+async function downloadHandoffRecord() {
+  if (state.busy || state.pending || !state.handoff || state.handoff.source !== state.source) return;
+  const handoff = state.handoff; const source = handoff.source; const returned = handoff.returnedSource;
+  const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    const [currentWifSha256, returnedWifSha256] = await Promise.all([digest(source), digest(returned)]);
+    if (state.handoff !== handoff || state.source !== source) {
+      say('回导核对已改变，未导出旧记录。', true); return;
+    }
+    const review = handoff.review;
+    const record = {format: 'everone-floatkeeper-handoff-review', version: 1,
+      identity: {currentWifSha256, returnedWifSha256, columns: review.before.columns, rows: review.before.rows},
+      scope: {floatLimit: review.floatComparison.limit, current: {columns: review.before.columns, rows: review.before.rows},
+        returned: {columns: review.after.columns, rows: review.after.rows}},
+      comparison: {sameText: review.sameText, sameDimensions: review.sameDimensions,
+        sameCrossings: review.sameCrossings, changedCells: review.changedCells,
+        changedRows: review.changedRows.map(row => ({row: row.row, changedCells: row.changedCells,
+          ranges: row.ranges.map(range => ({start: range.start, end: range.end}))})),
+        structure: review.structure.map(item => ({id: item.id, label: item.label, same: item.same, detail: item.detail ?? null})),
+        orientationHypotheses: review.orientationHypotheses.map(item => ({id: item.id, label: item.label,
+          transposed: item.transposed, reversePicks: item.reversePicks, reverseEnds: item.reverseEnds,
+          compatibleDimensions: item.compatibleDimensions, changedCells: item.changedCells})),
+        floatComparison: {limit: review.floatComparison.limit, before: {...review.floatComparison.before},
+          returned: {...review.floatComparison.returned}}},
+      claims: ['This record is a detached comparison of two complete WIF drawdowns.',
+        'SHA-256 identifies the exact UTF-8 WIF texts supplied to this local comparison; it does not authenticate source or authorship.',
+        'The record contains no WIF text, local paths, filenames, HTML, colors, machine instructions, or physical-loom conclusion.']};
+    download(JSON.stringify(record, null, 2) + '\n', 'application/json;charset=utf-8', '-handoff-review.json');
+    say('已导出回导核对 JSON；不含 WIF 文本、路径、文件名或 HTML。');
+  } catch (error) { say('回导核对记录未导出：' + error.message, true); }
+}
+byId('download-handoff-record').addEventListener('click', () => { void downloadHandoffRecord(); });
 for (const prefix of ['candidate', 'review']) {
   byId(prefix + '-float-filter').addEventListener('change', event => {
     if (state.busy || state.pending) return;
