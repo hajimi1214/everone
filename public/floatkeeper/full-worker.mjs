@@ -14,6 +14,8 @@ import {solveLiftplanSequence} from './liftplan-sequence.mjs';
 import {createPickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
+import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
+import {exportReducedShaftWif} from './shaft-reduction-export.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -28,6 +30,24 @@ function assertProtectedUnchanged(before, after, regions) {
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'reduce-shafts') {
+      const model = parseWholeWif(data.source); const limit = data.limit ?? 3;
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');
+      const protectedRegions = validateProtectedRegions(data.protectedRegions ?? [], model.columns, model.rows);
+      const reduction = reduceWholeDraftShafts(data.source, data.targetShafts,
+        {lockedPicks: data.lockedPicks ?? [], protectedRegions});
+      if (reduction.status !== 'optimal') { self.postMessage({id: data.id, reduction}); return; }
+      const converted = exportReducedShaftWif(data.source, reduction);
+      const reducedModel = parseWholeWif(converted.source);
+      assertProtectedUnchanged(model, reducedModel, protectedRegions);
+      const comparison = compareFloatChanges(drawdown(model), drawdown(reducedModel), limit);
+      if (comparison.changedCellCount !== reduction.minimumChangedCells || comparison.changedRowCount !== reduction.changedPicks) {
+        throw new Error('重新穿综的逐格复算与最少改格数不一致，当前稿不变。');
+      }
+      self.postMessage({id: data.id, reduction: {...reduction, source: converted.source, model: reducedModel,
+        analysis: comparison.after, comparison, colors: readWifColors(converted.source)}});
+      return;
+    }
     if (data.type === 'motifs') {
       const model = parseWholeWif(data.source);
       const includeColors = data.includeColors === undefined ? false : data.includeColors;

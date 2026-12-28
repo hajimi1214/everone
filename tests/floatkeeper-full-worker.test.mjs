@@ -320,3 +320,14 @@ test('liftplan-only previews preserve the native mode, source sections and sinki
   assert.deepEqual(automatic.candidate.changes, []);
   assert.equal(automatic.candidate.source, result.candidate.source);
 });
+
+test('shaft reduction returns an independently re-parsed WIF and exact merge-only cost', () => {
+  const result = send({type: 'reduce-shafts', targetShafts: 1});
+  assert.equal(result.error, undefined);
+  assert.equal(result.reduction.status, 'optimal');
+  assert.equal(result.reduction.shaftCount, 1);
+  assert.equal(result.reduction.model.shafts, 1);
+  assert.equal(result.reduction.model.mode, 'liftplan');
+  assert.equal(result.reduction.comparison.changedCellCount, result.reduction.changedCells);
+  assert.match(result.reduction.source, /rethreaded derivative/u);
+});

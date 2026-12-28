@@ -136,6 +136,25 @@
         <div id="sequence-budget-panel" class="sequence-budget" hidden><label for="sequence-budget">这次最多改多少交点？<span>可选 · 只用于整段原生提综求解</span><input id="sequence-budget" type="number" min="0" step="1" placeholder="留空：不设改格上限" aria-describedby="sequence-budget-help sequence-budget-status" disabled /></label><p id="sequence-budget-status" role="status" aria-live="polite">未设置改格上限。</p><p id="sequence-budget-help" class="muted">按相对本次当前稿的实际交点差异计数，不是改梭数。在硬上限内先最小化两向全稿超长罚分，同分再少改格；超过计算资源预算就拒绝，不返回近似最优。不影响手工、局部、多轮或踏法搜索；也不保证留下图案，重要花块仍须单独保护。工程会保存此设置，WIF 与交接 ZIP 不保存。</p></div>
       </div><button id="solve-sequence" class="button secondary" type="button" disabled>整段求最低罚分</button></div>
       <div class="protected-picks"><p id="locked-summary" class="muted">尚无保护梭。</p><div id="locked-picks" role="group" aria-label="已保护的梭，可点选定位"></div></div>
+      <section id="shaft-reduction-panel" class="shaft-reduction" aria-labelledby="shaft-reduction-title">
+        <p class="eyebrow">A DIFFERENT LOOM / RETHREAD, NOT A REPAIR</p><h3 id="shaft-reduction-title">综片不够，图样要让出多少？</h3>
+        <p>这是另一种设计取舍：将原综分组并到更少的新综，每个新综逐梭独立升沉。保留原同综经线不拆分，精确最少改变完整稿的交点；不以浮长最短为目标，也不保留原系综或踏法。</p>
+        <p class="reader-warning">必须重新穿综。输出只有新穿综与提综，不是原织机上可直接替换的踏法；仍需核对实际织机、综位、纱线及可织性。蕾丝、斜纹等设计可能因合并而受损，少改格不代表更好看。</p>
+        <div class="shaft-reduction-controls"><label for="reduction-shafts">最多使用新综片<select id="reduction-shafts" disabled><option value="4" selected>4 综</option><option value="2">2 综</option><option value="3">3 综</option><option value="6">6 综</option><option value="8">8 综</option><option value="1">1 综 · 仅作结构对照</option></select></label><button id="reduce-shafts" class="button secondary" type="button" disabled>比较少综重新穿综方案</button></div>
+        <p id="reduction-eligibility" class="muted">打开完整稿后可比较；每根经线须只穿一片综，最多 12 片实际穿经的原综。</p>
+        <p class="muted">范围是完整当前已采用稿，不受上方首末梭、修补改梭数或改格预算限制；保护梭和花块内的原交点仍不可变。若保护使目标综数不可行，会明确说明。计算中可取消，原稿不动。</p>
+        <div id="reduction-results" hidden>
+          <p id="reduction-status" role="status" aria-live="polite"></p><p id="reduction-floats" class="reader-warning"></p>
+          <div class="change-table"><table><caption>原综合并到新综（不是物理综位）</caption><thead><tr><th scope="col">新综</th><th scope="col">原综号</th><th scope="col">经线根数</th></tr></thead><tbody id="reduction-groups"></tbody></table></div>
+          <div id="reduction-preview" hidden>
+            <label for="reduction-pick">逐梭检查实际改格<select id="reduction-pick" disabled></select></label><p id="reduction-range" class="muted"></p>
+            <div class="reduction-canvases"><figure><figcaption>当前稿 · 原穿综</figcaption><canvas id="reduction-before" aria-label="重新穿综前的局部组织" tabindex="0"></canvas></figure><figure><figcaption>少综稿 · 尚未打开为新工程</figcaption><canvas id="reduction-after" aria-label="重新穿综后的局部组织" tabindex="0"></canvas></figure></div>
+            <p id="reduction-readout" class="muted"></p><p class="muted">橙框为实际改变的交点；两图同坐标，正面结构／原 RGB 沿用当前显示设置。点图或用方向键逐格查看，Shift + 方向键每次 8 格。行从上向下为文件梭号。配色不代表实物。</p>
+            <div class="reduction-actions"><button id="download-reduction" class="button secondary" type="button" disabled>下载少综稿 WIF</button><button id="open-reduction" class="button primary" type="button" disabled>作为独立新工程继续 ↗</button></div>
+            <p class="muted">下载不替换任何已载入稿。新 WIF 保留来源颜色、备注和署名，并注明重新穿综改编；其中备注仍可能含来源资料，分享前自行检查。作为新工程打开时先确认是否保存当前工程；新工程以少综稿为起点，不把不同穿综混入原工程的撤销／累计清单。</p>
+          </div>
+        </div>
+      </section>
     </section>
     <div id="candidate-workspace" class="panel candidate-workspace">
       <section id="candidate-panel" class="candidate-panel" aria-labelledby="candidate-title" hidden>

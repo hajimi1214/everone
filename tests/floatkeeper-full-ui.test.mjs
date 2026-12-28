@@ -1723,3 +1723,23 @@ test('exact crossing-budget breakpoints are inspectable without pretending to pr
   assert.equal(Object.hasOwn(project, 'budgetFrontier'), false);
   assert.equal(project.source, sourceWif);
 });
+
+test('shaft reduction stays separate from repair and can download or stage an independent new project', async () => {
+  const ui = createUI(); const sourceWif = makeLiftplanWif('Reduction source', 8);
+  await ui.open('reduction.wif', sourceWif);
+  assert.equal(ui.get('shaft-reduction-panel').hidden, false);
+  ui.get('reduction-shafts').value = '1'; await ui.dispatch('reduction-shafts', 'change');
+  await ui.click('reduce-shafts');
+  assert.match(ui.get('reduction-status').textContent, /精确最少改/u);
+  assert.match(ui.get('reduction-floats').textContent, /F=3/u);
+  assert.equal(ui.get('candidate-panel').hidden, true);
+  const reduced = await ui.download('download-reduction');
+  assert.match(reduced, /Shafts=1/u);
+  assert.match(reduced, /rethreaded derivative/u);
+  await ui.click('open-reduction');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.match(ui.get('replace-details').textContent, /独立新工程/u);
+  await ui.click('replace-cancel');
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(await ui.download('download-current'), sourceWif);
+});

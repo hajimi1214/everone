@@ -12,7 +12,7 @@ const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '',
-  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null,
+  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
@@ -324,6 +324,7 @@ function controls() {
   byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
     ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
   renderSequenceTradeoff();
+  renderShaftReduction();
   byId('sequence-eligibility').textContent = state.model?.mode === 'tieup'
     ? '踏法域：各单踏板与本稿已用的踏板组合。区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
     : state.model?.mode === 'liftplan'
@@ -405,6 +406,11 @@ function renderReplacement() {
   byId('replace-panel').hidden = !state.pending;
   if (!state.pending) return;
   const unexported = hasUnexportedWork();
+  if (state.pending.settings.rethreaded) {
+    byId('replace-details').textContent = '将少综稿作为独立新工程打开，需要重新穿综。当前工程、原稿和未采用候选不会合并进去；要保留当前工程，请先保存到本机。新稿以新的穿综和提综为起点，保留当前保护范围，清空旧修补预算与撤销记录。选择前不替换任何稿件。';
+    byId('replace-confirm').textContent = unexported ? '放弃未导出更改，打开少综新工程' : '确认打开少综独立工程';
+    return;
+  }
   byId('replace-details').textContent = '当前“' + state.name + (unexported ? '”有尚未导出的改动或设置。' : '”的工程已发起下载。')
     + '新文件“' + state.pending.name + '”已验证成功；选择前不会替换任何稿件。'
     + packageImportNote(state.pending.settings);
@@ -888,6 +894,7 @@ function draw() {
   drawFrame = null;
   if (!state.model) return;
   drawSequenceTradeoff();
+  drawShaftReduction();
   drawDetail();
   const image = raster(); const {model} = image;
   const main = canvasContext(byId('full-grid'));
@@ -1106,6 +1113,143 @@ function readSequenceBudget() {
     throw new RangeError('改格上限须为 0–' + state.model.cells.length + ' 的整数；留空才是不设上限。');
   }
   return value;
+}
+
+function reductionKey() {
+  return JSON.stringify([state.limit, [...state.lockedPicks].sort((first, second) => first - second),
+    state.protectedRegions, Number(byId('reduction-shafts').value)]);
+}
+
+function reductionEligibility() {
+  if (!state.model) return '打开完整稿后可比较；每根经线须只穿一片综，最多 12 片实际穿经的原综。';
+  const threading = state.model.threading.map(entry => [].concat(entry));
+  if (threading.some(entry => entry.length !== 1)) return '当前有一根经线穿多片综；此合并域不支持，不会擅自取其中一片综。';
+  const used = new Set(threading.flat()).size;
+  if (used > 12) return '当前有 ' + used + ' 片实际穿经的原综，超过 12 片有界分组上限；不抽取局部或近似。';
+  if (state.preview) return '先切回当前稿，或明确采用修补候选，再从当前稿比较重新穿综。';
+  return '';
+}
+
+function renderShaftReduction() {
+  const reason = reductionEligibility(); const idle = Boolean(state.model && !state.busy && !state.pending);
+  byId('reduction-shafts').disabled = !idle;
+  byId('reduce-shafts').disabled = !idle || Boolean(reason);
+  byId('reduction-eligibility').textContent = reason || '从完整当前稿出发：在最多 '
+    + byId('reduction-shafts').value + ' 片新综内，精确最少改变经纬交点；浮长仅另行重扫，不进入这个最小化目标。';
+  if (state.reduction && (state.reduction.input !== state.source || state.reduction.key !== reductionKey())) state.reduction = null;
+  const view = state.reduction; const result = view?.result;
+  byId('reduction-results').hidden = !result;
+  byId('reduction-preview').hidden = result?.status !== 'optimal';
+  byId('reduction-floats').hidden = result?.status !== 'optimal';
+  byId('download-reduction').disabled = !idle || result?.status !== 'optimal';
+  byId('open-reduction').disabled = !idle || result?.status !== 'optimal';
+  byId('reduction-pick').disabled = !idle || result?.status !== 'optimal';
+  byId('reduction-groups').replaceChildren();
+  if (!result) return;
+  if (result.status !== 'optimal') {
+    byId('reduction-status').textContent = '在保持每个原综经线不拆分、保留当前保护交点的合并域中，最多 '
+      + view.target + ' 综不可行。原稿和已有候选都未改；这不排除拆分原同综关系或其他重新设计。';
+    return;
+  }
+  byId('reduction-status').textContent = '原稿实际用 ' + result.sourceShafts.length + ' 综 → 新稿 '
+    + result.shaftCount + ' 综（上限 ' + view.target + '）：精确最少改 ' + result.changedCells.toLocaleString('zh-CN')
+    + ' / ' + state.model.cells.length.toLocaleString('zh-CN') + ' 个交点、涉及 ' + result.changedPicks + ' 梭。当前稿未改。';
+  byId('reduction-floats').textContent = 'F=' + state.limit + ' 独立重扫：超长段 '
+    + result.comparison.before.violationCount + ' → ' + result.analysis.violationCount + '；新稿经／纬最长 '
+    + result.analysis.longestWarp + '／' + result.analysis.longestWeft + ' 格。'
+    + (result.analysis.valid ? '格数规则下没有超限段，仍不证明可织。' : '仍有超限段；重新穿综最少改格不等于修好浮长。');
+  for (const group of result.shaftGroups) {
+    const row = document.createElement('tr');
+    for (const value of [group.shaft, group.sourceShafts.join(' + '), group.warpEnds.length]) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    byId('reduction-groups').append(row);
+  }
+  const choice = byId('reduction-pick');
+  if (view.rendered !== result) {
+    choice.replaceChildren();
+    view.changedRows = [];
+    for (let row = 0; row < state.model.rows; row += 1) {
+      let changed = 0; let first = -1;
+      for (let column = 0; column < state.model.columns; column += 1) {
+        const index = row * state.model.columns + column;
+        if (state.model.cells[index] !== result.model.cells[index]) { changed += 1; if (first < 0) first = column; }
+      }
+      if (!changed) continue;
+      view.changedRows.push({row, first});
+      const option = document.createElement('option'); option.value = row;
+      option.textContent = '第 ' + (row + 1) + ' 梭 · ' + changed + ' 格改变'; choice.append(option);
+    }
+    if (!view.changedRows.length) {
+      const option = document.createElement('option'); option.value = 0; option.textContent = '交点未改，检查第 1 梭'; choice.append(option);
+    }
+    view.row = view.changedRows[0]?.row ?? 0; view.column = view.changedRows[0]?.first ?? 0;
+    choice.value = view.row; view.rendered = result;
+  }
+  const index = view.row * state.model.columns + view.column;
+  byId('reduction-readout').textContent = '第 ' + (view.row + 1) + ' 梭、第 ' + (view.column + 1) + ' 根经线：原综 '
+    + [].concat(state.model.threading[view.column]).join('+') + ' → 新综 ' + result.threading[view.column]
+    + '；正面当前' + (state.model.cells[index] ? '经上' : '纬上') + ' → 少综稿'
+    + (result.cells[index] ? '经上' : '纬上') + '。';
+}
+
+function drawShaftReduction() {
+  const view = state.reduction; if (!view || view.result.status !== 'optimal') return;
+  const result = view.result; const columns = Math.min(16, state.model.columns); const rows = Math.min(16, state.model.rows);
+  const firstRow = Math.max(0, Math.min(state.model.rows - rows, view.row - Math.floor(rows / 2)));
+  const firstColumn = Math.max(0, Math.min(state.model.columns - columns, view.column - Math.floor(columns / 2)));
+  byId('reduction-range').textContent = '同一窗口：第 ' + (firstRow + 1) + '–' + (firstRow + rows)
+    + ' 梭，第 ' + (firstColumn + 1) + '–' + (firstColumn + columns) + ' 根经线。';
+  view.frames = {};
+  for (const [id, model] of [['reduction-before', state.model], ['reduction-after', result.model]]) {
+    const {context, width, height} = canvasContext(byId(id));
+    const scale = Math.min((width - 32) / columns, (height - 28) / rows); if (scale <= 0) continue;
+    view.frames[id] = {firstRow, firstColumn, rows, columns, scale};
+    for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
+      const absoluteRow = firstRow + row; const absoluteColumn = firstColumn + column;
+      const index = absoluteRow * model.columns + absoluteColumn; const value = model.cells[index];
+      const color = state.colorMode === 'source' && state.colors?.available
+        ? (value ? state.colors.warp[absoluteColumn] : state.colors.weft[absoluteRow]) : null;
+      context.fillStyle = color ? 'rgb(' + color.join(',') + ')' : value ? '#284d67' : '#f0e9db';
+      context.fillRect(22 + column * scale, 8 + row * scale, scale, scale);
+      if (state.model.cells[index] !== result.model.cells[index]) {
+        context.strokeStyle = '#d3651f'; context.lineWidth = 1.5;
+        context.strokeRect(22 + column * scale + 1, 8 + row * scale + 1, Math.max(1, scale - 2), Math.max(1, scale - 2));
+      }
+      if (absoluteRow === view.row && absoluteColumn === view.column) {
+        context.strokeStyle = '#fff'; context.lineWidth = 3;
+        context.strokeRect(22 + column * scale, 8 + row * scale, scale, scale);
+        context.strokeStyle = '#223c2d'; context.lineWidth = 1;
+        context.strokeRect(22 + column * scale, 8 + row * scale, scale, scale);
+      }
+    }
+    context.fillStyle = '#566255'; context.font = '10px system-ui'; context.textAlign = 'left';
+    context.fillText(String(firstColumn + 1), 22, height - 4); context.textAlign = 'right';
+    context.fillText(String(firstColumn + columns), 22 + columns * scale, height - 4);
+  }
+}
+
+async function reduceShafts() {
+  if (state.busy || state.pending || reductionEligibility()) return;
+  const input = state.source; const key = reductionKey(); const target = Number(byId('reduction-shafts').value);
+  const operation = begin('正在完整枚举原综的合并分组与最少改格；当前稿不变，可取消…');
+  try {
+    const {reduction} = await request({type: 'reduce-shafts', source: input, targetShafts: target, limit: state.limit,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions}, operation);
+    if (operation !== state.operation) return;
+    if (!reduction || !['optimal', 'infeasible'].includes(reduction.status)
+      || reduction.scope !== 'merge-source-shafts-no-splitting') throw new Error('重新穿综结果不完整，当前稿不变。');
+    if (reduction.status === 'optimal') {
+      sourceSize(reduction.source); validResponse(reduction); ensureProtected(reduction.model, '少综稿');
+      if (reduction.model.shafts > target || reduction.changedCells !== reduction.comparison.changedCellCount
+        || reduction.minimumChangedCells !== reduction.changedCells) throw new Error('少综稿未通过维数和实际改格复核。');
+    }
+    state.reduction = {input, key, target, result: reduction}; render();
+    say(reduction.status === 'optimal' ? '重新穿综方案已算出，精确最少改 ' + reduction.changedCells
+      + ' 格。当前稿未改；请在少综对照中检查浮长与花块，再下载或打开独立新工程。'
+      : '当前保护与原同综不拆分条件下，目标综数不可行；没有改变当前稿。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
 }
 
 function renderSequenceBudget() {
@@ -1914,6 +2058,57 @@ byId('allow-plain-weave').addEventListener('change', () => {
     : '已启用平纹保护：下一步会抹掉非平纹组织时，多轮搜索停在前一份稿。');
 });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
+byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
+byId('reduction-shafts').addEventListener('change', () => {
+  if (state.busy || state.pending) return;
+  state.reduction = null; render(); say('少综目标已改变，原穿综与当前 WIF 未改。请重新比较。');
+});
+byId('reduction-pick').addEventListener('change', () => {
+  if (state.busy || state.pending || !state.reduction) return;
+  const view = state.reduction; const row = Number(byId('reduction-pick').value);
+  if (!Number.isSafeInteger(row) || row < 0 || row >= state.model.rows) return;
+  view.row = row; view.column = view.changedRows.find(entry => entry.row === row)?.first ?? 0;
+  renderShaftReduction(); scheduleDraw();
+});
+for (const id of ['reduction-before', 'reduction-after']) {
+  byId(id).addEventListener('click', event => {
+    const view = state.reduction; const frame = view?.frames?.[id];
+    if (!frame || state.busy || state.pending) return;
+    const bounds = byId(id).getBoundingClientRect();
+    const column = Math.floor((event.clientX - bounds.left - 22) / frame.scale);
+    const row = Math.floor((event.clientY - bounds.top - 8) / frame.scale);
+    if (column < 0 || column >= frame.columns || row < 0 || row >= frame.rows) return;
+    view.row = frame.firstRow + row; view.column = frame.firstColumn + column;
+    renderShaftReduction(); scheduleDraw();
+  });
+  byId(id).addEventListener('keydown', event => {
+    const view = state.reduction;
+    if (!view || state.busy || state.pending || event.altKey || event.ctrlKey || event.metaKey
+      || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault(); const amount = event.shiftKey ? 8 : 1;
+    if (event.key === 'ArrowUp') view.row = Math.max(0, view.row - amount);
+    if (event.key === 'ArrowDown') view.row = Math.min(state.model.rows - 1, view.row + amount);
+    if (event.key === 'ArrowLeft') view.column = Math.max(0, view.column - amount);
+    if (event.key === 'ArrowRight') view.column = Math.min(state.model.columns - 1, view.column + amount);
+    renderShaftReduction(); scheduleDraw();
+  });
+}
+byId('download-reduction').addEventListener('click', () => {
+  const result = state.reduction?.result;
+  if (state.busy || state.pending || result?.status !== 'optimal') return;
+  download(result.source, 'text/plain;charset=utf-8', '-' + result.shaftCount + 'shafts-rethreaded.wif');
+  say('已另存少综 WIF；当前工程与原穿综未改。新稿需要重新穿综和实际机台核对，不是原踏法替换件。');
+});
+byId('open-reduction').addEventListener('click', () => {
+  const result = state.reduction?.result;
+  if (state.busy || state.pending || result?.status !== 'optimal') return;
+  const stem = state.name.replace(/[.](wif|json|zip)$/i, '');
+  state.pending = {result, source: result.source, name: stem + '-' + result.shaftCount + 'shafts-rethreaded.wif',
+    settings: {rethreaded: true, limit: state.limit, start: 0, end: result.rows - 1, maxChanges: 8,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions.map(region => ({...region}))}};
+  renderReplacement(); controls(); byId('replace-cancel').focus();
+  say('少综稿已验证，尚未替换。先保存当前工程或取消；明确确认后才以新穿综开始独立工程。');
+});
 byId('sequence-budget').addEventListener('input', () => {
   if (state.busy || state.pending || state.model?.mode !== 'liftplan') return;
   try { state.maxChangedCells = readSequenceBudget(); } catch {}
