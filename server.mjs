@@ -13,6 +13,7 @@ const contentTypes = new Map([
   ['.json', 'application/json; charset=utf-8'],
   ['.tsv', 'text/tab-separated-values; charset=utf-8'],
   ['.svg', 'image/svg+xml'],
+  ['.wif', 'text/plain; charset=utf-8'],
   ['.woff2', 'font/woff2']
 ]);
 

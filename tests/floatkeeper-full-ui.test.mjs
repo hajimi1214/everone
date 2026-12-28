@@ -8,6 +8,7 @@ import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
+import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
@@ -119,7 +120,7 @@ function attributes(text) {
   return new Map([...text.matchAll(/([\w:-]+)(?:="([^"]*)")?/gu)].map(match => [match[1], match[2] ?? '']));
 }
 
-function createUI(localEntries = new Map()) {
+function createUI(localEntries = new Map(), {fetchSample = async () => { throw new Error('unexpected sample request'); }} = {}) {
   const elements = new Map();
   const frames = new Map();
   let nextFrame = 0;
@@ -185,14 +186,15 @@ function createUI(localEntries = new Map()) {
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'pickReaderModule', 'workspaceModule', 'document', 'window', 'Worker', 'Option', 'URL',
-    'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, pickReader, workspaceModule, document, window, LocalWorker,
+    .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n').replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'document', 'window', 'Worker', 'Option', 'URL',
+    'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, pickReader, workspaceModule, sampleAttribution, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
-    id => frames.delete(id), () => 0, undefined, moduleUrl.href);
+    id => frames.delete(id), () => 0, undefined, moduleUrl.href, fetchSample);
 
   const get = id => { const element = elements.get(id); assert.ok(element, 'missing HTML element #' + id); return element; };
   async function settle() {
@@ -244,6 +246,70 @@ async function downloadAfterAsyncAction(ui, id, asBytes = false) {
   assert.equal(ui.downloads.length, count + 1);
   return asBytes ? Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer()) : ui.downloads.at(-1).blob.text();
 }
+
+const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+
+test('open licensed sample uses the real file workflow and supports explicit edits, adoption and saved handoff', async () => {
+  const requests = [];
+  const ui = createUI(new Map(), {fetchSample: async url => { requests.push(url.href); return new Response(openSampleWif); }});
+  await ui.click('open-sample');
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].endsWith('/floatkeeper/samples/pankratz-herringbone.wif'));
+  assert.equal(ui.get('source-name').textContent, 'pankratz-herringbone.wif');
+  assert.equal(ui.get('violation-count').textContent, '0');
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  const untouched = JSON.parse(await ui.download('download-project'));
+  assert.equal(untouched.source, openSampleWif);
+  ui.get('pick-treadles').value = '3';
+  await ui.click('preview-pick');
+  assert.equal(JSON.parse(await ui.download('download-project')).source, openSampleWif);
+  await ui.click('accept-candidate');
+  const adopted = JSON.parse(await ui.download('download-project'));
+  assert.equal(adopted.originalSource, openSampleWif);
+  assert.notEqual(adopted.source, openSampleWif);
+  assert.deepEqual(parseWholeWif(adopted.source).treadling[0], [3]);
+  assert.match(adopted.source, /Design parameters by Elizabeth Pankratz/u);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
+test('sample replacement honors unsaved work and request or parse failures retain both draft versions', async () => {
+  let response = () => new Response(openSampleWif);
+  const ui = createUI(new Map(), {fetchSample: async () => response()});
+  const privateSource = makeWif('Private source');
+  await ui.open('private.wif', privateSource);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  await ui.click('accept-candidate');
+  await ui.click('open-sample');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('open-sample').disabled, true);
+  assert.equal(ui.get('source-name').textContent, 'private.wif');
+  await ui.click('replace-cancel');
+  const before = await ui.download('download-project');
+  for (const brokenResponse of [() => new Response('Not found', {status: 404}), () => new Response('not a WIF')]) {
+    response = brokenResponse;
+    await ui.click('open-sample');
+    assert.match(ui.get('task-status').textContent, /当前已载入稿保持不变/u);
+    assert.equal(ui.get('source-name').textContent, 'private.wif');
+    assert.equal(ui.get('open-sample').disabled, false);
+    assert.equal(await ui.download('download-project'), before);
+  }
+});
+
+test('cancelling a sample request prevents a late response from replacing the current draft', async () => {
+  let resolveRequest;
+  const ui = createUI(new Map(), {fetchSample: () => new Promise(resolve => { resolveRequest = resolve; })});
+  const currentSource = makeWif('Retained');
+  await ui.open('retained.wif', currentSource);
+  await ui.click('open-sample');
+  assert.equal(ui.get('open-sample').disabled, true);
+  await ui.click('cancel-task');
+  resolveRequest(new Response(openSampleWif));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(await ui.download('download-current'), currentSource);
+  assert.equal(ui.get('source-name').textContent, 'retained.wif');
+});
 
 test('reading desk shows adopted full-draft actions, declared positions and a bounded cursor without editing the project', async () => {
   const ui = createUI();

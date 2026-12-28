@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
+import {knownDraftAttribution} from '../public/floatkeeper/sample-attribution.mjs';
 
 const threading = [[2, 7], 2, [1, 5], 6, 7, [5, 2], 1];
 const tieup = [[7, 2], [2, 5], [], [1]];
@@ -9,6 +10,13 @@ const treadling = [[1], [2, 1], [], [3], [4, 2], [2]];
 const liftplan = [[7, 2], [7, 2, 5], [], [], [1, 5, 2], [2, 5]];
 const firstColor = [11, 22, 33];
 const secondColor = [200, 100, 50];
+const sampleNotes = [
+  '1=Design parameters by Elizabeth Pankratz (2022).',
+  '2=Source: https://github.com/elizabethpankratz/weaving-draft-generator/blob/0eaf8fc4454376f675d1ca017e11194ab0f043fb/draftmaker.py',
+  '3=License: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
+  '4=Adaptation: EVERDAY Lab encoded the published zero-based parameters as a rising-shed WIF; no design parameters changed.',
+  '5=Attribution notice retained for derived copies; edited drafts may differ from the published parameters.'
+].join('\n');
 
 function makeWif({mode = 'tieup', risingShed = true, columns = 7, rows = 6, shafts = 7,
   warpThreading = threading, shaftPicks = liftplan, extraSections = [], program = 'Fixture'} = {}) {
@@ -218,6 +226,70 @@ test('pick-sheet is offline, script-free and excludes source metadata including 
   assert.match(sheet.html, /Content-Security-Policy/u);
   assert.match(sheet.html, /default-src 'none'/u);
   assert.match(sheet.html, /<style>[\s\S]*<\/style>/u);
+});
+
+test('known draft attribution requires all five exact NOTES declarations and returns only a fixed safe record', () => {
+  const source = makeWif({extraSections: [['NOTES', sampleNotes + '\n6=private-attribution-secret']]});
+  const expected = {
+    id: 'elizabeth-pankratz-herringbone',
+    author: 'Elizabeth Pankratz',
+    year: 2022,
+    sourceUrl: 'https://github.com/elizabethpankratz/weaving-draft-generator/blob/0eaf8fc4454376f675d1ca017e11194ab0f043fb/draftmaker.py',
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    adaptation: 'EVERDAY Lab encoded the published zero-based parameters as a rising-shed WIF; no design parameters changed.',
+    notice: 'Attribution notice retained for derived copies; edited drafts may differ from the published parameters.'
+  };
+  const record = knownDraftAttribution(source);
+  assert.deepEqual(record, expected);
+  assert.equal(Object.isFrozen(record), true);
+  for (const ending of ['\n', '\r\n', '\r']) {
+    const formatted = String.fromCharCode(0xfeff) + source.replace('[NOTES]', '[ notes ] ; public notice')
+      .replace(/^(\d+)=/gmu, '  0$1 = ').replaceAll('\n', ending);
+    assert.deepEqual(knownDraftAttribution(formatted), expected);
+  }
+  for (const declaration of sampleNotes.split('\n')) {
+    assert.equal(knownDraftAttribution(source.replace(declaration + '\n', '')), null);
+    assert.equal(knownDraftAttribution(source.replace(declaration, declaration + ' private-attribution-secret')), null);
+  }
+  for (const invalid of [null, undefined, {}, [], 1, '', makeWif(),
+    makeWif({extraSections: [['TEXT', sampleNotes]]}),
+    makeWif({extraSections: [['NOTES', sampleNotes.split('\n').map(line => ';' + line).join('\n')]]}),
+    source.replace('[NOTES]\n', '[NOTES]\n01=Design parameters by Elizabeth Pankratz (2022).\n'),
+    source + '[NOTES]\n' + sampleNotes + '\n']) {
+    assert.equal(knownDraftAttribution(invalid), null);
+  }
+});
+
+test('pick-sheet retains known public sample attribution for edited copies without exposing unrelated metadata', () => {
+  const secret = 'private-attribution-secret';
+  const injection = '<script>alert("' + secret + '")</script><img src="https://example.invalid/secret">';
+  const original = makeWif({program: injection, extraSections: [
+    ['TEXT', 'Author=' + secret + '\nTitle=C:\\Users\\Private\\original-secret.wif'],
+    ['NOTES', sampleNotes + '\n6=' + injection + '\n7=private@example.invalid']
+  ]});
+  const edited = original.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  for (const source of [original, edited]) {
+    const sheet = createPickSheet(source, 2);
+    const unmarked = createPickSheet(source.replace('1=Design parameters by Elizabeth Pankratz (2022).', '1=unrecognized draft'), 2);
+    const notice = /<aside class="instructions" aria-label="公开样稿署名"[^>]*>[\s\S]*?<\/aside>/gu;
+    assert.equal([...sheet.html.matchAll(notice)].length, 1);
+    assert.equal(sheet.html.replace(notice, ''), unmarked.html);
+    assert.deepEqual(readRows(sheet.html, 'pick'), readRows(unmarked.html, 'pick'));
+    assert.deepEqual(readRows(sheet.html, 'end'), readRows(unmarked.html, 'end'));
+    assert.match(sheet.html, /Design parameters by Elizabeth Pankratz \(2022\)\./u);
+    assert.ok(sheet.html.includes('<a href="' + knownDraftAttribution(source).sourceUrl + '">'));
+    assert.ok(sheet.html.includes('<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>'));
+    assert.match(sheet.html, /初次 WIF 编码 \/ Adaptation: EVERDAY Lab encoded the published zero-based parameters as a rising-shed WIF; no design parameters changed\./u);
+    assert.match(sheet.html, /Attribution notice retained for derived copies; edited drafts may differ from the published parameters\./u);
+    assert.doesNotMatch(JSON.stringify(sheet), /private-attribution-secret|original-secret|private@example|example\.invalid|C:\\Users/iu);
+    assert.doesNotMatch(sheet.html, /<(?:script|link|iframe|img|object|embed|form|input|button|textarea|select|base)\b/iu);
+    assert.doesNotMatch(sheet.html, /\s(?:src|srcset|action|on[a-z]+)\s*=/iu);
+    assert.match(sheet.html, /default-src 'none'/u);
+  }
+  assert.equal(createPickSheet(original.replace('1=Design parameters by Elizabeth Pankratz (2022).', '1=unrecognized draft'), 2).html,
+    createPickSheet(makeWif(), 2).html);
+  assert.notDeepEqual(createPickSheet(original, 2).picks, createPickSheet(edited, 2).picks);
 });
 
 test('pick-sheet rejects invalid F and invalid/inconsistent full WIF instead of dropping rows or guessing', () => {

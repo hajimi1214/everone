@@ -1,6 +1,7 @@
 import {parseWholeWif} from './whole-wif.mjs';
 import {readWifColors} from './source-colors.mjs';
 import {scanWholeDraft} from './whole-analysis.mjs';
+import {knownDraftAttribution} from './sample-attribution.mjs';
 
 const picksPerSheet = 24;
 const endsPerSheet = 32;
@@ -119,6 +120,18 @@ function header(draft, analysis, heading, first, mapped = false) {
     + '</header>';
 }
 
+function renderAttribution(attribution) {
+  if (!attribution) return '';
+  return '<aside class="instructions" aria-label="公开样稿署名" style="overflow-wrap:anywhere">'
+    + '<p><strong>公开样稿署名 / Attribution</strong></p>'
+    + '<p>Design parameters by ' + attribution.author + ' (' + attribution.year + ').</p>'
+    + '<p>Source: <a href="' + attribution.sourceUrl + '">' + attribution.sourceUrl + '</a></p>'
+    + '<p>License: <a href="' + attribution.licenseUrl + '">' + attribution.license + '</a> '
+    + attribution.licenseUrl + '</p>'
+    + '<p>初次 WIF 编码 / Adaptation: ' + attribution.adaptation + '</p>'
+    + '<p>后续改动说明：' + attribution.notice + '</p></aside>';
+}
+
 function pickTable(draft, picks, colors, start, end, action, mappedPicks = null) {
   const gridHeader = draft.shafts <= 16 ? '<th scope="col">' + action
     + (mappedPicks ? '逐综位记号' : '逐综记号') + shaftGrid(draft.shafts) + '</th>' : '';
@@ -218,6 +231,7 @@ export function createPickSheet(source, limit = 3, options = {}) {
     throw new RangeError('逐梭阅读单的 F 必须为 1–64 的整数。');
   }
   const draft = parseWholeWif(source);
+  const attribution = renderAttribution(knownDraftAttribution(source));
   const machineOrder = readMachineOrder(options, draft.shafts);
   const positions = machineOrder ? new Map(machineOrder.map((shaft, index) => [shaft, index + 1])) : null;
   const sourceColors = readWifColors(source);
@@ -239,6 +253,7 @@ export function createPickSheet(source, limit = 3, options = {}) {
     const end = Math.min(start + picksPerSheet, draft.rows);
     sheets.push('<section class="sheet" data-kind="picks" data-from="' + (start + 1) + '" data-to="' + end + '">'
       + header(draft, analysis, '逐梭阅读 · 第 ' + (start + 1) + '–' + end + ' 梭', start === 0, machineOrder !== null)
+      + (start === 0 ? attribution : '')
       + pickTable(draft, picks, colors.weft, start, end, action, machineOrder ? mappedPicks : null) + footer() + '</section>');
   }
   for (let start = 0; start < draft.columns; start += endsPerSheet) {

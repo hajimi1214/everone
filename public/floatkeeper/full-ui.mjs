@@ -5,6 +5,7 @@ import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
+import {knownDraftAttribution} from './sample-attribution.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -113,6 +114,7 @@ async function loadSource(source, settings, operation) {
 function commit(result, source, name, settings) {
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
+  byId('sample-provenance').hidden = !knownDraftAttribution(source);
   state.motifs = null;
   byId('motif-match-colors').checked = false;
   byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
@@ -175,6 +177,20 @@ async function openFile(file) {
     commit(result, settings.source, file.name, settings);
     say('已完整载入 ' + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。'
       + packageImportNote(settings) + assessment(result.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+async function openSample() {
+  if (state.busy || state.pending) return;
+  const operation = begin('正在读取本站开放样稿；当前稿暂不替换…');
+  try {
+    const response = await fetch(new URL('./samples/pankratz-herringbone.wif', import.meta.url));
+    if (!response.ok) throw new Error('开放样稿暂不可用；可联网后重试，或打开已下载的 WIF。');
+    const bytes = await response.arrayBuffer();
+    if (operation !== state.operation) return;
+    if (bytes.byteLength > MAX_BYTES) throw new RangeError('样稿文件超过 WIF 大小限制；未载入。');
+    await openFile({name: 'pankratz-herringbone.wif', size: bytes.byteLength, arrayBuffer: async () => bytes});
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -273,6 +289,7 @@ function controls() {
     item.children[1].disabled = !idle; item.children[2].disabled = !idle;
   }
   byId('source-file').disabled = Boolean(state.pending);
+  byId('open-sample').disabled = state.busy || Boolean(state.pending);
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
@@ -1642,6 +1659,7 @@ function download(contents, type, suffix) {
 }
 
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
+byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
 for (const [id, view] of [['nav-workbench', 'inspect'], ['nav-handoff', 'deliver']]) {
