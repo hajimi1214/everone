@@ -131,6 +131,10 @@ test('selective WIF handoff rejects changed structure, unchanged rows, and prote
   assert.match(send({type: 'merge-handoff-picks', source, returnedSource,
     rows: [1], lockedPicks: [], protectedRegions: [{startRow: 1, endRow: 1, startColumn: 0, endColumn: 3}]}).error,
   /保护/u);
+  assert.match(send({type: 'merge-handoff-picks', source, returnedSource,
+    rows: new Array(1), lockedPicks: [], protectedRegions: []}).error, /梭号无效/u);
+  assert.match(send({type: 'merge-handoff-picks', source, returnedSource,
+    rows: [1], lockedPicks: new Array(1), protectedRegions: []}).error, /保护梭列表无效/u);
 });
 
 test('selective WIF handoff synchronizes a consistent dual representation through the existing treadle writer', () => {

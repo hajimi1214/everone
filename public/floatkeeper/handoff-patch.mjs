@@ -18,7 +18,8 @@ export function applyHandoffPickPatch(source, returnedSource, rows) {
     || !sameSets(current.tieup ?? [], returned.tieup ?? [])) {
     throw new RangeError('回导稿的尺寸、穿综、系综、综／踏板数量、动作表示或升沉方向不同；只能整稿另行核对，不能选择性采用。');
   }
-  if (!Array.isArray(rows) || !rows.length || rows.some(row => !Number.isSafeInteger(row) || row < 0 || row >= current.rows)
+  if (!Array.isArray(rows) || !rows.length || Object.keys(rows).length !== rows.length
+    || rows.some(row => !Number.isSafeInteger(row) || row < 0 || row >= current.rows)
     || new Set(rows).size !== rows.length) throw new RangeError('所选回导梭号无效。');
   const selected = new Set(rows);
   if (rows.some(row => current.cells.slice(row * current.columns, (row + 1) * current.columns)

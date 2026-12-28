@@ -64,11 +64,16 @@ self.addEventListener('message', ({data}) => {
       const model = parseWholeWif(data.source);
       const regions = validateProtectedRegions(data.protectedRegions === undefined ? [] : data.protectedRegions,
         model.columns, model.rows);
-      if (!Array.isArray(data.lockedPicks) || data.lockedPicks.some(row => !Number.isSafeInteger(row)
+      if (!Array.isArray(data.lockedPicks) || Object.keys(data.lockedPicks).length !== data.lockedPicks.length
+        || data.lockedPicks.some(row => !Number.isSafeInteger(row)
         || row < 0 || row >= model.rows) || new Set(data.lockedPicks).size !== data.lockedPicks.length) {
         throw new RangeError('保护梭列表无效。');
       }
-      if (!Array.isArray(data.rows) || data.rows.some(row => data.lockedPicks.includes(row))) {
+      if (!Array.isArray(data.rows) || Object.keys(data.rows).length !== data.rows.length
+        || data.rows.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)) {
+        throw new RangeError('选择性回导梭号无效。');
+      }
+      if (data.rows.some(row => data.lockedPicks.includes(row))) {
         throw new RangeError('选择性回导不能修改已保护的梭。');
       }
       const patch = applyHandoffPickPatch(data.source, data.returnedSource, data.rows);

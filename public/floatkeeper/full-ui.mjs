@@ -591,7 +591,8 @@ function controls() {
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
   const patchSelection = state.handoff?.selectedRows?.size ?? 0;
-  byId('adopt-handoff-picks').disabled = !idle || patchSelection === 0 || !canAdoptHandoffPicks(state.handoff);
+  const includesLockedPick = [...(state.handoff?.selectedRows ?? [])].some(row => state.lockedPicks.has(row));
+  byId('adopt-handoff-picks').disabled = !idle || patchSelection === 0 || includesLockedPick || !canAdoptHandoffPicks(state.handoff);
   byId('adopt-handoff-picks').textContent = '采用所选 ' + patchSelection + ' 梭';
   byId('download-handoff').disabled = !idle || !state.handoff;
   byId('download-handoff-record').disabled = !idle || !state.handoff;
@@ -930,6 +931,7 @@ function renderHandoff() {
     const pickCell = document.createElement('td');
     const select = document.createElement('input');
     select.type = 'checkbox'; select.checked = snapshot.selectedRows?.has(change.row) ?? false;
+    select.disabled = state.lockedPicks.has(change.row);
     select.setAttribute('aria-label', '选择采用回导稿第 ' + (change.row + 1) + ' 梭');
     select.addEventListener('change', () => {
       if (state.handoff !== snapshot || state.busy || state.pending) return;
@@ -2990,7 +2992,7 @@ async function adoptHandoffPicks() {
   const handoff = state.handoff;
   const rows = [...(handoff?.selectedRows ?? [])].sort((left, right) => left - right);
   if (!handoff || !rows.length || state.busy || state.pending || handoff.source !== state.source
-    || !canAdoptHandoffPicks(handoff)) return;
+    || rows.some(row => state.lockedPicks.has(row)) || !canAdoptHandoffPicks(handoff)) return;
   const operation = begin('正在按所选变化梭生成合并稿，并逐格复核全部未选梭…');
   try {
     const merged = await request({type: 'merge-handoff-picks', source: handoff.source,
