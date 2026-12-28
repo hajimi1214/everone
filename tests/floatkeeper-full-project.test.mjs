@@ -32,6 +32,23 @@ function makeState(source = makeWif()) {
     maxChanges: 8, lockedPicks: []};
 }
 
+function changedWif(source) {
+  const parsed = parseWholeWif(source);
+  if (parsed.mode === 'liftplan') {
+    const actions = parsed.liftplan.map(action => [...action]);
+    actions[1] = actions[1].includes(1) ? actions[1].filter(shaft => shaft !== 1) : [...actions[1], 1];
+    return replaceLiftplan(source, actions);
+  }
+  const picks = parsed.treadling.map(pick => [...pick]);
+  picks[1] = [picks[1][0] === 1 ? 2 : 1];
+  return replaceTreadling(source, picks);
+}
+
+function makeTreadlePlan() {
+  return {kind: 'fixed-threading-treadle-plan', version: 1, sourceWifSha256: 'a'.repeat(64),
+    generatedWifSha256: 'b'.repeat(64), maxTreadles: 4, maxPressed: 2, actualTreadles: 3};
+}
+
 test('v1 migrates to v2 and repeated save/reopen preserves the untouched original WIF bytes', () => {
   const original = makeWif();
   const legacy = {format: 'everday-full-weave', version: 1, source: original, limit: 3, startPick: 1, endPick: 4, maxChanges: 2};
@@ -269,6 +286,101 @@ test('v5 stores one previous WIF for cross-session undo and retains current prot
   const noPrevious = createFullProject({...state, previousSource: null});
   assert.equal(noPrevious.previousSource, null);
   assert.deepEqual(readFullProject(noPrevious), noPrevious);
+});
+
+test('v6 treadle plans follow every existing optional feature shape', () => {
+  const cases = [
+    {regions: false, budget: false, previous: false, mode: 'tieup'},
+    {regions: true, budget: false, previous: false, mode: 'tieup'},
+    {regions: false, budget: true, previous: false, mode: 'liftplan'},
+    {regions: false, budget: false, previous: true, mode: 'tieup'},
+    {regions: true, budget: true, previous: false, mode: 'liftplan'},
+    {regions: true, budget: false, previous: true, mode: 'tieup'},
+    {regions: false, budget: true, previous: true, mode: 'liftplan'},
+    {regions: true, budget: true, previous: true, mode: 'liftplan'}
+  ];
+  for (const configuration of cases) {
+    const originalSource = makeWif({mode: configuration.mode});
+    const source = changedWif(originalSource);
+    const state = {...makeState(source), originalSource, treadlePlan: makeTreadlePlan()};
+    if (configuration.regions) state.protectedRegions = [{startRow: 0, endRow: 1, startColumn: 0, endColumn: 1}];
+    if (configuration.budget) state.maxChangedCells = 0;
+    if (configuration.previous) state.previousSource = originalSource;
+    const saved = createFullProject(state);
+    assert.equal(saved.version, 6, JSON.stringify(configuration));
+    assert.equal(Object.hasOwn(saved, 'treadlePlan'), true);
+    assert.equal(Object.hasOwn(saved, 'protectedRegions'),
+      configuration.regions || configuration.budget || configuration.previous);
+    assert.equal(Object.hasOwn(saved, 'maxChangedCells'), configuration.budget);
+    assert.equal(Object.hasOwn(saved, 'previousSource'), configuration.previous);
+    assert.deepEqual(readFullProject(JSON.stringify(saved)), saved);
+  }
+});
+
+test('v6 treadle plans round trip completely and detach caller, saved, and reopened records', () => {
+  const originalSource = makeWif();
+  const source = changedWif(originalSource);
+  const plan = makeTreadlePlan();
+  const state = {...makeState(source), originalSource, previousSource: originalSource,
+    protectedRegions: [{startRow: 0, endRow: 2, startColumn: 0, endColumn: 2}], treadlePlan: plan};
+  const before = structuredClone(state);
+  const saved = createFullProject(state);
+  assert.deepEqual(state, before);
+  assert.deepEqual(saved.treadlePlan, plan);
+  assert.notEqual(saved.treadlePlan, plan);
+  plan.actualTreadles = 1;
+  assert.equal(saved.treadlePlan.actualTreadles, 3);
+
+  const reopened = readFullProject(saved);
+  assert.deepEqual(reopened, saved);
+  assert.notEqual(reopened.treadlePlan, saved.treadlePlan);
+  reopened.treadlePlan.maxPressed = 1;
+  assert.equal(saved.treadlePlan.maxPressed, 2);
+  const fromJson = readFullProject(JSON.stringify(saved));
+  assert.deepEqual(fromJson.treadlePlan, saved.treadlePlan);
+  assert.notEqual(fromJson.treadlePlan, saved.treadlePlan);
+});
+
+test('v6 rejects malformed treadle plans, undeclared fields, and generated-hash accessors', () => {
+  const valid = createFullProject({...makeState(), treadlePlan: makeTreadlePlan()});
+  const plan = makeTreadlePlan();
+  const invalidPlans = [
+    {...plan, extra: true}, {...plan, kind: 'other'}, {...plan, version: 2},
+    {...plan, sourceWifSha256: 'A'.repeat(64)}, {...plan, generatedWifSha256: 'short'},
+    {...plan, maxTreadles: 0}, {...plan, maxTreadles: 65}, {...plan, maxPressed: 0},
+    {...plan, actualTreadles: 0}, {...plan, actualTreadles: 5},
+    Object.fromEntries(Object.entries(plan).filter(([key]) => key !== 'maxPressed'))
+  ];
+  for (const invalidPlan of invalidPlans) {
+    assert.throws(() => createFullProject({...makeState(), treadlePlan: invalidPlan}));
+    assert.throws(() => readFullProject({...valid, treadlePlan: invalidPlan}));
+  }
+  assert.throws(() => readFullProject({...valid, unexpected: true}));
+  assert.throws(() => readFullProject({...valid, version: 5}));
+  let invoked = false;
+  const accessorPlan = makeTreadlePlan();
+  Object.defineProperty(accessorPlan, 'generatedWifSha256', {enumerable: true, get() {
+    invoked = true;
+    return plan.generatedWifSha256;
+  }});
+  assert.throws(() => createFullProject({...makeState(), treadlePlan: accessorPlan}), /generatedWifSha256/u);
+  assert.equal(invoked, false);
+});
+
+test('v1 through v5 remain readable without adding a null treadlePlan field', () => {
+  const source = makeWif();
+  const legacy = {format: 'everday-full-weave', version: 1, source, limit: 3, startPick: 0, endPick: 4, maxChanges: 8};
+  const records = [
+    legacy,
+    createFullProject(makeState(source)),
+    createFullProject({...makeState(source), protectedRegions: [{startRow: 0, endRow: 1, startColumn: 0, endColumn: 1}]}),
+    createFullProject({...makeState(makeWif({mode: 'liftplan'})), maxChangedCells: 0}),
+    createFullProject({...makeState(changedWif(makeWif())), originalSource: source, previousSource: source})
+  ];
+  for (const record of records) {
+    const reopened = readFullProject(JSON.stringify(record));
+    assert.equal(Object.hasOwn(reopened, 'treadlePlan'), false);
+  }
 });
 
 test('v4 rejects invalid or non-liftplan budgets without modifying inputs or evaluating accessors', () => {

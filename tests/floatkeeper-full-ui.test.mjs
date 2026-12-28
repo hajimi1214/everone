@@ -2636,6 +2636,47 @@ test('open Pankratz draft survives configuration delivery, source verification a
   assert.match(receiver.get('treadle-delivery-verification').textContent, /原稿核对通过/u);
 });
 
+test('complete project saves the treadle record and original WIF through edits, reopen and undo', async () => {
+  const sourceWif = makeWif('Durable treadle source', 8);
+  const sender = createUI();
+  await sender.open('durable-source.wif', sourceWif);
+  sender.get('treadle-limit').value = '2'; sender.get('treadle-press-limit').value = '1';
+  await sender.dispatch('treadle-press-limit', 'change'); await sender.click('reduce-treadles');
+  const handoff = await handoffPackage.readHandoffPackage(
+    await downloadAfterAsyncAction(sender, 'download-treadle-package', true, false));
+  const receiver = createUI();
+  await receiver.open('durable-handoff.zip', await handoffPackage.createHandoffPackage({
+    currentWif: handoff.currentWif, sheetHtml: handoff.sheetHtml, shaftOrder: handoff.shaftOrder,
+    risingShed: handoff.risingShed, floatLimit: handoff.floatLimit, treadlePlan: handoff.treadlePlan}));
+  await waitForUI(receiver, () => !receiver.get('treadle-delivery').hidden);
+  const firstProject = JSON.parse(await receiver.download('download-project'));
+  assert.equal(firstProject.version, 6);
+  assert.deepEqual(firstProject.treadlePlan, handoff.treadlePlan);
+  assert.equal(firstProject.originalSource, handoff.currentWif);
+  const reopened = createUI();
+  await reopened.open('durable-project.json', JSON.stringify(firstProject));
+  await waitForUI(reopened, () => !reopened.get('treadle-delivery').hidden);
+  assert.match(reopened.get('task-status').textContent, /完整工程已恢复踏板配置来源记录/u);
+  assert.match(reopened.get('treadle-delivery-verification').textContent, /工程保存的生成 WIF 已与 generatedWifSha256 精确核对/u);
+  const generated = parseWholeWif(handoff.currentWif);
+  reopened.get('pick-treadles').value = generated.treadling[0].includes(1) ? '2' : '1';
+  await reopened.click('preview-pick'); await reopened.click('accept-candidate');
+  assert.equal(reopened.get('download-delivery-package').disabled, true);
+  const editedProject = JSON.parse(await reopened.download('download-project'));
+  assert.equal(editedProject.version, 6);
+  assert.deepEqual(editedProject.treadlePlan, handoff.treadlePlan);
+  assert.equal(editedProject.originalSource, handoff.currentWif);
+  const editedReopen = createUI();
+  await editedReopen.open('edited-project.json', JSON.stringify(editedProject));
+  await waitForUI(editedReopen, () => !editedReopen.get('treadle-delivery').hidden);
+  assert.match(editedReopen.get('treadle-delivery-summary').textContent, /当前 WIF 已改变/u);
+  assert.equal(editedReopen.get('download-delivery-package').disabled, true);
+  assert.equal(await editedReopen.download('download-original'), handoff.currentWif);
+  await editedReopen.click('undo-adoption');
+  assert.equal(editedReopen.get('download-delivery-package').disabled, false);
+  assert.match(editedReopen.get('treadle-delivery-verification').textContent, /工程保存的生成 WIF 已与 generatedWifSha256 精确核对/u);
+});
+
 test('false treadle delivery metadata never replaces the loaded draft or its verified context', async () => {
   const sender = createUI();
   await sender.open('pankratz.wif', openSampleWif);

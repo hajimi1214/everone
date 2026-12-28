@@ -1,5 +1,6 @@
 import {parseWholeWif} from './whole-wif.mjs';
 import {validateProtectedRegions} from './protected-regions.mjs';
+import {readTreadlePlan} from './handoff-package.mjs';
 
 export const MAX_PROJECT_BYTES = 3 * 1024 * 1024;
 
@@ -59,6 +60,15 @@ function integer(value, minimum, maximum, label) {
   return value === 0 ? 0 : value;
 }
 
+function validatedTreadlePlan(value) {
+  const descriptor = value && (typeof value === 'object' || typeof value === 'function')
+    ? Object.getOwnPropertyDescriptor(value, 'generatedWifSha256') : undefined;
+  if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+    throw new TypeError('完整工程的 treadlePlan.generatedWifSha256 必须是自有数据字段。');
+  }
+  return readTreadlePlan(value, descriptor.value);
+}
+
 function structureKey(model) {
   return JSON.stringify([model.columns, model.rows, model.shafts, model.treadles, model.threading,
     model.tieup?.map(tie => [...tie].sort((left, right) => left - right)) ?? null, model.risingShed, model.mode]);
@@ -103,6 +113,8 @@ function validateState(state) {
   const hasCellBudget = Object.hasOwn(state, 'maxChangedCells');
   const maxChangedCells = hasCellBudget
     ? integer(state.maxChangedCells, 0, current.cells.length, '实际净改格上限') : undefined;
+  const hasTreadlePlan = Object.hasOwn(state, 'treadlePlan');
+  const treadlePlan = hasTreadlePlan ? validatedTreadlePlan(state.treadlePlan) : undefined;
   if (hasCellBudget && (current.mode !== 'liftplan' || current.treadling !== null)) {
     throw new RangeError('实际净改格上限只支持单一 [LIFTPLAN]，不支持踏法或双表示。');
   }
@@ -122,8 +134,22 @@ function validateState(state) {
     record.protectedRegions = protectedRegions;
     if (hasCellBudget) record.maxChangedCells = maxChangedCells;
   }
+  if (hasTreadlePlan) {
+    record.version = 6;
+    record.treadlePlan = treadlePlan;
+  }
   projectSize(JSON.stringify(record));
   return record;
+}
+
+function version6ProjectFields(input) {
+  const base = Object.hasOwn(input, 'maxChangedCells') ? Object.hasOwn(input, 'protectedRegions')
+    ? Object.hasOwn(input, 'previousSource') ? undoBudgetRegionProjectFields : budgetProjectFields
+    : Object.hasOwn(input, 'previousSource') ? undoBudgetProjectFields : budgetProjectFields
+    : Object.hasOwn(input, 'protectedRegions') ? Object.hasOwn(input, 'previousSource')
+      ? undoRegionProjectFields : regionProjectFields
+      : Object.hasOwn(input, 'previousSource') ? undoProjectFields : projectFields;
+  return [...base, 'treadlePlan'];
 }
 
 export function readFullProject(raw) {
@@ -132,15 +158,17 @@ export function readFullProject(raw) {
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const input = fields(raw, version === 1 ? legacyFields : version === 3 ? regionProjectFields
-    : version === 4 ? budgetProjectFields : version === 5
+  const selectedFields = version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
+    : version === 3 ? regionProjectFields : version === 4 ? budgetProjectFields : version === 5
       ? Object.hasOwn(raw, 'maxChangedCells') ? Object.hasOwn(raw, 'protectedRegions')
         ? undoBudgetRegionProjectFields : undoBudgetProjectFields
-        : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields);
-  if (input.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5].includes(input.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4 或 v5 完整工程。');
+        : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields;
+  const selectedInput = fields(raw, selectedFields);
+  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6].includes(selectedInput.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5 或 v6 完整工程。');
   }
-  return validateState(input.version === 1 ? {...input, originalSource: input.source, lockedPicks: []} : input);
+  return validateState(selectedInput.version === 1
+    ? {...selectedInput, originalSource: selectedInput.source, lockedPicks: []} : selectedInput);
 }
 
 export function createFullProject(state) {
@@ -151,5 +179,6 @@ export function createFullProject(state) {
     : hasRegions ? undoRegionStateFields : undoStateFields
     : hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
     : hasRegions ? regionStateFields : stateFields;
-  return validateState(fields(state, required));
+  const hasTreadlePlan = state && typeof state === 'object' && Object.hasOwn(state, 'treadlePlan');
+  return validateState(fields(state, hasTreadlePlan ? [...required, 'treadlePlan'] : required));
 }

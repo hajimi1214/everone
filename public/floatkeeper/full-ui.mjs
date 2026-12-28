@@ -120,7 +120,7 @@ function sourceSize(source) {
 async function loadSource(source, settings, operation) {
   sourceSize(source);
   const result = validResponse(await request({type: 'load', source, limit: settings.limit,
-    ...(settings.treadlePlan ? {treadlePlan: settings.treadlePlan} : {})}, operation));
+    ...(settings.treadlePlan ? {treadlePlan: settings.treadlePlan, treadlePlanWif: settings.originalSource ?? source} : {})}, operation));
   if (settings.end !== null && settings.end >= result.model.rows) throw new RangeError('工程中的梭范围超出本份 WIF。');
   return result;
 }
@@ -135,8 +135,9 @@ function commit(result, source, name, settings) {
   resetReductionChoice();
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source;
-  state.treadleDelivery = settings.treadlePlan ? {source, snapshot: result.treadleDelivery,
-    record: result.treadleDelivery.record, verification: null, notice: '', error: false} : null;
+  state.treadleDelivery = settings.treadlePlan ? {source: settings.originalSource ?? source, snapshot: result.treadleDelivery,
+    record: result.treadleDelivery.record, baselineVerified: Boolean(settings.originalSource),
+    verification: null, notice: '', error: false} : null;
   state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   state.motifs = null;
@@ -248,6 +249,8 @@ async function openSample() {
 }
 
 function packageImportNote(settings) {
+  if (settings.treadlePlan && settings.originalSource) return '完整工程已恢复踏板配置来源记录；正在对随工程保存的基准 WIF 重新核对摘要、系综、逐梭动作上限与全部交点。'
+    + '当前稿与该基准不同时会标记为已修改并停用配置交付，不重新求解。';
   if (settings.treadlePlan) return '这是踏板配置交付包：已校验生成 WIF 的字节、实际踏板数与每梭同时踩踏上限。'
     + '已恢复配置记录与浮长上限，未执行包内 HTML。配置前原稿不在包内，尚未核对原稿等价；可在下方另选原稿核对。'
     + '本次以包内 WIF 为新起点，不恢复原工程历史。';
@@ -1916,7 +1919,8 @@ function renderTreadleDelivery() {
   byId('treadle-delivery-verification').textContent = !current ? '记录仅保留作参考，不能据此核对改稿。'
     : delivery.notice || (verification ? '原稿核对通过：两份文件 SHA-256 均与记录相符；'
       + verification.crossings + ' 个交点、完整穿综、综号、升沉方向及每梭实际受动综片全部相同。'
-      : '配置前原稿尚未核对：ZIP 只含原稿指纹，不含原稿本身。字节校验与动作上限复核不能单独证明改编前后等价。');
+      : delivery.baselineVerified ? '工程保存的生成 WIF 已与 generatedWifSha256 精确核对，且完整动作上限通过；ZIP 未保存压缩前 WIF，尚未证明配置前后组织等价。'
+        : '配置前原稿尚未核对：ZIP 只含原稿指纹，不含原稿本身。字节校验与动作上限复核不能单独证明改编前后等价。');
   byId('treadle-delivery-verification').dataset.tone = current && delivery.error ? 'error' : 'normal';
   if (renderedTreadleDelivery === delivery) return;
   renderedTreadleDelivery = delivery;
@@ -2539,7 +2543,8 @@ function renderReview() {
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-    protectedRegions: state.protectedRegions, previousSource: state.previous || null, ...sequenceBudgetState()});
+    protectedRegions: state.protectedRegions, previousSource: state.previous || null,
+    ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record} : {}), ...sequenceBudgetState()});
 }
 
 async function reviewChanges() {
@@ -2753,6 +2758,7 @@ async function adoptHandoff() {
     createFullProject({source: handoff.returnedSource, originalSource: state.original, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record} : {}),
       previousSource: state.source === handoff.returnedSource ? null : state.source, ...sequenceBudgetState()});
     if (hasUnexportedWork()) {
       state.pending = {result, source: handoff.returnedSource, name: handoff.returnedName, settings, handoffAdoption: true};
