@@ -3,6 +3,8 @@ import {validateProtectedRegions} from './protected-regions.mjs';
 import {readTreadlePlan} from './handoff-package.mjs';
 
 export const MAX_PROJECT_BYTES = 3 * 1024 * 1024;
+export const MAX_CHECKPOINTS = 8;
+export const MAX_CHECKPOINT_NAME_LENGTH = 80;
 
 const MAX_SOURCE_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
@@ -22,6 +24,36 @@ const undoProjectFields = [...projectFields, 'previousSource'];
 const undoRegionProjectFields = [...regionProjectFields, 'previousSource'];
 const undoBudgetProjectFields = [...budgetProjectFields, 'previousSource'];
 const undoBudgetRegionProjectFields = [...budgetProjectFields, 'previousSource'];
+
+function checkpointRecords(input, current) {
+  if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype
+    || input.length > MAX_CHECKPOINTS || Reflect.ownKeys(input).length !== input.length + 1) {
+    throw new TypeError('版本快照须为不超过 ' + MAX_CHECKPOINTS + ' 个的稠密数组。');
+  }
+  const names = new Set();
+  const records = Array.from({length: input.length}, (_unused, index) => {
+    const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError('版本快照不能含空项或访问器。');
+    }
+    const value = descriptor.value;
+    if (!value || Object.getPrototypeOf(value) !== Object.prototype
+      || Reflect.ownKeys(value).length !== 2) throw new TypeError('版本快照字段不完整或含额外字段。');
+    const name = Object.getOwnPropertyDescriptor(value, 'name');
+    const source = Object.getOwnPropertyDescriptor(value, 'source');
+    if (!name?.enumerable || !Object.hasOwn(name, 'value') || typeof name.value !== 'string'
+      || name.value.trim().length === 0 || name.value.length > MAX_CHECKPOINT_NAME_LENGTH) {
+      throw new RangeError('版本快照名称须为 1–' + MAX_CHECKPOINT_NAME_LENGTH + ' 个字符。');
+    }
+    if (!source?.enumerable || !Object.hasOwn(source, 'value')) throw new TypeError('版本快照来源须是自有文本字段。');
+    if (names.has(name.value)) throw new RangeError('版本快照名称不能重复。');
+    names.add(name.value);
+    const snapshot = sourceModel(source.value, '版本快照来源');
+    if (structureKey(snapshot) !== structureKey(current)) throw new RangeError('版本快照必须与当前稿保持相同 WIF 结构。');
+    return {name: name.value, source: source.value};
+  });
+  return records;
+}
 
 function fields(input, required) {
   if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype
@@ -150,6 +182,8 @@ function validateState(state, storedVersion) {
   if (hasTreadleSourceWif && !hasTreadlePlan) throw new TypeError('treadleSourceWif 只能与 treadlePlan 一起保存。');
   const treadleSourceWif = hasTreadleSourceWif
     ? validateTreadleSourceWif(state.treadleSourceWif, original) : undefined;
+  const hasCheckpoints = Object.hasOwn(state, 'checkpoints');
+  const checkpoints = hasCheckpoints ? checkpointRecords(state.checkpoints, current) : undefined;
   if (hasCellBudget && (current.mode !== 'liftplan' || current.treadling !== null)) {
     throw new RangeError('实际净改格上限只支持单一 [LIFTPLAN]，不支持踏法或双表示。');
   }
@@ -174,6 +208,10 @@ function validateState(state, storedVersion) {
     record.treadlePlan = treadlePlan;
     if (hasTreadleSourceWif) record.treadleSourceWif = treadleSourceWif;
   }
+  if (storedVersion === 8 || hasCheckpoints && checkpoints.length) {
+    record.version = 8;
+    record.checkpoints = checkpoints;
+  }
   projectSize(JSON.stringify(record));
   return record;
 }
@@ -193,20 +231,31 @@ function version7ProjectFields(input) {
   return Object.hasOwn(input, 'treadleSourceWif') ? [...fields, 'treadleSourceWif'] : fields;
 }
 
+function version8ProjectFields(input) {
+  const base = Object.hasOwn(input, 'maxChangedCells') ? Object.hasOwn(input, 'protectedRegions')
+    ? Object.hasOwn(input, 'previousSource') ? undoBudgetRegionProjectFields : budgetProjectFields
+    : Object.hasOwn(input, 'previousSource') ? undoBudgetProjectFields : budgetProjectFields
+    : Object.hasOwn(input, 'protectedRegions') ? Object.hasOwn(input, 'previousSource')
+      ? undoRegionProjectFields : regionProjectFields
+      : Object.hasOwn(input, 'previousSource') ? undoProjectFields : projectFields;
+  return [...base, ...(Object.hasOwn(input, 'treadlePlan') ? ['treadlePlan'] : []),
+    ...(Object.hasOwn(input, 'treadleSourceWif') ? ['treadleSourceWif'] : []), 'checkpoints'];
+}
+
 export function readFullProject(raw) {
   if (typeof raw === 'string') {
     projectSize(raw);
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const selectedFields = version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
+  const selectedFields = version === 8 ? version8ProjectFields(raw) : version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
     : version === 3 ? regionProjectFields : version === 4 ? budgetProjectFields : version === 5
       ? Object.hasOwn(raw, 'maxChangedCells') ? Object.hasOwn(raw, 'protectedRegions')
         ? undoBudgetRegionProjectFields : undoBudgetProjectFields
         : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields;
   const selectedInput = fields(raw, selectedFields);
-  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7].includes(selectedInput.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5、v6 或 v7 完整工程。');
+  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(selectedInput.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5、v6、v7 或 v8 完整工程。');
   }
   return validateState(selectedInput.version === 1
     ? {...selectedInput, originalSource: selectedInput.source, lockedPicks: []} : selectedInput, selectedInput.version);
@@ -218,11 +267,13 @@ export function createFullProject(state) {
   const hasPrevious = state && typeof state === 'object' && Object.hasOwn(state, 'previousSource');
   const hasTreadlePlan = state && typeof state === 'object' && Object.hasOwn(state, 'treadlePlan');
   const hasTreadleSourceWif = state && typeof state === 'object' && Object.hasOwn(state, 'treadleSourceWif');
+  const hasCheckpoints = state && typeof state === 'object' && Object.hasOwn(state, 'checkpoints')
+    && Array.isArray(state.checkpoints) && state.checkpoints.length > 0;
   const required = hasPrevious ? hasCellBudget ? hasRegions ? undoBudgetRegionStateFields : undoBudgetStateFields
     : hasRegions ? undoRegionStateFields : undoStateFields
     : hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
     : hasRegions ? regionStateFields : stateFields;
   const treadleFields = hasTreadlePlan ? ['treadlePlan', ...(hasTreadleSourceWif ? ['treadleSourceWif'] : [])]
     : hasTreadleSourceWif ? ['treadleSourceWif'] : [];
-  return validateState(fields(state, [...required, ...treadleFields]));
+  return validateState(fields(state, [...required, ...treadleFields, ...(hasCheckpoints ? ['checkpoints'] : [])]));
 }

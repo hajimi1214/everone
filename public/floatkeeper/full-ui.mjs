@@ -1,4 +1,4 @@
-import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
+import {createFullProject, MAX_CHECKPOINTS, MAX_CHECKPOINT_NAME_LENGTH, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
 import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {inspectWeavePointHandoff} from './weavepoint-preflight.mjs';
@@ -18,7 +18,7 @@ const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null,
-  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
+  review: null, handoff: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
@@ -141,6 +141,8 @@ function commit(result, source, name, settings) {
     sourceWif: settings.treadleSourceWif ?? null, verification: result.treadleDelivery?.verification ?? null,
     notice: '', error: false} : null;
   state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
+  state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
+  state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   state.motifs = null;
   byId('motif-match-colors').checked = false;
@@ -154,7 +156,7 @@ function commit(result, source, name, settings) {
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis;
   state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
-  state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.targetSearch = null; state.traceTarget = null;
+  state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
   byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
   byId('handoff-status').textContent = handoffPrompt;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
@@ -560,6 +562,7 @@ function controls() {
   renderShaftReduction();
   renderTreadleReduction();
   renderTreadleDelivery();
+  renderCheckpoints();
   byId('sequence-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示踏法域：各单踏板与本稿已用踏板组合。按原系综同步重建提综，不单独搜索任意提综，也不删掉任一表示。'
     : state.model?.mode === 'tieup'
@@ -2550,10 +2553,164 @@ function renderReview() {
   }
 }
 
+function selectedCheckpoint() {
+  const index = Number(byId('checkpoint-select').value);
+  return Number.isSafeInteger(index) && index >= 0 && index < state.checkpoints.length
+    ? state.checkpoints[index] : null;
+}
+
+function renderCheckpoints() {
+  const panel = byId('checkpoint-panel');
+  const loaded = Boolean(state.model);
+  const idle = loaded && !state.busy && !state.pending;
+  panel.hidden = !loaded;
+  const select = byId('checkpoint-select');
+  const current = select.value;
+  select.replaceChildren();
+  for (const [index, checkpoint] of state.checkpoints.entries()) {
+    const option = document.createElement('option');
+    option.value = String(index); option.textContent = checkpoint.name; select.append(option);
+  }
+  if (state.checkpoints.length) {
+    const selectedIndex = Number(current);
+    select.value = Number.isSafeInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < state.checkpoints.length
+      ? String(selectedIndex) : '0';
+  }
+  select.disabled = !idle || !state.checkpoints.length;
+  byId('checkpoint-name').disabled = !idle || state.checkpoints.length >= MAX_CHECKPOINTS;
+  byId('checkpoint-save').disabled = !idle || state.checkpoints.length >= MAX_CHECKPOINTS;
+  byId('checkpoint-compare').disabled = !idle || !selectedCheckpoint();
+  const checkpoint = selectedCheckpoint();
+  byId('checkpoint-restore').disabled = !idle || !checkpoint || checkpoint.source === state.source;
+  byId('checkpoint-delete').disabled = !idle || !selectedCheckpoint();
+  const review = state.checkpointReview;
+  if (!review) {
+    byId('checkpoint-detail').replaceChildren();
+    byId('checkpoint-status').textContent = state.checkpoints.length
+      ? '已保存 ' + state.checkpoints.length + ' / ' + MAX_CHECKPOINTS + ' 个版本；快照含完整 WIF，随工程 ZIP 保存。'
+      : '保存当前已采用稿的命名版本，之后可与当前稿对照或恢复；不会自动替换当前稿。';
+    return;
+  }
+  const verdict = !review.sameDimensions ? '尺寸不同，不能按坐标比较交点。'
+    : review.sameCrossings ? '全部交点按原坐标相同。'
+      : review.changedCells + ' 个交点不同，涉及 ' + review.changedRows.length + ' 梭。';
+  byId('checkpoint-status').textContent = '版本“' + review.name + '”与当前稿：' + verdict
+    + (review.sameText ? ' 两份 WIF 文本也相同。' : ' 仅比较，不替换任何稿件。');
+  const detail = byId('checkpoint-detail');
+  detail.replaceChildren();
+  const heading = document.createElement('h4'); heading.textContent = '结构差异'; detail.append(heading);
+  const structure = document.createElement('ul');
+  for (const item of review.structure.filter(entry => !entry.same)) {
+    const row = document.createElement('li');
+    row.textContent = item.label + (item.detail ? '：' + item.detail : '：发生改变');
+    structure.append(row);
+  }
+  if (!structure.children.length) {
+    const row = document.createElement('li'); row.textContent = '未发现已解析结构差异。'; structure.append(row);
+  }
+  detail.append(structure);
+  if (review.changedRows.length) {
+    const changesHeading = document.createElement('h4');
+    changesHeading.textContent = '交点变化梭（显示前 200 梭，共 ' + review.changedRows.length + ' 梭）';
+    detail.append(changesHeading);
+    const table = document.createElement('table');
+    const head = document.createElement('thead'); const headingRow = document.createElement('tr');
+    for (const label of ['原梭号', '变化交点', '经线范围']) {
+      const cell = document.createElement('th'); cell.scope = 'col'; cell.textContent = label; headingRow.append(cell);
+    }
+    head.append(headingRow); table.append(head);
+    const body = document.createElement('tbody');
+    for (const item of review.changedRows.slice(0, 200)) {
+      const row = document.createElement('tr');
+      const ranges = item.ranges.map(range => range.start === range.end
+        ? String(range.start + 1) : (range.start + 1) + '–' + (range.end + 1)).join('、');
+      for (const value of [String(item.row + 1), String(item.changedCells), ranges || '—']) {
+        const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+      }
+      body.append(row);
+    }
+    table.append(body); detail.append(table);
+  }
+}
+
+function checkpointName() {
+  const name = byId('checkpoint-name').value.trim();
+  if (!name || name.length > MAX_CHECKPOINT_NAME_LENGTH) {
+    throw new RangeError('版本名称须为 1–' + MAX_CHECKPOINT_NAME_LENGTH + ' 个字符。');
+  }
+  if (state.checkpoints.some(checkpoint => checkpoint.name === name)) throw new RangeError('版本名称已存在，请换一个名称。');
+  return name;
+}
+
+function saveCheckpoint() {
+  if (!state.model || state.busy || state.pending || state.checkpoints.length >= MAX_CHECKPOINTS) return;
+  try {
+    const name = checkpointName();
+    const checkpoints = [...state.checkpoints, {name, source: state.source}];
+    createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
+      protectedRegions: state.protectedRegions, previousSource: state.previous || null,
+      checkpoints, ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
+        ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
+      ...sequenceBudgetState()});
+    state.checkpoints = checkpoints;
+    byId('checkpoint-name').value = '';
+    state.checkpointReview = null; state.editRevision += 1;
+    render();
+    say('已保存版本“' + name + '”；当前稿未替换。保存工程或完整工程 ZIP 才会把快照带走。');
+  } catch (error) { say(error.message, true); }
+}
+
+function deleteCheckpoint() {
+  if (state.busy || state.pending) return;
+  const checkpoint = selectedCheckpoint();
+  if (!checkpoint) return;
+  state.checkpoints = state.checkpoints.filter(item => item !== checkpoint);
+  state.checkpointReview = null; state.editRevision += 1; render();
+  say('已删除版本“' + checkpoint.name + '”；当前稿未改变。保存工程后才会更新工程文件。');
+}
+
+async function compareCheckpoint() {
+  const checkpoint = selectedCheckpoint();
+  if (!checkpoint || state.busy || state.pending) return;
+  const current = state.source; const operation = begin('正在对照版本快照与当前稿；不会替换任何稿件…');
+  try {
+    const result = await request({type: 'handoff', source: checkpoint.source, returnedSource: current, limit: state.limit}, operation);
+    if (operation !== state.operation || state.source !== current || selectedCheckpoint() !== checkpoint) return;
+    if (!result.handoff || typeof result.handoff.sameDimensions !== 'boolean'
+      || !Array.isArray(result.handoff.changedRows)) throw new Error('版本对照结果不完整。');
+    state.checkpointReview = {name: checkpoint.name, ...result.handoff};
+    render();
+    say('已完成版本“' + checkpoint.name + '”与当前稿的本机对照；未替换任何稿件。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+async function restoreCheckpoint() {
+  const checkpoint = selectedCheckpoint();
+  if (!checkpoint || state.busy || state.pending || checkpoint.source === state.source) return;
+  const previous = state.source; const operation = begin('正在恢复版本“' + checkpoint.name + '”；先完整重解析…');
+  try {
+    const result = await loadSource(checkpoint.source, {limit: state.limit, start: state.start, end: state.end}, operation);
+    if (operation !== state.operation) return;
+    ensureProtected(result.model, '恢复版本');
+    resetReductionChoice();
+    if (state.motifs) state.motifs.stale = true;
+    state.previous = previous; state.source = checkpoint.source; state.model = result.model; state.analysis = result.analysis;
+    state.colors = result.colors ?? null; state.editRevision += 1; state.review = null; state.handoff = null;
+    state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null; state.candidate = null; state.preview = false;
+    if (state.treadleDelivery?.source !== checkpoint.source) state.treadleDelivery = null;
+    invalidateRaster(); render(); workspace.show('deliver', {focus: true});
+    say('已恢复版本“' + checkpoint.name + '”；当前稿成为一步撤销前版本，仍需保存工程。' + assessment(state.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
     protectedRegions: state.protectedRegions, previousSource: state.previous || null,
+    ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
     ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
       ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
     ...sequenceBudgetState()});
@@ -2729,7 +2886,7 @@ async function acceptCandidate() {
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用候选');
     resetReductionChoice();
-    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
+    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -2748,7 +2905,7 @@ async function undoAdoption() {
     ensureProtected(result.model, '撤销');
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -2761,8 +2918,11 @@ async function adoptHandoff() {
     || !handoff.review.sameDimensions) return;
   const operation = begin('正在重新解析已核对的回导稿；当前稿尚未替换…');
   const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
-    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, originalSource: state.original,
-    previousSource: state.source === handoff.returnedSource ? null : state.source, ...sequenceBudgetState()};
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+    ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
+    originalSource: state.original,
+    previousSource: state.source === handoff.returnedSource ? null : state.source,
+    ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}), ...sequenceBudgetState()};
   try {
     const result = await loadSource(handoff.returnedSource, settings, operation);
     if (operation !== state.operation) return;
@@ -2771,7 +2931,8 @@ async function adoptHandoff() {
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
       ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record} : {}),
-      previousSource: state.source === handoff.returnedSource ? null : state.source, ...sequenceBudgetState()});
+      previousSource: state.source === handoff.returnedSource ? null : state.source,
+      ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}), ...sequenceBudgetState()});
     if (hasUnexportedWork()) {
       state.pending = {result, source: handoff.returnedSource, name: handoff.returnedName, settings, handoffAdoption: true};
       renderReplacement(); say('回导稿已复核，但当前工程仍有未导出工作。请先保留当前、下载工程或明确放弃。');
@@ -2821,6 +2982,11 @@ byId('download-profile').addEventListener('click', () => { void downloadProfile(
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
+byId('checkpoint-save').addEventListener('click', saveCheckpoint);
+byId('checkpoint-delete').addEventListener('click', deleteCheckpoint);
+byId('checkpoint-compare').addEventListener('click', () => { void compareCheckpoint(); });
+byId('checkpoint-restore').addEventListener('click', () => { void restoreCheckpoint(); });
+byId('checkpoint-select').addEventListener('change', () => { state.checkpointReview = null; renderCheckpoints(); });
 for (const [id, view] of [['nav-workbench', 'inspect'], ['nav-handoff', 'deliver']]) {
   byId(id).addEventListener('click', event => {
     event.preventDefault(); workspace.show(view);

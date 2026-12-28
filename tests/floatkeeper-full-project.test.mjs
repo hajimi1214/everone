@@ -490,6 +490,30 @@ test('v1 through v4 remain byte-shape compatible alongside v5 project saving', (
   assert.deepEqual(readFullProject(createFullProject({...makeState(makeWif({mode: 'liftplan'})), maxChangedCells: 0})).protectedRegions, []);
 });
 
+test('v8 persists named WIF checkpoints only when they share the current structure', () => {
+  const source = makeWif();
+  const changed = changedWif(source);
+  const saved = createFullProject({...makeState(changed), originalSource: source, previousSource: source,
+    checkpoints: [{name: '织前基准', source}, {name: '第一轮', source: changed}]});
+  assert.equal(saved.version, 8);
+  assert.deepEqual(saved.checkpoints, [{name: '织前基准', source}, {name: '第一轮', source: changed}]);
+  const reopened = readFullProject(JSON.stringify(saved));
+  assert.deepEqual(reopened.checkpoints, saved.checkpoints);
+  reopened.checkpoints[0].name = 'changed outside';
+  assert.equal(saved.checkpoints[0].name, '织前基准');
+  for (const invalid of [
+    [{name: '', source}],
+    [{name: 'x'.repeat(81), source}],
+    [{name: 'duplicate', source}, {name: 'duplicate', source}],
+    [{name: 'different structure', source: makeWif({columns: 5})}],
+    Array.from({length: 9}, (_unused, index) => ({name: String(index), source}))
+  ]) {
+    assert.throws(() => createFullProject({...makeState(changed), originalSource: source, checkpoints: invalid}));
+  }
+  assert.throws(() => readFullProject({...saved, checkpoints: [saved.checkpoints[0], {name: 'different mechanism',
+    source: makeWif({mode: 'liftplan'})}]}));
+});
+
 test('ignored local real WIF sources reopen without embedding them or replacing the original with a candidate', context => {
   const paths = ['bronson-original.wif', 'bronson-revised.wif'].map(name => new URL('../artifacts/local/' + name, import.meta.url));
   const available = paths.filter(path => existsSync(path));

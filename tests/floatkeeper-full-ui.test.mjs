@@ -2811,3 +2811,49 @@ test('false treadle delivery metadata never replaces the loaded draft or its ver
   assert.equal(await ui.download('download-current'), bundle.currentWif);
   assert.equal(ui.get('replace-panel').hidden, true);
 });
+
+test('named checkpoints compare, survive a project reopen and restore with one-step undo', async () => {
+  const source = makeWif('Named checkpoint source', 6);
+  const ui = createUI();
+  await ui.open('checkpoint.wif', source);
+  ui.get('checkpoint-name').value = '织前基准';
+  await ui.click('checkpoint-save');
+  assert.equal(ui.get('checkpoint-select').children.length, 1);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  await ui.click('accept-candidate');
+  assert.notEqual(await ui.download('download-current'), source);
+  await ui.click('checkpoint-compare');
+  await waitForUI(ui, () => /交点不同/u.test(ui.get('checkpoint-status').textContent));
+  assert.match(ui.get('checkpoint-status').textContent, /交点不同/u);
+  const projectText = await ui.download('download-project');
+  const reopened = createUI();
+  await reopened.open('checkpoint-project.json', projectText);
+  assert.equal(reopened.get('checkpoint-select').children.length, 1);
+  assert.equal(reopened.get('checkpoint-select').options[0].textContent, '织前基准');
+  await reopened.click('checkpoint-restore');
+  await waitForUI(reopened, () => reopened.get('task-status').textContent.includes('已恢复版本'));
+  assert.equal(await reopened.download('download-current'), source);
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  await reopened.click('undo-adoption');
+  assert.notEqual(await reopened.download('download-current'), source);
+});
+
+test('adopting a reviewed WIF keeps named checkpoints inside the saved project', async () => {
+  const source = makeWif('Checkpoint handoff source', 6);
+  const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  const ui = createUI();
+  await ui.open('checkpoint-handoff.wif', source);
+  ui.get('checkpoint-name').value = 'pre-CAD';
+  await ui.click('checkpoint-save');
+  await ui.download('download-project');
+  await ui.open('returned.wif', returned, 'handoff-file');
+  await ui.click('adopt-handoff');
+  const projectText = await ui.download('download-project');
+  assert.equal(JSON.parse(projectText).version, 8);
+  assert.deepEqual(JSON.parse(projectText).checkpoints, [{name: 'pre-CAD', source}]);
+  const reopened = createUI();
+  await reopened.open('returned-project.json', projectText);
+  assert.equal(reopened.get('checkpoint-select').children.length, 1);
+  assert.equal(reopened.get('checkpoint-select').options[0].textContent, 'pre-CAD');
+});
