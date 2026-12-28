@@ -124,6 +124,9 @@ class Element {
       this.context.lastImage = new Uint8ClampedArray(image.data);
       this.ownerDocument.rasters.push(new Uint8ClampedArray(image.data));
     };
+    this.context.drawImage = (image, ...rectangle) => {
+      this.context.lastDrawnImage = image; this.context.lastDrawRectangle = rectangle;
+    };
     return this.context;
   }
 }
@@ -1770,4 +1773,66 @@ test('rethread plain-weave choice is cleared when a different WIF is opened', as
   assert.equal(ui.get('reduction-allow-plain-weave').checked, true);
   await ui.open('second.wif', second);
   assert.equal(ui.get('reduction-allow-plain-weave').checked, false);
+});
+
+test('rethread local and whole-draft canvases show the displayed F candidate, not the least-edit draft', async () => {
+  const ui = createUI(); const sourceWif = makeLiftplanWif('Actual displayed reduction', 4);
+  await ui.open('displayed.wif', sourceWif);
+  ui.get('reduction-shafts').value = '2'; await ui.dispatch('reduction-shafts', 'change');
+  await ui.click('reduce-shafts');
+  const base = reduceWholeDraftShafts(sourceWif, 2);
+  const expected = optimizeReducedShaftFloats(sourceWif, base, 3, {allowPlainWeave: false});
+  assert.equal(expected.status, 'optimal');
+  assert.notDeepEqual(expected.cells, base.cells);
+  ui.get('reduction-after').context.drawCommands = [];
+  await ui.click('reduce-shafts-float');
+  const fills = ui.get('reduction-after').context.drawCommands.filter(command => command.kind === 'fill');
+  assert.deepEqual(fills.map(command => command.color), expected.cells.map(value => value ? '#284d67' : '#f0e9db'));
+  ui.get('reduction-overview-changes').checked = false;
+  await ui.dispatch('reduction-overview-changes', 'change');
+  const pixels = ui.get('reduction-overview-after').context.lastDrawnImage.context.lastImage;
+  assert.deepEqual([...pixels], expected.cells.flatMap(value => value ? [40, 77, 103, 255] : [240, 233, 219, 255]));
+  await ui.dispatch('reduction-overview-after', 'keydown', {key: 'ArrowDown'});
+  const location = ui.get('reduction-readout').textContent.split('：')[0];
+  await ui.click('reduction-float-base');
+  assert.equal(ui.get('reduction-readout').textContent.split('：')[0], location);
+  const originalPixels = ui.get('reduction-overview-after').context.lastDrawnImage.context.lastImage;
+  assert.deepEqual([...originalPixels], base.cells.flatMap(value => value ? [40, 77, 103, 255] : [240, 233, 219, 255]));
+  assert.equal(await ui.download('download-current'), sourceWif);
+});
+
+test('whole-draft rethread navigation sends exact edge windows for explicit protection and recomputation', async () => {
+  const ui = createUI(); const sourceWif = makeLiftplanWif('Protect from comparison', 24);
+  await ui.open('protect-window.wif', sourceWif);
+  ui.get('reduction-shafts').value = '2'; await ui.dispatch('reduction-shafts', 'change');
+  await ui.click('reduce-shafts');
+  const map = ui.get('reduction-overview-after').context; const [left, top, width, height] = map.lastDrawRectangle;
+  const firstLocation = ui.get('reduction-readout').textContent;
+  await ui.dispatch('reduction-overview-after', 'click', {clientX: 0, clientY: 0});
+  assert.equal(ui.get('reduction-readout').textContent, firstLocation);
+  await ui.dispatch('reduction-overview-after', 'click', {clientX: left + width * 23.5 / 24, clientY: top + height * 23.5 / 24});
+  assert.match(ui.get('reduction-readout').textContent, /第 24 梭、第 24 根经线/u);
+  assert.equal(ui.get('reduction-pick').value, '23');
+  assert.match(ui.get('reduction-range').textContent, /第 9–24 梭，第 9–24 根经线/u);
+  await ui.click('reduction-protect-window');
+  assert.equal(ui.get('workspace-content').dataset.view, 'protect');
+  assert.match(ui.get('task-status').textContent, /尚未添加保护/u);
+  assert.equal(ui.get('region-start-row').value, '9');
+  assert.equal(ui.get('region-end-row').value, '24');
+  assert.equal(ui.get('region-start-column').value, '9');
+  assert.equal(ui.get('region-end-column').value, '24');
+  assert.deepEqual(JSON.parse(await ui.download('download-project')).protectedRegions ?? [], []);
+  await ui.dispatch('region-form', 'submit');
+  assert.equal(ui.get('reduction-results').hidden, true);
+  const saved = JSON.parse(await ui.download('download-project'));
+  assert.deepEqual(saved.protectedRegions, [{startRow: 8, endRow: 23, startColumn: 8, endColumn: 23}]);
+  assert.equal(saved.source, sourceWif);
+  await ui.click('workspace-repair'); await ui.click('reduce-shafts');
+  assert.match(ui.get('reduction-window-impact').textContent, /已有硬保护/u);
+  const reduced = parseWholeWif(await ui.download('download-reduction'));
+  const original = parseWholeWif(sourceWif);
+  for (let row = 8; row < 24; row += 1) for (let column = 8; column < 24; column += 1) {
+    const index = row * 24 + column; assert.equal(reduced.cells[index], original.cells[index]);
+  }
+  assert.equal(await ui.download('download-current'), sourceWif);
 });

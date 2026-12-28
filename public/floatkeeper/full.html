@@ -148,9 +148,19 @@
           <div class="reduction-float-choice"><button id="reduce-shafts-float" class="button secondary" type="button" disabled>按当前 F 重选提综，先满足浮长</button><button id="reduction-float-base" class="button ghost" type="button" disabled>查看最少改格方案</button><label class="reduction-plain-option"><input id="reduction-allow-plain-weave" type="checkbox" disabled>允许纯平纹候选</label><p id="reduction-float-status" class="muted">先算出少综分组；此操作保持新综分组不变，只重新选择每梭升起哪些新综，目标是先满足当前 F，再少改交点。</p><p class="muted">默认排除把非平纹输入压成全棋盘交错；这只阻止一种明显退化，不保证保留花样。可先框选重要组织块，再重算；若 F 与保护范围冲突，会保留原稿并明确显示。</p></div>
           <div class="change-table"><table><caption>原综合并到新综（不是物理综位）</caption><thead><tr><th scope="col">新综</th><th scope="col">原综号</th><th scope="col">经线根数</th></tr></thead><tbody id="reduction-groups"></tbody></table></div>
           <div id="reduction-preview" hidden>
+            <section class="reduction-overview" aria-labelledby="reduction-overview-title">
+              <div class="reduction-overview-heading"><div><p class="eyebrow">WHOLE DRAFT / SAME WINDOW</p><h4 id="reduction-overview-title">先看全稿，再核对局部</h4></div><label class="reduction-overview-toggle" for="reduction-overview-changes"><input id="reduction-overview-changes" type="checkbox" checked />标出改变位置</label></div>
+              <div class="reduction-overview-canvases">
+                <figure><figcaption>当前全稿<small>当前已采用稿</small></figcaption><canvas id="reduction-overview-before" tabindex="0" aria-label="当前全稿总览，可定位同步核对的局部窗口" aria-describedby="reduction-overview-help">当前全稿总览；可在下方逐梭检查局部。</canvas></figure>
+                <figure><figcaption>少综全稿<small>候选 · 尚未采用</small></figcaption><canvas id="reduction-overview-after" tabindex="0" aria-label="少综候选全稿总览，可定位同步核对的局部窗口" aria-describedby="reduction-overview-help">少综候选全稿总览；可在下方逐梭检查局部。</canvas></figure>
+              </div>
+              <p id="reduction-overview-help" class="muted">两图将整张实际稿按格子等比例缩放适配；缩小时可能看不清单格，必须在下方局部核对。点击任一总览，或聚焦后用方向键，可同步定位两张局部图的同一窗口；Shift + 方向键每次移动 8 格。橙色只在候选总览标出实际改变的交点，不代表织物外观；取消“标出改变位置”可看不带覆盖的格纹。</p>
+            </section>
             <label for="reduction-pick">逐梭检查实际改格<select id="reduction-pick" disabled></select></label><p id="reduction-range" class="muted"></p>
+            <p id="reduction-window-impact" class="reduction-window-impact" role="status" aria-live="polite"></p>
             <div class="reduction-canvases"><figure><figcaption>当前稿 · 原穿综</figcaption><canvas id="reduction-before" aria-label="重新穿综前的局部组织" tabindex="0"></canvas></figure><figure><figcaption>少综稿 · 尚未打开为新工程</figcaption><canvas id="reduction-after" aria-label="重新穿综后的局部组织" tabindex="0"></canvas></figure></div>
             <p id="reduction-readout" class="muted"></p><p class="muted">橙框为实际改变的交点；两图同坐标，正面结构／原 RGB 沿用当前显示设置。点图或用方向键逐格查看，Shift + 方向键每次 8 格。行从上向下为文件梭号。配色不代表实物。</p>
+            <div class="reduction-window-protection"><button id="reduction-protect-window" type="button" class="button secondary" aria-describedby="reduction-protect-window-help" disabled>将此窗口送到保护步骤</button><p id="reduction-protect-window-help" class="muted">仅预填原稿区域的边界，范围仍可调整；须在保护步骤明确确认保护，再重新计算少综候选。送入窗口不会自动锁定交点。</p></div>
             <div class="reduction-actions"><button id="download-reduction" class="button secondary" type="button" disabled>下载少综稿 WIF</button><button id="open-reduction" class="button primary" type="button" disabled>作为独立新工程继续 ↗</button></div>
             <p class="muted">下载不替换任何已载入稿。新 WIF 保留来源颜色、备注和署名，并注明重新穿综改编；其中备注仍可能含来源资料，分享前自行检查。作为新工程打开时先确认是否保存当前工程；新工程以少综稿为起点，不把不同穿综混入原工程的撤销／累计清单。</p>
           </div>

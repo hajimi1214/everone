@@ -1155,6 +1155,13 @@ function reductionEligibility() {
   return '';
 }
 
+function reductionWindow(view = state.reduction) {
+  const columns = Math.min(16, state.model.columns); const rows = Math.min(16, state.model.rows);
+  return {columns, rows,
+    firstRow: Math.max(0, Math.min(state.model.rows - rows, view.row - Math.floor(rows / 2))),
+    firstColumn: Math.max(0, Math.min(state.model.columns - columns, view.column - Math.floor(columns / 2)))};
+}
+
 function renderShaftReduction() {
   const reason = reductionEligibility(); const idle = Boolean(state.model && !state.busy && !state.pending);
   byId('reduction-shafts').disabled = !idle;
@@ -1180,6 +1187,8 @@ function renderShaftReduction() {
       : '已算出按 F 重选结果；当前仍显示最少改格方案。点击按钮再次切换显示。')
       : '保持当前新综分组，只重新选择逐梭提综；精确先满足当前 F，再最少改交点。';
   byId('reduction-pick').disabled = !idle || result?.status !== 'optimal';
+  byId('reduction-overview-changes').disabled = !idle || result?.status !== 'optimal';
+  byId('reduction-protect-window').disabled = !idle || result?.status !== 'optimal' || state.preview;
   byId('reduction-groups').replaceChildren();
   if (!result) return;
   if (result.status !== 'optimal') {
@@ -1204,7 +1213,11 @@ function renderShaftReduction() {
     + result.comparison.before.violationCount + ' → ' + result.analysis.violationCount + '；新稿经／纬最长 '
     + result.analysis.longestWarp + '／' + result.analysis.longestWeft + ' 格。'
     + (result.analysis.valid ? '格数规则下没有超限段，仍不证明可织。' : '仍有超限段；重新穿综最少改格不等于修好浮长。');
-  const beforeStructure = structurePatternCounts(state.model); const afterStructure = structurePatternCounts(result.model);
+  if (view.structureResult !== result) {
+    view.structure = {before: structurePatternCounts(state.model), after: structurePatternCounts(result.model)};
+    view.structureResult = result;
+  }
+  const {before: beforeStructure, after: afterStructure} = view.structure;
   byId('reduction-structure').textContent = '组织结构指纹（仅二值统计）：原稿梭行型 ' + beforeStructure.rows
     + ' → 候选 ' + afterStructure.rows + '；原稿经线历史 ' + beforeStructure.columns + ' → 候选 '
     + afterStructure.columns + '。这是变化证据，不是花样保留证明。';
@@ -1233,9 +1246,29 @@ function renderShaftReduction() {
     if (!view.changedRows.length) {
       const option = document.createElement('option'); option.value = 0; option.textContent = '交点未改，检查第 1 梭'; choice.append(option);
     }
-    view.row = view.changedRows[0]?.row ?? 0; view.column = view.changedRows[0]?.first ?? 0;
-    choice.value = view.row; view.rendered = result;
+    view.row ??= view.changedRows[0]?.row ?? 0; view.column ??= view.changedRows[0]?.first ?? 0;
+    view.currentRowOption = null; view.rendered = result;
   }
+  const listed = choice.options.length && [...choice.options].some(option => Number(option.value) === view.row);
+  if (view.currentRowOption && Number(view.currentRowOption.value) !== view.row) {
+    view.currentRowOption.remove(); view.currentRowOption = null;
+  }
+  if (!listed) {
+    const option = document.createElement('option'); option.value = view.row;
+    option.textContent = '第 ' + (view.row + 1) + ' 梭 · 无改格（当前定位）';
+    choice.append(option); view.currentRowOption = option;
+  }
+  choice.value = view.row;
+  const frame = reductionWindow(view); let changed = 0; let protectedCount = 0;
+  for (let row = frame.firstRow; row < frame.firstRow + frame.rows; row += 1) {
+    for (let column = frame.firstColumn; column < frame.firstColumn + frame.columns; column += 1) {
+      const index = row * state.model.columns + column;
+      if (state.model.cells[index] !== result.model.cells[index]) changed += 1;
+      if (state.protectedMask[index] || state.lockedPicks.has(row)) protectedCount += 1;
+    }
+  }
+  byId('reduction-window-impact').textContent = '当前窗口实际改变 ' + changed + ' / ' + frame.rows * frame.columns
+    + ' 个交点；已有硬保护 ' + protectedCount + ' 格。可把原组织范围送到保护步骤，再明确确认；查看不会改变稿件。';
   const index = view.row * state.model.columns + view.column;
   byId('reduction-readout').textContent = '第 ' + (view.row + 1) + ' 梭、第 ' + (view.column + 1) + ' 根经线：原综 '
     + [].concat(state.model.threading[view.column]).join('+') + ' → 新综 ' + result.threading[view.column]
@@ -1243,11 +1276,58 @@ function renderShaftReduction() {
     + (result.cells[index] ? '经上' : '纬上') + '。';
 }
 
+function reductionOverviewImages(view, result) {
+  const changes = byId('reduction-overview-changes').checked;
+  const cached = view.overviews;
+  if (cached?.result === result && cached.colorMode === state.colorMode && cached.colors === state.colors
+    && cached.changes === changes) return cached.images;
+  const images = [state.model, result.model].map((model, side) => {
+    const canvas = document.createElement('canvas'); canvas.width = model.columns; canvas.height = model.rows;
+    const context = canvas.getContext('2d'); const image = context.createImageData(model.columns, model.rows);
+    for (let index = 0; index < model.cells.length; index += 1) {
+      const value = model.cells[index];
+      let color = state.colorMode === 'source' && state.colors?.available
+        ? (value ? state.colors.warp[index % model.columns] : state.colors.weft[Math.floor(index / model.columns)]) : null;
+      color ??= value ? [40, 77, 103] : [240, 233, 219];
+      if (side && changes && value !== state.model.cells[index]) {
+        color = color.map((component, axis) => Math.round(.35 * component + .65 * [211, 101, 31][axis]));
+      }
+      const pixel = index * 4;
+      image.data[pixel] = color[0]; image.data[pixel + 1] = color[1];
+      image.data[pixel + 2] = color[2]; image.data[pixel + 3] = 255;
+    }
+    context.putImageData(image, 0, 0); return canvas;
+  });
+  view.overviews = {result, colorMode: state.colorMode, colors: state.colors, changes, images};
+  return images;
+}
+
+function drawReductionOverview(view, result, window) {
+  const images = reductionOverviewImages(view, result); view.overviewFrames = {};
+  for (const [side, id] of ['reduction-overview-before', 'reduction-overview-after'].entries()) {
+    const {context, width, height} = canvasContext(byId(id));
+    const scale = Math.min((width - 40) / state.model.columns, (height - 32) / state.model.rows);
+    if (scale <= 0) continue;
+    const drawnWidth = scale * state.model.columns; const drawnHeight = scale * state.model.rows;
+    const left = 28 + (width - 40 - drawnWidth) / 2; const top = 8 + (height - 32 - drawnHeight) / 2;
+    view.overviewFrames[id] = {left, top, scale, width: drawnWidth, height: drawnHeight};
+    context.drawImage(images[side], left, top, drawnWidth, drawnHeight);
+    drawProtectedRegions(context, {row: 0, column: 0, rows: state.model.rows, columns: state.model.columns}, left, top, scale);
+    const rectangle = [left + window.firstColumn * scale, top + window.firstRow * scale, window.columns * scale, window.rows * scale];
+    context.strokeStyle = '#fff'; context.lineWidth = 4; context.strokeRect(...rectangle);
+    context.strokeStyle = '#186c55'; context.lineWidth = 2; context.strokeRect(...rectangle);
+    context.fillStyle = '#566255'; context.font = '10px system-ui'; context.textAlign = 'left';
+    context.fillText('1', left, height - 5); context.textAlign = 'right';
+    context.fillText(String(state.model.columns), left + drawnWidth, height - 5);
+    context.fillText('1', left - 5, top + 8); context.fillText(String(state.model.rows), left - 5, top + drawnHeight);
+  }
+}
+
 function drawShaftReduction() {
-  const view = state.reduction; if (!view || view.result.status !== 'optimal') return;
-  const result = view.result; const columns = Math.min(16, state.model.columns); const rows = Math.min(16, state.model.rows);
-  const firstRow = Math.max(0, Math.min(state.model.rows - rows, view.row - Math.floor(rows / 2)));
-  const firstColumn = Math.max(0, Math.min(state.model.columns - columns, view.column - Math.floor(columns / 2)));
+  const view = state.reduction; const result = view?.display === 'float' ? view.floatResult : view?.result;
+  if (result?.status !== 'optimal') return;
+  const frame = reductionWindow(view); const {firstRow, firstColumn, rows, columns} = frame;
+  drawReductionOverview(view, result, frame);
   byId('reduction-range').textContent = '同一窗口：第 ' + (firstRow + 1) + '–' + (firstRow + rows)
     + ' 梭，第 ' + (firstColumn + 1) + '–' + (firstColumn + columns) + ' 根经线。';
   view.frames = {};
@@ -2169,20 +2249,41 @@ byId('reduction-pick').addEventListener('change', () => {
   view.row = row; view.column = view.changedRows.find(entry => entry.row === row)?.first ?? 0;
   renderShaftReduction(); scheduleDraw();
 });
-for (const id of ['reduction-before', 'reduction-after']) {
+byId('reduction-overview-changes').addEventListener('change', () => {
+  if (state.busy || state.pending) return;
+  scheduleDraw();
+});
+byId('reduction-protect-window').addEventListener('click', () => {
+  const view = state.reduction;
+  if (!view || state.busy || state.pending || state.preview || byId('reduction-preview').hidden) return;
+  const frame = reductionWindow(view);
+  state.row = view.row; state.column = view.column; state.detailSize = 16;
+  state.detailWindow = {row: frame.firstRow, column: frame.firstColumn, rows: frame.rows, columns: frame.columns};
+  state.regionSelection = {startRow: frame.firstRow, endRow: frame.firstRow + frame.rows - 1,
+    startColumn: frame.firstColumn, endColumn: frame.firstColumn + frame.columns - 1};
+  byId('region-start-row').value = frame.firstRow + 1; byId('region-end-row').value = frame.firstRow + frame.rows;
+  byId('region-start-column').value = frame.firstColumn + 1; byId('region-end-column').value = frame.firstColumn + frame.columns;
+  byId('detail-size').value = 16; state.face = false; state.traceTarget = null; state.selectedViolation = -1;
+  if (state.motifs) state.motifs.stale = true;
+  invalidateRaster(); render(); workspace.show('protect'); byId('region-start-row').focus();
+  say('已把少综对照的原稿窗口送到保护步骤：' + regionLabel(state.regionSelection)
+    + '。尚未添加保护，WIF 与少综候选都未改。可调整范围，再点击“保护这块组织”；确认后须重新计算少综方案。');
+});
+for (const id of ['reduction-before', 'reduction-after', 'reduction-overview-before', 'reduction-overview-after']) {
   byId(id).addEventListener('click', event => {
-    const view = state.reduction; const frame = view?.frames?.[id];
-    if (!frame || state.busy || state.pending) return;
+    const view = state.reduction; const overview = view?.overviewFrames?.[id]; const frame = overview ?? view?.frames?.[id];
+    if (!frame || state.busy || state.pending || byId('reduction-preview').hidden) return;
     const bounds = byId(id).getBoundingClientRect();
-    const column = Math.floor((event.clientX - bounds.left - 22) / frame.scale);
-    const row = Math.floor((event.clientY - bounds.top - 8) / frame.scale);
-    if (column < 0 || column >= frame.columns || row < 0 || row >= frame.rows) return;
-    view.row = frame.firstRow + row; view.column = frame.firstColumn + column;
+    const column = Math.floor((event.clientX - bounds.left - (overview ? frame.left : 22)) / frame.scale);
+    const row = Math.floor((event.clientY - bounds.top - (overview ? frame.top : 8)) / frame.scale);
+    if (column < 0 || column >= (overview ? state.model.columns : frame.columns)
+      || row < 0 || row >= (overview ? state.model.rows : frame.rows)) return;
+    view.row = (overview ? 0 : frame.firstRow) + row; view.column = (overview ? 0 : frame.firstColumn) + column;
     renderShaftReduction(); scheduleDraw();
   });
   byId(id).addEventListener('keydown', event => {
     const view = state.reduction;
-    if (!view || state.busy || state.pending || event.altKey || event.ctrlKey || event.metaKey
+    if (!view || state.busy || state.pending || byId('reduction-preview').hidden || event.altKey || event.ctrlKey || event.metaKey
       || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault(); const amount = event.shiftKey ? 8 : 1;
     if (event.key === 'ArrowUp') view.row = Math.max(0, view.row - amount);
