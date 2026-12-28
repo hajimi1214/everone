@@ -3,6 +3,7 @@ import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
+import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
@@ -158,11 +159,18 @@ async function openFile(file) {
     const isZip = zipName || bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
     let settings;
     if (isZip) {
-      const bundle = await readHandoffPackage(bytes);
-      if (operation !== state.operation) return;
-      settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
-        shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
-        defaultPackageLimit: bundle.floatLimit === undefined};
+      let fullPackage;
+      try { fullPackage = await readFullProjectPackage(bytes); } catch { fullPackage = null; }
+      if (fullPackage) {
+        const project = readFullProject(fullPackage.projectText);
+        settings = {...project, start: project.startPick, end: project.endPick, projectPackage: true};
+      } else {
+        const bundle = await readHandoffPackage(bytes);
+        if (operation !== state.operation) return;
+        settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
+          shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
+          defaultPackageLimit: bundle.floatLimit === undefined};
+      }
     } else {
       if (bytes.byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
       const sourceText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
@@ -208,6 +216,9 @@ async function openSample() {
 }
 
 function packageImportNote(settings) {
+  if (settings.projectPackage) return '完整工程包已通过字节校验；恢复原稿、当前稿、保护设置'
+    + (settings.previousSource ? '和最近一次采用前版本，可撤销一次。' : '；本包没有可撤销的上一版。')
+    + '包内阅读单不执行，当前阅读单会从当前 WIF 重新生成；不恢复机台综位声明或本机梭位书签。';
   return settings.importedPackage ? '交接包文件字节校验一致；只载入 WIF，未执行包内 HTML。'
     + (settings.shaftOrder ? '已恢复用户声明的综位顺序，实际位置仍须自核。' : '包内未声明机台综位。')
     + (settings.defaultPackageLimit ? '旧包未记录浮长上限，按默认 F=3 重新分析。' : '已恢复浮长上限 F=' + settings.limit + '。')
@@ -352,6 +363,7 @@ function controls() {
   for (const option of byId('target-options').children) option.lastElementChild.disabled = !idle || state.preview;
   byId('download-original').disabled = !loaded;
   byId('download-project').disabled = !idle;
+  byId('download-project-package').disabled = !idle;
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
   byId('download-pick-sheet').disabled = !idle;
@@ -2591,6 +2603,26 @@ async function downloadPickSheet(packaged = false) {
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
+
+async function downloadFullProjectPackage() {
+  if (!state.source || state.busy || state.pending) return;
+  const operation = begin('正在打包完整工程、当前稿和逐梭阅读单；不上传文件…');
+  try {
+    const projectText = JSON.stringify(projectRecord(), null, 2) + '\n';
+    const {sheet} = await request({type: 'pick-sheet', source: state.source, limit: state.limit}, operation);
+    if (operation !== state.operation) return;
+    validatePickSheet(sheet, null);
+    const archive = await createFullProjectPackage({projectText, sheetHtml: sheet.html});
+    if (operation !== state.operation) return;
+    download(archive, 'application/zip', '-project-package.zip');
+    state.exportedRevision = state.editRevision; controls();
+    say('已打包完整工程与当前稿阅读单；重开此 ZIP 可继续工程'
+      + (state.previous ? '并撤销最近一次采用。' : '；当前没有可撤销的上一版。')
+      + '不含未采用候选、机台综位声明或本机梭位书签；包内 HTML 不会自动执行。文件保留来源备注，分享前请检查；请确认下载已落盘。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+byId('download-project-package').addEventListener('click', () => { void downloadFullProjectPackage(); });
 byId('download-pick-sheet').addEventListener('click', () => { void downloadPickSheet(); });
 byId('download-handoff-package').addEventListener('click', () => { void downloadPickSheet(true); });
 byId('handoff-file').addEventListener('change', event => {

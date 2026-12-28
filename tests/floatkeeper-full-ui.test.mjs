@@ -6,11 +6,13 @@ import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
+import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
 import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
 
@@ -209,13 +211,14 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'fullPackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, fullPackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -680,6 +683,121 @@ test('reopening a handoff ZIP restores its WIF, declared shaft positions and flo
   assert.equal(saved.limit, 5);
   assert.equal(Object.hasOwn(saved, 'shaftOrder'), false);
   assert.equal(ui.beforeUnload().defaultPrevented, true);
+});
+
+test('full project ZIP resumes original, adopted draft, settings, protection and one-step undo', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('download-project-package').disabled, true);
+  const original = makeWif('Complete repair project', 6);
+  await ui.open('complete.wif', original);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  ui.get('region-start-row').value = '3'; ui.get('region-end-row').value = '4';
+  ui.get('region-start-column').value = '2'; ui.get('region-end-column').value = '3';
+  await ui.dispatch('region-form', 'submit');
+  for (const [id, value] of [['float-limit', '5'], ['start-pick', '2'], ['end-pick', '5'], ['max-changes', '3']]) {
+    ui.get(id).value = value; await ui.dispatch(id, 'input');
+  }
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  const archive = await downloadAfterAsyncAction(ui, 'download-project-package', true);
+  assert.equal(ui.downloads.at(-1).blob.type, 'application/zip');
+  assert.match(ui.downloads.at(-1).name, /-project-package\.zip$/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  const bundle = await fullPackage.readFullProjectPackage(archive);
+  const saved = project.readFullProject(bundle.projectText);
+  assert.deepEqual(saved, {format: 'everday-full-weave', version: 5, source: current, originalSource: original,
+    previousSource: original, limit: 5, startPick: 1, endPick: 4, maxChanges: 3, lockedPicks: [1],
+    protectedRegions: [{startRow: 2, endRow: 3, startColumn: 1, endColumn: 2}]});
+  assert.notEqual(current, original);
+  assert.equal(bundle.projectText, await ui.download('download-project'));
+  assert.equal(bundle.sheetHtml, createPickSheet(current, 5).html);
+  assert.notEqual(bundle.sheetHtml, createPickSheet(original, 5).html);
+
+  const reopened = createUI();
+  await openPackage(reopened, 'complete-project.zip', archive);
+  assert.equal(await reopened.download('download-original'), original);
+  assert.equal(await reopened.download('download-current'), current);
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  assert.equal(reopened.beforeUnload().defaultPrevented, false);
+  assert.match(reopened.get('task-status').textContent, /包内阅读单不执行.*重新生成/u);
+  assert.deepEqual(['float-limit', 'start-pick', 'end-pick', 'max-changes'].map(id => reopened.get(id).value),
+    ['5', '2', '5', '3']);
+  assert.equal(reopened.get('locked-picks').children.length, 1);
+  assert.match(reopened.get('region-status').textContent, /1 块、4 个交点/u);
+  assert.deepEqual(JSON.parse(await reopened.download('download-project')), saved);
+  assert.equal(await reopened.download('download-pick-sheet'), bundle.sheetHtml);
+  await reopened.click('undo-adoption');
+  assert.equal(await reopened.download('download-current'), original);
+  assert.equal(reopened.get('undo-adoption').disabled, true);
+  assert.equal(reopened.beforeUnload().defaultPrevented, true);
+  assert.deepEqual(JSON.parse(await reopened.download('download-project')), {...saved, source: original, previousSource: null});
+  reopened.get('detail-row').value = '2'; await reopened.dispatch('detail-locate', 'submit');
+  assert.equal(reopened.get('lock-pick').getAttribute('aria-pressed'), 'true');
+  assert.equal(reopened.get('pick-treadles').disabled, true);
+  reopened.get('detail-row').value = '3'; await reopened.dispatch('detail-locate', 'submit');
+  reopened.get('pick-treadles').value = '2'; await reopened.click('preview-pick');
+  assert.match(reopened.get('task-status').textContent, /保护/u);
+  assert.equal(reopened.get('candidate-panel').hidden, true);
+  assert.equal(await reopened.download('download-current'), original);
+});
+
+test('full project ZIP rejects corruption and invalid history before preserving unsaved replacement choices', async () => {
+  const ui = createUI();
+  const original = makeWif('Keep complete project', 6);
+  await ui.open('keep-project.wif', original);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  ui.get('max-changes').value = '3'; await ui.dispatch('max-changes', 'input');
+  const incoming = makeWif('Incoming complete project', 4);
+  const incomingProject = project.createFullProject({source: incoming, originalSource: incoming, previousSource: null,
+    limit: 4, startPick: 1, endPick: 3, maxChanges: 2, lockedPicks: [], protectedRegions: []});
+  const options = {projectText: JSON.stringify(incomingProject),
+    sheetHtml: '<script>document.getElementById("source-name").textContent="EXECUTED_PACKAGE_SHEET";throw new Error("EXECUTED_PACKAGE_SHEET")</script>'};
+  const archive = await fullPackage.createFullProjectPackage(options);
+  const corrupt = new Uint8Array(archive); corrupt[corrupt.length - 1] ^= 1;
+  const invalidHistory = await fullPackage.createFullProjectPackage({...options,
+    projectText: JSON.stringify({...incomingProject, previousSource: '[INVALID]'})});
+  for (const bytes of [corrupt, invalidHistory]) {
+    await openPackage(ui, 'invalid-project.zip', bytes);
+    assert.equal(ui.get('task-status').dataset.tone, 'error');
+    assert.equal(ui.get('replace-panel').hidden, true);
+    assert.equal(ui.get('source-name').textContent, 'keep-project.wif');
+    assert.equal(await ui.download('download-current'), current);
+    assert.equal(await ui.download('download-original'), original);
+    assert.equal(ui.get('locked-picks').children.length, 1);
+    assert.equal(ui.get('max-changes').value, '3');
+    assert.equal(ui.get('undo-adoption').disabled, false);
+    assert.equal(ui.beforeUnload().defaultPrevented, true);
+  }
+  await openPackage(ui, 'incoming-project.zip', archive);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'keep-project.wif');
+  assert.equal(ui.get('download-project-package').disabled, true);
+  await ui.click('replace-cancel');
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(ui.get('locked-picks').children.length, 1);
+  assert.equal(ui.get('undo-adoption').disabled, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await openPackage(ui, 'incoming-project.zip', archive);
+  const preserved = JSON.parse(await ui.download('replace-save'));
+  assert.equal(preserved.source, current);
+  assert.equal(preserved.originalSource, original);
+  assert.equal(preserved.previousSource, original);
+  assert.deepEqual(preserved.lockedPicks, [1]);
+  assert.equal(preserved.maxChanges, 3);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'keep-project.wif');
+  await ui.click('replace-confirm');
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('source-name').textContent, 'incoming-project.zip');
+  assert.deepEqual(JSON.parse(await ui.download('download-project')), incomingProject);
+  assert.equal(await ui.download('download-pick-sheet'), createPickSheet(incoming, 4).html);
+  assert.equal(ui.get('undo-adoption').disabled, true);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
 test('corrupt packages, invalid WIFs and mismatched loom declarations preserve the current draft and unsaved work', async () => {
