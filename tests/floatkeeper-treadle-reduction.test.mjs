@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 import {exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
@@ -12,6 +13,18 @@ function makeDraft(treadleSets, rowTreadles) {
 }
 
 const family = [[1, 2], [2, 3], [1, 3], [1, 2, 3]];
+
+test('public Pankratz herringbone sample proves its four-treadle minimum', () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const model = parseWholeWif(source);
+  const result = solveTreadleReduction(model, {maxTreadles: 8, maxPressed: 2});
+  assert.equal(model.columns, 48);
+  assert.equal(model.rows, 24);
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.minimumProven, true);
+  assert.equal(result.minimumTreadles, 4);
+  assert.equal(result.tieup.length, 4);
+});
 
 test('two-treadle WIF export preserves threading, effective lift plan, drawdown and source notes', () => {
   const source = makeDraft(family, [1, 2, 3, 4]);
@@ -35,6 +48,19 @@ test('complete pair search proves a triangle cannot fit two treadles', () => {
   const result = solveTreadleReduction(model, {maxTreadles: 2, maxPressed: 2});
   assert.equal(result.status, 'infeasible');
   assert.equal(result.proof, 'finite-treadle-pattern-pair-search-complete');
+});
+
+test('an exhausted minimum search retains its feasible witness without claiming minimality', () => {
+  const model = parseWholeWif(makeDraft(family, [1, 2, 3, 4]));
+  const result = solveTreadleReduction(model, {maxTreadles: 4, maxPressed: 2, maxStates: 1});
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.minimumProven, false);
+  assert.equal(result.minimumTreadles, result.tieup.length);
+  assert.equal(result.minimumSearchReason, 'search-state-limit');
+  for (const [row, pressed] of result.treadling.entries()) {
+    const lifts = [...new Set(pressed.flatMap(treadle => result.tieup[treadle - 1]))].sort((left, right) => left - right);
+    assert.deepEqual(lifts, model.effectiveLiftplan[row]);
+  }
 });
 
 test('one-treadle mode reports exact distinct-pattern feasibility, while search exhaustion is unknown', () => {
@@ -97,11 +123,15 @@ test('native LIFTPLAN-only WIF can be exported as a synchronized dual treadle pl
   assert.deepEqual(after.cells, before.cells);
 });
 
-test('all-empty picks receive one WIF-valid no-op treadle without a false minimum claim', () => {
+test('all-empty picks retain one no-op treadle placeholder without a minimum claim', () => {
   const model = {shafts: 2, rows: 3, effectiveLiftplan: [[], [], []]};
-  const result = solveTreadleReduction(model, {maxTreadles: 1, maxPressed: 1});
-  assert.equal(result.status, 'feasible');
-  assert.equal(result.tieup.length, 1);
-  assert.deepEqual(result.treadling, [[], [], []]);
-  assert.equal(result.minimumProven, false);
+  for (const maxPressed of [1, 2]) {
+    const result = solveTreadleReduction(model, {maxTreadles: 2, maxPressed});
+    assert.equal(result.status, 'feasible');
+    assert.deepEqual(result.tieup, [[]]);
+    assert.deepEqual(result.treadling, [[], [], []]);
+    assert.equal(result.minimumProven, false);
+    assert.equal(result.minimumTreadles, 1);
+    assert.equal(result.minimumSearchReason, 'WIF-no-op-treadle-required');
+  }
 });

@@ -2598,15 +2598,17 @@ test('treadle handoff ZIP binds the configuration WIF and loom-side sheet with f
 test('open Pankratz draft survives configuration delivery, source verification and regenerated print handoff', async () => {
   const sender = createUI();
   await sender.open('pankratz.wif', openSampleWif);
-  sender.get('treadle-limit').value = '4'; sender.get('treadle-press-limit').value = '2';
+  sender.get('treadle-limit').value = '8'; sender.get('treadle-press-limit').value = '2';
   await sender.dispatch('treadle-press-limit', 'change');
   await sender.click('reduce-treadles');
+  assert.match(sender.get('treadle-reduction-status').textContent, /找到 4 个新踏板（上限 8）.*证明踏板数最少/u);
   const archive = await downloadAfterAsyncAction(sender, 'download-treadle-package', true, false);
   const bundle = await handoffPackage.readHandoffPackage(archive);
   const receiver = createUI();
   await receiver.open('pankratz-treadle-handoff.zip', archive);
   await waitForUI(receiver, () => !receiver.get('treadle-delivery').hidden);
   assert.match(receiver.get('task-status').textContent, /这是踏板配置交付包/u);
+  assert.match(receiver.get('treadle-delivery-summary').textContent, /没有重新求解或声称踏板数最少/u);
   assert.match(receiver.get('treadle-delivery-verification').textContent, /原稿尚未核对/u);
   assert.equal(receiver.get('delivery-pick-rows').children.length, 24);
   assert.equal(receiver.get('delivery-tieup-rows').children.length, 4);

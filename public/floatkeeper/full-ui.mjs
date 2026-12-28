@@ -1797,7 +1797,15 @@ function renderTreadleReduction() {
   byId('treadle-reduction-status').textContent = '找到 ' + result.actualTreadles + ' 个新踏板（上限 '
     + result.maxTreadles + '），每梭最多同时踩 ' + result.maxPressed + ' 踏；'
     + result.distinctPatterns + ' 种原逐梭受动综片集合全部复现，穿综和 ' + state.model.cells.length
-    + ' 个交点不变。' + (result.minimumProven ? ' 单踏限制下踏板数由不同集合数精确给出。' : '')
+    + ' 个交点不变。' + (result.minimumProven ? ' 已在该 WIF 每梭最多 ' + result.maxPressed + ' 踏的有限模式域中证明踏板数最少。'
+      : ' 找到可行方案，但本次有限搜索未证明踏板数最少'
+        + (result.minimumSearchReason ? '（' + (result.minimumSearchReason === 'search-state-limit' ? '状态预算耗尽'
+          : result.minimumSearchReason === 'search-operation-limit' ? '操作预算耗尽'
+            : result.minimumSearchReason === 'pair-combination-limit' ? '踏板对上限'
+              : result.minimumSearchReason === 'subset-enumeration-budget' ? '踏板子集枚举上限'
+                : result.minimumSearchReason === 'treadle-pattern-limit' ? '候选踏板模式上限'
+                  : result.minimumSearchReason === 'WIF-no-op-treadle-required' ? '空梭由 WIF 无动作踏板占位规则保留'
+                    : '搜索预算未知') + '）。' : '。'))
     + '这不验证物理机台动作或实织。';
   byId('treadle-tieup-rows').replaceChildren(...result.tieup.map((pick, index) => {
     const row = document.createElement('tr');

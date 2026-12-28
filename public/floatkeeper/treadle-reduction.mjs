@@ -74,7 +74,7 @@ function covers(target, selected, candidates, work) {
     if (first === target) return true;
     for (let right = left + 1; right < ids.length; right += 1) {
       work.operations += 1;
-      if (work.operations > MAX_SEARCH_OPERATIONS) { work.exhausted = true; return false; }
+      if (work.operations > work.maxOperations) { work.exhausted = true; return false; }
       if ((first | candidates[ids[right]]) === target) return true;
     }
   }
@@ -88,14 +88,14 @@ function minimumAdditional(uncovered, selectedCount) {
   return Infinity;
 }
 
-function searchBasis(targets, options, candidates, maximum, maxStates) {
+function searchBasis(targets, options, candidates, maximum, maxStates, maxOperations = MAX_SEARCH_OPERATIONS) {
   const order = [...targets].sort((left, right) => options.get(left).length - options.get(right).length || compareMasks(left, right));
   const selected = new Set();
   const visited = new Set();
   let states = 0;
   let exhausted = false;
   let exhaustionReason = null;
-  const work = {operations: 0, exhausted: false};
+  const work = {operations: 0, maxOperations, exhausted: false};
   function search() {
     states += 1;
     if (states > maxStates) { exhausted = true; exhaustionReason = 'search-state-limit'; return false; }
@@ -124,6 +124,19 @@ function searchBasis(targets, options, candidates, maximum, maxStates) {
   }
   const found = search();
   return {found, exhausted, exhaustionReason, states, operations: work.operations, selected: found ? [...selected] : []};
+}
+
+function minimumCapacityBound(patternCount) {
+  let treadles = 1;
+  while (treadles * (treadles + 1) / 2 < patternCount) treadles += 1;
+  return treadles;
+}
+
+function feasibleResult(rowMasks, candidates, selected, maxTreadles, maxPressed, distinctPatterns,
+  minimumProven, states, operations, minimumSearchReason) {
+  return {status: 'feasible', ...buildPlan(rowMasks, selected, candidates, maxPressed), maxTreadles, maxPressed,
+    distinctPatterns, minimumProven, minimumTreadles: selected.length, states, operations,
+    ...(minimumSearchReason ? {minimumSearchReason} : {})};
 }
 
 function buildPlan(rowMasks, selected, candidates, maxPressed) {
@@ -157,29 +170,71 @@ export function solveTreadleReduction(model, {maxTreadles, maxPressed, maxStates
   if (maxPressed === 1) {
     if (targets.length > maxTreadles) return {status: 'infeasible', maxTreadles, maxPressed, distinctPatterns: targets.length, proof: 'one-treadle-per-distinct-lift-set'};
     const candidates = targets.length ? targets : [0n];
-    const plan = buildPlan(rowMasks, candidates.map((_mask, index) => index), candidates, maxPressed);
-    return {status: 'feasible', ...plan, maxTreadles, maxPressed, distinctPatterns: targets.length,
-      minimumProven: targets.length > 0, states: 0};
+    return feasibleResult(rowMasks, candidates, candidates.map((_mask, index) => index), maxTreadles, maxPressed,
+      targets.length, targets.length > 0, 0, 0, targets.length ? null : 'WIF-no-op-treadle-required');
   }
   const capacity = maxTreadles * (maxTreadles + 1) / 2;
   if (targets.length > capacity) return {status: 'infeasible', maxTreadles, maxPressed, distinctPatterns: targets.length,
     maximumEncodablePatterns: capacity, proof: 'one-and-two-treadle-union-capacity'};
-  if (targets.length <= maxTreadles) {
-    const candidates = targets.length ? targets : [0n];
-    const plan = buildPlan(rowMasks, candidates.map((_mask, index) => index), candidates, maxPressed);
-    return {status: 'feasible', ...plan, maxTreadles, maxPressed, distinctPatterns: targets.length, minimumProven: false, states: 0};
+  if (targets.length === 0) {
+    const plan = buildPlan(rowMasks, [0], [0n], maxPressed);
+    return {status: 'feasible', ...plan, maxTreadles, maxPressed, distinctPatterns: 0, minimumProven: false,
+      minimumTreadles: 1, states: 0, operations: 0, minimumSearchReason: 'WIF-no-op-treadle-required'};
   }
+  const lowerBound = minimumCapacityBound(targets.length);
+  const usePatternWitness = targets.length <= maxTreadles;
+  const initialCandidates = usePatternWitness ? targets : null;
+  const initialSelected = usePatternWitness ? targets.map((_target, index) => index) : null;
+  let upperCandidates = initialCandidates;
+  let upperSelected = initialSelected;
+  let statesUsed = 0;
+  let operationsUsed = 0;
+  const needPairSearch = !usePatternWitness || lowerBound < targets.length;
+  if (!needPairSearch) return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles, maxPressed,
+    targets.length, true, 0, 0, null);
   const closure = treadlePatternClosure(targets);
-  if (closure.status !== 'complete') return {status: 'unknown', maxTreadles, maxPressed, distinctPatterns: targets.length, ...closure};
+  if (closure.status !== 'complete') {
+    if (!usePatternWitness) return {status: 'unknown', maxTreadles, maxPressed, distinctPatterns: targets.length, ...closure};
+    return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles, maxPressed, targets.length,
+      false, 0, 0, closure.reason);
+  }
   if (closure.masks.length * (closure.masks.length - 1) / 2 > MAX_PAIR_COMBINATIONS) {
-    return {status: 'unknown', maxTreadles, maxPressed, distinctPatterns: targets.length,
+    if (!usePatternWitness) return {status: 'unknown', maxTreadles, maxPressed, distinctPatterns: targets.length,
       reason: 'pair-combination-limit', patterns: closure.masks.length};
+    return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles, maxPressed, targets.length,
+      false, 0, 0, 'pair-combination-limit');
   }
   const options = createOptions(targets, closure.masks);
-  const search = searchBasis(targets, options, closure.masks, maxTreadles, maxStates);
-  if (!search.found) return {status: search.exhausted ? 'unknown' : 'infeasible', maxTreadles, maxPressed,
-    distinctPatterns: targets.length, states: search.states, operations: search.operations,
-    proof: search.exhausted ? search.exhaustionReason : 'finite-treadle-pattern-pair-search-complete'};
-  const plan = buildPlan(rowMasks, search.selected, closure.masks, maxPressed);
-  return {status: 'feasible', ...plan, maxTreadles, maxPressed, distinctPatterns: targets.length, minimumProven: false, states: search.states};
+  const candidateIndex = new Map(closure.masks.map((mask, index) => [mask, index]));
+  if (usePatternWitness) {
+    upperCandidates = closure.masks;
+    upperSelected = targets.map(target => candidateIndex.get(target));
+  }
+  else {
+    const witness = searchBasis(targets, options, closure.masks, maxTreadles, maxStates);
+    statesUsed = witness.states; operationsUsed = witness.operations;
+    if (!witness.found) return {status: witness.exhausted ? 'unknown' : 'infeasible', maxTreadles, maxPressed,
+      distinctPatterns: targets.length, states: statesUsed, operations: operationsUsed,
+      proof: witness.exhausted ? witness.exhaustionReason : 'finite-treadle-pattern-pair-search-complete'};
+    upperCandidates = closure.masks; upperSelected = witness.selected;
+  }
+  const upperCount = upperSelected.length;
+  if (lowerBound >= upperCount) return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles,
+    maxPressed, targets.length, true, statesUsed, operationsUsed, null);
+  for (let treadleCount = lowerBound; treadleCount < upperCount; treadleCount += 1) {
+    const remainingStates = maxStates - statesUsed;
+    const remainingOperations = MAX_SEARCH_OPERATIONS - operationsUsed;
+    if (remainingStates < 1 || remainingOperations < 1) {
+      return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles, maxPressed, targets.length,
+        false, statesUsed, operationsUsed, remainingStates < 1 ? 'search-state-limit' : 'search-operation-limit');
+    }
+    const search = searchBasis(targets, options, closure.masks, treadleCount, remainingStates, remainingOperations);
+    statesUsed += search.states; operationsUsed += search.operations;
+    if (search.found) return feasibleResult(rowMasks, closure.masks, search.selected, maxTreadles, maxPressed,
+      targets.length, true, statesUsed, operationsUsed, null);
+    if (search.exhausted) return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles, maxPressed,
+      targets.length, false, statesUsed, operationsUsed, search.exhaustionReason);
+  }
+  return feasibleResult(rowMasks, upperCandidates, upperSelected, maxTreadles, maxPressed, targets.length,
+    true, statesUsed, operationsUsed, null);
 }
