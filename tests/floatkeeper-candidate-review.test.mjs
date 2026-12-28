@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {inspectCandidateReview, MAX_CANDIDATE_REVIEW_BYTES, MAX_CANDIDATE_WIF_BYTES} from '../public/floatkeeper/candidate-review.mjs';
-import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 const currentWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
@@ -67,14 +67,17 @@ function patternFingerprint(before, after) {
 function reportFor(source, candidateSource, {lockedPicks = [], protectedRegions = [], start = 0, end, limit = 3} = {}) {
   const before = parseWholeWif(source); const after = parseWholeWif(candidateSource);
   const comparison = compareFloatChanges(draft(before), draft(after), limit, {includeChangedRows: true});
+  const lifting = before.mode === 'liftplan';
+  const beforeActions = lifting ? before.liftplan : before.treadling;
+  const afterActions = lifting ? after.liftplan : after.treadling;
   const changes = [];
   for (let row = 0; row < before.rows; row += 1) {
-    if (JSON.stringify(before.treadling[row]) === JSON.stringify(after.treadling[row])) continue;
+    if (JSON.stringify(beforeActions[row]) === JSON.stringify(afterActions[row])) continue;
     let changedCells = 0;
     for (let column = 0; column < before.columns; column += 1) {
       if (before.cells[row * before.columns + column] !== after.cells[row * after.columns + column]) changedCells += 1;
     }
-    changes.push({row, before: [...before.treadling[row]], after: [...after.treadling[row]], changedCells});
+    changes.push({row, before: [...beforeActions[row]], after: [...afterActions[row]], changedCells});
   }
   const report = {format: 'everone-floatkeeper-candidate-review', version: 1,
     identity: {currentWifSha256: hash(source), candidateWifSha256: hash(candidateSource), columns: before.columns,
@@ -153,4 +156,57 @@ test('rejects tampered summaries, actions, fingerprints, float entries, hashes, 
   changedNoteReport.identity.candidateWifSha256 = hash(changedNote);
   assert.throws(() => inspectCandidateReview({...base, candidateWif: changedNote,
     candidateSha256: hash(changedNote), reviewText: JSON.stringify(changedNoteReport)}), /重放/u);
-  assert.throws(() => inspectCan
+  assert.throws(() => inspectCandidateReview({...base, currentSha256: '0'.repeat(64)}));
+  assert.throws(() => inspectCandidateReview({...base, reviewText: JSON.stringify({...base.report, sequence: {}})}));
+});
+
+test('replays synchronized sinking-shed dual WIFs without changing source sections', () => {
+  const baseModel = parseWholeWif(currentWif);
+  const consistent = currentWif.replace('TREADLING=yes', 'TREADLING=yes\nLIFTPLAN=yes')
+    + '[LIFTPLAN]\n' + baseModel.effectiveLiftplan.map((pick, row) =>
+      (row + 1) + '=' + (pick.join(',') || '0')).join('\n') + '\n';
+  const source = consistent.replace('Rising Shed=yes', 'Rising Shed=no');
+  const model = parseWholeWif(source);
+  const picks = model.treadling.map(pick => [...pick]); picks[0] = [];
+  const candidate = replaceTreadling(source, picks);
+  const input = reportFor(source, candidate, {limit: 1, start: 0, end: 3});
+  const result = inspectCandidateReview({currentWif: source, candidateWif: candidate,
+    reviewText: input.reviewText, currentSha256: input.currentSha256, candidateSha256: input.candidateSha256});
+  assert.equal(result.model.mode, 'both');
+  assert.equal(result.model.risingShed, false);
+  assert.equal(result.candidate.model.mode, 'both');
+  assert.deepEqual(result.candidate.model.liftplan[0], []);
+  assert.deepEqual(result.settings, {limit: 1, start: 0, end: 3, lockedPicks: [], protectedRegions: [], maxChanges: 8});
+});
+
+test('replays native sinking-shed LIFTPLAN actions without accepting unrelated source edits', () => {
+  const source = ['[WIF]', 'Version=1.1', 'Source Program=Native liftplan review', '[CONTENTS]',
+    'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', 'NOTES=yes',
+    '[WEAVING]', 'Shafts=2', 'Treadles=0', 'Rising Shed=no', '[WARP]', 'Threads=4',
+    '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '2=2', '3=1', '4=2', '[LIFTPLAN]',
+    '1=1', '2=2', '3=1', '4=2', '[NOTES]', '1=source note', ''].join('\r\n');
+  const picks = parseWholeWif(source).liftplan.map(action => [...action]); picks[0] = [];
+  const candidateWif = replaceLiftplan(source, picks);
+  const input = reportFor(source, candidateWif, {start: 0, end: 2});
+  const result = inspectCandidateReview({currentWif: source, candidateWif, reviewText: input.reviewText,
+    currentSha256: input.currentSha256, candidateSha256: input.candidateSha256});
+  assert.equal(result.model.mode, 'liftplan');
+  assert.equal(result.model.risingShed, false);
+  assert.deepEqual(result.candidate.model.liftplan[0], []);
+  assert.equal(result.candidate.source, candidateWif);
+  assert.equal(result.settings.end, 2);
+  const tampered = candidateWif.replace('source note', 'edited note');
+  const changedReport = structuredClone(input.report);
+  changedReport.identity.candidateWifSha256 = hash(tampered);
+  assert.throws(() => inspectCandidateReview({currentWif: source, candidateWif: tampered,
+    reviewText: JSON.stringify(changedReport), currentSha256: input.currentSha256, candidateSha256: hash(tampered)}), /重放/u);
+});
+
+test('enforces the bounded WIF and review text inputs before semantic replay', () => {
+  const sourceModel = parseWholeWif(currentWif);
+  const picks = sourceModel.treadling.map(pick => [...pick]); picks[0] = [2];
+  const candidateWif = replaceTreadling(currentWif, picks);
+  const base = inputFor(candidateWif);
+  assert.throws(() => inspectCandidateReview({...base, currentWif: 'x'.repeat(MAX_CANDIDATE_WIF_BYTES + 1)}), /512 KiB/u);
+  assert.throws(() => inspectCandidateReview({...base, reviewText: ' '.repeat(MAX_CANDIDATE_REVIEW_BYTES + 1)}), /8 MiB/u);
+});

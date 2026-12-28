@@ -349,4 +349,5 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
       beforePenalty: profileRecord(comparison.before).penalty, afterPenalty: profileRecord(comparison.after).penalty,
       status: 'imported-review'},
     settings: {limit: report.scope.floatLimit, start: report.editable.start, end: report.editable.end,
-      lockedPicks: [...report.lockedPi
+      lockedPicks: [...report.lockedPicks], protectedRegions: report.protectedRegions.map(region => ({...region})), maxChanges: 8}};
+}
