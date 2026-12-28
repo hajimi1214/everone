@@ -310,6 +310,12 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.match(ui.get('candidate-pattern').textContent, /二值结构指纹：完整梭行型 2 → 2 种、经线历史 2 → 2 种/u);
   assert.match(ui.get('candidate-pattern').textContent, /逐梭未变 5\/6/u);
   assert.match(ui.get('candidate-pattern').textContent, /不是花样识别、审美评分或成布预测/u);
+  const report = JSON.parse(await downloadAfterAsyncAction(ui, 'download-candidate-report'));
+  assert.equal(report.format, 'everone-floatkeeper-candidate-review');
+  assert.equal(report.comparison.changedPicks, 1);
+  assert.equal(report.actions.length, 1);
+  assert.equal(typeof report.identity.currentWifSha256, 'string');
+  assert.doesNotMatch(JSON.stringify(report), /\[WIF\]|source=/u);
 });
 
 test('four-class threshold profile compares the current draft and an unadopted candidate without changing the repair F', async () => {
@@ -320,7 +326,7 @@ test('four-class threshold profile compares the current draft and an unadopted c
   assert.match(ui.get('profile-status').textContent, /经面 F=1/u);
   assert.match(ui.get('task-status').textContent, /没有改变工程或求解器/u);
   assert.equal(ui.get('float-limit').value, '3');
-  const report = JSON.parse(await ui.download('download-profile'));
+  const report = JSON.parse(await downloadAfterAsyncAction(ui, 'download-profile'));
   assert.equal(report.format, 'everone-floatkeeper-float-profile');
   assert.deepEqual(report.profile.limits, {warpFace: 1, warpBack: 1, weftFace: 1, weftBack: 1});
   assert.equal(typeof report.scope.currentWif.sha256, 'string');

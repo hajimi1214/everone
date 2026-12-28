@@ -391,6 +391,55 @@ async function downloadSequenceReport() {
   } catch (error) { say('求解记录下载失败：' + error.message, true); }
 }
 
+function profileScanRecord(scan) {
+  return {limit: scan.limit, periodic: scan.periodic, violationCount: scan.violationCount,
+    violatingCellCount: scan.violatingCellCount, longestWarp: scan.longestWarp, longestWeft: scan.longestWeft,
+    penalty: scan.violations.reduce((sum, span) => sum + span.length - scan.limit, 0)};
+}
+
+async function downloadCandidateReport() {
+  const candidate = state.candidate;
+  if (!candidate?.model || !candidate.source || state.busy || state.pending) return;
+  const source = state.source; const candidateSource = candidate.source;
+  try {
+    const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value)).then(bytes =>
+      Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+    const [currentWifSha256, candidateWifSha256] = await Promise.all([digest(source), digest(candidateSource)]);
+    if (state.candidate !== candidate || state.source !== source) {
+      say('候选已改变，未导出旧审阅记录。', true); return;
+    }
+    const comparison = candidate.comparison;
+    const pattern = structurePatternComparison(state.model, candidate.model);
+    const changes = (candidate.changes ?? []).map(change => ({row: change.row,
+      before: [...change.before], after: [...change.after], changedCells: change.changedCells}));
+    const floatChanges = comparison?.floatChanges ? {
+      counts: {...comparison.floatChanges.counts},
+      entries: comparison.floatChanges.entries.map(entry => ({kind: entry.kind, axis: entry.axis, line: entry.line,
+        value: entry.value, before: entry.before.map(span => ({...span})), after: entry.after.map(span => ({...span})),
+        beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
+        beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))
+    } : null;
+    const report = {format: 'everone-floatkeeper-candidate-review', version: 1,
+      identity: {currentWifSha256, candidateWifSha256, columns: state.model.columns, picks: state.model.rows,
+        mode: state.model.mode, risingShed: state.model.risingShed},
+      scope: {floatLimit: state.limit, editablePicks: {start: state.start, end: state.end, zeroBasedInclusive: true},
+        lockedPicks: [...state.lockedPicks].sort((left, right) => left - right),
+        protectedRegions: state.protectedRegions.map(region => ({...region}))},
+      comparison: {before: profileScanRecord(comparison.before), after: profileScanRecord(comparison.after),
+        changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
+        changedPicks: changes.length},
+      actions: changes, floatChanges,
+      patternFingerprint: {before: pattern.before, after: pattern.after,
+        unchangedRows: pattern.unchangedRows, unchangedColumns: pattern.unchangedColumns},
+      claims: ['This record describes an unadopted finite candidate; it does not change the current WIF or project.',
+        'SHA-256 matches external WIF bytes but does not prove source, optimality, loom compatibility, or physical performance.',
+        'Pattern fingerprint counts binary row/column histories only; it is not pattern recognition or an aesthetic score.',
+        'The record contains no WIF text, local path, Notes, colors, user identity, or machine instructions.']};
+    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '-candidate-review.json');
+    say('已导出未采用候选审阅 JSON；不含 WIF 文本或本机路径。');
+  } catch (error) { say('候选审阅下载失败：' + error.message, true); }
+}
+
 function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
@@ -430,6 +479,7 @@ function controls() {
   repairRoundChoice();
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
+  byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
@@ -2508,6 +2558,7 @@ byId('sequence-budget').addEventListener('input', () => {
     : '改格上限尚未有效；不能整段求解或另存工程，当前 WIF 保持不变。');
 });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
+byId('download-candidate-report').addEventListener('click', () => { void downloadCandidateReport(); });
 byId('sequence-tradeoff-choice').addEventListener('input', () => {
   if (state.busy || state.pending || !sequenceTradeoff.evidence) return;
   const index = Number(byId('sequence-tradeoff-choice').value);
