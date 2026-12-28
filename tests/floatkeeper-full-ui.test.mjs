@@ -174,7 +174,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   const window = new Element('window', document);
   window.localStorage = {
     getItem(key) { return localEntries.get(key) ?? null; },
-    setItem(key, value) { localEntries.set(key, String(value)); }
+    setItem(key, value) { localEntries.set(key, String(value)); },
+    removeItem(key) { localEntries.delete(key); }
   };
   window.devicePixelRatio = 1;
   class LocalWorker {
@@ -389,6 +390,35 @@ test('reading cursor remembers only by explicit choice and resumes the same WIF 
   assert.equal(JSON.parse([...entries.values()][0]).pick, 3);
 });
 
+test('independent reading positions survive switching between multiple WIF projects', async () => {
+  const entries = new Map();
+  const firstWif = makeWif('First draft', 6);
+  const secondWif = makeWif('Second draft', 6).replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  const rememberAt = async (name, source, pick) => {
+    const ui = createUI(entries);
+    await ui.open(name, source);
+    await ui.read();
+    for (let current = 1; current < pick; current += 1) await ui.click('reader-next');
+    ui.get('reader-remember').checked = true;
+    await ui.dispatch('reader-remember', 'change');
+    await ui.click('reader-close');
+  };
+  await rememberAt('first.wif', firstWif, 4);
+  await rememberAt('second.wif', secondWif, 2);
+  assert.equal(entries.size, 2);
+
+  for (const [name, source, expected] of [['renamed-first.wif', firstWif, '4'],
+    ['renamed-second.wif', secondWif, '2']]) {
+    const ui = createUI(entries);
+    await ui.open(name, source);
+    await ui.read();
+    assert.equal(ui.get('reader-resume').hidden, false);
+    assert.match(ui.get('reader-resume').textContent, new RegExp('第 ' + expected + ' 梭', 'u'));
+    await ui.click('reader-resume');
+    assert.equal(ui.get('reader-pick').textContent, expected);
+  }
+});
+
 test('bookmark file restores a cursor but wrong WIF or shaft declaration preserves its current position', async () => {
   const ui = createUI();
   const original = makeWif('Original', 6);
@@ -415,6 +445,40 @@ test('bookmark file restores a cursor but wrong WIF or shaft declaration preserv
   assert.match(ui.get('reader-status').textContent, /未恢复书签/u);
 });
 
+test('the previous single-bookmark format migrates only for its matching WIF', async () => {
+  const entries = new Map();
+  const source = makeWif('Legacy bookmark', 6);
+  const writer = createUI();
+  await writer.open('old-name.wif', source);
+  await writer.read();
+  await writer.click('reader-next');
+  const legacy = await writer.download('reader-download');
+  entries.set('everday.floatkeeper.reading-bookmark.v1', legacy);
+  const ui = createUI(entries);
+  await ui.open('renamed.wif', source);
+  await ui.read();
+  assert.equal(ui.get('reader-resume').hidden, false);
+  await ui.click('reader-resume');
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  assert.equal(entries.has('everday.floatkeeper.reading-bookmark.v1'), false);
+  assert.equal(entries.size, 1);
+  const [bookmarkKey] = entries.keys();
+  const concurrent = new Map([['everday.floatkeeper.reading-bookmark.v1', legacy]]);
+  const opening = createUI(concurrent);
+  await opening.open('renamed.wif', source);
+  await opening.read();
+  const secondWriter = createUI();
+  await secondWriter.open('same-content.wif', source);
+  await secondWriter.read();
+  await secondWriter.click('reader-next'); await secondWriter.click('reader-next');
+  const newer = await secondWriter.download('reader-download');
+  concurrent.set(bookmarkKey, newer);
+  await opening.click('reader-resume');
+  assert.equal(opening.get('reader-pick').textContent, '2');
+  assert.equal(concurrent.get(bookmarkKey), newer);
+  assert.match(opening.get('reader-status').textContent, /未覆盖另一份位置/u);
+});
+
 test('storage failure or another tab changing the bookmark never stops reading or overwrites the other cursor', async () => {
   const blocked = createUI({get() { throw new Error('blocked'); }, set() { throw new Error('blocked'); }});
   await blocked.open('reading.wif', makeWif('Blocked storage', 4));
@@ -436,7 +500,7 @@ test('storage failure or another tab changing the bookmark never stops reading o
   assert.equal(ui.get('reader-pick').textContent, '2');
   assert.equal(ui.get('reader-remember').checked, false);
   assert.equal(ui.localEntries.get(key), 'another session');
-  assert.match(ui.get('reader-status').textContent, /未覆盖另一份书签/u);
+  assert.match(ui.get('reader-status').textContent, /未覆盖另一份位置/u);
 });
 
 test('sinking empty picks remain visible and held or input-targeted keys do not advance the cursor', async () => {

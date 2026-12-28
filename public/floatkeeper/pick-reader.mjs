@@ -1,6 +1,13 @@
 import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES} from './reading-bookmark.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
+const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
+
+function bookmarkStorageKey(identity) {
+  const mapping = identity.shaftOrder?.join(',') ?? 'source';
+  return storagePrefix + identity.wifSha256 + ':' + identity.columns + ':' + identity.rows + ':'
+    + identity.shafts + ':' + (identity.risingShed ? 'rising' : 'sinking') + ':' + mapping;
+}
 
 export function createPickReader({document, storage, download}) {
   const byId = id => document.getElementById(id);
@@ -21,17 +28,24 @@ export function createPickReader({document, storage, download}) {
     if (!session.remember) return '';
     try {
       const local = storage();
-      if (local.getItem(storageKey) !== session.stored) {
-        throw new Error('本机书签已在别处更新，自动记忆已暂停，未覆盖另一份书签。');
+      if (local.getItem(session.storageKey) !== session.stored) {
+        throw new Error('这份稿的本机书签已在别处更新，自动记忆已暂停，未覆盖另一份位置。');
+      }
+      if (session.storageKey !== session.bookmarkKey && local.getItem(session.bookmarkKey) !== null) {
+        throw new Error('这份稿已生成新版本机书签，自动记忆已暂停，未覆盖另一份位置。');
       }
       const text = bookmarkText();
-      local.setItem(storageKey, text);
+      local.setItem(session.bookmarkKey, text);
+      if (session.storageKey !== session.bookmarkKey && local.getItem(session.storageKey) === session.stored) {
+        local.removeItem(session.storageKey);
+      }
+      session.storageKey = session.bookmarkKey;
       session.stored = text;
       return '本机已记住此梭位。';
     } catch (error) {
       session.remember = false;
       byId('reader-remember').checked = false;
-      return (error.message.includes('别处更新') ? error.message : '本机存储不可用，自动记忆已暂停。')
+      return (error.message.includes('未覆盖另一份位置') ? error.message : '本机存储不可用，自动记忆已暂停。')
         + '当前梭位未变，可下载书签 JSON 留存。';
     }
   }
@@ -119,7 +133,7 @@ export function createPickReader({document, storage, download}) {
   byId('reader-resume').addEventListener('click', () => {
     if (!session) return;
     try {
-      const stored = storage().getItem(storageKey);
+      const stored = storage().getItem(session.storageKey);
       const pick = readReadingBookmark(JSON.parse(stored), session.identity);
       session.stored = stored;
       session.remember = true;
@@ -155,18 +169,27 @@ export function createPickReader({document, storage, download}) {
     async open(sheet, source, isCurrent = () => true) {
       const identity = await createReadingIdentity(source, sheet);
       if (!isCurrent()) return;
-      session = {sheet, identity, pick: 1, remember: false, stored: null};
+      const bookmarkKey = bookmarkStorageKey(identity);
+      session = {sheet, identity, pick: 1, remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
       byId('reader-remember').checked = false;
       byId('reader-resume').hidden = true;
       let message = '从第 1 梭开始。未启用本机记忆；阅读光标不代表实际织造进度。';
       try {
-        session.stored = storage().getItem(storageKey);
+        session.stored = storage().getItem(bookmarkKey);
+        if (session.stored === null) {
+          const legacy = storage().getItem(storageKey);
+          if (legacy !== null) {
+            readReadingBookmark(JSON.parse(legacy), identity);
+            session.storageKey = storageKey;
+            session.stored = legacy;
+          }
+        }
         if (session.stored !== null) {
           if (session.stored.length > MAX_READING_BOOKMARK_BYTES) throw new Error('oversized');
           const pick = readReadingBookmark(JSON.parse(session.stored), identity);
           byId('reader-resume').textContent = '继续本机书签 · 第 ' + pick + ' 梭';
           byId('reader-resume').hidden = false;
-          message = '找到同一 WIF 与综位声明的第 ' + pick + ' 梭书签。尚未恢复；核对后点击继续。';
+          message = '找到此 WIF 与综位声明各自保存的第 ' + pick + ' 梭书签。尚未恢复；核对后点击继续。';
         }
       } catch {
         message = session.stored === null ? '本机存储不可用；仍可阅读并下载书签 JSON。'
