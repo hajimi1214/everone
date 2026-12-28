@@ -94,6 +94,30 @@ export function validateDraft(input) {
   return result;
 }
 
+export function resampleDraft(input, columns, rows) {
+  const source = validateDraft(input);
+  for (const [name, value] of [['columns', columns], ['rows', rows]]) {
+    if (!Number.isInteger(value) || value < minimumDimension || value > maximumDimension) {
+      throw new RangeError(name + ' 必须是 ' + minimumDimension + ' 至 ' + maximumDimension + ' 的整数。');
+    }
+  }
+  const cells = [];
+  const locked = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const sourceColumn = Math.min(source.columns - 1, Math.floor(column * source.columns / columns));
+      const sourceRow = Math.min(source.rows - 1, Math.floor(row * source.rows / rows));
+      const index = sourceRow * source.columns + sourceColumn;
+      cells.push(source.cells[index]);
+      locked.push(source.locked[index]);
+    }
+  }
+  return validateDraft({
+    schemaVersion, columns, rows, maxFloat: Math.min(source.maxFloat, columns - 1, rows - 1), cells, locked,
+    ...(source.sourceAttribution ? {sourceAttribution: source.sourceAttribution} : {})
+  });
+}
+
 export const validateScene = validateDraft;
 
 function axisWindows(draft, axis) {

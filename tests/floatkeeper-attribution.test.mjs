@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {validateDraft} from '../public/floatkeeper/engine.mjs';
+import {resampleDraft, validateDraft} from '../public/floatkeeper/engine.mjs';
 import {renderPatternSvg} from '../public/floatkeeper/export.mjs';
-import {renderWeavingWif} from '../public/floatkeeper/loom.mjs';
+import {deriveShaftPlan, renderWeavingWif} from '../public/floatkeeper/loom.mjs';
 import {validateWeavingProject} from '../public/floatkeeper/project.mjs';
 import {knownDraftAttribution, validateKnownDraftAttribution} from '../public/floatkeeper/sample-attribution.mjs';
 import {parseWeavingWif} from '../public/floatkeeper/wif.mjs';
@@ -33,6 +33,17 @@ test('the cycle importer recognizes the authentic CC BY sample and keeps metadat
   assert.deepEqual(project.originalDraft.sourceAttribution, attribution);
   const editedDraft = validateDraft({...project.draft, cells: [...project.draft.cells], locked: [...project.draft.locked]});
   assert.deepEqual(editedDraft.sourceAttribution, attribution);
+  for (const [columns, rows] of [[8, 4], [16, 8], [12, 6]]) {
+    const resized = resampleDraft(draft, columns, rows);
+    assert.equal(resized.cells.length, columns * rows);
+    assert.equal(resized.locked.length, columns * rows);
+    assert.deepEqual(resized.sourceAttribution, attribution);
+    assert.deepEqual(deriveShaftPlan(resized).threading.length, columns);
+    assert.deepEqual(validateDraft(JSON.parse(JSON.stringify(resized))).sourceAttribution, attribution);
+  }
+  const ordinaryResize = resampleDraft(imported.draft, 12, 6);
+  assert.equal(ordinaryResize.cells.length, 72);
+  assert.equal(Object.hasOwn(ordinaryResize, 'sourceAttribution'), false);
   assert.equal(validateKnownDraftAttribution({...attribution, author: 'unverified input'}), null);
   assert.throws(() => validateDraft({...imported.draft, sourceAttribution: {...attribution, author: 'unverified input'}}), /公开织稿署名记录完全匹配/u);
 });

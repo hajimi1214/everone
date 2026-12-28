@@ -1,4 +1,4 @@
-import { analyzeDraft, analyzeInterlacement, surfaceInterlacement, validateDraft } from './engine.mjs';
+import { analyzeDraft, analyzeInterlacement, resampleDraft, surfaceInterlacement, validateDraft } from './engine.mjs';
 import { renderPatternSvg } from './export.mjs';
 import { deriveShaftPlan, deriveTreadleChoices, renderWeavingWif } from './loom.mjs';
 import { parseWeavingWif } from './wif.mjs';
@@ -338,27 +338,17 @@ function populateShaftOptions() {
 }
 
 function resizeDraft(columns, rows) {
-  const old = draft;
-  const cells = [];
-  const locked = [];
-  for (let y = 0; y < rows; y += 1) {
-    for (let x = 0; x < columns; x += 1) {
-      const sourceX = Math.min(old.columns - 1, Math.floor(x * old.columns / columns));
-      const sourceY = Math.min(old.rows - 1, Math.floor(y * old.rows / rows));
-      const source = sourceY * old.columns + sourceX;
-      cells.push(old.cells[source]);
-      locked.push(old.locked[source]);
-    }
-  }
-  draft = { schemaVersion: 1, columns, rows, maxFloat: Math.min(old.maxFloat, columns - 1, rows - 1), cells, locked };
+  draft = resampleDraft(draft, columns, rows);
   clearImportedThreading();
-  focusedIndex = Math.min(focusedIndex, cells.length - 1);
+  importedRepeat = null;
+  repeatRecordRestored = false;
+  focusedIndex = Math.min(focusedIndex, draft.cells.length - 1);
   widthInput.value = String(columns);
   heightInput.value = String(rows);
   populateFloatOptions();
   populateShaftOptions();
   changed();
-  searchStatus.textContent = '网格尺寸已变；已按相对位置重采样原图，锁定状态随格复制。';
+  searchStatus.textContent = '网格尺寸已变；已按相对位置重采样原图，锁定状态随格复制。若来源曾是完整周期单元，重采样后不再声明与原尺寸逐格重复。';
 }
 
 function reportSearch(result, expectedRevision) {
