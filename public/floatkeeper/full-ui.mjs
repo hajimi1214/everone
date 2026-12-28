@@ -4,6 +4,7 @@ import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
+import {createCandidatePackage} from './candidate-package.mjs';
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
@@ -397,47 +398,67 @@ function profileScanRecord(scan) {
     penalty: scan.violations.reduce((sum, span) => sum + span.length - scan.limit, 0)};
 }
 
-async function downloadCandidateReport() {
+async function buildCandidateReport() {
   const candidate = state.candidate;
-  if (!candidate?.model || !candidate.source || state.busy || state.pending) return;
+  if (!candidate?.model || !candidate.source || state.busy || state.pending) return null;
   const source = state.source; const candidateSource = candidate.source;
+  const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value)).then(bytes =>
+    Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+  const [currentWifSha256, candidateWifSha256] = await Promise.all([digest(source), digest(candidateSource)]);
+  if (state.candidate !== candidate || state.source !== source) {
+    say('候选已改变，未导出旧审阅记录。', true); return null;
+  }
+  const comparison = candidate.comparison; const pattern = structurePatternComparison(state.model, candidate.model);
+  const changes = (candidate.changes ?? []).map(change => ({row: change.row,
+    before: [...change.before], after: [...change.after], changedCells: change.changedCells}));
+  const floatChanges = comparison?.floatChanges ? {
+    counts: {...comparison.floatChanges.counts},
+    entries: comparison.floatChanges.entries.map(entry => ({kind: entry.kind, axis: entry.axis, line: entry.line,
+      value: entry.value, before: entry.before.map(span => ({...span})), after: entry.after.map(span => ({...span})),
+      beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
+      beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))
+  } : null;
+  const report = {format: 'everone-floatkeeper-candidate-review', version: 1,
+    identity: {currentWifSha256, candidateWifSha256, columns: state.model.columns, picks: state.model.rows,
+      mode: state.model.mode, risingShed: state.model.risingShed},
+    scope: {floatLimit: state.limit, editablePicks: {start: state.start, end: state.end, zeroBasedInclusive: true},
+      lockedPicks: [...state.lockedPicks].sort((left, right) => left - right),
+      protectedRegions: state.protectedRegions.map(region => ({...region}))},
+    comparison: {before: profileScanRecord(comparison.before), after: profileScanRecord(comparison.after),
+      changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
+      changedPicks: changes.length},
+    actions: changes, floatChanges,
+    patternFingerprint: {before: pattern.before, after: pattern.after,
+      unchangedRows: pattern.unchangedRows, unchangedColumns: pattern.unchangedColumns},
+    claims: ['This record describes an unadopted finite candidate; it does not change the current WIF or project.',
+      'SHA-256 matches external WIF bytes but does not prove source, optimality, loom compatibility, or physical performance.',
+      'Pattern fingerprint counts binary row/column histories only; it is not pattern recognition or an aesthetic score.',
+      'The record contains no WIF text, local path, Notes, colors, user identity, or machine instructions.']};
+  return {reviewText: JSON.stringify(report, null, 2) + '\n', currentWif: source, candidateWif: candidateSource};
+}
+
+async function downloadCandidateReport() {
+  if (state.busy || state.pending) return;
   try {
-    const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value)).then(bytes =>
-      Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
-    const [currentWifSha256, candidateWifSha256] = await Promise.all([digest(source), digest(candidateSource)]);
-    if (state.candidate !== candidate || state.source !== source) {
-      say('候选已改变，未导出旧审阅记录。', true); return;
-    }
-    const comparison = candidate.comparison;
-    const pattern = structurePatternComparison(state.model, candidate.model);
-    const changes = (candidate.changes ?? []).map(change => ({row: change.row,
-      before: [...change.before], after: [...change.after], changedCells: change.changedCells}));
-    const floatChanges = comparison?.floatChanges ? {
-      counts: {...comparison.floatChanges.counts},
-      entries: comparison.floatChanges.entries.map(entry => ({kind: entry.kind, axis: entry.axis, line: entry.line,
-        value: entry.value, before: entry.before.map(span => ({...span})), after: entry.after.map(span => ({...span})),
-        beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
-        beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))
-    } : null;
-    const report = {format: 'everone-floatkeeper-candidate-review', version: 1,
-      identity: {currentWifSha256, candidateWifSha256, columns: state.model.columns, picks: state.model.rows,
-        mode: state.model.mode, risingShed: state.model.risingShed},
-      scope: {floatLimit: state.limit, editablePicks: {start: state.start, end: state.end, zeroBasedInclusive: true},
-        lockedPicks: [...state.lockedPicks].sort((left, right) => left - right),
-        protectedRegions: state.protectedRegions.map(region => ({...region}))},
-      comparison: {before: profileScanRecord(comparison.before), after: profileScanRecord(comparison.after),
-        changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
-        changedPicks: changes.length},
-      actions: changes, floatChanges,
-      patternFingerprint: {before: pattern.before, after: pattern.after,
-        unchangedRows: pattern.unchangedRows, unchangedColumns: pattern.unchangedColumns},
-      claims: ['This record describes an unadopted finite candidate; it does not change the current WIF or project.',
-        'SHA-256 matches external WIF bytes but does not prove source, optimality, loom compatibility, or physical performance.',
-        'Pattern fingerprint counts binary row/column histories only; it is not pattern recognition or an aesthetic score.',
-        'The record contains no WIF text, local path, Notes, colors, user identity, or machine instructions.']};
-    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '-candidate-review.json');
+    const result = await buildCandidateReport();
+    if (!result) return;
+    download(result.reviewText, 'application/json;charset=utf-8', '-candidate-review.json');
     say('已导出未采用候选审阅 JSON；不含 WIF 文本或本机路径。');
   } catch (error) { say('候选审阅下载失败：' + error.message, true); }
+}
+
+async function downloadCandidatePackage() {
+  if (state.busy || state.pending) return;
+  try {
+    const result = await buildCandidateReport();
+    if (!result) return;
+    const archive = await createCandidatePackage(result);
+    if (state.source !== result.currentWif || state.candidate?.source !== result.candidateWif) {
+      say('候选已改变，未导出旧候选 ZIP。', true); return;
+    }
+    download(archive, 'application/zip', '-candidate-review.zip');
+    say('已打包当前稿、未采用候选与审阅 JSON；没有采用候选或标记工程已保存。');
+  } catch (error) { say('候选审阅 ZIP 下载失败：' + error.message, true); }
 }
 
 function downloadCandidate() {
@@ -487,6 +508,7 @@ function controls() {
     || !state.candidate?.sequence?.complete;
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate-package').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
@@ -2567,6 +2589,7 @@ byId('sequence-budget').addEventListener('input', () => {
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('download-candidate-report').addEventListener('click', () => { void downloadCandidateReport(); });
 byId('download-candidate').addEventListener('click', downloadCandidate);
+byId('download-candidate-package').addEventListener('click', () => { void downloadCandidatePackage(); });
 byId('sequence-tradeoff-choice').addEventListener('input', () => {
   if (state.busy || state.pending || !sequenceTradeoff.evidence) return;
   const index = Number(byId('sequence-tradeoff-choice').value);

@@ -7,6 +7,7 @@ import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
+import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
@@ -212,13 +213,14 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/candidate-package\.mjs';\r?\n/mu, 'const {$1} = candidatePackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'fullPackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, fullPackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -317,6 +319,11 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.equal(report.actions.length, 1);
   assert.equal(typeof report.identity.currentWifSha256, 'string');
   assert.doesNotMatch(JSON.stringify(report), /\[WIF\]|source=/u);
+  const bundle = await candidatePackage.readCandidatePackage(
+    await downloadAfterAsyncAction(ui, 'download-candidate-package', true));
+  assert.equal(bundle.currentWif, source);
+  assert.notEqual(bundle.candidateWif, source);
+  assert.match(bundle.reviewText, /everone-floatkeeper-candidate-review/u);
   const candidateWif = await ui.download('download-candidate');
   assert.equal(parseWholeWif(candidateWif).cells.length, 6 * 6);
   assert.equal(await ui.download('download-current'), source);
