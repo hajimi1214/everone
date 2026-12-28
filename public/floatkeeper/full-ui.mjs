@@ -110,6 +110,7 @@ function commit(result, source, name, settings) {
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
   state.motifs = null;
+  byId('motif-match-colors').checked = false;
   byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
   state.lockedPicks = new Set(settings.lockedPicks ?? []);
   state.protectedRegions = validateProtectedRegions(settings.protectedRegions ?? [], result.model.columns, result.model.rows);
@@ -260,6 +261,10 @@ function controls() {
     'region-start-column', 'region-end-column', 'protect-region', 'find-motifs', 'region-drag-toggle']) byId(id).disabled = !idle || state.preview
       || (id === 'region-drag-toggle' && state.protectedRegions.length >= 64);
   byId('protect-region').disabled ||= state.protectedRegions.length >= 64;
+  byId('motif-match-colors').disabled = !idle || state.preview || !state.colors?.complete;
+  byId('motif-color-note').textContent = state.colors?.complete
+    ? '色序完整，可同时核对各根经线和各梭纬线的 RGB；默认不启用。比较的是 0–255 归一化数值，不区分同 RGB 的调色板编号，不判断纱线材质或成布外观。'
+    : '当前没有完整经纬 RGB，不能使用同色序匹配；未知颜色不会当作“相同”。二值组织匹配仍可用。';
   for (const item of byId('protected-regions').children) {
     item.children[1].disabled = !idle; item.children[2].disabled = !idle;
   }
@@ -1158,6 +1163,7 @@ function readRegionForm() {
 
 function activeMotifs() {
   if (!state.model || !state.motifs || state.motifs.stale || state.motifs.source !== state.source) return null;
+  if (state.motifs.includeColors !== byId('motif-match-colors').checked) return null;
   try { return regionKey(readRegionForm()) === regionKey(state.motifs.region) ? state.motifs : null; }
   catch { return null; }
 }
@@ -1166,7 +1172,7 @@ function renderMotifMatches() {
   const preview = activeMotifs();
   byId('motif-results').hidden = !preview;
   if (!preview) {
-    byId('motif-status').textContent = state.motifs ? '模板范围或当前稿已改变，请重新查找。原有保护不变。'
+    byId('motif-status').textContent = state.motifs ? '模板范围、匹配方式或当前稿已改变，请重新查找。原有保护不变。'
       : '先填好一块范围，再查找。查找和勾选都不会修改 WIF 或保护。';
     byId('motif-matches').replaceChildren();
     for (const id of ['protect-motifs', 'motif-select-page', 'motif-clear', 'motif-previous', 'motif-next']) byId(id).disabled = true;
@@ -1178,7 +1184,8 @@ function renderMotifMatches() {
   const remaining = 64 - state.protectedRegions.length;
   const start = preview.page * 24;
   const visible = preview.matches.slice(start, start + 24);
-  byId('motif-status').textContent = '模板：' + regionLabel(preview.region) + '。共 ' + preview.totalMatches
+  byId('motif-status').textContent = (preview.includeColors ? '二值组织 + 经纬 RGB 色序。' : '仅二值组织，不比较色序。')
+    + '模板：' + regionLabel(preview.region) + '。共 ' + preview.totalMatches
     + ' 处逐格相同（含模板自身，允许相叠）。' + (preview.truncated ? '仅列出前 ' + preview.matches.length
       + ' 处；可缩小稿件或扩大模板后重查，未列出的位置不会被保护。' : '')
     + '已勾选 ' + preview.selected.size + ' 块，还可新增 ' + remaining + ' 块。';
@@ -1227,19 +1234,25 @@ async function findMotifs() {
   let region;
   try { region = readRegionForm(); } catch (error) { say(error.message, true); return; }
   const source = state.source;
+  const includeColors = byId('motif-match-colors').checked;
+  if (includeColors && !state.colors?.complete) {
+    say('同色序匹配需要全部经纬线的有效 RGB；未知颜色不作相同处理。请明确切回二值组织匹配。', true); return;
+  }
   const operation = begin('正在独立 worker 中查找完全相同的组织块；不会添加保护或修改稿件…');
   try {
-    const result = await request({type: 'motifs', source, region}, operation);
+    const result = await request({type: 'motifs', source, region, includeColors}, operation);
     if (operation !== state.operation) return;
     const matches = result.motifs?.matches;
     if (!Array.isArray(matches) || !matches.length || matches.length > 512
       || !Number.isSafeInteger(result.motifs.totalMatches) || result.motifs.totalMatches < matches.length
-      || regionKey(result.motifs.region) !== regionKey(region)) throw new Error('匹配返回不完整。');
+      || regionKey(result.motifs.region) !== regionKey(region)
+      || result.motifs.includeColors !== includeColors) throw new Error('匹配返回不完整。');
     for (let start = 0; start < matches.length; start += 64) {
       validateProtectedRegions(matches.slice(start, start + 64), state.model.columns, state.model.rows);
     }
     state.motifs = {...result.motifs, source, selected: new Set(), page: 0, focus: null};
-    render(); say('已找到 ' + result.motifs.totalMatches + ' 处相同组织；尚未勾选、尚未保护，当前 WIF 未改。');
+    render(); say('已找到 ' + result.motifs.totalMatches + ' 处相同组织' + (includeColors ? '与经纬 RGB 色序' : '（未比较色序）')
+      + '；尚未勾选、尚未保护，当前 WIF 未改。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -1548,6 +1561,12 @@ byId('allow-plain-weave').addEventListener('change', () => {
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('find-motifs').addEventListener('click', () => { void findMotifs(); });
+byId('motif-match-colors').addEventListener('change', () => {
+  if (state.busy || state.pending || state.preview) return;
+  if (state.motifs) state.motifs.stale = true;
+  renderMotifMatches(); scheduleDraw();
+  say('匹配方式已切换，请重新查找；既有保护和当前 WIF 保持不变，未确认勾选不沿用。');
+});
 byId('region-drag-toggle').addEventListener('click', () => setRegionDragMode(!state.regionDragMode));
 for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) {
   byId(id).addEventListener('input', () => {

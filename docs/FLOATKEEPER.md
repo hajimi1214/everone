@@ -2,6 +2,10 @@
 
 ## Full WIF workbench
 
+**相同组织，也核对配色。** 花块检索默认仍只比较二值组织。打开有完整经纬 RGB 的 WIF 后，可明确勾选“同时匹配经纬纱线 RGB 色序”：匹配须同时满足框内每个二值交点、从左到右全部经纱 RGB，以及从上到下全部纬纱 RGB 一致。缺少或非法色不作相同处理，任何经纬颜色不完整时本项不可用；不会自动退回二值匹配。RGB 是本工具从 WIF 调色板映射到 0–255 的整数，调色板编号不同但 RGB 相同仍视为同色；不是原始高精度颜色值相等、可见面着色、纱线材质或成布外观相等。切换匹配方式会使未确认结果失效，不动当前稿或既有保护。工程 JSON 只保存确认的矩形，不保存查询方式；重开仍默认关闭同色选项。
+
+本机 Bronson 修订 WIF（192×386）以 1–16 梭、1–16 经作模板，二值匹配 24 处，同时核对经纬 RGB 后为 8 处；全部保留位置经独立逐格和逐纱色序核对。较大的 24×24 模板则两种方式都命中 4 处，不能声称加颜色总会改变数量。该过滤缩小的是明确数值关系，不自动判定花纹价值，也不保护整个设计。源 WIF 仍不上传或重分发。
+
 **Direct rectangular selection.** Explicitly enable 在组织图拖框选区域 to drag across the full-grid or magnified canvas; the same pointer interaction accepts touch on the zoom view. Endpoints are clamped to actual cell coordinates and included in either drag direction. A teal dashed selection fills the four coordinate fields, remains visibly unprotected, and must still be confirmed through 保护这块组织. Pointer cancellation leaves the existing draft and lock set unchanged. Disable the mode to restore ordinary click-to-locate; numeric entry and corner buttons remain available. The gesture does not infer a motif, duplicate, color group or protection policy.
 
 多轮实跑边界：Bronson 修订稿 192×386、F=3，单轮罚分 4,872→4,680（净改 8 梭／64 格）。**默认平纹保护**在 56 轮后停在罚分 4（尚余 2 段、经／纬最大 3／5 格；净改 161 梭／2,432 格），拒绝下一步会触发的平纹退化。被拒候选本身能把罚分降至 0，但两向最大浮长都为 1、原蕾丝组织消失。操作者可勾选“允许出现全平纹候选”，明确覆盖此保护并重跑；只有这样的显式重跑才得到 57 轮、162 梭／2,436 格、罚分 0 的平纹稿。这道保护只拦全平纹，不保证其它花纹保留；可从一块手选组织开始预览完全相同的非周期重复块，再由操作者勾选并批量加硬保护。两种运行都计入同一个 4,000,000 次预算，默认流程本机用 2,237,703 次。默认候选的 WIF、33,819 字节工程 JSON 和 305,559 字节 ZIP 已读回核对全部 74,112 交点；这证明文件流程，不证明织造价值。可重放：`node research/floatkeeper/improve-draft.mjs artifacts/local/bronson-revised.wif 3 <尚无输出文件的本机目录>`；旧式平纹目标须明确附 `--allow-plain-weave`。真实源和输出只留在已忽略本机目录，不重分发。

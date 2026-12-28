@@ -30,7 +30,9 @@ self.addEventListener('message', ({data}) => {
   try {
     if (data.type === 'motifs') {
       const model = parseWholeWif(data.source);
-      self.postMessage({id: data.id, motifs: findMotifMatches(model, data.region)});
+      const includeColors = data.includeColors === undefined ? false : data.includeColors;
+      self.postMessage({id: data.id, motifs: findMotifMatches(model, data.region,
+        {includeColors, colors: includeColors === true ? readWifColors(data.source) : null})});
       return;
     }
     if (data.type === 'handoff') {

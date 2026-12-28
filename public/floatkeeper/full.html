@@ -92,7 +92,9 @@
       <form id="region-form" class="region-form"><label>起梭<input id="region-start-row" type="number" min="1" max="1" value="1" required disabled /></label><label>止梭<input id="region-end-row" type="number" min="1" max="1" value="1" required disabled /></label><label>起经<input id="region-start-column" type="number" min="1" max="1" value="1" required disabled /></label><label>止经<input id="region-end-column" type="number" min="1" max="1" value="1" required disabled /></label><button id="protect-region" class="button secondary" type="submit" disabled>保护这块组织</button></form>
       <section class="motif-search" aria-labelledby="motif-title">
         <div class="panel-heading"><div><p class="eyebrow">FIND THE REPEAT</p><h3 id="motif-title">同样的组织，不必一块块重框</h3></div><button id="find-motifs" class="button secondary" type="button" disabled>查找相同组织块</button></div>
-        <p class="muted">以上方范围为模板，在当前完整稿内查找逐格相同的二值组织。含模板自身、允许相叠；不比较纱线颜色，不旋转、不镜像，也不猜哪一块值得保留。先定位核对并勾选，再批量保护。</p>
+        <p class="muted">以上方范围为模板，在当前完整稿内查找逐格相同的二值组织。含模板自身、允许相叠；默认只比较组织，可另选同时比较色序。不旋转、不镜像，也不猜哪一块值得保留。先定位核对并勾选，再批量保护。</p>
+        <label class="motif-color-option"><input id="motif-match-colors" type="checkbox" disabled />同时匹配经纬纱线 RGB 色序</label>
+        <p id="motif-color-note" class="muted">打开具有完整经纬原稿 RGB 的 WIF 后可选。只比较本工具归一化的 RGB 数值，不判断材质或实际成布外观。</p>
         <p id="motif-status" class="motif-status" role="status">先填好一块范围，再查找。查找和勾选都不会修改 WIF 或保护。</p>
         <div id="motif-results" hidden>
           <div class="motif-actions"><button id="motif-select-page" class="button ghost" type="button" disabled>勾选本页</button><button id="motif-clear" class="button ghost" type="button" disabled>清空勾选</button><button id="protect-motifs" class="button primary" type="button" disabled>保护勾选的组织块</button></div>

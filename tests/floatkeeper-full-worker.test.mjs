@@ -38,6 +38,26 @@ test('motif worker searches the complete current WIF without returning or adopti
   assert.match(send({type: 'motifs', region: {...region, endRow: 4}}).error, /保护|范围|梭/u);
 });
 
+test('motif worker resolves complete WIF RGB sequences and never treats unknown colors as equal', () => {
+  const colored = source.replace('NOTES=yes', 'NOTES=yes\nCOLOR PALETTE=yes\nCOLOR TABLE=yes\nWARP COLORS=yes\nWEFT COLORS=yes')
+    .replace('[WARP]\nThreads=4', '[WARP]\nThreads=4\nColor=1')
+    .replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=4\nColor=1')
+    + '[COLOR PALETTE]\nEntries=3\nRange=0,255\n[COLOR TABLE]\n1=200,30,40\n2=20,40,200\n3=20,200,40\n'
+    + '[WARP COLORS]\n2=2\n4=3\n[WEFT COLORS]\n2=2\n4=3\n';
+  const region = {startRow: 0, endRow: 1, startColumn: 0, endColumn: 1};
+  const binary = send({type: 'motifs', source: colored, region});
+  const colorMatched = send({type: 'motifs', source: colored, region, includeColors: true});
+  assert.equal(binary.motifs.totalMatches, 5);
+  assert.equal(binary.motifs.includeColors, false);
+  assert.equal(colorMatched.error, undefined);
+  assert.equal(colorMatched.motifs.includeColors, true);
+  assert.deepEqual(colorMatched.motifs.matches, [region]);
+  assert.match(send({type: 'motifs', region, includeColors: true}).error, /RGB|颜色|色序/u);
+  assert.equal(send({type: 'motifs', region}).motifs.totalMatches, 5);
+  assert.equal(typeof send({type: 'motifs', region, includeColors: 'true'}).error, 'string');
+  assert.equal(typeof send({type: 'motifs', region, includeColors: null}).error, 'string');
+});
+
 test('multi-round worker reports progress before a fully replayed, non-adopted candidate', () => {
   const original = source.replace('2=2\n3=1\n4=2\n[NOTES]', '2=1\n3=1\n4=1\n[NOTES]');
   const result = send({type: 'improve', source: original, limit: 1, maxRounds: 4, allowPlainWeave: true});

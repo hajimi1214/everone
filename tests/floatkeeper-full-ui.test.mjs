@@ -1106,6 +1106,44 @@ test('repeated motif preview is opt-in, batch protection survives projects and d
   assert.equal(await reopened.download('download-current'), sourceWif);
 });
 
+test('color-aware motif choices are explicit, stale on mode changes and unavailable for incomplete WIF colors', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Color-scoped motifs', 6)
+    .replace('NOTES=yes', 'NOTES=yes\nCOLOR PALETTE=yes\nCOLOR TABLE=yes\nWARP COLORS=yes\nWEFT COLORS=yes')
+    .replace('[WARP]\nThreads=6', '[WARP]\nThreads=6\nColor=1')
+    .replace('[WEFT]\nThreads=6', '[WEFT]\nThreads=6\nColor=1')
+    + '[COLOR PALETTE]\nEntries=3\nRange=0,255\n[COLOR TABLE]\n1=200,30,40\n2=20,40,200\n3=20,200,40\n'
+    + '[WARP COLORS]\n2=2\n4=2\n6=3\n[WEFT COLORS]\n2=2\n4=2\n6=3\n';
+  await ui.open('color-repeat.wif', sourceWif);
+  assert.equal(ui.get('motif-match-colors').disabled, false);
+  assert.equal(ui.get('motif-match-colors').checked, false);
+  ui.get('region-end-row').value = '2'; ui.get('region-end-column').value = '2';
+  await ui.click('find-motifs');
+  assert.match(ui.get('motif-status').textContent, /共 13 处/u);
+  assert.match(ui.get('motif-status').textContent, /不比较色序/u);
+  await ui.click('motif-select-page');
+  ui.get('motif-match-colors').checked = true;
+  await ui.dispatch('motif-match-colors', 'change');
+  assert.equal(ui.get('motif-results').hidden, true);
+  assert.equal(ui.get('protect-motifs').disabled, true);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.click('find-motifs');
+  assert.match(ui.get('motif-status').textContent, /共 4 处/u);
+  assert.match(ui.get('motif-status').textContent, /RGB 色序/u);
+  await ui.click('motif-select-page'); await ui.click('protect-motifs');
+  assert.match(ui.get('region-status').textContent, /4 块、16 个交点/u);
+  assert.equal(await ui.download('download-current'), sourceWif);
+  const projectText = await ui.download('download-project');
+  const reopened = createUI(); await reopened.open('same.json', projectText);
+  assert.match(reopened.get('region-status').textContent, /4 块、16 个交点/u);
+  assert.equal(reopened.get('motif-match-colors').checked, false);
+  const unknown = createUI(); await unknown.open('missing-rgb.wif', makeWif('Unknown colors', 6));
+  assert.equal(unknown.get('motif-match-colors').disabled, true);
+  assert.match(unknown.get('motif-color-note').textContent, /未知颜色/u);
+  await unknown.click('find-motifs');
+  assert.match(unknown.get('motif-status').textContent, /共 18 处/u);
+});
+
 test('canvas drag selection previews an inclusive block before explicit protection and pointer cancellation keeps the draft', async () => {
   const ui = createUI();
   const sourceWif = makeWif('Drag-select protection', 6);
