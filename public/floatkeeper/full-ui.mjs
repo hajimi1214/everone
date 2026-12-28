@@ -6,10 +6,11 @@ import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './han
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
-import {createRevisionRecord} from './full-review.mjs';
+import {createRevisionRecord, verifyRevisionRecord} from './full-review.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
+const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '',
@@ -368,6 +369,8 @@ function controls() {
     : '从文件第 1 梭开始编号；清单包含全部已采用修订，不受本次自动搜索选区限制。';
   byId('download-review').disabled = !idle || !state.review;
   byId('download-review-record').disabled = !idle || !state.review;
+  byId('verify-review-record-file').disabled = !idle || !state.review;
+  byId('verify-review-record-label').setAttribute('aria-disabled', String(!idle || !state.review));
   byId('undo-adoption').disabled = !idle || !state.previous;
   byId('workspace-save').disabled = !idle;
   byId('workspace-undo').disabled = !idle || !state.previous;
@@ -2008,6 +2011,7 @@ async function reviewChanges() {
 
 function render() {
   settingsUI();
+  if (!state.review) byId('revision-record-status').textContent = '';
   renderProtectedRegions();
   renderSourceColors();
   renderAdaCadHandoff();
@@ -2638,6 +2642,36 @@ async function downloadReviewRecord() {
   } catch (error) { say('修订记录未导出：' + error.message, true); }
 }
 byId('download-review-record').addEventListener('click', () => { void downloadReviewRecord(); });
+byId('verify-review-record-file').addEventListener('change', async event => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file || state.busy || state.pending || !state.review) return;
+  const review = state.review; const original = state.original; const current = state.source;
+  const status = byId('revision-record-status');
+  status.textContent = '正在本机重新计算 WIF 身份与完整累计记录…';
+  status.dataset.tone = 'normal';
+  try {
+    if (file.size > MAX_REVISION_RECORD_BYTES) throw new RangeError('修订记录超过 1 MiB。');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.byteLength > MAX_REVISION_RECORD_BYTES) throw new RangeError('修订记录超过 1 MiB。');
+    const record = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+    const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const [originalSha256, currentSha256] = await Promise.all([digest(original), digest(current)]);
+    if (state.review !== review || state.original !== original || state.source !== current) {
+      status.textContent = '核验期间稿件或报告已改变；没有给出通过结果。';
+      status.dataset.tone = 'error';
+      return;
+    }
+    const verified = verifyRevisionRecord(record, review, {originalSha256, currentSha256});
+    status.textContent = '核验通过：' + verified.columns + ' 经 × ' + verified.picks + ' 梭 · '
+      + verified.changedRows + ' 梭变化 · ' + verified.changedCells + ' 格。两份 WIF 的字节 SHA-256 与本机重算的修订记录完全一致；不代表文件来源或织机适用性。';
+    status.dataset.tone = 'normal';
+  } catch (error) {
+    status.textContent = '核验未通过：' + error.message;
+    status.dataset.tone = 'error';
+  }
+});
 function downloadProject() {
   if (!state.model || state.busy) return;
   try {

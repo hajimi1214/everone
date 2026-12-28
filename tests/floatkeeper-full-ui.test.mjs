@@ -1076,13 +1076,25 @@ test('cumulative review excludes pending candidates, survives project reopening 
   await ui.click('review');
   assert.equal(ui.get('review-rows').children.length, 2);
   assert.match(await ui.download('download-review'), /累计修订 2 梭/u);
-  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-review-record'));
+  const recordText = await downloadAfterAsyncAction(ui, 'download-review-record');
+  const record = JSON.parse(recordText);
   assert.equal(record.format, 'everone-floatkeeper-revision-record');
   assert.equal(record.rows.length, 2);
   assert.match(record.identity.originalWifSha256, /^[0-9a-f]{64}$/u);
   assert.match(record.identity.currentWifSha256, /^[0-9a-f]{64}$/u);
   assert.equal(JSON.stringify(record).includes('Cumulative'), false);
   assert.equal(JSON.stringify(record).includes('retain this source note'), false);
+  await reopened.open('revision-record.json', recordText, 'verify-review-record-file');
+  for (let attempt = 0; attempt < 100 && reopened.get('revision-record-status').textContent.startsWith('正在'); attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(reopened.get('revision-record-status').textContent, /核验通过：6 经 × 6 梭 · 2 梭变化 · 12 格/u);
+  const incorrectRecord = JSON.parse(recordText); incorrectRecord.rows[0].changedCells += 1;
+  await reopened.open('incorrect-record.json', JSON.stringify(incorrectRecord), 'verify-review-record-file');
+  for (let attempt = 0; attempt < 100 && reopened.get('revision-record-status').textContent.startsWith('正在'); attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(reopened.get('revision-record-status').textContent, /核验未通过/u);
   await ui.click('undo-adoption');
   assert.equal(ui.get('review-results').hidden, true);
   assert.equal(ui.get('download-review').disabled, true);

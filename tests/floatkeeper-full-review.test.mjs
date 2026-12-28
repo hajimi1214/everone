@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createFullProject} from '../public/floatkeeper/full-project.mjs';
-import {createFullReview, createRevisionRecord} from '../public/floatkeeper/full-review.mjs';
+import {createFullReview, createRevisionRecord, verifyRevisionRecord} from '../public/floatkeeper/full-review.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
@@ -99,6 +99,14 @@ test('结构化修订记录只输出可核对的梭级数据和 WIF 身份，不
   assert.equal(record.comparison.changedCellCount, review.comparison.changedCellCount);
   assert.deepEqual(record.rows, review.rows);
   assert.deepEqual(record.protection.lockedPicks, [0]);
+  assert.deepEqual(verifyRevisionRecord(record, review,
+    {originalSha256: 'a'.repeat(64), currentSha256: 'b'.repeat(64)}),
+  {format: record.format, version: 1, changedRows: record.rows.length, changedCells: record.comparison.changedCellCount,
+    columns: record.identity.columns, picks: record.identity.picks});
+  assert.throws(() => verifyRevisionRecord({...record, rows: []}, review,
+    {originalSha256: 'a'.repeat(64), currentSha256: 'b'.repeat(64)}), /不一致/u);
+  assert.throws(() => verifyRevisionRecord(record, review,
+    {originalSha256: 'c'.repeat(64), currentSha256: 'b'.repeat(64)}), /不一致/u);
   const text = JSON.stringify(record);
   assert.equal(text.includes(originalSource), false);
   assert.equal(text.includes('PRIVATE_NOTES'), false);

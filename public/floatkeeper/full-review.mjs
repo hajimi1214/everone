@@ -269,3 +269,30 @@ export function createRevisionRecord(review, {originalSha256, currentSha256} = {
       '改格范围按 1-based 经线编号且首尾包含；保护字段反映当前标记，不证明历史上从未修改。']
   };
 }
+
+function sameJson(value, expected) {
+  if (value === expected) return true;
+  if (expected === null || typeof expected !== 'object') return false;
+  if (Array.isArray(expected)) {
+    return Array.isArray(value) && value.length === expected.length
+      && value.every((entry, index) => sameJson(entry, expected[index]));
+  }
+  if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  if (Object.getOwnPropertySymbols(value).length) return false;
+  const expectedKeys = Object.keys(expected).sort();
+  const valueKeys = Reflect.ownKeys(value).sort();
+  if (expectedKeys.length !== valueKeys.length || expectedKeys.some((key, index) => key !== valueKeys[index])) return false;
+  return expectedKeys.every(key => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor?.enumerable && Object.hasOwn(descriptor, 'value') && sameJson(descriptor.value, expected[key]);
+  });
+}
+
+export function verifyRevisionRecord(record, review, identities) {
+  const expected = createRevisionRecord(review, identities);
+  if (!sameJson(record, expected)) {
+    throw new RangeError('修订记录与当前工程中的原稿／已采用稿、保护设置或重算结果不一致。');
+  }
+  return {format: expected.format, version: expected.version, changedRows: expected.rows.length,
+    changedCells: expected.comparison.changedCellCount, columns: expected.identity.columns, picks: expected.identity.picks};
+}
