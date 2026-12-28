@@ -2239,6 +2239,27 @@ function download(contents, type, suffix) {
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
 
+const sourceDropzone = byId('source-dropzone');
+let dragDepth = 0;
+sourceDropzone.addEventListener('dragenter', event => {
+  event.preventDefault();
+  if (state.busy || state.pending) return;
+  dragDepth += 1; sourceDropzone.classList.toggle('is-dragging', true);
+});
+sourceDropzone.addEventListener('dragover', event => {
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+});
+sourceDropzone.addEventListener('dragleave', event => {
+  event.preventDefault();
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) sourceDropzone.classList.toggle('is-dragging', false);
+});
+sourceDropzone.addEventListener('drop', event => {
+  event.preventDefault(); dragDepth = 0; sourceDropzone.classList.toggle('is-dragging', false);
+  if (state.busy || state.pending) return;
+  void openFile(event.dataTransfer?.files?.[0]);
+});
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);

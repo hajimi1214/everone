@@ -50,7 +50,7 @@ h1 span{display:inline-block;font:520 clamp(1rem,2.2vw,1.8rem)/1.25 var(--font);
 .sample-provenance{margin:.7rem 0;overflow-wrap:anywhere}
 .muted,.source-link,.legend,.density,.plain-badge{color:var(--muted);font-size:.82rem}
 .source-link{grid-column:1/-1;padding-top:.6rem;border-top:1px solid var(--line)}
-.file-actions,.view-controls,.inspect-actions,.repair-actions,.export-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.file-actions,.view-controls,.inspect-actions,.repair-actions,.export-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.source-dropzone{padding:.35rem;border:1px dashed transparent;border-radius:6px}.source-dropzone.is-dragging{border-color:var(--accent);background:#edf4ea;outline:2px solid #ad542c;outline-offset:2px}.drop-hint{font-size:.72rem;color:var(--muted)}
 .file-input{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .button{display:inline-flex;align-items:center;justify-content:center;min-height:2.4rem;padding:.38rem .78rem;border:1px solid transparent;border-radius:4px;font-size:.84rem;font-weight:650;line-height:1.35;cursor:pointer}
 .primary{background:var(--accent);color:white}

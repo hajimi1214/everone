@@ -301,6 +301,17 @@ test('open licensed sample uses the real file workflow and supports explicit edi
   assert.equal(await ui.download('download-current'), openSampleWif);
 });
 
+test('dropping a WIF into the source area uses the same transactional loader as the file picker', async () => {
+  const ui = createUI();
+  const source = makeWif('Dropped source', 6);
+  const bytes = new TextEncoder().encode(source);
+  await ui.dispatch('source-dropzone', 'drop', {dataTransfer: {files: [{name: 'dropped.wif', size: bytes.byteLength,
+    async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); }}]}});
+  assert.equal(ui.get('source-name').textContent, 'dropped.wif');
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(ui.get('source-dropzone').classList.contains('is-dragging'), false);
+});
+
 test('v5 project restores the previous adopted WIF for one-step undo without becoming dirty', async () => {
   const ui = createUI();
   const source = makeWif('Persistent undo');
