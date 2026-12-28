@@ -315,12 +315,12 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
   const sourceActions = actionKind === 'liftplan' ? current.liftplan : current.treadling;
   const maximum = actionKind === 'liftplan' ? current.shafts : current.treadles;
   const replayActions = sourceActions.map(action => [...action]);
-  let previousRow = -1;
+  const seenRows = new Set();
   for (const [index, action] of report.actions.entries()) {
     const label = 'actions[' + index + ']';
     integer(action.row, report.editable.start, report.editable.end, label + '.row');
-    if (action.row <= previousRow) invalid('report.actions 须按梭号升序且不得重复。');
-    previousRow = action.row;
+    if (seenRows.has(action.row)) invalid('report.actions 不得重复改写同一梭。');
+    seenRows.add(action.row);
     if (report.lockedPicks.includes(action.row)) invalid(label + ' 不得改写保护梭。');
     action.before = readAction(action.before, maximum, label + '.before');
     action.after = readAction(action.after, maximum, label + '.after');
@@ -332,7 +332,8 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
     ? replaceLiftplan(currentWif, replayActions) : replaceTreadling(currentWif, replayActions);
   if (replayed !== candidateWif) invalid('candidateWif 不是从 currentWif 按报告动作逐字节重放得到的结果。');
   const changes = actualChanges(current, candidate, actionKind);
-  if (!same(report.actions, changes)) invalid('报告 actions 与候选 WIF 的实际动作变化不一致。');
+  const reportedChanges = [...report.actions].sort((first, second) => first.row - second.row);
+  if (!same(reportedChanges, changes)) invalid('报告 actions 与候选 WIF 的实际动作变化不一致。');
   validateLockedCells(current, candidate, report.lockedPicks);
   const protectedChanges = countProtectedChanges(draft(current), draft(candidate), report.protectedRegions);
   if (protectedChanges.count) invalid('候选 WIF 改变了保护组织块内的交点。');

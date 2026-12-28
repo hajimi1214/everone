@@ -124,6 +124,17 @@ test('recomputes a real CC BY sample candidate and returns full-ui compatible st
   assert.equal(Object.hasOwn(result.candidate, 'iterative'), false);
 });
 
+test('preserves a valid search-path action order while replaying each distinct pick', () => {
+  const model = parseWholeWif(currentWif);
+  const picks = model.treadling.map(action => [...action]); picks[0] = [2]; picks[1] = [1];
+  const candidateWif = replaceTreadling(currentWif, picks);
+  const input = inputFor(candidateWif);
+  input.report.actions.reverse();
+  input.reviewText = JSON.stringify(input.report);
+  const result = inspectCandidateReview(input);
+  assert.deepEqual(result.candidate.changes.map(change => change.row), [0, 1]);
+});
+
 test('rejects tampered summaries, actions, fingerprints, float entries, hashes, locks, protections and source sections', () => {
   const sourceModel = parseWholeWif(currentWif);
   const picks = sourceModel.treadling.map(pick => [...pick]); picks[0] = [2];
