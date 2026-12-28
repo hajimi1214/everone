@@ -17,6 +17,8 @@ import {findMotifMatches} from './motif-matches.mjs';
 import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
 import {exportReducedShaftWif} from './shaft-reduction-export.mjs';
 import {optimizeReducedShaftFloats} from './shaft-reduction-float.mjs';
+import {solveTreadleReduction} from './treadle-reduction.mjs';
+import {exportTreadleReductionWif} from './shaft-reduction-export.mjs';
 import {inspectCandidateReview} from './candidate-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 
@@ -45,6 +47,23 @@ self.addEventListener('message', ({data}) => {
       Promise.resolve().then(() => verifyHandoffReviewRecord(data))
         .then(result => workerSelf.postMessage({id: data.id, ...result}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'reduce-treadles') {
+      const model = parseWholeWif(data.source);
+      const plan = solveTreadleReduction(model, {maxTreadles: data.maxTreadles, maxPressed: data.maxPressed});
+      if (plan.status !== 'feasible') { self.postMessage({id: data.id, treadleReduction: plan}); return; }
+      const converted = exportTreadleReductionWif(data.source, plan);
+      const checked = parseWholeWif(converted.source);
+      if (checked.columns !== model.columns || checked.rows !== model.rows || checked.shafts !== model.shafts
+        || checked.risingShed !== model.risingShed || checked.cells.some((value, index) => value !== model.cells[index])
+        || checked.effectiveLiftplan.some((pick, row) => pick.length !== model.effectiveLiftplan[row].length
+          || pick.some((shaft, index) => shaft !== model.effectiveLiftplan[row][index]))) {
+        throw new Error('新系综和踏序未能逐格重建完整原稿；当前稿不变。');
+      }
+      self.postMessage({id: data.id, treadleReduction: {...plan, source: converted.source,
+        shaftCount: checked.shafts, actualTreadles: checked.treadles, columns: checked.columns, rows: checked.rows,
+        risingShed: checked.risingShed}});
       return;
     }
     if (data.type === 'reduce-shafts') {

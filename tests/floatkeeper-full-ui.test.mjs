@@ -2515,3 +2515,27 @@ test('whole-draft rethread navigation sends exact edge windows for explicit prot
   }
   assert.equal(await ui.download('download-current'), sourceWif);
 });
+
+test('treadle reduction stays separate from rethreading and exports an unchanged-drawdown WIF', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Treadle reduction source', 8);
+  await ui.open('treadle-source.wif', sourceWif);
+  assert.equal(ui.get('treadle-reduction-panel').hidden, false);
+  ui.get('treadle-limit').value = '2';
+  ui.get('treadle-press-limit').value = '1';
+  await ui.dispatch('treadle-press-limit', 'change');
+  await ui.click('reduce-treadles');
+  assert.match(ui.get('treadle-reduction-status').textContent, /找到 2 个新踏板/u);
+  assert.equal(ui.get('treadle-tieup-rows').children.length, 2);
+  assert.equal(ui.get('treadle-pick-rows').children.length, 8);
+  const exported = await ui.download('download-treadle-wif');
+  const sourceModel = parseWholeWif(sourceWif);
+  const exportedModel = parseWholeWif(exported);
+  assert.deepEqual(exportedModel.cells, sourceModel.cells);
+  assert.deepEqual(exportedModel.threading, sourceModel.threading);
+  assert.equal(exportedModel.treadles, 2);
+  assert.equal(ui.get('workspace-undo').disabled, true);
+  await ui.open('next-treadle-source.wif', makeWif('Next source', 8));
+  assert.equal(ui.get('treadle-reduction-results').hidden, true);
+  assert.equal(ui.get('treadle-limit').disabled, false);
+});

@@ -426,3 +426,13 @@ test('reduced-shaft float worker blocks plain-weave collapse unless explicitly a
   assert.equal(allowed.reduction.plainWeaveGuard, false);
   assert.deepEqual(allowed.reduction.comparison.after.violations, []);
 });
+
+test('treadle reduction worker returns a verified standalone WIF without replacing the input', () => {
+  const result = send({type: 'reduce-treadles', maxTreadles: 2, maxPressed: 2});
+  assert.equal(result.error, undefined);
+  assert.equal(result.treadleReduction.status, 'feasible');
+  assert.equal(result.treadleReduction.actualTreadles, 2);
+  assert.equal(result.treadleReduction.treadling.length, 4);
+  assert.deepEqual(parseWholeWif(result.treadleReduction.source).cells, parseWholeWif(source).cells);
+  assert.equal(result.reduction, undefined);
+});

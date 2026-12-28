@@ -1,4 +1,4 @@
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {readWifColors} from './source-colors.mjs';
 
@@ -288,4 +288,153 @@ export function exportReducedShaftWif(source, result) {
   validatePreservedBytes(originalSections, finalSections);
   return {source: output, columns: checked.columns, rows: checked.rows, shafts: checked.shafts,
     risingShed: checked.risingShed, changedCells: verified.changedCells, changedPicks: verified.changedPicks};
+}
+
+function rewriteNumberedSection(source, sections, name, values, edits, appendedSections, format) {
+  const section = sections.get(name);
+  if (!section) {
+    appendedSections.push('[' + name + ']', ...values.map((value, index) => (index + 1) + '=' + format(value)));
+    return;
+  }
+  const present = new Set();
+  for (const [key, line] of section.entries) {
+    const index = Number(key);
+    if (!Number.isSafeInteger(index) || index < 1) throw new TypeError('[' + name + '] 含非正整数编号。');
+    if (index <= values.length) {
+      present.add(index);
+      edits.push(valueEdit(line, format(values[index - 1])));
+    } else {
+      edits.push({start: line.start, end: line.end, replacement: ''});
+    }
+  }
+  const missing = values.flatMap((value, index) => present.has(index + 1) ? [] : [(index + 1) + '=' + format(value)]);
+  if (missing.length) edits.push(appendAt(source, sections, section, missing));
+}
+
+function enableContentsSection(source, sections, name, edits) {
+  const contents = sections.get('CONTENTS');
+  const flag = contents?.entries.get(name);
+  if (flag) edits.push(valueEdit(flag, 'yes'));
+  else if (contents) edits.push(appendAt(source, sections, contents, [name + '=yes']));
+  else throw new TypeError('WIF 缺少 [CONTENTS]。');
+}
+
+function appendTreadleNote(source, sections, maxTreadles, maxPressed, edits, appendedSections, appendedNotes) {
+  const contents = sections.get('CONTENTS');
+  const flag = contents?.entries.get('NOTES');
+  if (flag) edits.push(valueEdit(flag, 'yes'));
+  else if (contents) edits.push(appendAt(source, sections, contents, ['NOTES=yes']));
+  const note = 'EVERDAY Floatkeeper compiled this tie-up for up to ' + maxTreadles
+    + ' treadles and ' + maxPressed + ' simultaneously pressed treadles. Threading and drawdown are unchanged.';
+  const notes = sections.get('NOTES');
+  if (!notes) {
+    appendedSections.push('[NOTES]', '1=' + note);
+    return note;
+  }
+  const numeric = [...notes.entries.keys()].filter(key => /^\d+$/u.test(key)).map(Number);
+  if (numeric.some(number => !Number.isSafeInteger(number))) throw new RangeError('[NOTES] 编号不安全，不能追加来源说明。');
+  const next = numeric.length ? Math.max(...numeric) + 1 : 1;
+  if (!Number.isSafeInteger(next)) throw new RangeError('[NOTES] 编号已到安全整数上限，不能追加来源说明。');
+  const entry = next + '=' + note;
+  if (notes.end === source.length) appendedNotes.push(entry);
+  else edits.push(appendAt(source, sections, notes, [entry]));
+  return note;
+}
+
+function samePicks(left, right) {
+  return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+    && left.every((pick, index) => pick.length === right[index].length
+      && pick.every((value, item) => value === right[index][item]));
+}
+
+function sameValues(left, right) {
+  return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+    && left.every((value, index) => value === right[index]);
+}
+
+function validateTreadlePlan(source, input) {
+  const original = parseWholeWif(source);
+  const result = objectFields(input, ['tieup', 'treadling', 'maxTreadles', 'maxPressed'], '踏板压缩方案');
+  const maxTreadles = safeInteger(result.maxTreadles, 1, 64, '可用踏板上限');
+  const maxPressed = safeInteger(result.maxPressed, 1, 2, '每梭同时踩踏上限');
+  const tieup = dense(result.tieup, result.tieup?.length, 'tieup', (pick, index) => {
+    if (!Array.isArray(pick) || !pick.length && result.tieup.length > 1) throw new TypeError('踏板系综必须为综片编号数组。');
+    const values = dense(pick, pick.length, 'tieup[' + index + ']', shaft => safeInteger(shaft, 1, original.shafts, '综片编号'));
+    if (new Set(values).size !== values.length) throw new TypeError('一个踏板系综不能重复包含同一综片。');
+    return values.sort((left, right) => left - right);
+  });
+  if (tieup.length < 1 || tieup.length > maxTreadles) throw new RangeError('生成踏板数不在用户声明的可用范围内。');
+  const treadling = dense(result.treadling, original.rows, 'treadling', (pick, row) => {
+    if (!Array.isArray(pick)) throw new TypeError('第 ' + (row + 1) + ' 梭踏序无效。');
+    const values = dense(pick, pick.length, 'treadling[' + row + ']', treadle => safeInteger(treadle, 1, tieup.length, '踏板编号'));
+    if (values.length > maxPressed || new Set(values).size !== values.length) throw new RangeError('第 ' + (row + 1) + ' 梭超过同时踩踏上限或含重复踏板。');
+    return values.sort((left, right) => left - right);
+  });
+  const effective = treadling.map(pick => [...new Set(pick.flatMap(treadle => tieup[treadle - 1]))].sort((left, right) => left - right));
+  if (!samePicks(effective, original.effectiveLiftplan)) throw new TypeError('新系综和踏序不能逐梭重建原受动综片集合。');
+  return {original, tieup, treadling, maxTreadles, maxPressed};
+}
+
+function rejectTreadleActionComments(source, sections) {
+  for (const name of ['TIEUP', 'TREADLING']) {
+    const section = sections.get(name);
+    if (!section) continue;
+    const lines = source.slice(section.header.start, section.end).split(/\r\n|\r|\n/u).slice(1);
+    if (lines.some(line => line.trimStart().startsWith(';') || line.includes(';'))) {
+      throw new TypeError('[' + name + '] 含踏板编号旁注释；重排后可能指向不同动作，已拒绝导出。');
+    }
+  }
+}
+
+export function exportTreadleReductionWif(source, input) {
+  const verified = validateTreadlePlan(source, input);
+  const originalSections = layout(source);
+  rejectPhysicalMetadata(originalSections);
+  rejectTreadleActionComments(source, originalSections);
+  const originalColors = readWifColors(source);
+  const sections = layout(source);
+  const edits = [];
+  const appendedSections = [];
+  const appendedNotes = [];
+  replaceEntries(sections, 'WEAVING', [['TREADLES', String(verified.tieup.length)]], edits);
+  enableContentsSection(source, sections, 'TIEUP', edits);
+  enableContentsSection(source, sections, 'TREADLING', edits);
+  rewriteNumberedSection(source, sections, 'TIEUP', verified.tieup, edits, appendedSections,
+    pick => pick.length ? pick.join(',') : '0');
+  rewriteNumberedSection(source, sections, 'TREADLING', verified.treadling, edits, appendedSections,
+    pick => pick.length ? pick.join(',') : '0');
+  const note = appendTreadleNote(source, sections, verified.maxTreadles, verified.maxPressed,
+    edits, appendedSections, appendedNotes);
+  if (appendedNotes.length || appendedSections.length) {
+    edits.push(appendAt(source, sections, null, [...appendedNotes, ...appendedSections]));
+  }
+  let output = source;
+  for (const edit of edits.sort((left, right) => right.start - left.start || right.end - left.end)) {
+    output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
+  }
+  if (new TextEncoder().encode(output).byteLength > WHOLE_WIF_LIMITS.bytes) throw new RangeError('踏板压缩 WIF 超过 8 MiB。');
+  const checked = parseWholeWif(output);
+  const checkedColors = readWifColors(output);
+  const finalSections = layout(output);
+  const notesFlag = finalSections.get('CONTENTS')?.entries.get('NOTES');
+  const noteValues = [...(finalSections.get('NOTES')?.entries.values() ?? [])].map(lineValue);
+  const failures = [];
+  if (checked.columns !== verified.original.columns || checked.rows !== verified.original.rows
+    || checked.shafts !== verified.original.shafts || checked.risingShed !== verified.original.risingShed
+    || checked.treadles !== verified.tieup.length) failures.push('dimensions');
+  if (!sameValues(checked.threading, verified.original.threading)) failures.push('threading');
+  if (!samePicks(checked.effectiveLiftplan, verified.original.effectiveLiftplan)) failures.push('effective treadle lifts');
+  if (checked.cells.length !== verified.original.cells.length
+    || checked.cells.some((value, index) => value !== verified.original.cells[index])) failures.push('drawdown');
+  if (!samePicks(checked.tieup, verified.tieup)) failures.push('tie-up');
+  if (!samePicks(checked.treadling, verified.treadling)) failures.push('treadling');
+  if (!notesFlag || !['TRUE', 'YES', 'ON', '1'].includes(lineValue(notesFlag).toUpperCase()) || !noteValues.includes(note)) {
+    failures.push('provenance ' + JSON.stringify({flag: notesFlag ? lineValue(notesFlag) : null, notes: noteValues, note}));
+  }
+  if (!colorsEqual(originalColors, checkedColors)) failures.push('colors');
+  if (failures.length) throw new Error('踏板压缩 WIF 复算未通过：' + failures.join(', ') + '。');
+  validatePreservedBytes(originalSections, finalSections);
+  return {source: output, columns: checked.columns, rows: checked.rows, shafts: checked.shafts,
+    treadles: checked.treadles, maxTreadles: verified.maxTreadles, maxPressed: verified.maxPressed,
+    risingShed: checked.risingShed, mode: checked.mode};
 }

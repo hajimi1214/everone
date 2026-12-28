@@ -18,7 +18,7 @@ const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '',
-  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null,
+  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
@@ -122,6 +122,7 @@ async function loadSource(source, settings, operation) {
 function resetReductionChoice() {
   byId('reduction-allow-plain-weave').checked = false;
   state.reduction = null;
+  state.treadleReduction = null;
 }
 
 function commit(result, source, name, settings) {
@@ -537,6 +538,7 @@ function controls() {
     ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
   renderSequenceTradeoff();
   renderShaftReduction();
+  renderTreadleReduction();
   byId('sequence-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示踏法域：各单踏板与本稿已用踏板组合。按原系综同步重建提综，不单独搜索任意提综，也不删掉任一表示。'
     : state.model?.mode === 'tieup'
@@ -1743,6 +1745,98 @@ async function reduceShaftsFloat() {
   finish(operation);
 }
 
+function renderTreadleReduction() {
+  const loaded = Boolean(state.model);
+  const idle = loaded && !state.busy && !state.pending;
+  const result = state.treadleReduction;
+  byId('treadle-limit').disabled = !idle;
+  byId('treadle-press-limit').disabled = !idle;
+  byId('reduce-treadles').disabled = !idle;
+  byId('download-treadle-wif').disabled = !idle || result?.status !== 'feasible';
+  byId('treadle-reduction-results').hidden = !result;
+  if (!result) return;
+  if (result.status !== 'feasible') {
+    byId('treadle-reduction-status').textContent = result.status === 'infeasible'
+      ? result.proof === 'one-treadle-per-distinct-lift-set'
+        ? '当前稿有 ' + result.distinctPatterns + ' 种不同受动综片集合，超过 ' + result.maxTreadles + ' 踏且每梭只踩一踏的上限。'
+        : result.proof === 'one-and-two-treadle-union-capacity'
+          ? result.distinctPatterns + ' 种逐梭受动综片超过所限踏板在每梭最多两踏时的组合上界 ' + result.maximumEncodablePatterns + '。'
+          : '完整有限踏板模式搜索结束：在最多 ' + result.maxTreadles + ' 踏、每梭最多两踏的组合中没有方案。'
+      : '当前为未知，原因：' + (result.reason === 'treadle-pattern-limit' ? '踏板候选超过上限。'
+        : result.reason === 'subset-enumeration-budget' ? '枚举受动综片子集达到计算预算。'
+          : result.reason === 'pair-combination-limit' ? '候选踏板对的组合超过计算预算。'
+            : result.proof === 'search-operation-limit' ? '逐项搜索操作达到计算预算。'
+              : '有限搜索状态达到计算上限。') + '未知不代表不可行。';
+    byId('treadle-tieup-rows').replaceChildren();
+    byId('treadle-pick-rows').replaceChildren();
+    return;
+  }
+  byId('treadle-reduction-status').textContent = '找到 ' + result.actualTreadles + ' 个新踏板（上限 '
+    + result.maxTreadles + '），每梭最多同时踩 ' + result.maxPressed + ' 踏；'
+    + result.distinctPatterns + ' 种原逐梭受动综片集合全部复现，穿综和 ' + state.model.cells.length
+    + ' 个交点不变。' + (result.minimumProven ? ' 单踏限制下踏板数由不同集合数精确给出。' : '')
+    + '这不验证物理机台动作或实织。';
+  byId('treadle-tieup-rows').replaceChildren(...result.tieup.map((pick, index) => {
+    const row = document.createElement('tr');
+    for (const value of [index + 1, pick.join(', ') || '空系综']) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    return row;
+  }));
+  byId('treadle-pick-rows').replaceChildren(...result.treadling.map((pick, index) => {
+    const row = document.createElement('tr');
+    for (const value of [index + 1, pick.join(' + ') || '不踩', state.model.effectiveLiftplan[index].join(', ') || '无受动综片']) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    return row;
+  }));
+}
+
+async function reduceTreadles() {
+  if (state.busy || state.pending || !state.model) return;
+  const maxTreadles = Number(byId('treadle-limit').value);
+  const maxPressed = Number(byId('treadle-press-limit').value);
+  if (!Number.isSafeInteger(maxTreadles) || maxTreadles < 1 || maxTreadles > 64
+    || ![1, 2].includes(maxPressed)) {
+    say('请设置 1–64 踏，以及每梭最多同时踩 1 或 2 踏。', true);
+    return;
+  }
+  const input = state.source;
+  const operation = begin('正在搜索原受动综片的踏板配置并重解析 WIF；当前稿不变，可取消…');
+  try {
+    const response = await request({type: 'reduce-treadles', source: input, maxTreadles, maxPressed}, operation);
+    if (operation !== state.operation) return;
+    const result = response.treadleReduction;
+    if (!result || !['feasible', 'infeasible', 'unknown'].includes(result.status)
+      || result.maxTreadles !== maxTreadles || result.maxPressed !== maxPressed) {
+      throw new Error('踏板配置结果不完整，当前稿不变。');
+    }
+    if (result.status === 'feasible') {
+      sourceSize(result.source);
+      if (!Array.isArray(result.tieup) || result.tieup.length < 1 || result.tieup.length > maxTreadles
+        || !Array.isArray(result.treadling) || result.treadling.length !== state.model.rows
+        || result.columns !== state.model.columns || result.rows !== state.model.rows
+        || result.shaftCount !== state.model.shafts || result.risingShed !== state.model.risingShed
+        || result.treadling.some(pick => !Array.isArray(pick) || pick.length > maxPressed)) {
+        throw new Error('踏板配置未通过界面结构复核，当前稿不变。');
+      }
+      if (state.source !== input) throw new Error('计算期间来源稿改变，已丢弃旧踏板配置。');
+    }
+    state.treadleReduction = result;
+    render();
+    say(result.status === 'feasible' ? '踏板配置已完成，当前稿未改。请先核对完整逐梭表，再下载独立 WIF。'
+      : result.status === 'infeasible' ? '当前声明上限内没有踏板配置；当前稿未改。' : '本次搜索超过计算预算，结果为未知；当前稿未改。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+function downloadTreadleReduction() {
+  const result = state.treadleReduction;
+  if (!result || result.status !== 'feasible' || state.busy || state.pending) return;
+  download(result.source, 'text/plain;charset=utf-8', '-treadle-reduced.wif');
+  say('已下载独立踏板配置 WIF；当前稿与工程未替换。请在目标软件核对踏板编号、同时踩踏动作与实际设备后再决定使用。');
+}
+
 function renderSequenceBudget() {
   const input = byId('sequence-budget');
   try {
@@ -2603,6 +2697,13 @@ byId('allow-plain-weave').addEventListener('change', () => {
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
 byId('reduce-shafts-float').addEventListener('click', () => { void reduceShaftsFloat(); });
+byId('reduce-treadles').addEventListener('click', () => { void reduceTreadles(); });
+byId('download-treadle-wif').addEventListener('click', downloadTreadleReduction);
+for (const id of ['treadle-limit', 'treadle-press-limit']) byId(id).addEventListener('change', () => {
+  if (state.busy || state.pending) return;
+  state.treadleReduction = null;
+  render();
+});
 byId('reduction-allow-plain-weave').addEventListener('change', () => {
   if (state.busy || state.pending) return;
   if (state.reduction) state.reduction = {...state.reduction, floatResult: null, floatKey: null, display: 'base', rendered: null};

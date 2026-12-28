@@ -1,4 +1,4 @@
-const VERSION = '523499bcd448';
+const VERSION = '842c0f10ae6c';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -61,6 +61,7 @@ const ASSETS = [
   './floatkeeper/shaft-reduction.mjs',
   './floatkeeper/shaft-reduction-export.mjs',
   './floatkeeper/shaft-reduction-float.mjs',
+  './floatkeeper/treadle-reduction.mjs',
   './floatkeeper/pick-sheet.mjs',
   './floatkeeper/sample-attribution.mjs',
   './floatkeeper/samples/pankratz-herringbone.wif',
