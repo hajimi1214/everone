@@ -1761,3 +1761,13 @@ test('shaft reduction stays separate from repair and can download or stage an in
   assert.equal(await ui.download('download-current'), floatWif);
   assert.match(ui.get('source-meta').textContent, /2 综/u);
 });
+
+test('rethread plain-weave choice is cleared when a different WIF is opened', async () => {
+  const ui = createUI(); const first = makeLiftplanWif('First source', 4); const second = makeLiftplanWif('Second source', 4);
+  await ui.open('first.wif', first);
+  ui.get('reduction-allow-plain-weave').checked = true;
+  await ui.dispatch('reduction-allow-plain-weave', 'change');
+  assert.equal(ui.get('reduction-allow-plain-weave').checked, true);
+  await ui.open('second.wif', second);
+  assert.equal(ui.get('reduction-allow-plain-weave').checked, false);
+});

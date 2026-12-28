@@ -112,7 +112,13 @@ async function loadSource(source, settings, operation) {
   return result;
 }
 
+function resetReductionChoice() {
+  byId('reduction-allow-plain-weave').checked = false;
+  state.reduction = null;
+}
+
 function commit(result, source, name, settings) {
+  resetReductionChoice();
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
@@ -2046,6 +2052,7 @@ async function acceptCandidate() {
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用候选');
+    resetReductionChoice();
     state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
@@ -2063,6 +2070,7 @@ async function undoAdoption() {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
     ensureProtected(result.model, '撤销');
+    resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
     state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
