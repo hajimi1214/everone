@@ -138,6 +138,23 @@ test('returns detached shaft permutations, manifests and separate reads with sin
   assert.equal((await readHandoffPackage(archive)).currentWif, options.currentWif);
 });
 
+test('round trips a detached treadle plan and rejects a generated-WIF hash conflict', async () => {
+  const generatedWifSha256 = createHash('sha256').update(options.currentWif).digest('hex');
+  const treadlePlan = {kind: 'fixed-threading-treadle-plan', version: 1, sourceWifSha256: 'a'.repeat(64),
+    generatedWifSha256, maxTreadles: 8, maxPressed: 2, actualTreadles: 4};
+  const result = await readHandoffPackage(await createHandoffPackage({...options, treadlePlan}));
+  assert.deepEqual(result.treadlePlan, treadlePlan);
+  assert.notEqual(result.treadlePlan, result.manifest.treadlePlan);
+  result.treadlePlan.actualTreadles = 1;
+  assert.equal(result.manifest.treadlePlan.actualTreadles, 4);
+  assert.deepEqual((await readHandoffPackage(await createHandoffPackage({...options, treadlePlan}))).treadlePlan, treadlePlan);
+
+  const archive = await createHandoffPackage({...options, treadlePlan});
+  const manifest = manifestOf(archive);
+  manifest.treadlePlan.generatedWifSha256 = 'b'.repeat(64);
+  await assert.rejects(readHandoffPackage(replaceManifest(archive, manifest)), /current\.wif SHA-256/u);
+});
+
 test('optionally round trips floatLimit 1..8 without changing legacy version or omitted metadata', async () => {
   const legacy = await createHandoffPackage(options);
   assert.deepEqual(await createHandoffPackage({...options, floatLimit: undefined}), legacy);

@@ -288,6 +288,14 @@ async function downloadAfterAsyncAction(ui, id, asBytes = false, confirmProjectE
   return result;
 }
 
+async function waitForUI(ui, predicate) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.ok(predicate(), ui.get('task-status').textContent);
+}
+
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
 test('open licensed sample uses the real file workflow and supports explicit edits, adoption and saved handoff', async () => {
@@ -2578,6 +2586,72 @@ test('treadle handoff ZIP binds the configuration WIF and loom-side sheet with f
   assert.equal(bundle.risingShed, original.risingShed);
   assert.equal(bundle.manifest.shaftOrder, null);
   assert.equal(bundle.manifest.floatLimit, 3);
+  assert.equal(bundle.treadlePlan.kind, 'fixed-threading-treadle-plan');
+  assert.equal(bundle.treadlePlan.maxTreadles, 2);
+  assert.equal(bundle.treadlePlan.maxPressed, 1);
+  assert.equal(bundle.treadlePlan.actualTreadles, 2);
+  assert.equal(bundle.treadlePlan.generatedWifSha256, bundle.manifest.files['current.wif'].sha256);
   assert.match(ui.get('task-status').textContent, /SHA-256 清单/u);
   assert.equal(ui.get('workspace-undo').disabled, true);
+});
+
+test('open Pankratz draft survives configuration delivery, source verification and regenerated print handoff', async () => {
+  const sender = createUI();
+  await sender.open('pankratz.wif', openSampleWif);
+  sender.get('treadle-limit').value = '4'; sender.get('treadle-press-limit').value = '2';
+  await sender.dispatch('treadle-press-limit', 'change');
+  await sender.click('reduce-treadles');
+  const archive = await downloadAfterAsyncAction(sender, 'download-treadle-package', true, false);
+  const bundle = await handoffPackage.readHandoffPackage(archive);
+  const receiver = createUI();
+  await receiver.open('pankratz-treadle-handoff.zip', archive);
+  await waitForUI(receiver, () => !receiver.get('treadle-delivery').hidden);
+  assert.match(receiver.get('task-status').textContent, /这是踏板配置交付包/u);
+  assert.match(receiver.get('treadle-delivery-verification').textContent, /原稿尚未核对/u);
+  assert.equal(receiver.get('delivery-pick-rows').children.length, 24);
+  assert.equal(receiver.get('delivery-tieup-rows').children.length, 4);
+  assert.equal(receiver.get('treadle-source-hash').textContent, bundle.treadlePlan.sourceWifSha256);
+  assert.equal(receiver.get('treadle-reduction-results').hidden, true);
+  await receiver.open('same-structure-different-bytes.wif', openSampleWif + '\n', 'verify-treadle-source-file');
+  await waitForUI(receiver, () => !receiver.get('verify-treadle-source-file').disabled);
+  assert.match(receiver.get('treadle-delivery-verification').textContent, /未通过原稿核对/u);
+  assert.equal(await receiver.download('download-current'), bundle.currentWif);
+  await receiver.open('pankratz.wif', openSampleWif, 'verify-treadle-source-file');
+  await waitForUI(receiver, () => !receiver.get('verify-treadle-source-file').disabled);
+  assert.match(receiver.get('treadle-delivery-verification').textContent, /原稿核对通过.*1152 个交点/u);
+  const sheet = await downloadAfterAsyncAction(receiver, 'download-delivery-sheet');
+  assert.match(sheet, /同时踩的 WIF 踏板号/u);
+  assert.equal((sheet.match(/<tr data-pick=/gu) ?? []).length, 24);
+  const repacked = await handoffPackage.readHandoffPackage(
+    await downloadAfterAsyncAction(receiver, 'download-delivery-package', true, false));
+  assert.equal(repacked.currentWif, bundle.currentWif);
+  assert.deepEqual(repacked.treadlePlan, bundle.treadlePlan);
+  const model = parseWholeWif(bundle.currentWif);
+  receiver.get('pick-treadles').value = model.treadling[0].includes(1) ? '2' : '1';
+  await receiver.click('preview-pick'); await receiver.click('accept-candidate');
+  assert.match(receiver.get('treadle-delivery-summary').textContent, /当前 WIF 已改变/u);
+  assert.equal(receiver.get('download-delivery-package').disabled, true);
+  await receiver.click('undo-adoption');
+  assert.equal(receiver.get('download-delivery-package').disabled, false);
+  assert.match(receiver.get('treadle-delivery-verification').textContent, /原稿核对通过/u);
+});
+
+test('false treadle delivery metadata never replaces the loaded draft or its verified context', async () => {
+  const sender = createUI();
+  await sender.open('pankratz.wif', openSampleWif);
+  sender.get('treadle-limit').value = '4'; sender.get('treadle-press-limit').value = '2';
+  await sender.dispatch('treadle-press-limit', 'change'); await sender.click('reduce-treadles');
+  const archive = await downloadAfterAsyncAction(sender, 'download-treadle-package', true, false);
+  const bundle = await handoffPackage.readHandoffPackage(archive);
+  const forged = await handoffPackage.createHandoffPackage({...bundle,
+    treadlePlan: {...bundle.treadlePlan, actualTreadles: 3}});
+  const ui = createUI();
+  await ui.open('valid.zip', archive);
+  await waitForUI(ui, () => !ui.get('treadle-delivery').hidden);
+  await ui.open('invalid.zip', forged);
+  await waitForUI(ui, () => /保持不变/u.test(ui.get('task-status').textContent));
+  assert.equal(ui.get('source-name').textContent, 'valid.zip');
+  assert.match(ui.get('treadle-delivery-summary').textContent, /已恢复 4 踏配置/u);
+  assert.equal(await ui.download('download-current'), bundle.currentWif);
+  assert.equal(ui.get('replace-panel').hidden, true);
 });

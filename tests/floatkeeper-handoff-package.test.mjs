@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createHandoffPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createHandoffPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
 
 const currentWif = '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n';
 const sheetHtml = '<!doctype html>\n<html lang="zh-CN"><meta charset="utf-8"><title>逐梭单</title>\n<p>✓ — 🧵 e\u0301</p></html>\n';
@@ -154,6 +154,33 @@ test('only serializes approved metadata and preserves payload notes solely in th
   assert.deepEqual(files.get('current.wif').data, Buffer.from(source));
   assert.doesNotMatch(files.get('manifest.json').data.toString('utf8'), /PRIVATE_|PAYLOAD_|filename|author|notes/iu);
   assert.equal(readManifest(files).files['current.wif'].sha256, sha256(Buffer.from(source)));
+});
+
+test('adds only a detached fixed-threading treadle plan and rejects invalid constraints or WIF hashes', async () => {
+  const plan = {kind: 'fixed-threading-treadle-plan', version: 1, sourceWifSha256: '1'.repeat(64),
+    generatedWifSha256: sha256(Buffer.from(currentWif)), maxTreadles: 4, maxPressed: 2, actualTreadles: 3};
+  const expected = {...plan};
+  const pending = createHandoffPackage({...options, treadlePlan: plan});
+  plan.actualTreadles = 4;
+  const archive = await pending;
+  assert.deepEqual(readManifest(parseArchive(archive)).treadlePlan, expected);
+  assert.deepEqual(readManifest(parseArchive(await createHandoffPackage(options))),
+    readManifest(parseArchive(await createHandoffPackage({...options, treadlePlan: undefined}))));
+  assert.deepEqual(readTreadlePlan({...expected, maxTreadles: 64, actualTreadles: 64}, expected.generatedWifSha256),
+    {...expected, maxTreadles: 64, actualTreadles: 64});
+
+  for (const invalid of [
+    {...expected, extra: true}, {...expected, maxTreadles: 0}, {...expected, maxTreadles: 65},
+    {...expected, maxTreadles: 1.5}, {...expected, maxPressed: 0}, {...expected, actualTreadles: 0},
+    {...expected, actualTreadles: 5}, {...expected, sourceWifSha256: 'A'.repeat(64)},
+    {...expected, generatedWifSha256: '0'.repeat(64)},
+    Object.fromEntries(Object.entries(expected).filter(([key]) => key !== 'maxPressed'))
+  ]) {
+    assert.throws(() => readTreadlePlan(invalid, sha256(Buffer.from(currentWif))));
+    await assert.rejects(createHandoffPackage({...options, treadlePlan: invalid}));
+  }
+  await assert.rejects(createHandoffPackage({...options, treadlePlan: {...expected, generatedWifSha256: '0'.repeat(64)}}),
+    /current\.wif SHA-256/u);
 });
 
 test('rejects missing or non-string payloads and non-boolean shed declarations', async () => {

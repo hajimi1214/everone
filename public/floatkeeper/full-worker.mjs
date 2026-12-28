@@ -21,6 +21,7 @@ import {solveTreadleReduction} from './treadle-reduction.mjs';
 import {exportTreadleReductionWif} from './shaft-reduction-export.mjs';
 import {inspectCandidateReview} from './candidate-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
+import {createTreadlePlanRecord, inspectTreadlePlan, verifyTreadlePlanSource} from './treadle-record.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -35,6 +36,15 @@ function assertProtectedUnchanged(before, after, regions) {
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (['create-treadle-record', 'verify-treadle-source'].includes(data.type)) {
+      const workerSelf = self;
+      Promise.resolve().then(async () => data.type === 'create-treadle-record'
+        ? {record: await createTreadlePlanRecord(data)}
+        : {verification: await verifyTreadlePlanSource(data)})
+        .then(result => workerSelf.postMessage({id: data.id, ...result}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
     if (data.type === 'candidate-review') {
       const workerSelf = self;
       Promise.resolve().then(() => inspectCandidateReview(data))
@@ -158,6 +168,13 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     if (data.type === 'load' || data.type === 'analyze') {
+      if (data.type === 'load' && Object.hasOwn(data, 'treadlePlan')) {
+        const workerSelf = self;
+        Promise.resolve().then(() => inspectTreadlePlan({currentWif: data.source, record: data.treadlePlan}))
+          .then(treadleDelivery => workerSelf.postMessage({id: data.id, model, analysis, colors, treadleDelivery}))
+          .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+        return;
+      }
       self.postMessage({id: data.id, model, analysis, colors});
       return;
     }

@@ -47,6 +47,59 @@ function readFloatLimit(limit) {
   return limit;
 }
 
+const treadlePlanKeys = [
+  'kind', 'version', 'sourceWifSha256', 'generatedWifSha256', 'maxTreadles', 'maxPressed', 'actualTreadles'
+];
+
+function copyTreadlePlan(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
+    throw new TypeError('treadlePlan 须为纯数据对象。');
+  }
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== treadlePlanKeys.length || keys.some(key => !treadlePlanKeys.includes(key))) {
+    throw new TypeError('treadlePlan 须恰好包含固定踏板方案的七个字段。');
+  }
+  const plan = {};
+  for (const key of treadlePlanKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError('treadlePlan 须为稠密数据对象，不能含缺项或访问器。');
+    }
+    plan[key] = descriptor.value;
+  }
+  if (plan.kind !== 'fixed-threading-treadle-plan' || plan.version !== 1) {
+    throw new TypeError('treadlePlan kind 或 version 无效。');
+  }
+  for (const key of ['sourceWifSha256', 'generatedWifSha256']) {
+    if (typeof plan[key] !== 'string' || !/^[0-9a-f]{64}$/u.test(plan[key])) {
+      throw new TypeError('treadlePlan.' + key + ' 须为小写 64 位 SHA-256。');
+    }
+  }
+  if (!Number.isSafeInteger(plan.maxTreadles) || plan.maxTreadles < 1 || plan.maxTreadles > 64) {
+    throw new RangeError('treadlePlan.maxTreadles 须为 1 至 64 的安全整数。');
+  }
+  if (plan.maxPressed !== 1 && plan.maxPressed !== 2) {
+    throw new RangeError('treadlePlan.maxPressed 须为 1 或 2。');
+  }
+  if (!Number.isSafeInteger(plan.actualTreadles) || plan.actualTreadles < 1
+    || plan.actualTreadles > plan.maxTreadles) {
+    throw new RangeError('treadlePlan.actualTreadles 须为不超过 maxTreadles 的安全正整数。');
+  }
+  return plan;
+}
+
+export function readTreadlePlan(value, generatedWifSha256) {
+  if (typeof generatedWifSha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(generatedWifSha256)) {
+    throw new TypeError('生成 WIF SHA-256 须为小写 64 位值。');
+  }
+  const plan = copyTreadlePlan(value);
+  if (plan.generatedWifSha256 !== generatedWifSha256) {
+    throw new TypeError('treadlePlan.generatedWifSha256 与 current.wif SHA-256 不符。');
+  }
+  return plan;
+}
+
 function checkHandoffSize(size) {
   if (!Number.isSafeInteger(size) || size < 0 || size > MAX_HANDOFF_BYTES) {
     throw new RangeError('交接包大小须为不超过 32 MiB 的非负整数字节数。');
@@ -194,13 +247,14 @@ function zipStored(payloads) {
   return output;
 }
 
-export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = null, risingShed, floatLimit}) {
+export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = null, risingShed, floatLimit, treadlePlan}) {
   if (typeof currentWif !== 'string' || typeof sheetHtml !== 'string') {
     throw new TypeError('currentWif 与 sheetHtml 必须是字符串。');
   }
   if (typeof risingShed !== 'boolean') throw new TypeError('risingShed 必须是布尔值。');
   const order = readShaftOrder(shaftOrder);
   if (floatLimit !== undefined) readFloatLimit(floatLimit);
+  const treadlePlanSnapshot = treadlePlan === undefined ? undefined : copyTreadlePlan(treadlePlan);
   const wifBytes = encoder.encode(currentWif);
   const sheetBytes = encoder.encode(sheetHtml);
   const [wifHash, sheetHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes)]);
@@ -215,6 +269,7 @@ export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = 
     }
   };
   if (floatLimit !== undefined) manifest.floatLimit = floatLimit;
+  if (treadlePlanSnapshot !== undefined) manifest.treadlePlan = readTreadlePlan(treadlePlanSnapshot, wifHash);
   return zipStored([
     ['current.wif', wifBytes],
     ['pick-sheet.html', sheetBytes],
@@ -249,6 +304,10 @@ export async function readHandoffPackage(input) {
       throw new TypeError('manifest 中 ' + name + ' 的 SHA-256 校验失败。');
     }
   }));
-  return {currentWif: decoder.decode(entries.get('current.wif')), sheetHtml: decoder.decode(entries.get('pick-sheet.html')),
+  const treadlePlan = Object.hasOwn(manifest, 'treadlePlan')
+    ? readTreadlePlan(manifest.treadlePlan, files['current.wif'].sha256) : undefined;
+  const result = {currentWif: decoder.decode(entries.get('current.wif')), sheetHtml: decoder.decode(entries.get('pick-sheet.html')),
     shaftOrder, risingShed: manifest.risingShed, floatLimit, manifest};
+  if (treadlePlan !== undefined) result.treadlePlan = treadlePlan;
+  return result;
 }

@@ -17,7 +17,7 @@ const MAX_BYTES = 512 * 1024;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
-  colors: null, colorMode: 'source', sheetSource: '',
+  colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null,
   review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
@@ -28,6 +28,7 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
 let requestId = 0;
 let drawFrame = null;
 let handoffOperation = null;
+let treadleSourceOperation = null;
 const sequenceTradeoff = {evidence: null, index: 0};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
@@ -48,6 +49,10 @@ function stopWorker() {
 }
 
 function begin(message) {
+  if (treadleSourceOperation === state.operation && state.treadleDelivery) {
+    state.treadleDelivery.notice = '上次原稿核对已被新任务取代；当前稿未改。';
+    state.treadleDelivery.error = false;
+  }
   if (handoffOperation === state.operation) byId('handoff-status').textContent = '回导核对已被新任务取代。'
     + (state.handoff ? ' 下方仍是上次成功核对。' : '');
   state.operation += 1;
@@ -114,7 +119,8 @@ function sourceSize(source) {
 
 async function loadSource(source, settings, operation) {
   sourceSize(source);
-  const result = validResponse(await request({type: 'load', source, limit: settings.limit}, operation));
+  const result = validResponse(await request({type: 'load', source, limit: settings.limit,
+    ...(settings.treadlePlan ? {treadlePlan: settings.treadlePlan} : {})}, operation));
   if (settings.end !== null && settings.end >= result.model.rows) throw new RangeError('工程中的梭范围超出本份 WIF。');
   return result;
 }
@@ -129,6 +135,8 @@ function commit(result, source, name, settings) {
   resetReductionChoice();
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source;
+  state.treadleDelivery = settings.treadlePlan ? {source, snapshot: result.treadleDelivery,
+    record: result.treadleDelivery.record, verification: null, notice: '', error: false} : null;
   state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   state.motifs = null;
@@ -188,6 +196,7 @@ async function openFile(file) {
           if (operation !== state.operation) return;
           settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
             shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
+            treadlePlan: bundle.treadlePlan,
             defaultPackageLimit: bundle.floatLimit === undefined};
         }
       }
@@ -205,6 +214,9 @@ async function openFile(file) {
     if (settings.importedPackage && (result.model.risingShed !== settings.risingShed
       || settings.shaftOrder && settings.shaftOrder.length !== result.model.shafts)) {
       throw new RangeError('交接包声明的综位数量或升沉综方向与 WIF 不一致；未载入。');
+    }
+    if (settings.treadlePlan && !result.treadleDelivery?.record) {
+      throw new Error('踏板配置交付记录未通过完整 WIF 复核；未载入。');
     }
     if (hasUnexportedWork()) {
       state.pending = {result, source: settings.source, name: file.name, settings};
@@ -236,6 +248,9 @@ async function openSample() {
 }
 
 function packageImportNote(settings) {
+  if (settings.treadlePlan) return '这是踏板配置交付包：已校验生成 WIF 的字节、实际踏板数与每梭同时踩踏上限。'
+    + '已恢复配置记录与浮长上限，未执行包内 HTML。配置前原稿不在包内，尚未核对原稿等价；可在下方另选原稿核对。'
+    + '本次以包内 WIF 为新起点，不恢复原工程历史。';
   if (settings.candidatePackage) return '候选审阅包已通过字节校验和完整组织复算；已恢复浮长上限、可改范围和保护设置，候选仍未采用。'
     + '不恢复发送者的最初原稿、撤销历史或求解证书。保存工程不含此未采用候选；继续交接请另存候选审阅 ZIP。';
   if (settings.projectPackage) return '完整工程包已通过字节校验；恢复原稿、当前稿、保护设置'
@@ -539,6 +554,7 @@ function controls() {
   renderSequenceTradeoff();
   renderShaftReduction();
   renderTreadleReduction();
+  renderTreadleDelivery();
   byId('sequence-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示踏法域：各单踏板与本稿已用踏板组合。按原系综同步重建提综，不单独搜索任意提综，也不删掉任一表示。'
     : state.model?.mode === 'tieup'
@@ -1839,15 +1855,19 @@ function downloadTreadleReduction() {
   say('已下载独立踏板配置 WIF；当前稿与工程未替换。请在目标软件核对踏板编号、同时踩踏动作与实际设备后再决定使用。');
 }
 
-async function downloadTreadlePickSheet(packaged = false) {
-  const result = state.treadleReduction;
+async function downloadTreadlePickSheet(packaged = false, fromDelivery = false) {
+  const delivery = fromDelivery ? state.treadleDelivery : null;
+  if (fromDelivery && (!delivery || delivery.source !== state.source)) return;
+  const result = delivery ? {...delivery.snapshot, ...delivery.record, status: 'feasible',
+    source: delivery.source, shaftCount: delivery.snapshot.shafts} : state.treadleReduction;
   if (!result || result.status !== 'feasible' || state.busy || state.pending) return;
   const operation = begin('正在生成与这份踏板 WIF 配套的织机旁打印单；当前稿不变…');
   try {
     const {sheet} = await request({type: 'treadle-sheet', source: result.source,
       configuration: {maxTreadles: result.maxTreadles, maxPressed: result.maxPressed}, limit: state.limit}, operation);
     if (operation !== state.operation) return;
-    if (state.treadleReduction !== result || typeof sheet?.html !== 'string'
+    if ((delivery ? state.treadleDelivery !== delivery || delivery.source !== state.source
+      : state.treadleReduction !== result) || typeof sheet?.html !== 'string'
       || sheet.columns !== result.columns || sheet.rows !== result.rows || sheet.shafts !== result.shaftCount
       || sheet.treadles !== result.actualTreadles || sheet.maxTreadles !== result.maxTreadles
       || sheet.maxPressed !== result.maxPressed || sheet.risingShed !== result.risingShed
@@ -1857,16 +1877,94 @@ async function downloadTreadlePickSheet(packaged = false) {
       throw new Error('打印阅读单与踏板方案未能逐项对齐；未下载。');
     }
     if (packaged) {
+      const record = delivery ? delivery.record : (await request({type: 'create-treadle-record',
+        sourceWif: state.source, generatedWif: result.source, maxTreadles: result.maxTreadles,
+        maxPressed: result.maxPressed}, operation)).record;
+      if (operation !== state.operation) return;
+      if (!record) throw new Error('未能生成与这份 WIF 对齐的踏板配置记录；未下载。');
       const archive = await createHandoffPackage({currentWif: result.source, sheetHtml: sheet.html,
-        shaftOrder: null, risingShed: sheet.risingShed, floatLimit: state.limit});
+        shaftOrder: null, risingShed: sheet.risingShed, floatLimit: state.limit, treadlePlan: record});
       if (operation !== state.operation) return;
       download(archive, 'application/zip', '-treadle-handoff.zip');
     } else {
       download(sheet.html, 'text/html;charset=utf-8', '-treadle-pick-sheet.html');
     }
-    say(packaged ? '已打包同一份踏板 WIF、织机旁阅读单与 SHA-256 清单；当前稿、工程及撤销历史未改。校验只核对文件字节，不验证硬件。'
+    say(packaged ? '已打包同一份踏板 WIF、织机旁阅读单与 SHA-256 清单；附带配置上限及原稿／生成稿 SHA-256，可重新打开配置交付。当前稿、工程及撤销历史未改；不验证硬件。'
       : '已下载与当前踏板配置同稿的逐梭阅读单；当前稿、工程及撤销历史未改。单页说明不验证实际踏板硬件。');
   } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+let renderedTreadleDelivery = null;
+function renderTreadleDelivery() {
+  const delivery = state.treadleDelivery;
+  byId('treadle-delivery').hidden = !delivery;
+  if (!delivery) { renderedTreadleDelivery = null; return; }
+  const current = delivery.source === state.source;
+  const idle = current && !state.busy && !state.pending;
+  for (const id of ['verify-treadle-source-file', 'download-delivery-sheet', 'download-delivery-package']) {
+    byId(id).disabled = !idle;
+  }
+  byId('verify-treadle-source-label').setAttribute('aria-disabled', String(!idle));
+  byId('treadle-delivery-tables').hidden = !current;
+  const record = delivery.record;
+  byId('treadle-delivery-summary').textContent = current
+    ? '已恢复 ' + record.actualTreadles + ' 踏配置 · 声明上限 ' + record.maxTreadles + ' 踏 · 每梭最多同时踩 '
+      + record.maxPressed + ' 踏。完整 WIF 已重解析，每梭动作与这些上限一致；没有重新求解或声称踏板数最少。'
+    : '当前 WIF 已改变，这份交付记录不再描述当前稿；已停用原稿核对和配置交付下载。撤销回到完全相同的 WIF，或重新打开原 ZIP 后才能使用。';
+  const verification = delivery.verification;
+  byId('treadle-delivery-verification').textContent = !current ? '记录仅保留作参考，不能据此核对改稿。'
+    : delivery.notice || (verification ? '原稿核对通过：两份文件 SHA-256 均与记录相符；'
+      + verification.crossings + ' 个交点、完整穿综、综号、升沉方向及每梭实际受动综片全部相同。'
+      : '配置前原稿尚未核对：ZIP 只含原稿指纹，不含原稿本身。字节校验与动作上限复核不能单独证明改编前后等价。');
+  byId('treadle-delivery-verification').dataset.tone = current && delivery.error ? 'error' : 'normal';
+  if (renderedTreadleDelivery === delivery) return;
+  renderedTreadleDelivery = delivery;
+  byId('treadle-source-hash').textContent = record.sourceWifSha256;
+  byId('treadle-generated-hash').textContent = record.generatedWifSha256;
+  const snapshot = delivery.snapshot;
+  function tableRows(id, entries) {
+    byId(id).replaceChildren(...entries.map(values => {
+      const row = document.createElement('tr');
+      for (const value of values) {
+        const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+      }
+      return row;
+    }));
+  }
+  tableRows('delivery-tieup-rows', snapshot.tieup.map((pick, index) => [index + 1, pick.join(', ') || '空系综']));
+  tableRows('delivery-pick-rows', snapshot.treadling.map((pick, index) => [index + 1,
+    pick.join(' + ') || '不踩', snapshot.picks[index].join(', ') || '无受动综片']));
+}
+
+async function verifyTreadleSourceFile(file) {
+  const delivery = state.treadleDelivery;
+  if (!file || state.busy || state.pending || !delivery || delivery.source !== state.source) return;
+  delivery.verification = null; delivery.error = false; delivery.notice = '正在核对配置前原稿；不会替换当前稿…';
+  const operation = begin('正在本机核对配置前原稿的指纹、穿综、逐梭受动综片和完整交点…');
+  treadleSourceOperation = operation;
+  try {
+    if (file.size > MAX_BYTES) throw new RangeError('配置前原稿超过 512 KiB。');
+    const bytes = await file.arrayBuffer();
+    if (operation !== state.operation) return;
+    if (bytes.byteLength > MAX_BYTES) throw new RangeError('配置前原稿超过 512 KiB。');
+    const sourceWif = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    const {verification} = await request({type: 'verify-treadle-source', sourceWif,
+      currentWif: delivery.source, record: delivery.record}, operation);
+    if (operation !== state.operation) return;
+    if (state.treadleDelivery !== delivery || state.source !== delivery.source || !verification?.verified) {
+      throw new Error('当前稿或配置记录已改变，本次原稿核对无效。');
+    }
+    delivery.verification = verification; delivery.notice = '';
+    say('配置前原稿与生成稿的文件指纹和完整组织核对通过；当前稿未改。它不验证记录作者身份、真实织机或实织。');
+  } catch (error) {
+    if (operation === state.operation) {
+      delivery.error = true; delivery.notice = '未通过原稿核对：' + error.message + ' 当前稿未改。';
+    }
+    if (treadleSourceOperation === operation) treadleSourceOperation = null;
+    finish(operation, error); return;
+  }
+  if (treadleSourceOperation === operation) treadleSourceOperation = null;
   finish(operation);
 }
 
@@ -2712,6 +2810,10 @@ for (const [id, view] of [['nav-workbench', 'inspect'], ['nav-handoff', 'deliver
   });
 }
 byId('cancel-task').addEventListener('click', () => {
+  if (treadleSourceOperation === state.operation && state.treadleDelivery) {
+    state.treadleDelivery.notice = '已取消原稿核对；当前稿未改。';
+    state.treadleDelivery.error = false; treadleSourceOperation = null;
+  }
   if (handoffOperation === state.operation) byId('handoff-status').textContent = '已取消回导核对；当前稿未变。'
     + (state.handoff ? ' 下方仍是上次成功核对。' : '');
   state.operation += 1; stopWorker(); state.busy = false; say('已取消；当前载入稿和已有原稿保持不变。'); controls();
@@ -2734,6 +2836,11 @@ byId('reduce-treadles').addEventListener('click', () => { void reduceTreadles();
 byId('download-treadle-wif').addEventListener('click', downloadTreadleReduction);
 byId('download-treadle-sheet').addEventListener('click', () => { void downloadTreadlePickSheet(); });
 byId('download-treadle-package').addEventListener('click', () => { void downloadTreadlePickSheet(true); });
+byId('download-delivery-sheet').addEventListener('click', () => { void downloadTreadlePickSheet(false, true); });
+byId('download-delivery-package').addEventListener('click', () => { void downloadTreadlePickSheet(true, true); });
+byId('verify-treadle-source-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void verifyTreadleSourceFile(file);
+});
 for (const id of ['treadle-limit', 'treadle-press-limit']) byId(id).addEventListener('change', () => {
   if (state.busy || state.pending) return;
   state.treadleReduction = null;
