@@ -6,6 +6,7 @@
   <meta name="description" content="在本机检查完整 WIF 组织稿、定位超长浮线，保留穿综并预览踏法或原生提综修补。" />
   <title>补纬 · 全稿 WIF 工作台 | EVERDAY Lab</title>
   <link rel="stylesheet" href="./full-ui.css" />
+  <script type="module" src="./update-notice.mjs"></script>
   <script type="module" src="./full-ui.mjs"></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
       <div class="file-actions"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON 或交接 ZIP" /><button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button></div>
       <details class="source-link"><summary>支持哪些文件？没有 WIF 从哪里开始？</summary><p>WIF 打开完整原稿；工程 JSON 恢复原稿、当前稿、保护和设置；本工具交接 ZIP（≤ 32 MiB）只重开 WIF、综位声明与浮长上限，不恢复工程历史，不执行包内 HTML。</p><p>没有稿件？可从 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a> 自行取得来源 WIF，再选择本机文件。本页不捆绑、不自动获取样例；蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>
     </section>
+    <aside id="update-notice" class="update-notice" role="status" aria-live="polite" hidden></aside>
     <nav id="workspace-nav" class="workspace-nav" aria-label="工作步骤" hidden>
       <div class="workspace-steps" role="group" aria-label="选择当前任务"><button id="workspace-inspect" type="button" aria-pressed="true"><span>01</span>定位浮线</button><button id="workspace-protect" type="button" aria-pressed="false"><span>02</span>保护图样</button><button id="workspace-repair" type="button" aria-pressed="false"><span>03</span>全稿修补</button><button id="workspace-compare" type="button" aria-pressed="false" disabled><span>04</span>对照候选</button><button id="workspace-deliver" type="button" aria-pressed="false"><span>05</span>保存交付</button></div>
       <div class="workspace-session"><p id="workspace-state" role="status">文件仅在本机处理，不自动保存。</p><div><button id="workspace-undo" class="button ghost" type="button" disabled>撤销采用</button><button id="workspace-save" class="button secondary" type="button" disabled>保存工程</button></div></div>

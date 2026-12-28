@@ -1,4 +1,4 @@
-const VERSION = '052f7b0b53b2';
+const VERSION = '005afe22a698';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -43,6 +43,7 @@ const ASSETS = [
   './floatkeeper/full-ui.css',
   './floatkeeper/full-ui.mjs',
   './floatkeeper/workspace.mjs',
+  './floatkeeper/update-notice.mjs',
   './floatkeeper/full-worker.mjs',
   './floatkeeper/full-review.mjs',
   './floatkeeper/target-repair.mjs',
