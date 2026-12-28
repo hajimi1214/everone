@@ -1,5 +1,7 @@
 # Creation journal
 
+2026-12-28：在新五步工作区中用本机真实 `bronson-original.wif` 再跑一次主路径：载入后进入“全稿修补”，有限踏法候选实际计算出 `780→552` 段、罚分 `1,560→1,104`、改 `152` 格；页面自动切到“对照候选”，同坐标当前／候选格纹、变化明细和“候选未采用”状态均可见，当前稿未被自动替换。发现新增 `workspace.mjs` 未列入 GitHub Pages 离线壳，已补入 `public/sw.js` 并将指纹更新为 `566ff07c25f6`；离线壳测试 `21/21` 通过。
+
 2026-12-28：停止把补纬工作台做成长页：加入五步任务视图“定位浮线／保护图样／全稿修补／对照候选／保存交付”，载入后才显示，候选消失自动回到定位；保存工程与撤销采用固定在步骤栏，支持键盘左右/Home/End，不改变稿件状态。实际本机页面从约4,959px降为约3,506px空稿、修补视图约1,802px；390px布局与控制台错误仍需在真实稿上复核。定向 UI 与工作区测试 50/50 通过。
 
 2026-12-28：需求检索找到一个比合成样例更强、但不能直接作为输入的真实案例：Martin 在 [Dodgy drafting](https://gangewifre.blogspot.com/2011/01/dodgy-drafting.html) 记录上机后发现 “Disaster, unexpected floats appeared.”，判断 22综 pointed threading 不适合双层平纹，准备改回 straight 24 并重新穿综。前文 [Bi Colour Warp on a Pointed Threading](https://gangewifre.blogspot.com/2010/08/bi-colour-warp-on-a-pointed-threading.html) 说明其 pixeLoom→WIF→上机流程；公开页没有可核验 WIF 下载或再利用许可，故未下载、未分析，也不把“改穿综”冒充 Floatkeeper 可解决的数字任务。它支持“非预期浮线是实际工作问题”，不支持市场规模、文件授权或竞品空白。
