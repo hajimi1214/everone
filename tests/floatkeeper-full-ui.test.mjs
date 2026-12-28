@@ -1340,7 +1340,7 @@ test('selected CAD return picks are adopted without replacing unselected rows or
   assert.equal(ui.get('undo-adoption').disabled, false);
 });
 
-test('selective Pankratz return persists the merged WIF and one-step undo across project reopen', async () => {
+test('selective Pankratz return preserves unsaved settings, then persists and undoes across project reopen', async () => {
   const original = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
   const model = parseWholeWif(original);
   const changedPicks = model.treadling.map(pick => [...pick]);
@@ -1348,12 +1348,23 @@ test('selective Pankratz return persists the merged WIF and one-step undo across
   const returned = replaceTreadling(original, changedPicks);
   const ui = createUI();
   await ui.open('pankratz-herringbone.wif', original);
+  ui.get('float-limit').value = 4;
+  await ui.dispatch('float-limit', 'input');
   await ui.open('pankratz-cad-return.wif', returned, 'handoff-file');
   const checkbox = ui.get('handoff-rows').children[0].children[0].children[0];
   checkbox.checked = true;
   checkbox.dispatch('change');
   await ui.click('adopt-handoff-picks');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.match(ui.get('replace-details').textContent, /尚未导出|未导出/u);
+  const protectedProjectText = await ui.downloadUnconfirmed('replace-save');
+  const protectedProject = project.readFullProject(JSON.parse(protectedProjectText));
+  assert.equal(protectedProject.source, original);
+  assert.equal(protectedProject.limit, 4);
+  await ui.click('confirm-project-export');
+  assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(await ui.download('download-current'), returned);
+  assert.equal(ui.get('float-limit').value, '4');
   const savedText = await ui.download('download-project');
   const savedProject = project.readFullProject(JSON.parse(savedText));
   assert.equal(savedProject.source, returned);
