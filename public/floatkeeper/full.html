@@ -151,7 +151,18 @@
           <p id="repair-round-summary" role="status" aria-live="polite"></p>
           <p class="muted">预览只回放已完成的动作，不重新搜索，也不采用。随后可在下方检查逐梭变化；采用后，保存工程或导出 WIF 的都是所选这一轮。这里不是所有可能修法的最优前沿，也不以改格数判断图案好坏。本次轮次记录不写入工程，关闭或采用后不保留。</p>
         </section>
-        <section id="sequence-evidence" class="sequence-evidence" aria-labelledby="sequence-evidence-title" hidden><h3 id="sequence-evidence-title">这次搜索，走完了有限动作域</h3><dl><div><dt>最低超限罚分</dt><dd id="sequence-minimum">—</dd></div><div><dt>达到该罚分最少改格</dt><dd id="sequence-edits">—</dd></div></dl><p id="sequence-conclusion"></p><p id="sequence-scope" class="muted"></p><p id="sequence-domain" class="muted"></p><p class="muted">JSON 是结果与域记录，不嵌 WIF 或可独立复核的求解证明；其 SHA-256 用于核对输入／候选身份。要复算最优值，须另持相同原 WIF、范围和保护设置重新运行。</p><button id="download-sequence-report" class="button ghost" type="button" disabled>下载求解记录 JSON</button></section>
+        <section id="sequence-evidence" class="sequence-evidence" aria-labelledby="sequence-evidence-title" hidden><h3 id="sequence-evidence-title">这次搜索，走完了有限动作域</h3><dl><div><dt>最低超限罚分</dt><dd id="sequence-minimum">—</dd></div><div><dt>达到该罚分最少改格</dt><dd id="sequence-edits">—</dd></div></dl><p id="sequence-conclusion"></p><p id="sequence-scope" class="muted"></p><p id="sequence-domain" class="muted"></p>
+          <section id="sequence-tradeoff" class="sequence-tradeoff" aria-labelledby="sequence-tradeoff-title" hidden>
+            <p class="eyebrow">EXACT COST / WITHIN THIS DOMAIN</p><h4 id="sequence-tradeoff-title">少改一点，最低罚分差多少？</h4>
+            <p id="sequence-tradeoff-summary" class="muted"></p>
+            <canvas id="sequence-tradeoff-chart" width="640" height="180" aria-hidden="true"></canvas>
+            <label for="sequence-tradeoff-choice">查看改格预算断点 <output id="sequence-tradeoff-position" for="sequence-tradeoff-choice"></output></label>
+            <input id="sequence-tradeoff-choice" type="range" min="0" max="0" value="0" step="1" aria-describedby="sequence-tradeoff-readout" disabled />
+            <p id="sequence-tradeoff-readout" role="status" aria-live="polite"></p>
+            <div class="sequence-tradeoff-actions"><button id="sequence-tradeoff-previous" class="button ghost" type="button" disabled>← 少改一点</button><button id="sequence-tradeoff-next" class="button ghost" type="button" disabled>多改一点 →</button><button id="sequence-tradeoff-use" class="button secondary" type="button" disabled>用此上限，返回修补</button></div>
+            <p class="muted">这不是抽样或贪心轮次：每个断点都是同一输入、动作域、范围与保护下的精确最低罚分。查看断点不替换上方候选；返回修补会清除本次未采用候选，填入所选上限，仍须明确重算、预览与采用。只比较改格数和罚分，不判断图案好坏。</p>
+          </section>
+          <p class="muted">JSON 是结果与域记录，不嵌 WIF 或可独立复核的求解证明；其 SHA-256 用于核对输入／候选身份。要复算最优值，须另持相同原 WIF、范围和保护设置重新运行。</p><button id="download-sequence-report" class="button ghost" type="button" disabled>下载求解记录 JSON</button></section>
         <div class="change-table"><table><thead><tr><th scope="col">梭号 · 点选放大</th><th scope="col" id="current-action-heading">当前踏板</th><th scope="col" id="candidate-action-heading">候选踏板</th><th scope="col">该步改格</th></tr></thead><tbody id="candidate-changes"></tbody></table></div>
         <section id="candidate-float-ledger" class="float-ledger" aria-labelledby="candidate-float-title" hidden>
           <div class="panel-heading"><div><p class="eyebrow">FLOAT CHANGES / CURRENT → CANDIDATE</p><h3 id="candidate-float-title">修了这里，也看看别处</h3></div><label>筛选变化 <select id="candidate-float-filter"><option value="all">全部变化</option><option value="worsened">罚分增加</option><option value="introduced">新出现超长</option><option value="reshaped">范围 / 分合有变</option><option value="resolved">原处不再超长</option></select></label></div>

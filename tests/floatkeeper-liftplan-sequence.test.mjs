@@ -58,18 +58,23 @@ function bruteForce(source, limit, options = {}) {
     rowDomainCounts.push(patterns.size);
     return [...patterns.values()];
   });
-  let best = [Infinity, Infinity];
+  let best = [Infinity, Infinity]; const byEdits = new Map();
   function visit(row) {
     if (row === model.rows) {
       const score = [penalty(model, cells, limit), cells.reduce((sum, value, index) => sum + Number(value !== model.cells[index]), 0)];
       if (score[1] > maxChangedCells) return;
+      byEdits.set(score[1], Math.min(byEdits.get(score[1]) ?? Infinity, score[0]));
       if (score[0] < best[0] || score[0] === best[0] && score[1] < best[1]) best = score;
       return;
     }
     for (const values of domains[row]) { cells.push(...values); visit(row + 1); cells.length -= values.length; }
   }
   visit(0);
-  return {model, best, rowDomainCounts, patternCount: new Set(domains.flat().map(values => values.join(''))).size};
+  const tradeoffs = []; let minimum = Infinity;
+  for (const [changedCells, minimumPenalty] of [...byEdits].sort((first, second) => first[0] - second[0])) {
+    if (minimumPenalty < minimum) { tradeoffs.push({changedCells, minimumPenalty}); minimum = minimumPenalty; }
+  }
+  return {model, best, tradeoffs, rowDomainCounts, patternCount: new Set(domains.flat().map(values => values.join(''))).size};
 }
 
 function compareOracle(source, limit, options = {}) {
@@ -88,6 +93,19 @@ function compareOracle(source, limit, options = {}) {
   if (options.maxChangedCells !== undefined) {
     assert.equal(actual.sequence.maxChangedCells, options.maxChangedCells);
     assert.equal(actual.sequence.budgetConstrained, true);
+    assert.deepEqual(actual.sequence.tradeoffs, expected.tradeoffs);
+    assert.equal(actual.sequence.tradeoffs[0].changedCells, 0);
+    for (let index = 1; index < actual.sequence.tradeoffs.length; index += 1) {
+      assert.ok(actual.sequence.tradeoffs[index].changedCells > actual.sequence.tradeoffs[index - 1].changedCells);
+      assert.ok(actual.sequence.tradeoffs[index].minimumPenalty < actual.sequence.tradeoffs[index - 1].minimumPenalty);
+    }
+    if (actual.sequence.boundCertified) {
+      assert.equal(actual.sequence.method, 'separated-window-bound-certificate');
+      assert.equal(actual.sequence.states, 0);
+      assert.equal(actual.sequence.labels, 0);
+      assert.equal(actual.sequence.certifiedBudgets, options.maxChangedCells + 1);
+      assert.ok(actual.sequence.boundCells <= LIFTPLAN_SEQUENCE_LIMITS.paretoLabels);
+    } else assert.equal(actual.sequence.method, 'pareto-tail-dp');
     assert.ok(actual.sequence.minimumChangedCells <= options.maxChangedCells);
     assert.equal(Number.isSafeInteger(actual.sequence.maxChangedCells), true);
     assert.ok(actual.sequence.labels <= LIFTPLAN_SEQUENCE_LIMITS.paretoLabels);
@@ -100,6 +118,8 @@ function compareOracle(source, limit, options = {}) {
     assert.equal(Object.hasOwn(actual.sequence, 'maxChangedCells'), false);
     assert.equal(Object.hasOwn(actual.sequence, 'budgetConstrained'), false);
     assert.equal(Object.hasOwn(actual.sequence, 'labels'), false);
+    assert.equal(Object.hasOwn(actual.sequence, 'tradeoffs'), false);
+    assert.equal(Object.hasOwn(actual.sequence, 'method'), false);
   }
   for (let row = 0; row < expected.model.rows; row += 1) {
     const original = expected.model.liftplan[row]; const action = actual.liftplan[row];
@@ -260,8 +280,8 @@ test('budget labels retain an initially worse low-edit prefix, and a zero-penalt
     const {actual} = compareOracle(source, 2, {maxChangedCells});
     assert.deepEqual([actual.afterPenalty, actual.sequence.minimumChangedCells],
       maxChangedCells < 3 ? [10, 0] : maxChangedCells < 6 ? [8, 3] : [6, 6]);
-    assert.equal(actual.sequence.states, 1);
-    if (maxChangedCells >= 3) assert.ok(actual.sequence.labels > 2);
+    assert.equal(actual.sequence.states, actual.sequence.boundCertified ? 0 : 1);
+    if (maxChangedCells >= 3 && !actual.sequence.boundCertified) assert.ok(actual.sequence.labels > 2);
   }
   const threshold = makeWif({shafts: 2, threading: [1, 2], picks: [[], [], [], []]});
   for (const maxChangedCells of [0, 1, 2, 3, 4, 8]) {
@@ -339,7 +359,7 @@ test('isolated low-budget modules exercise each hard resource stop without large
     (_match, relative) => 'from ' + JSON.stringify(new URL(relative, moduleUrl).href));
   const source = makeWif(); const before = parseWholeWif(source);
   for (const [field, value, expected] of [['paretoLabels', 1, /Pareto.*标签数超限/u],
-    ['traceEntries', 1, /回溯条目超限/u], ['labelVisits', 0, /Pareto.*预算/u],
+    ['traceEntries', 1, /回溯条目超限/u], ['labelVisits', 0, /标签.*预算/u],
     ['transitions', 0, /状态转移.*预算/u], ['wordVisits', 0, /位集访问.*预算/u],
     ['reconstructionVisits', 0, /穿综重建.*预算/u]]) {
     const isolated = code.replace(field + ': ' + LIFTPLAN_SEQUENCE_LIMITS[field], field + ': ' + value);
@@ -352,4 +372,32 @@ test('isolated low-budget modules exercise each hard resource stop without large
     assert.deepEqual(options, saved);
     assert.deepEqual(parseWholeWif(source), before);
   }
+});
+
+test('separated-window bounds certify every budget with original-number multi-shaft witnesses and plateaus', () => {
+  for (const risingShed of [true, false]) {
+    const source = makeWif({shafts: 2, threading: [[1, 2], 1, 2], risingShed,
+      picks: Array.from({length: 8}, () => [])});
+    const options = {maxChangedCells: 24, startPick: 3, endPick: 3, lockedPicks: [0, 7],
+      protectedRegions: [{startRow: 3, endRow: 3, startColumn: 1, endColumn: 1}]};
+    const saved = structuredClone(options);
+    const {actual} = compareOracle(source, 3, options);
+    assert.equal(actual.sequence.boundCertified, true);
+    assert.equal(actual.sequence.separation, 4);
+    assert.deepEqual(actual.sequence.tradeoffs, [{changedCells: 0, minimumPenalty: 15}, {changedCells: 2, minimumPenalty: 7}]);
+    assert.equal(actual.sequence.minimumChangedCells, 2);
+    assert.deepEqual(actual.changes, [{row: 3, before: [], after: [2], changedCells: 2}]);
+    assert.deepEqual(parseWholeWif(replaceLiftplan(source, actual.liftplan)).cells, actual.cells);
+    assert.deepEqual(solveLiftplanSequence(source, 3, options), actual);
+    assert.deepEqual(options, saved);
+  }
+});
+
+test('a certificate matching only the requested budget cannot certify a smaller-budget frontier', () => {
+  const source = makeWif({shafts: 2, threading: [1, 2, 2], picks: [[], [], [1]]});
+  const {actual} = compareOracle(source, 1, {maxChangedCells: 2, startPick: 1, endPick: 1});
+  assert.equal(actual.sequence.boundCertified, false);
+  assert.equal(actual.sequence.method, 'pareto-tail-dp');
+  assert.deepEqual(actual.sequence.tradeoffs, [{changedCells: 0, minimumPenalty: 10},
+    {changedCells: 1, minimumPenalty: 9}, {changedCells: 2, minimumPenalty: 5}]);
 });

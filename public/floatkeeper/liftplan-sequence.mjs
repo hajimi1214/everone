@@ -258,7 +258,135 @@ function insertParetoLabel(labels, candidate, counts, work) {
   counts.peak = Math.max(counts.peak, counts.frontier + nextCount);
 }
 
+function throughWindows(left, right, limit) {
+  return Math.max(0, Math.min(left, limit) - Math.max(0, limit - right) + 1);
+}
+
+function certifySeparatedSequence(model, limit, patterns, domains, maxChangedCells, work) {
+  if (!maxChangedCells) return null;
+  const width = maxChangedCells + 1; const gap = limit < model.rows ? limit + 1 : 1;
+  const ringSize = Math.min(gap + 1, model.rows + 1);
+  const boundCells = (ringSize + 2) * width; const traceEntries = model.rows * width;
+  let estimatedTransitions = model.rows * width * 2;
+  for (const domain of domains) for (const choice of domain) {
+    if (choice.edits > 0 && choice.edits < width) estimatedTransitions += (width - choice.edits) * 2;
+  }
+  const workspaceBytes = boundCells * 4 + traceEntries * 2 + model.cells.length * 4;
+  if (boundCells > LIFTPLAN_SEQUENCE_LIMITS.paretoLabels || traceEntries > LIFTPLAN_SEQUENCE_LIMITS.traceEntries
+    || workspaceBytes > LIFTPLAN_SEQUENCE_LIMITS.traceEntries * 6
+    || estimatedTransitions > LIFTPLAN_SEQUENCE_LIMITS.transitions - work.transitions) return null;
+  spend(work, 'reconstructionVisits', model.cells.length * 2, '界限连续段重建');
+  const above = new Uint16Array(model.cells.length); const below = new Uint16Array(model.cells.length);
+  let originalPenalty = 0;
+  for (let column = 0; column < model.columns; column += 1) {
+    for (let row = 0; row < model.rows; row += 1) {
+      const index = row * model.columns + column;
+      above[index] = row && model.cells[index] === model.cells[index - model.columns] ? above[index - model.columns] + 1 : 1;
+      if (above[index] > limit) originalPenalty += 1;
+    }
+    for (let row = model.rows - 1; row >= 0; row -= 1) {
+      const index = row * model.columns + column;
+      below[index] = row + 1 < model.rows && model.cells[index] === model.cells[index + model.columns]
+        ? below[index + model.columns] + 1 : 1;
+    }
+  }
+  let upper = new Int32Array(width); let upperNext = new Int32Array(width);
+  const ring = Array.from({length: ringSize}, () => new Int32Array(width)); const trace = [];
+  for (let row = 0; row < model.rows; row += 1) {
+    const domain = domains[row]; const original = patterns[domain[0].pattern];
+    originalPenalty += original.horizontal;
+    const lower = ring[(row + 1) % ringSize]; const from = ring[Math.max(0, row + 1 - gap) % ringSize];
+    spend(work, 'transitions', width * 2, '状态转移');
+    spend(work, 'labelVisits', width * 4, '预算证明标签访问');
+    upperNext.set(upper); lower.set(ring[row % ringSize]);
+    const actions = new Uint16Array(width); trace.push(actions);
+    for (let action = 1; action < domain.length; action += 1) {
+      const choice = domain[action];
+      if (choice.edits > maxChangedCells) continue;
+      const pattern = patterns[choice.pattern];
+      let optimisticGain = original.horizontal - pattern.horizontal; let exactGain = optimisticGain;
+      spend(work, 'wordVisits', original.words.length * 2, '界限位集访问');
+      for (let word = 0; word < original.words.length; word += 1) {
+        let delta = (original.words[word] ^ pattern.words[word]) >>> 0;
+        while (delta) {
+          const bit = 31 - Math.clz32((delta & -delta) >>> 0); const column = word * 32 + bit;
+          const index = row * model.columns + column; const value = model.cells[index];
+          spend(work, 'reconstructionVisits', 8, '界限交点访问');
+          const oldWindows = throughWindows(above[index] - 1, below[index] - 1, limit);
+          const left = row && model.cells[index - model.columns] !== value ? above[index - model.columns] : 0;
+          const right = row + 1 < model.rows && model.cells[index + model.columns] !== value ? below[index + model.columns] : 0;
+          optimisticGain += oldWindows; exactGain += oldWindows - throughWindows(left, right, limit);
+          delta = (delta & (delta - 1)) >>> 0;
+        }
+      }
+      const visits = width - choice.edits;
+      if (optimisticGain > 0) {
+        spend(work, 'transitions', visits, '状态转移');
+        spend(work, 'labelVisits', visits * 3, '预算证明标签访问');
+        for (let budget = choice.edits; budget < width; budget += 1) {
+          const gain = upper[budget - choice.edits] + optimisticGain;
+          if (gain > upperNext[budget]) upperNext[budget] = gain;
+        }
+      }
+      if (exactGain > 0) {
+        spend(work, 'transitions', visits, '状态转移');
+        spend(work, 'labelVisits', visits * 3, '预算证明标签访问');
+        for (let budget = choice.edits; budget < width; budget += 1) {
+          const gain = from[budget - choice.edits] + exactGain;
+          if (gain > lower[budget]) { lower[budget] = gain; actions[budget] = action; }
+        }
+      }
+    }
+    const swap = upper; upper = upperNext; upperNext = swap;
+  }
+  const lower = ring[model.rows % ringSize];
+  spend(work, 'labelVisits', width * 2, '预算证明标签核对');
+  for (let budget = 0; budget < width; budget += 1) if (upper[budget] !== lower[budget]) return null;
+  const tradeoffs = [{changedCells: 0, minimumPenalty: originalPenalty}];
+  for (let budget = 1; budget < width; budget += 1) {
+    if (upper[budget] > upper[budget - 1]) tradeoffs.push({changedCells: budget, minimumPenalty: originalPenalty - upper[budget]});
+  }
+  const best = tradeoffs.at(-1); let budget = best.changedCells;
+  spend(work, 'reconstructionVisits', model.rows, '回溯重建');
+  const path = new Uint16Array(model.rows);
+  for (let row = model.rows - 1; row >= 0;) {
+    const action = trace[row][budget];
+    if (!action) { row -= 1; continue; }
+    path[row] = action; budget -= domains[row][action].edits; row -= gap;
+  }
+  if (budget !== 0) throw new Error('预算证明回溯改格数不一致，保留当前稿。');
+  return {path, penalty: best.minimumPenalty, edits: best.changedCells, peak: 0, traceEntries, labels: 0,
+    tradeoffs, method: 'separated-window-bound-certificate', boundCertified: true, certifiedBudgets: width, boundCells, separation: gap};
+}
+
+function globalTradeoffs(frontier, counts, work) {
+  const byEdits = new Map();
+  for (const state of frontier) for (const label of state.labels) {
+    spend(work, 'labelVisits', 1, 'Pareto 全局标签归并');
+    const previous = byEdits.get(label.edits);
+    if (previous === undefined && counts.frontier + byEdits.size + 1 > LIFTPLAN_SEQUENCE_LIMITS.paretoLabels) {
+      throw new RangeError('整段提综 Pareto 同时存活标签数超限，未截断搜索或改变稿件。');
+    }
+    if (previous === undefined || label.penalty < previous.minimumPenalty) {
+      byEdits.set(label.edits, {changedCells: label.edits, minimumPenalty: label.penalty});
+    }
+  }
+  counts.peak = Math.max(counts.peak, counts.frontier + byEdits.size);
+  const ordered = [...byEdits.values()].sort((first, second) => {
+    spend(work, 'labelVisits', 1, 'Pareto 全局标签排序');
+    return first.changedCells - second.changedCells;
+  });
+  const tradeoffs = []; let minimum = Infinity;
+  for (const entry of ordered) {
+    spend(work, 'labelVisits', 1, 'Pareto 全局标签归并');
+    if (entry.minimumPenalty < minimum) { tradeoffs.push(entry); minimum = entry.minimumPenalty; }
+  }
+  return tradeoffs;
+}
+
 function minimumBudgetedSequence(model, limit, patterns, domains, maxChangedCells, work) {
+  const certificate = certifySeparatedSequence(model, limit, patterns, domains, maxChangedCells, work);
+  if (certificate) return certificate;
   const depth = limit < model.rows ? limit : 0; const count = patterns.length;
   const {numeric, tail} = historyEncoding(count, depth);
   const wordCount = Math.ceil(model.columns / 32); const remainder = model.columns % 32;
@@ -326,6 +454,7 @@ function minimumBudgetedSequence(model, limit, patterns, domains, maxChangedCell
     }
     trace.push({parents, actions}); counts.trace += counts.next; counts.frontier = counts.next; frontier = next;
   }
+  const tradeoffs = globalTradeoffs(frontier, counts, work);
   let best = null;
   for (const state of frontier) for (const label of state.labels) {
     if (best === null || label.penalty < best.penalty || label.penalty === best.penalty && label.edits < best.edits) best = label;
@@ -339,7 +468,8 @@ function minimumBudgetedSequence(model, limit, patterns, domains, maxChangedCell
     path[row] = trace[row].actions[selected]; selected = trace[row].parents[selected];
   }
   if (selected !== 0) throw new Error('整段提综回溯起点无效，保留当前稿。');
-  return {path, penalty: best.penalty, edits: best.edits, peak, traceEntries: counts.trace, labels: counts.peak};
+  return {path, penalty: best.penalty, edits: best.edits, peak, traceEntries: counts.trace, labels: counts.peak,
+    tradeoffs, method: 'pareto-tail-dp', boundCertified: false};
 }
 
 function reconstruct(model, settings, patterns, domains, solution, threadingLinks, work) {
@@ -396,6 +526,10 @@ export function solveLiftplanSequence(source, limit, options = {}) {
   const expectedEdits = budgetConstrained ? solution.edits : solution.cost % solution.factor;
   if (afterPenalty !== expectedPenalty || changedCells !== expectedEdits
     || budgetConstrained && changedCells > settings.maxChangedCells) throw new Error('整段提综得分与全稿重扫不一致，保留当前稿。');
+  if (budgetConstrained && (solution.tradeoffs[0]?.changedCells !== 0
+    || solution.tradeoffs[0].minimumPenalty !== penaltyOf(before)
+    || solution.tradeoffs.at(-1).changedCells !== changedCells
+    || solution.tradeoffs.at(-1).minimumPenalty !== afterPenalty)) throw new Error('预算前沿与完整稿重扫不一致，保留当前稿。');
   return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, liftplan, changes,
     beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, mode: 'liftplan',
       domain: 'per-pick-single-shaft-toggle', maxTogglesPerPick: 1, patternCount: patterns.length,
@@ -403,5 +537,8 @@ export function solveLiftplanSequence(source, limit, options = {}) {
       startPick: settings.start, endPick: settings.end, minimumPenalty: afterPenalty, minimumChangedCells: changedCells,
       rowDomainCounts: domains.map(domain => domain.length),
       ...(budgetConstrained ? {maxChangedCells: settings.maxChangedCells, budgetConstrained: true,
-        labels: solution.labels, labelVisits: work.labelVisits, reconstructionVisits: work.reconstructionVisits} : {})}};
+        labels: solution.labels, labelVisits: work.labelVisits, reconstructionVisits: work.reconstructionVisits,
+        tradeoffs: solution.tradeoffs, method: solution.method, boundCertified: solution.boundCertified,
+        ...(solution.boundCertified ? {certifiedBudgets: solution.certifiedBudgets, boundCells: solution.boundCells,
+          separation: solution.separation} : {})} : {})}};
 }
