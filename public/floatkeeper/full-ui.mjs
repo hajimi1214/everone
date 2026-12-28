@@ -303,6 +303,35 @@ async function analyzeProfile() {
   finish(operation);
 }
 
+async function downloadProfile() {
+  if (!state.profile || !state.source || state.busy || state.pending) return;
+  const profile = state.profile; const source = state.source; const candidateSource = state.candidate?.source ?? null;
+  try {
+    const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value)).then(bytes =>
+      Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+    const [inputSha256, candidateSha256] = await Promise.all([digest(source), candidateSource ? digest(candidateSource) : null]);
+    if (state.profile !== profile || state.source !== source || (state.candidate?.source ?? null) !== candidateSource) {
+      say('阈值剖面已改变，未导出旧记录。', true); return;
+    }
+    const scan = analysis => ({columns: analysis.columns, rows: analysis.rows, periodic: analysis.periodic,
+      limits: {...analysis.limits}, longestByProfile: {...analysis.longestByProfile},
+      violations: analysis.violations.map(span => ({axis: span.axis, line: span.line, start: span.start,
+        length: span.length, value: span.value, profileKey: span.profileKey, limit: span.limit,
+        ...(span.unbounded ? {unbounded: true} : {})}))});
+    const report = {format: 'everone-floatkeeper-float-profile', version: 1,
+      semantics: 'four independent binary run-length thresholds for warp/weft face/back; read-only profile, not a repair objective',
+      scope: {columns: state.model.columns, rows: state.model.rows, currentWif: {sha256: inputSha256},
+        ...(candidateSha256 ? {candidateWif: {sha256: candidateSha256}} : {})},
+      profile: {limits: {...profile.limits}, current: scan(profile.before),
+        ...(profile.after ? {candidate: scan(profile.after)} : {})},
+      claims: ['Coordinates are zero-based line/start indices in the complete WIF drawdown.',
+        'Face labels follow Floatkeeper’s binary display convention; they are not physical front/back measurements.',
+        'The report contains no WIF text, local path, user identity, material conversion, loom instruction, or repair certificate.']};
+    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '-float-profile.json');
+    say('已导出四类阈值剖面 JSON；不含 WIF 文本或本机路径。');
+  } catch (error) { say('阈值剖面下载失败：' + error.message, true); }
+}
+
 async function downloadSequenceReport() {
   const candidate = state.candidate;
   if (!candidate?.sequence?.complete || state.busy || state.pending) return;
@@ -389,6 +418,7 @@ function controls() {
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   for (const [id] of profileFields) byId(id).disabled = !idle;
   byId('analyze-profile').disabled = !idle;
+  byId('download-profile').disabled = !idle || !state.profile;
   renderProfile();
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
@@ -2356,6 +2386,7 @@ sourceDropzone.addEventListener('drop', event => {
 });
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
+byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
