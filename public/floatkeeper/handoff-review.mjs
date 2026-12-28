@@ -211,6 +211,7 @@ export function createWifHandoffReview(source, returnedSource, limit = 3) {
   const afterColors = readWifColors(returnedSource);
   const review = {
     before: summarizeDraft(before), after: summarizeDraft(after), sameText: source === returnedSource,
+    afterCells: after.cells.slice(),
     ...compareCrossings(before, after), structure: compareStructure(before, after, beforeColors, afterColors),
     orientationHypotheses: compareOrientationHypotheses(before, after),
     floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},

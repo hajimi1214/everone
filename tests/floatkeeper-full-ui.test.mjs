@@ -99,6 +99,13 @@ class Element {
       'fillText', 'setLineDash', 'strokeRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke']
       .map(name => [name, () => {}]));
     this.context.createImageData = (width, height) => ({data: new Uint8ClampedArray(width * height * 4)});
+    this.context.drawCommands ??= [];
+    this.context.fillRect = (...rectangle) => {
+      this.context.drawCommands.push({kind: 'fill', color: this.context.fillStyle, rectangle});
+    };
+    this.context.strokeRect = (...rectangle) => {
+      this.context.drawCommands.push({kind: 'stroke', color: this.context.strokeStyle, rectangle});
+    };
     this.context.putImageData = image => {
       this.context.lastImage = new Uint8ClampedArray(image.data);
       this.ownerDocument.rasters.push(new Uint8ClampedArray(image.data));
@@ -596,6 +603,36 @@ test('returned WIF is checked without adopting it, and changing the current sour
   await reopened.open('adopted.json', await ui.download('download-project'));
   assert.equal(await reopened.download('download-current'), returned);
   assert.equal(await reopened.download('download-original'), source);
+});
+
+test('same-size CAD returns expose an exact same-coordinate two-grid preview without changing the adopted WIF', async () => {
+  const ui = createUI();
+  const source = makeWif('Read-only WIF comparison', 24);
+  const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  await ui.open('workshop.wif', source);
+  await ui.open('cad-return.wif', returned, 'handoff-file');
+  assert.equal(ui.get('handoff-visual').hidden, false);
+  assert.equal(ui.get('adopt-handoff').disabled, false);
+  assert.equal(await ui.download('download-current'), source);
+  const change = ui.get('handoff-rows').children[0];
+  assert.equal(change.lastElementChild.lastElementChild.textContent, '并排查看');
+  const count = ui.downloads.length;
+  change.lastElementChild.lastElementChild.click();
+  assert.equal(ui.get('handoff-visual').hidden, false);
+  assert.match(ui.get('handoff-visual-position').textContent, /梭 1–16，经线 1–16/u);
+  assert.match(ui.get('handoff-current-grid').getAttribute('aria-label'), /琥珀框标出第 1 梭、第 1 根经线/u);
+  assert.match(ui.get('handoff-returned-grid').getAttribute('aria-label'), /琥珀框标出第 1 梭、第 1 根经线/u);
+  const current = ui.get('handoff-current-grid').context.drawCommands.slice(-257);
+  const roundTrip = ui.get('handoff-returned-grid').context.drawCommands.slice(-257);
+  assert.equal(current.filter(command => command.kind === 'fill').length, 256);
+  assert.equal(roundTrip.filter(command => command.kind === 'fill').length, 256);
+  assert.equal(current.filter(command => command.kind === 'stroke').length, 1);
+  assert.equal(roundTrip.filter(command => command.kind === 'stroke').length, 1);
+  assert.notDeepEqual(current.filter(command => command.kind === 'fill').map(command => command.color),
+    roundTrip.filter(command => command.kind === 'fill').map(command => command.color));
+  assert.equal(ui.downloads.length, count);
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
 test('shaft-position reading sheets apply only an explicit complete order, without editing the WIF or project', async () => {

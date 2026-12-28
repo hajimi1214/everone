@@ -417,6 +417,30 @@ function renderAdaCadHandoff() {
 
 let renderedHandoff = null;
 let renderedHandoffRows = 0;
+let renderedHandoffFocus = '';
+function drawHandoffCompare(canvasId, cells, columns, rows, windowRow, windowColumn, focusRow, focusColumn) {
+  const canvas = byId(canvasId);
+  const context = canvas.getContext('2d');
+  const size = 16;
+  const cellSize = canvas.width / size;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  for (let row = 0; row < size; row += 1) {
+    for (let column = 0; column < size; column += 1) {
+      const absoluteRow = windowRow + row; const absoluteColumn = windowColumn + column;
+      if (absoluteRow >= rows || absoluteColumn >= columns) continue;
+      context.fillStyle = cells[absoluteRow * columns + absoluteColumn] ? '#28496a' : '#f1ebdc';
+      context.fillRect(column * cellSize, row * cellSize, cellSize, cellSize);
+      if (absoluteRow === focusRow && absoluteColumn === focusColumn) {
+        context.strokeStyle = '#b45f24'; context.lineWidth = 2;
+        context.strokeRect(column * cellSize + 1, row * cellSize + 1, cellSize - 2, cellSize - 2);
+      }
+    }
+  }
+  canvas.setAttribute('aria-label', '第 ' + (windowRow + 1) + '–' + Math.min(rows, windowRow + size)
+    + ' 梭、第 ' + (windowColumn + 1) + '–' + Math.min(columns, windowColumn + size)
+    + ' 根经线；琥珀框标出第 ' + (focusRow + 1) + ' 梭、第 ' + (focusColumn + 1) + ' 根经线。行从上向下为梭，列从左向右为经线。');
+}
+
 function renderHandoff() {
   if (state.handoff && state.handoff.source !== state.source) {
     state.handoff = null;
@@ -430,12 +454,15 @@ function renderHandoff() {
       byId('handoff-summary').textContent = ''; byId('handoff-orientation').textContent = '';
       byId('handoff-orientation-rows').replaceChildren();
       byId('handoff-float-rows').replaceChildren(); byId('handoff-count').textContent = '';
+      byId('handoff-visual').hidden = true;
     }
-    renderedHandoff = null; return;
+    renderedHandoff = null; renderedHandoffFocus = ''; return;
   }
   const {review, visible} = snapshot;
-  if (renderedHandoff === snapshot && renderedHandoffRows === visible) return;
+  if (renderedHandoff === snapshot && renderedHandoffRows === visible
+    && renderedHandoffFocus === (snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '')) return;
   renderedHandoff = snapshot; renderedHandoffRows = visible;
+  renderedHandoffFocus = snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '';
   const dimensions = model => model.columns + ' 经 × ' + model.rows + ' 梭';
   const verdict = !review.sameDimensions ? '尺寸不同，不裁切或对齐比较交点。'
     : review.sameCrossings ? '全部交点按原坐标相同。'
@@ -506,19 +533,35 @@ function renderHandoff() {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     }
     const action = document.createElement('td'); const button = document.createElement('button');
-    button.type = 'button'; button.className = 'button ghost'; button.textContent = '定位';
-    button.setAttribute('aria-label', '定位当前稿第 ' + (change.row + 1) + ' 梭、第 ' + (change.ranges[0].start + 1) + ' 根经线');
+    button.type = 'button'; button.className = 'button ghost'; button.textContent = '并排查看';
+    button.setAttribute('aria-label', '并排查看当前稿与回导稿：第 ' + (change.row + 1) + ' 梭、第 ' + (change.ranges[0].start + 1) + ' 根经线');
     button.addEventListener('click', () => {
       if (state.handoff !== snapshot || state.busy || state.pending) return;
+      snapshot.focus = {row: change.row, column: change.ranges[0].start};
       state.row = change.row; state.column = change.ranges[0].start; state.preview = false;
       state.selectedViolation = -1; state.traceTarget = null; state.detailWindow = null;
-      invalidateRaster(); render(); byId('detail-current').focus();
+      invalidateRaster(); render(); byId('handoff-visual-title').focus();
     });
     action.append(button); row.append(action); rows.append(row);
   }
   byId('handoff-differences').hidden = !review.changedRows.length;
+  const hasVisualCompare = review.sameDimensions && review.changedCells > 0
+    && review.afterCells?.length === review.after.columns * review.after.rows;
+  byId('handoff-visual').hidden = !hasVisualCompare;
+  if (hasVisualCompare) {
+    const focus = snapshot.focus ?? {row: review.changedRows[0].row, column: review.changedRows[0].ranges[0].start};
+    const windowRow = Math.max(0, Math.min(review.before.rows - 16, focus.row - 8));
+    const windowColumn = Math.max(0, Math.min(review.before.columns - 16, focus.column - 8));
+    byId('handoff-visual-position').textContent = '同一窗口：梭 ' + (windowRow + 1) + '–' + Math.min(review.before.rows, windowRow + 16)
+      + '，经线 ' + (windowColumn + 1) + '–' + Math.min(review.before.columns, windowColumn + 16)
+      + '；标记第 ' + (focus.row + 1) + ' 梭、第 ' + (focus.column + 1) + ' 根经线的差异。';
+    drawHandoffCompare('handoff-current-grid', state.model.cells, review.before.columns, review.before.rows,
+      windowRow, windowColumn, focus.row, focus.column);
+    drawHandoffCompare('handoff-returned-grid', review.afterCells, review.after.columns, review.after.rows,
+      windowRow, windowColumn, focus.row, focus.column);
+  }
   byId('handoff-count').textContent = '显示 ' + Math.min(visible, review.changedRows.length) + ' / '
-    + review.changedRows.length + ' 个变化梭；范围含两端。定位仅显示当前稿。';
+    + review.changedRows.length + ' 个变化梭；范围含两端。选择“并排查看”可核对同坐标的两份实格。';
   byId('handoff-more').hidden = visible >= review.changedRows.length;
 }
 
