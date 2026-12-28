@@ -13,6 +13,7 @@ import {solveTreadlingSequence} from './sequence-repair.mjs';
 import {solveLiftplanSequence} from './liftplan-sequence.mjs';
 import {createPickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft} from './iterative-repair.mjs';
+import {findMotifMatches} from './motif-matches.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -27,6 +28,11 @@ function assertProtectedUnchanged(before, after, regions) {
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'motifs') {
+      const model = parseWholeWif(data.source);
+      self.postMessage({id: data.id, motifs: findMotifMatches(model, data.region)});
+      return;
+    }
     if (data.type === 'handoff') {
       self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource, data.limit ?? 3)});
       return;

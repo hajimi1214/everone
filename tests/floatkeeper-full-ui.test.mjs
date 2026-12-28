@@ -1076,6 +1076,65 @@ test('local motif protection permits changes outside the block in the same pick 
   assert.equal(await reopened.download('download-current'), await ui.download('download-current'));
 });
 
+test('repeated motif preview is opt-in, batch protection survives projects and duplicate matches stay disabled', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('find-motifs').disabled, true);
+  const sourceWif = makeWif('Repeated blocks', 6);
+  await ui.open('repeat.wif', sourceWif);
+  ui.get('region-end-row').value = '2'; ui.get('region-end-column').value = '2';
+  await ui.click('find-motifs');
+  assert.match(ui.get('motif-status').textContent, /共 13 处/u);
+  assert.equal(ui.get('protect-motifs').disabled, true);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  assert.equal(ui.get('protected-regions').children.length, 0);
+  await ui.click('motif-select-page');
+  assert.match(ui.get('motif-status').textContent, /已勾选 13 块/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.click('protect-motifs');
+  assert.match(ui.get('region-status').textContent, /13 块、36 个交点/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.equal(await ui.download('download-current'), sourceWif);
+  assert.equal(ui.get('motif-select-page').disabled, true);
+  assert.equal(ui.get('motif-matches').children[0].children[0].children[0].disabled, true);
+  const saved = await ui.download('download-project');
+  assert.equal(JSON.parse(saved).protectedRegions.length, 13);
+  const reopened = createUI(); await reopened.open('repeat.json', saved);
+  assert.match(reopened.get('region-status').textContent, /13 块、36 个交点/u);
+  assert.equal(reopened.get('motif-results').hidden, true);
+  reopened.get('pick-treadles').value = '2'; await reopened.click('preview-pick');
+  assert.match(reopened.get('task-status').textContent, /保护/u);
+  assert.equal(await reopened.download('download-current'), sourceWif);
+});
+
+test('motif pages retain explicit choices, enforce the shared 64-block cap and invalidate after template or draft edits', async () => {
+  const ui = createUI(); await ui.open('many.wif', makeWif('Many blocks', 24));
+  await ui.click('find-motifs');
+  assert.match(ui.get('motif-status').textContent, /共 288 处/u);
+  await ui.click('motif-select-page'); await ui.click('motif-next'); await ui.click('motif-select-page');
+  await ui.click('motif-next');
+  assert.equal(ui.get('motif-select-page').disabled, true);
+  for (let index = 0; index < 16; index += 1) {
+    const checkbox = ui.get('motif-matches').children[index].children[0].children[0];
+    checkbox.checked = true; checkbox.dispatch('change');
+  }
+  assert.match(ui.get('motif-status').textContent, /已勾选 64 块/u);
+  assert.equal(ui.get('motif-matches').children[16].children[0].children[0].disabled, true);
+  await ui.click('motif-previous'); await ui.click('motif-previous');
+  assert.equal(ui.get('motif-matches').children[0].children[0].children[0].checked, true);
+  await ui.click('protect-motifs');
+  assert.match(ui.get('region-status').textContent, /64 块、64 个交点/u);
+  ui.get('region-end-row').value = '2'; await ui.dispatch('region-end-row', 'input');
+  assert.equal(ui.get('motif-results').hidden, true);
+  assert.equal(ui.get('protect-motifs').disabled, true);
+  assert.match(ui.get('motif-status').textContent, /重新查找/u);
+  await ui.click('find-motifs');
+  ui.get('detail-row').value = '24'; ui.get('detail-column').value = '1'; await ui.dispatch('detail-locate', 'submit');
+  ui.get('pick-treadles').value = '1'; await ui.click('preview-pick');
+  await ui.click('accept-candidate');
+  assert.equal(ui.get('motif-results').hidden, true);
+  assert.match(ui.get('region-status').textContent, /64 块、64 个交点/u);
+});
+
 test('protection unions overlap, keeps invalid edits separate and clears stale candidates when released', async () => {
   const ui = createUI();
   const source = makeWif('Overlapping blocks', 6);

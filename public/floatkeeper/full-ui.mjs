@@ -10,7 +10,7 @@ const MAX_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '',
-  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(),
+  review: null, handoff: null, targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true,
   editRevision: 0, exportedRevision: 0, pending: null,
@@ -107,6 +107,7 @@ async function loadSource(source, settings, operation) {
 
 function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
+  state.motifs = null;
   byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
   state.lockedPicks = new Set(settings.lockedPicks ?? []);
   state.protectedRegions = validateProtectedRegions(settings.protectedRegions ?? [], result.model.columns, result.model.rows);
@@ -254,7 +255,7 @@ function controls() {
   }
   renderSheetOrder();
   for (const id of ['region-first', 'region-last', 'region-window', 'region-start-row', 'region-end-row',
-    'region-start-column', 'region-end-column', 'protect-region']) byId(id).disabled = !idle || state.preview;
+    'region-start-column', 'region-end-column', 'protect-region', 'find-motifs']) byId(id).disabled = !idle || state.preview;
   byId('protect-region').disabled ||= state.protectedRegions.length >= 64;
   for (const item of byId('protected-regions').children) {
     item.children[1].disabled = !idle; item.children[2].disabled = !idle;
@@ -328,6 +329,7 @@ function controls() {
   byId('current-action-heading').textContent = lifting ? '当前受动综片' : '当前踏板';
   byId('candidate-action-heading').textContent = lifting ? '候选受动综片' : '候选踏板';
   byId('repair').textContent = lifting ? '找提综候选' : '找踏法候选';
+  renderMotifMatches();
 }
 
 function hasUnexportedWork() {
@@ -598,17 +600,21 @@ function detailFrame() {
 
 function drawProtectedRegions(context, frame, left, top, scale) {
   if (!state.overlays) return;
-  for (const region of state.protectedRegions) {
+  const preview = activeMotifs();
+  const pending = preview ? [preview.region, ...[...preview.selected].map(index => preview.matches[index]),
+    ...(preview.focus === null ? [] : [preview.matches[preview.focus]])] : [];
+  for (const [region, temporary] of [...state.protectedRegions.map(region => [region, false]),
+    ...(!state.preview ? pending.map(region => [region, true]) : [])]) {
     const row = Math.max(region.startRow, frame.row); const column = Math.max(region.startColumn, frame.column);
     const lastRow = Math.min(region.endRow + 1, frame.row + frame.rows);
     const lastColumn = Math.min(region.endColumn + 1, frame.column + frame.columns);
     if (lastRow <= row || lastColumn <= column) continue;
     const horizontal = left + (column - frame.column) * scale; const vertical = top + (row - frame.row) * scale;
     const width = (lastColumn - column) * scale; const height = (lastRow - row) * scale;
-    context.fillStyle = 'rgba(197,135,43,0.14)'; context.fillRect(horizontal, vertical, width, height);
+    context.fillStyle = temporary ? 'rgba(8,126,137,0.08)' : 'rgba(197,135,43,0.14)'; context.fillRect(horizontal, vertical, width, height);
     context.setLineDash([4, 3]); context.strokeStyle = '#fff8e9'; context.lineWidth = 4;
     context.strokeRect(horizontal, vertical, width, height);
-    context.strokeStyle = '#a96317'; context.lineWidth = 2; context.strokeRect(horizontal, vertical, width, height);
+    context.strokeStyle = temporary ? '#087e89' : '#a96317'; context.lineWidth = 2; context.strokeRect(horizontal, vertical, width, height);
     context.setLineDash([]);
   }
 }
@@ -1069,6 +1075,109 @@ function regionLabel(region) {
     + (region.startColumn + 1) + '–' + (region.endColumn + 1) + ' 根经线';
 }
 
+function regionKey(region) {
+  return [region.startRow, region.endRow, region.startColumn, region.endColumn].join(':');
+}
+
+function readRegionForm() {
+  const values = ['start-row', 'end-row', 'start-column', 'end-column'].map(ending => {
+    const raw = byId('region-' + ending).value.trim();
+    if (!/^[0-9]+$/u.test(raw)) throw new RangeError('保护范围须填写稿内的整数梭号与经线号。');
+    return Number(raw) - 1;
+  });
+  const region = {startRow: Math.min(values[0], values[1]), endRow: Math.max(values[0], values[1]),
+    startColumn: Math.min(values[2], values[3]), endColumn: Math.max(values[2], values[3])};
+  return validateProtectedRegions([region], state.model.columns, state.model.rows)[0];
+}
+
+function activeMotifs() {
+  if (!state.model || !state.motifs || state.motifs.stale || state.motifs.source !== state.source) return null;
+  try { return regionKey(readRegionForm()) === regionKey(state.motifs.region) ? state.motifs : null; }
+  catch { return null; }
+}
+
+function renderMotifMatches() {
+  const preview = activeMotifs();
+  byId('motif-results').hidden = !preview;
+  if (!preview) {
+    byId('motif-status').textContent = state.motifs ? '模板范围或当前稿已改变，请重新查找。原有保护不变。'
+      : '先填好一块范围，再查找。查找和勾选都不会修改 WIF 或保护。';
+    byId('motif-matches').replaceChildren();
+    for (const id of ['protect-motifs', 'motif-select-page', 'motif-clear', 'motif-previous', 'motif-next']) byId(id).disabled = true;
+    return;
+  }
+  const idle = !state.busy && !state.pending && !state.preview;
+  const keys = new Set(state.protectedRegions.map(regionKey));
+  for (const index of preview.selected) if (keys.has(regionKey(preview.matches[index]))) preview.selected.delete(index);
+  const remaining = 64 - state.protectedRegions.length;
+  const start = preview.page * 24;
+  const visible = preview.matches.slice(start, start + 24);
+  byId('motif-status').textContent = '模板：' + regionLabel(preview.region) + '。共 ' + preview.totalMatches
+    + ' 处逐格相同（含模板自身，允许相叠）。' + (preview.truncated ? '仅列出前 ' + preview.matches.length
+      + ' 处；可缩小稿件或扩大模板后重查，未列出的位置不会被保护。' : '')
+    + '已勾选 ' + preview.selected.size + ' 块，还可新增 ' + remaining + ' 块。';
+  byId('motif-matches').replaceChildren(...visible.map((region, offset) => {
+    const index = start + offset; const protectedAlready = keys.has(regionKey(region));
+    const item = document.createElement('li'); const label = document.createElement('label');
+    const checkbox = document.createElement('input'); checkbox.type = 'checkbox';
+    checkbox.checked = preview.selected.has(index);
+    checkbox.disabled = !idle || protectedAlready || (!checkbox.checked && preview.selected.size >= remaining);
+    checkbox.setAttribute('aria-label', '勾选匹配 ' + (index + 1) + '：' + regionLabel(region));
+    checkbox.addEventListener('change', () => {
+      if (!activeMotifs() || state.busy || state.pending || state.preview || protectedAlready) return;
+      if (checkbox.checked && preview.selected.size < remaining) preview.selected.add(index);
+      else preview.selected.delete(index);
+      renderMotifMatches(); scheduleDraw();
+      byId('motif-matches').children[offset]?.children[0].children[0].focus();
+    });
+    const text = document.createElement('span');
+    text.textContent = (index + 1) + '. ' + regionLabel(region) + (protectedAlready ? ' · 已保护同一范围' : '');
+    label.append(checkbox, text);
+    const locate = document.createElement('button'); locate.type = 'button'; locate.className = 'button ghost';
+    locate.textContent = '定位'; locate.disabled = !idle;
+    locate.setAttribute('aria-label', '定位匹配 ' + (index + 1));
+    locate.addEventListener('click', () => {
+      if (!activeMotifs() || state.busy || state.pending || state.preview) return;
+      preview.focus = index; state.row = region.startRow; state.column = region.startColumn;
+      state.detailWindow = null; state.selectedViolation = -1; state.traceTarget = null; render();
+      byId('detail-current').focus();
+    });
+    item.append(label, locate); return item;
+  }));
+  const additions = visible.filter((region, offset) => !keys.has(regionKey(region)) && !preview.selected.has(start + offset)).length;
+  byId('motif-select-page').textContent = '勾选本页（新增 ' + additions + ' 块）';
+  byId('motif-select-page').disabled = !idle || !additions || preview.selected.size + additions > remaining;
+  byId('motif-clear').disabled = !idle || !preview.selected.size;
+  byId('protect-motifs').disabled = !idle || !preview.selected.size || preview.selected.size > remaining;
+  byId('protect-motifs').textContent = '保护勾选的 ' + preview.selected.size + ' 块';
+  byId('motif-page').textContent = '第 ' + (preview.page + 1) + ' / ' + Math.ceil(preview.matches.length / 24)
+    + ' 页 · 每页最多 24 处';
+  byId('motif-previous').disabled = !idle || !preview.page;
+  byId('motif-next').disabled = !idle || start + visible.length >= preview.matches.length;
+}
+
+async function findMotifs() {
+  if (!state.model || state.busy || state.pending || state.preview) return;
+  let region;
+  try { region = readRegionForm(); } catch (error) { say(error.message, true); return; }
+  const source = state.source;
+  const operation = begin('正在独立 worker 中查找完全相同的组织块；不会添加保护或修改稿件…');
+  try {
+    const result = await request({type: 'motifs', source, region}, operation);
+    if (operation !== state.operation) return;
+    const matches = result.motifs?.matches;
+    if (!Array.isArray(matches) || !matches.length || matches.length > 512
+      || !Number.isSafeInteger(result.motifs.totalMatches) || result.motifs.totalMatches < matches.length
+      || regionKey(result.motifs.region) !== regionKey(region)) throw new Error('匹配返回不完整。');
+    for (let start = 0; start < matches.length; start += 64) {
+      validateProtectedRegions(matches.slice(start, start + 64), state.model.columns, state.model.rows);
+    }
+    state.motifs = {...result.motifs, source, selected: new Set(), page: 0, focus: null};
+    render(); say('已找到 ' + result.motifs.totalMatches + ' 处相同组织；尚未勾选、尚未保护，当前 WIF 未改。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 function updateProtection(regions) {
   state.protectedRegions = validateProtectedRegions(regions, state.model.columns, state.model.rows);
   state.protectedMask = protectedCellMask(state.protectedRegions, state.model.columns, state.model.rows);
@@ -1294,7 +1403,9 @@ async function acceptCandidate() {
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用候选');
     state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
-    state.candidate = null; state.preview = false; invalidateRaster(); render();
+    state.candidate = null; state.preview = false;
+    if (state.motifs) state.motifs.stale = true;
+    invalidateRaster(); render();
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
@@ -1308,6 +1419,7 @@ async function undoAdoption() {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
     ensureProtected(result.model, '撤销');
+    if (state.motifs) state.motifs.stale = true;
     state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
@@ -1368,11 +1480,56 @@ byId('allow-plain-weave').addEventListener('change', () => {
 });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
+byId('find-motifs').addEventListener('click', () => { void findMotifs(); });
+for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) {
+  byId(id).addEventListener('input', () => {
+    if (state.motifs) state.motifs.stale = true;
+    controls(); scheduleDraw();
+  });
+}
+for (const [id, delta] of [['motif-previous', -1], ['motif-next', 1]]) byId(id).addEventListener('click', () => {
+  const preview = activeMotifs();
+  if (!preview || state.busy || state.pending || state.preview) return;
+  preview.page = Math.max(0, Math.min(Math.ceil(preview.matches.length / 24) - 1, preview.page + delta));
+  renderMotifMatches();
+});
+byId('motif-select-page').addEventListener('click', () => {
+  const preview = activeMotifs();
+  if (!preview || state.busy || state.pending || state.preview) return;
+  const keys = new Set(state.protectedRegions.map(regionKey));
+  const indices = preview.matches.slice(preview.page * 24, preview.page * 24 + 24)
+    .map((region, offset) => keys.has(regionKey(region)) ? null : preview.page * 24 + offset)
+    .filter(index => index !== null && !preview.selected.has(index));
+  if (indices.length + preview.selected.size > 64 - state.protectedRegions.length) {
+    say('本页全部加入会超过 64 块；请逐块勾选。保护未改。', true); return;
+  }
+  for (const index of indices) preview.selected.add(index);
+  renderMotifMatches(); scheduleDraw();
+});
+byId('motif-clear').addEventListener('click', () => {
+  const preview = activeMotifs();
+  if (!preview || state.busy || state.pending || state.preview) return;
+  preview.selected.clear(); renderMotifMatches(); scheduleDraw();
+});
+byId('protect-motifs').addEventListener('click', () => {
+  const preview = activeMotifs();
+  if (!preview || !preview.selected.size || state.busy || state.pending || state.preview) return;
+  try {
+    const keys = new Set(state.protectedRegions.map(regionKey));
+    const additions = [...preview.selected].sort((first, second) => first - second).map(index => preview.matches[index])
+      .filter(region => !keys.has(regionKey(region)));
+    const regions = validateProtectedRegions([...state.protectedRegions, ...additions], state.model.columns, state.model.rows);
+    updateProtection(regions); preview.selected.clear(); renderMotifMatches(); scheduleDraw();
+    say('已批量新增 ' + additions.length + ' 块硬保护；重叠交点只计一次。旧候选已清除，当前 WIF 未改。');
+  } catch (error) { say(error.message + ' 保护与当前稿保持不变。', true); }
+});
 byId('search-target').addEventListener('click', searchTarget);
 for (const [id, ending] of [['region-first', 'start'], ['region-last', 'end']]) byId(id).addEventListener('click', () => {
   if (!state.model || state.busy || state.pending || state.preview) return;
   byId('region-' + ending + '-row').value = state.row + 1;
   byId('region-' + ending + '-column').value = state.column + 1;
+  if (state.motifs) state.motifs.stale = true;
+  renderMotifMatches(); scheduleDraw();
   say('已将第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线填为'
     + (ending === 'start' ? '起角' : '止角') + '；点击“保护这块组织”才生效。');
 });
@@ -1381,20 +1538,15 @@ byId('region-window').addEventListener('click', () => {
   const frame = detailFrame();
   byId('region-start-row').value = frame.row + 1; byId('region-end-row').value = frame.row + frame.rows;
   byId('region-start-column').value = frame.column + 1; byId('region-end-column').value = frame.column + frame.columns;
+  if (state.motifs) state.motifs.stale = true;
+  renderMotifMatches(); scheduleDraw();
   say('已填入当前放大窗口；检查范围后点击“保护这块组织”才生效。');
 });
 byId('region-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!state.model || state.busy || state.pending || state.preview) return;
   try {
-    const values = ['start-row', 'end-row', 'start-column', 'end-column'].map(ending => {
-      const raw = byId('region-' + ending).value.trim();
-      if (!/^[0-9]+$/u.test(raw)) throw new RangeError('保护范围须填写稿内的整数梭号与经线号。');
-      return Number(raw) - 1;
-    });
-    const region = {startRow: Math.min(values[0], values[1]), endRow: Math.max(values[0], values[1]),
-      startColumn: Math.min(values[2], values[3]), endColumn: Math.max(values[2], values[3])};
-    validateProtectedRegions([region], state.model.columns, state.model.rows);
+    const region = readRegionForm();
     if (state.protectedRegions.some(existing => Object.keys(region).every(key => region[key] === existing[key]))) {
       say('这块范围已经保护，没有重复添加。'); return;
     }

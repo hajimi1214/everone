@@ -25,6 +25,19 @@ function send(data) {
 }
 globalThis.self = previous;
 
+test('motif worker searches the complete current WIF without returning or adopting a repair', () => {
+  const region = {startRow: 0, endRow: 1, startColumn: 0, endColumn: 1};
+  const result = send({type: 'motifs', region});
+  assert.equal(result.error, undefined);
+  assert.equal(result.id, 5);
+  assert.equal(result.motifs.totalMatches, 5);
+  assert.equal(result.motifs.truncated, false);
+  assert.deepEqual(result.motifs.matches[0], region);
+  assert.deepEqual(result.motifs.matches.at(-1), {startRow: 2, endRow: 3, startColumn: 2, endColumn: 3});
+  assert.equal(result.candidate, undefined);
+  assert.match(send({type: 'motifs', region: {...region, endRow: 4}}).error, /保护|范围|梭/u);
+});
+
 test('multi-round worker reports progress before a fully replayed, non-adopted candidate', () => {
   const original = source.replace('2=2\n3=1\n4=2\n[NOTES]', '2=1\n3=1\n4=1\n[NOTES]');
   const result = send({type: 'improve', source: original, limit: 1, maxRounds: 4, allowPlainWeave: true});

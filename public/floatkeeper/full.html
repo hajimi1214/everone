@@ -89,6 +89,17 @@
       <p class="muted">只保留框内的经纬交点，不必锁死整梭。先在大图或放大图点选一个交点，再记为起角；另选一个交点后记为止角，或直接填写范围。起止都包含在内。</p>
       <div class="region-shortcuts"><button id="region-first" class="button ghost" type="button" disabled>当前交点作起角</button><button id="region-last" class="button ghost" type="button" disabled>当前交点作止角</button><button id="region-window" class="button ghost" type="button" disabled>填入当前放大窗口</button></div>
       <form id="region-form" class="region-form"><label>起梭<input id="region-start-row" type="number" min="1" max="1" value="1" required disabled /></label><label>止梭<input id="region-end-row" type="number" min="1" max="1" value="1" required disabled /></label><label>起经<input id="region-start-column" type="number" min="1" max="1" value="1" required disabled /></label><label>止经<input id="region-end-column" type="number" min="1" max="1" value="1" required disabled /></label><button id="protect-region" class="button secondary" type="submit" disabled>保护这块组织</button></form>
+      <section class="motif-search" aria-labelledby="motif-title">
+        <div class="panel-heading"><div><p class="eyebrow">FIND THE REPEAT</p><h3 id="motif-title">同样的组织，不必一块块重框</h3></div><button id="find-motifs" class="button secondary" type="button" disabled>查找相同组织块</button></div>
+        <p class="muted">以上方范围为模板，在当前完整稿内查找逐格相同的二值组织。含模板自身、允许相叠；不比较纱线颜色，不旋转、不镜像，也不猜哪一块值得保留。先定位核对并勾选，再批量保护。</p>
+        <p id="motif-status" class="motif-status" role="status">先填好一块范围，再查找。查找和勾选都不会修改 WIF 或保护。</p>
+        <div id="motif-results" hidden>
+          <div class="motif-actions"><button id="motif-select-page" class="button ghost" type="button" disabled>勾选本页</button><button id="motif-clear" class="button ghost" type="button" disabled>清空勾选</button><button id="protect-motifs" class="button primary" type="button" disabled>保护勾选的组织块</button></div>
+          <ol id="motif-matches" class="motif-matches" aria-label="匹配位置，勾选后仍须确认保护"></ol>
+          <div class="motif-pages"><button id="motif-previous" class="button ghost" type="button" disabled>上一页匹配</button><span id="motif-page"></span><button id="motif-next" class="button ghost" type="button" disabled>下一页匹配</button></div>
+          <p class="muted">青绿色框是模板、定位处与已勾选的预览，不是保护；确认后才变为琥珀色。最多合计 64 块，重叠交点只保护一次。改模板范围或采用新稿后须重新查找；匹配列表不写入工程。</p>
+        </div>
+      </section>
       <p id="region-status" class="muted" role="status">尚无保护块。最多 64 块；相交区域只计一次。</p><ol id="protected-regions" class="protected-regions" aria-label="已保护的组织块"></ol>
       <p class="muted">保护约束本工具的自动、定点及手工修补；若撤销或采用回导稿会改变保护交点，须先解除相应保护。保护从当前稿开始，不证明此前未改。工程 JSON 会保留范围，WIF 不携带保护；关闭标注可暂时隐藏框。</p>
     </section>
