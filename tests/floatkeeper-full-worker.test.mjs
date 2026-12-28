@@ -342,3 +342,20 @@ test('fixed reduced-shaft liftplan domain can satisfy F without changing the sel
   assert.deepEqual(result.reduction.threading, first.reduction.threading);
   assert.equal(result.reduction.changedCells, 8);
 });
+
+test('reduced-shaft float worker blocks plain-weave collapse unless explicitly allowed', () => {
+  const nonPlain = source.replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2',
+    '[TREADLING]\n1=1\n2=1\n3=2\n4=2');
+  const reduction = send({type: 'reduce-shafts', source: nonPlain, targetShafts: 2});
+  assert.equal(reduction.error, undefined);
+  const guarded = send({type: 'reduce-shafts-float', source: nonPlain, reduction: reduction.reduction, limit: 1});
+  assert.equal(guarded.error, undefined);
+  assert.equal(guarded.reduction.feasible, false);
+  assert.equal(guarded.reduction.plainWeaveGuard, true);
+  const allowed = send({type: 'reduce-shafts-float', source: nonPlain, reduction: reduction.reduction,
+    limit: 1, allowPlainWeave: true});
+  assert.equal(allowed.error, undefined);
+  assert.equal(allowed.reduction.feasible, true);
+  assert.equal(allowed.reduction.plainWeaveGuard, false);
+  assert.deepEqual(allowed.reduction.comparison.after.violations, []);
+});

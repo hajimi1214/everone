@@ -1735,6 +1735,10 @@ test('shaft reduction stays separate from repair and can download or stage an in
   assert.match(ui.get('reduction-status').textContent, /精确最少改/u);
   assert.match(ui.get('reduction-floats').textContent, /F=3/u);
   assert.equal(ui.get('reduce-shafts-float').disabled, false);
+  assert.equal(ui.get('reduction-allow-plain-weave').disabled, false);
+  ui.get('reduction-allow-plain-weave').checked = true;
+  await ui.dispatch('reduction-allow-plain-weave', 'change');
+  assert.match(ui.get('task-status').textContent, /允许纯平纹/u);
   await ui.click('reduce-shafts-float');
   assert.match(ui.get('reduction-float-cost').textContent, /当前 F 的超长段为零/u);
   assert.equal(ui.get('reduction-status').textContent.includes('按当前 F 重选'), true);

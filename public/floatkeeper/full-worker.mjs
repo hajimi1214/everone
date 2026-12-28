@@ -53,7 +53,7 @@ self.addEventListener('message', ({data}) => {
       const model = parseWholeWif(data.source); const limit = data.limit ?? 3;
       const protectedRegions = validateProtectedRegions(data.protectedRegions ?? [], model.columns, model.rows);
       const optimized = optimizeReducedShaftFloats(data.source, data.reduction, limit,
-        {lockedPicks: data.lockedPicks ?? [], protectedRegions});
+        {lockedPicks: data.lockedPicks ?? [], protectedRegions, allowPlainWeave: data.allowPlainWeave ?? false});
       if (optimized.status !== 'optimal') {
         self.postMessage({id: data.id, reduction: {...optimized, sourceShafts: [...data.reduction.sourceShafts],
           shaftGroups: data.reduction.shaftGroups.map(group => ({...group}))}}); return;

@@ -1120,6 +1120,10 @@ function reductionKey() {
     state.protectedRegions, Number(byId('reduction-shafts').value)]);
 }
 
+function reductionFloatKey(view) {
+  return JSON.stringify([view?.key, byId('reduction-allow-plain-weave').checked]);
+}
+
 function reductionEligibility() {
   if (!state.model) return '打开完整稿后可比较；每根经线须只穿一片综，最多 12 片实际穿经的原综。';
   const threading = state.model.threading.map(entry => [].concat(entry));
@@ -1133,30 +1137,36 @@ function reductionEligibility() {
 function renderShaftReduction() {
   const reason = reductionEligibility(); const idle = Boolean(state.model && !state.busy && !state.pending);
   byId('reduction-shafts').disabled = !idle;
+  byId('reduction-allow-plain-weave').disabled = !idle;
   byId('reduce-shafts').disabled = !idle || Boolean(reason);
   byId('reduction-eligibility').textContent = reason || '从完整当前稿出发：在最多 '
     + byId('reduction-shafts').value + ' 片新综内，精确最少改变经纬交点；浮长仅另行重扫，不进入这个最小化目标。';
   if (state.reduction && (state.reduction.input !== state.source || state.reduction.key !== reductionKey())) state.reduction = null;
   const view = state.reduction; const base = view?.result;
-  const result = view?.display === 'float' ? view.floatResult : base;
+  const floatResult = view?.floatKey === reductionFloatKey(view) ? view.floatResult : null;
+  const result = view?.display === 'float' && floatResult ? floatResult : base;
   byId('reduction-results').hidden = !result;
   byId('reduction-preview').hidden = result?.status !== 'optimal';
   byId('reduction-floats').hidden = result?.status !== 'optimal';
   byId('download-reduction').disabled = !idle || result?.status !== 'optimal';
   byId('open-reduction').disabled = !idle || result?.status !== 'optimal';
   byId('reduce-shafts-float').disabled = !idle || base?.status !== 'optimal';
-  byId('reduce-shafts-float').textContent = view?.floatResult ? '查看已算出的按 F 方案' : '按当前 F 重选提综，先满足浮长';
-  byId('reduction-float-base').disabled = !idle || !view?.floatResult || view.display !== 'float';
+  byId('reduce-shafts-float').textContent = floatResult ? '查看已算出的按 F 方案' : '按当前 F 重选提综，先满足浮长';
+  byId('reduction-float-base').disabled = !idle || !floatResult || view.display !== 'float';
   byId('reduction-float-status').textContent = !base ? '先算出少综分组；此操作保持新综分组不变，只重新选择每梭升起哪些新综，目标是先满足当前 F，再少改交点。'
-    : view?.floatResult ? (view.display === 'float' ? '当前显示按 F 重选结果；可切回最少改格方案，两个结果都不会自动替换当前稿。'
+    : floatResult ? (view.display === 'float' ? '当前显示按 F 重选结果；可切回最少改格方案，两个结果都不会自动替换当前稿。'
       : '已算出按 F 重选结果；当前仍显示最少改格方案。点击按钮再次切换显示。')
       : '保持当前新综分组，只重新选择逐梭提综；精确先满足当前 F，再最少改交点。';
   byId('reduction-pick').disabled = !idle || result?.status !== 'optimal';
   byId('reduction-groups').replaceChildren();
   if (!result) return;
   if (result.status !== 'optimal') {
-    byId('reduction-status').textContent = '在保持每个原综经线不拆分、保留当前保护交点的合并域中，最多 '
-      + view.target + ' 综不可行。原稿和已有候选都未改；这不排除拆分原同综关系或其他重新设计。';
+    byId('reduction-status').textContent = view?.display === 'float'
+      ? result.reason === 'protected-crossing-conflict'
+        ? '固定新综分组与保护交点冲突，无法为每梭选择合法提综；最少改格稿仍保留，当前稿未改。'
+        : '当前保护范围与平纹保护下没有可行逐梭动作；可收窄保护或显式允许纯平纹后重算。当前稿未改。'
+      : '在保持每个原综经线不拆分、保留当前保护交点的合并域中，最多 '
+        + view.target + ' 综不可行。原稿和已有候选都未改；这不排除拆分原同综关系或其他重新设计。';
     return;
   }
   byId('reduction-status').textContent = (view?.display === 'float' ? '按当前 F 重选逐梭提综：' : '') + '原稿实际用 ' + result.sourceShafts.length + ' 综 → 新稿 '
@@ -1269,16 +1279,18 @@ async function reduceShafts() {
 async function reduceShaftsFloat() {
   const view = state.reduction;
   if (state.busy || state.pending || !view?.result || view.result.status !== 'optimal') return;
-  if (view.floatResult) {
+  const key = reductionFloatKey(view);
+  if (view.floatResult && view.floatKey === key) {
     view.display = 'float'; view.rendered = null; render();
     say('已切回已计算的当前 F 方案；逐梭提综分组固定，当前稿未改。');
     return;
   }
-  const input = state.source; const key = reductionKey();
+  const input = state.source;
   const operation = begin('正在固定少综分组、精确重选逐梭提综以满足当前 F；当前稿不变，可取消…');
   try {
     const response = await request({type: 'reduce-shafts-float', source: input, reduction: view.result,
-      limit: state.limit, lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions}, operation);
+      limit: state.limit, lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      allowPlainWeave: byId('reduction-allow-plain-weave').checked}, operation);
     if (operation !== state.operation) return;
     const result = response.reduction;
     if (!result || !['optimal', 'infeasible'].includes(result.status)
@@ -1288,9 +1300,10 @@ async function reduceShaftsFloat() {
       if (result.minimumChangedCells !== result.comparison.changedCellCount
         || result.minimumPenalty !== result.comparison.after.violationCount) throw new Error('按 F 重选结果未通过完整复扫。');
     }
-    state.reduction = {...view, key, floatResult: result, display: 'float', rendered: null}; render();
+    state.reduction = {...view, floatResult: result, floatKey: key, display: 'float', rendered: null}; render();
     say(result.status === 'optimal' ? '按 F 重选方案已算出：浮长罚分 ' + result.minimumPenalty
-      + '，改 ' + result.changedCells + ' 格。当前稿未改；可切回最少改格方案比较。'
+      + '，改 ' + result.changedCells + ' 格。' + (result.plainWeaveGuard ? '已排除纯平纹结果。' : '')
+      + '当前稿未改；可切回最少改格方案比较。'
       : '固定少综分组与保护约束下，按当前 F 无可行逐梭提综；当前稿未改。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
@@ -2104,6 +2117,14 @@ byId('allow-plain-weave').addEventListener('change', () => {
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
 byId('reduce-shafts-float').addEventListener('click', () => { void reduceShaftsFloat(); });
+byId('reduction-allow-plain-weave').addEventListener('change', () => {
+  if (state.busy || state.pending) return;
+  if (state.reduction) state.reduction = {...state.reduction, floatResult: null, floatKey: null, display: 'base', rendered: null};
+  render();
+  say(byId('reduction-allow-plain-weave').checked
+    ? '下一次按 F 重选允许纯平纹候选；少综分组与当前稿未改。'
+    : '下一次按 F 重选将阻止非平纹稿压成纯平纹；其他花样仍需另行保护。');
+});
 byId('reduction-float-base').addEventListener('click', () => {
   if (state.busy || !state.reduction?.result) return;
   state.reduction.display = 'base'; state.reduction.rendered = null; render();

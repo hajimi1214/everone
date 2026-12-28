@@ -32,6 +32,15 @@ function horizontalPenalty(row, limit) {
   return penalty;
 }
 
+function checkerboard(cells, columns, rows) {
+  for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
+    const value = cells[row * columns + column];
+    if (column && value === cells[row * columns + column - 1]) return false;
+    if (row && value === cells[(row - 1) * columns + column]) return false;
+  }
+  return true;
+}
+
 function validateResult(source, result) {
   const model = parseWholeWif(source);
   if (!result || result.status !== 'optimal' || result.scope !== 'merge-source-shafts-no-splitting') throw new TypeError('浮长重选只接受已完成的少综结果。');
@@ -85,8 +94,11 @@ export function optimizeReducedShaftFloats(source, reduction, limit, options = {
   const {model, threading, shaftCount} = validateResult(source, reduction);
   integer(limit, 1, 64, '浮长上限');
   if (!options || Object.getPrototypeOf(options) !== Object.prototype) throw new TypeError('浮长重选选项须为普通对象。');
-  const allowed = ['lockedPicks', 'protectedRegions'];
+  const allowed = ['lockedPicks', 'protectedRegions', 'allowPlainWeave'];
   for (const key of Reflect.ownKeys(options)) if (!allowed.includes(key)) throw new TypeError('浮长重选选项含未知字段。');
+  if (options.allowPlainWeave !== undefined && typeof options.allowPlainWeave !== 'boolean') {
+    throw new TypeError('允许纯平纹选项须为布尔值。');
+  }
   const lockedPicks = options.lockedPicks ?? [];
   if (!Array.isArray(lockedPicks) || new Set(lockedPicks).size !== lockedPicks.length
     || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)) throw new RangeError('保护梭列表无效。');
@@ -95,6 +107,12 @@ export function optimizeReducedShaftFloats(source, reduction, limit, options = {
   const patterns = makePatterns(model.columns, threading, shaftCount, model.risingShed);
   const words = rowWords(patterns, model.columns); const actionCount = patterns.length;
   const rowPenalties = patterns.map(pattern => horizontalPenalty(pattern, limit));
+  const requireNonPlain = options.allowPlainWeave !== true && !checkerboard(model.cells, model.columns, model.rows);
+  const rowHasEqualNeighbor = patterns.map(pattern => {
+    for (let column = 1; column < model.columns; column += 1) if (pattern[column] === pattern[column - 1]) return true;
+    return false;
+  });
+  const fullAction = actionCount - 1;
   const locked = protectedMask(model.columns, model.rows, lockedPicks, protectedRegions);
   const domains = [];
   for (let row = 0; row < model.rows; row += 1) {
@@ -111,8 +129,9 @@ export function optimizeReducedShaftFloats(source, reduction, limit, options = {
     if (!domain.length) return {status: 'infeasible', scope: 'fixed-rethreaded-threading-all-picks', reason: 'protected-crossing-conflict', work};
     domains.push(domain);
   }
-  const depth = limit < model.rows ? limit : 0; const factor = model.cells.length + 1;
-  let frontier = new Map([['', {history: [], cost: 0}]]); const trace = []; const verticalCache = new Map();
+  const floatDepth = limit < model.rows ? limit : 0;
+  const depth = requireNonPlain ? Math.max(floatDepth, 1) : floatDepth; const factor = model.cells.length + 1;
+  let frontier = new Map([['', {history: [], cost: 0, nonPlain: false}]]); const trace = []; const verticalCache = new Map();
   for (let row = 0; row < model.rows; row += 1) {
     const next = new Map(); const domain = domains[row];
     for (const [key, state] of frontier) {
@@ -122,10 +141,13 @@ export function optimizeReducedShaftFloats(source, reduction, limit, options = {
       for (const choice of domain) {
         const penalty = rowPenalties[choice.action] + vertical[choice.action];
         const cost = state.cost + penalty * factor + choice.edits;
+        const previousAction = state.history.at(-1);
+        const nonPlain = requireNonPlain && (state.nonPlain || rowHasEqualNeighbor[choice.action]
+          || previousAction !== undefined && (previousAction ^ choice.action) !== fullAction);
         const history = depth ? [...state.history, choice.action].slice(-depth) : [];
-        const nextKey = depth ? history.join(',') : '';
+        const nextKey = (depth ? history.join(',') : '') + (requireNonPlain ? '|' + Number(nonPlain) : '');
         const previous = next.get(nextKey);
-        if (previous === undefined || cost < previous.cost) next.set(nextKey, {history, cost, parent: key, action: choice.action});
+        if (previous === undefined || cost < previous.cost) next.set(nextKey, {history, cost, parent: key, action: choice.action, nonPlain});
       }
     }
     if (next.size > SHAFT_REDUCTION_FLOAT_LIMITS.states) throw new RangeError('少综浮长可达状态数超限；未截断。');
@@ -133,8 +155,12 @@ export function optimizeReducedShaftFloats(source, reduction, limit, options = {
     trace.push(next); frontier = next;
   }
   let selectedKey = ''; let best = null;
-  for (const [key, state] of frontier) if (best === null || state.cost < best.cost) { best = state; selectedKey = key; }
-  if (!best) return {status: 'infeasible', scope: 'fixed-rethreaded-threading-all-picks', reason: 'empty-domain', work};
+  for (const [key, state] of frontier) {
+    if (requireNonPlain && !state.nonPlain) continue;
+    if (best === null || state.cost < best.cost) { best = state; selectedKey = key; }
+  }
+  if (!best) return {status: 'infeasible', scope: 'fixed-rethreaded-threading-all-picks',
+    reason: requireNonPlain ? 'plain-weave-only' : 'empty-domain', work};
   const actions = new Uint16Array(model.rows); spend(work, 'reconstructionVisits', model.rows);
   for (let row = model.rows - 1; row >= 0; row -= 1) {
     const state = trace[row].get(selectedKey); if (!state) throw new Error('少综浮长回溯缺失。');
@@ -155,6 +181,6 @@ export function optimizeReducedShaftFloats(source, reduction, limit, options = {
     columns: model.columns, rows: model.rows, shaftCount, threading, cells, liftplan,
     sourceShafts: [...reduction.sourceShafts], shaftGroups: reduction.shaftGroups.map(group => ({...group,
       sourceShafts: [...group.sourceShafts], warpEnds: [...group.warpEnds]})),
-    minimumPenalty: penalty, changedCells, changedPicks,
+    minimumPenalty: penalty, changedCells, changedPicks, plainWeaveGuard: requireNonPlain,
     minimumChangedCells: changedCells, work};
 }
