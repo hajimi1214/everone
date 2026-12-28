@@ -7,17 +7,22 @@ function makeWif({risingShed = true, mode = 'tieup', picks, singlePattern = fals
   const columns = 5; const rows = 5; const shafts = 3; const treadles = 4;
   const threading = [[1, 2], 1, 2, 3, [2, 3]];
   const actions = picks ?? [[4], [4], [4], [1, 2], [2]];
-  const contents = mode === 'tieup'
-    ? ['TIEUP=yes', 'TREADLING=yes'].join('\n')
+  const contents = mode !== 'liftplan'
+    ? ['TIEUP=yes', 'TREADLING=yes', ...(mode === 'both' ? ['LIFTPLAN=yes'] : [])].join('\n')
     : ['LIFTPLAN=yes'].join('\n');
   const rowsText = actions.map((action, index) => (index + 1) + '=' + action.join(',')).join('\n');
   const lines = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
-    'THREADING=yes', contents, '[WEAVING]', 'Shafts=' + shafts, 'Treadles=' + (mode === 'tieup' ? treadles : 0),
+    'THREADING=yes', contents, '[WEAVING]', 'Shafts=' + shafts, 'Treadles=' + (mode !== 'liftplan' ? treadles : 0),
     'Rising Shed=' + (risingShed ? 'yes' : 'no'), '[WARP]', 'Threads=' + columns, '[WEFT]', 'Threads=' + rows,
     '[THREADING]', ...threading.map((entry, index) => (index + 1) + '=' + [].concat(entry).join(','))];
-  if (mode === 'tieup') lines.push('[TIEUP]', ...(singlePattern ? ['1=1', '2=1', '3=1', '4=1'] : ['1=1', '2=2', '3=3', '4=1,2,3']),
+  if (mode !== 'liftplan') lines.push('[TIEUP]', ...(singlePattern ? ['1=1', '2=1', '3=1', '4=1'] : ['1=1', '2=2', '3=3', '4=1,2,3']),
     '[TREADLING]', ...rowsText.split('\n'));
   else lines.push('[LIFTPLAN]', ...rowsText.split('\n'));
+  if (mode === 'both') {
+    const tieup = singlePattern ? [[1], [1], [1], [1]] : [[1], [2], [3], [1, 2, 3]];
+    lines.push('[LIFTPLAN]', ...actions.map((action, row) => (row + 1) + '='
+      + ([...new Set(action.flatMap(treadle => tieup[treadle - 1]))].join(',') || '0')));
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -114,9 +119,9 @@ function makeDomainWif({bits, columns, rows}) {
 }
 
 test('exact sequence DP matches a separate exhaustive schedule oracle across shed direction, limits and hard protection', () => {
-  for (const risingShed of [true, false]) {
+  for (const mode of ['tieup', 'both']) for (const risingShed of [true, false]) {
     for (const limit of [1, 2]) {
-      const source = makeWif({risingShed});
+      const source = makeWif({mode, risingShed});
       const options = {startPick: 1, endPick: 4, lockedPicks: [3],
         protectedRegions: [{startRow: 1, endRow: 2, startColumn: 0, endColumn: 1},
           {startRow: 2, endRow: 3, startColumn: 1, endColumn: 2}]};
@@ -125,6 +130,11 @@ test('exact sequence DP matches a separate exhaustive schedule oracle across she
       assert.equal(actual.sequence.complete, true);
       assert.deepEqual([actual.afterPenalty, actual.sequence.minimumChangedCells], expected.best.score);
       assert.deepEqual(actual.cells, expected.best.cells);
+      const replay = parseWholeWif(replaceTreadling(source, actual.treadling));
+      assert.equal(replay.mode, mode);
+      assert.deepEqual(replay.cells, actual.cells);
+      assert.deepEqual(replay.tieup, expected.model.tieup);
+      assert.deepEqual(replay.threading, expected.model.threading);
       for (const row of [0, 3]) assert.deepEqual(actual.treadling[row], expected.model.treadling[row]);
       assert.equal(actual.sequence.patternCount, new Set(actionsFor(expected.model).map(action => rowCells(expected.model, action).join(''))).size);
     }
@@ -195,7 +205,9 @@ test('binary-equivalent aliases preserve unchanged WIF actions and canonicalize 
 });
 
 test('invalid representations and range, lock, region and budget limits reject without approximation', () => {
-  assert.throws(() => solveTreadlingSequence(makeWif({mode: 'liftplan', picks: [[1], [2], [3], [1], [2]]}), 3), /单一 TIEUP/u);
+  assert.throws(() => solveTreadlingSequence(makeWif({mode: 'liftplan', picks: [[1], [2], [3], [1], [2]]}), 3), /TIEUP.*TREADLING/u);
+  const contradictory = makeWif({mode: 'both'}).replace('[LIFTPLAN]\n1=1,2,3', '[LIFTPLAN]\n1=1,2');
+  assert.throws(() => solveTreadlingSequence(contradictory, 2), /受动综片不一致/u);
   assert.throws(() => solveTreadlingSequence(makeWif(), 0), /浮长上限/u);
   assert.throws(() => solveTreadlingSequence(makeWif(), 2, {startPick: 4, endPick: 3}), /末梭/u);
   assert.throws(() => solveTreadlingSequence(makeWif(), 2, {lockedPicks: [1, 1]}), /不能重复/u);

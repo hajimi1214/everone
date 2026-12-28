@@ -45,6 +45,13 @@ function makeLiftplanWif(name = 'Budgeted liftplan', size = 8) {
     '[NOTES]', '1=keep the source text', ''].join('\n');
 }
 
+function withConsistentLiftplan(sourceWif) {
+  const parsed = parseWholeWif(sourceWif);
+  return sourceWif.replace('TREADLING=yes', 'TREADLING=yes\nLIFTPLAN=yes')
+    + '[LIFTPLAN]\n' + parsed.effectiveLiftplan.map((selection, row) => (row + 1) + '='
+      + (selection.length ? selection.join(',') : '0')).join('\n') + '\n';
+}
+
 class Element {
   constructor(tagName, document) {
     this.tagName = tagName;
@@ -1773,6 +1780,64 @@ test('rethread plain-weave choice is cleared when a different WIF is opened', as
   assert.equal(ui.get('reduction-allow-plain-weave').checked, true);
   await ui.open('second.wif', second);
   assert.equal(ui.get('reduction-allow-plain-weave').checked, false);
+});
+
+test('opening a generated rethread project stays unsaved until its project is exported', async () => {
+  const ui = createUI(); await ui.open('source.wif', makeLiftplanWif('Generated rethread', 8));
+  ui.get('reduction-shafts').value = '2'; await ui.dispatch('reduction-shafts', 'change');
+  await ui.click('reduce-shafts'); await ui.click('open-reduction'); await ui.click('replace-confirm');
+  assert.equal(ui.downloads.length, 0);
+  assert.match(ui.get('workspace-state').textContent, /工程有未导出更改/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  const generated = await ui.download('download-current');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.open('other.wif', makeWif('Next input', 8));
+  assert.equal(ui.get('replace-panel').hidden, false);
+  await ui.click('replace-cancel');
+  assert.equal(await ui.download('download-current'), generated);
+  await ui.download('download-project');
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  await ui.open('other.wif', makeWif('Next input', 8));
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('source-name').textContent, 'other.wif');
+});
+
+test('consistent dual WIF edits retain both representations through review, saved project, handoff and undo', async () => {
+  const sourceWif = withConsistentLiftplan(makeWif('Dual source', 8));
+  const ui = createUI(); await ui.open('dual.wif', sourceWif);
+  assert.equal(ui.get('source-mechanism').hidden, false);
+  assert.match(ui.get('source-mechanism').textContent, /按原系综同步更新提综/u);
+  assert.equal(ui.get('preview-pick').disabled, false);
+  assert.equal(ui.get('solve-sequence').disabled, false);
+  assert.equal(ui.get('sequence-budget-panel').hidden, true);
+  assert.match(ui.get('sequence-eligibility').textContent, /不删掉任一表示/u);
+  await ui.click('lock-pick');
+  assert.equal(ui.get('preview-pick').disabled, true);
+  await ui.click('lock-pick');
+  ui.get('pick-treadles').value = '2'; await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(await ui.download('download-current'), sourceWif);
+  await ui.click('accept-candidate');
+  const adopted = await ui.download('download-current'); const model = parseWholeWif(adopted);
+  assert.equal(model.mode, 'both');
+  assert.deepEqual(model.treadling[0], [2]); assert.deepEqual(model.liftplan[0], [2]);
+  assert.match(adopted, /retain this source note/u);
+  assert.equal(await ui.download('download-original'), sourceWif);
+  await ui.click('review');
+  assert.equal(ui.get('review').disabled, false);
+  assert.match(await ui.download('download-review'), /双表示模式.*提综按原系综同步/u);
+  const saved = await ui.download('download-project'); const reopened = createUI();
+  await reopened.open('dual-project.json', saved);
+  assert.equal(await reopened.download('download-current'), adopted);
+  assert.equal(await reopened.download('download-original'), sourceWif);
+  await reopened.open('returned.wif', adopted, 'handoff-file');
+  assert.match(reopened.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  const invalid = adopted.replace('[LIFTPLAN]\n1=2', '[LIFTPLAN]\n1=1');
+  await reopened.open('conflicting.wif', invalid);
+  assert.match(reopened.get('task-status').textContent, /不一致/u);
+  assert.equal(await reopened.download('download-current'), adopted);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), sourceWif);
 });
 
 test('rethread local and whole-draft canvases show the displayed F candidate, not the least-edit draft', async () => {

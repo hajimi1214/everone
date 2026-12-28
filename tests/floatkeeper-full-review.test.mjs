@@ -262,12 +262,18 @@ test('非法工程完整拒绝且不执行访问器、不改写调用方数据',
   assert.deepEqual(project, snapshot);
 });
 
-test('双表示报告明确中文拒绝，原有全稿诊断仍可比对', () => {
+test('双表示累计报告使用原踏板编号并明确已核对同步提综', () => {
   const originalSource = makeWif({mode: 'both'});
   const source = makeWif({mode: 'both', actions: [[2], [2], [1], [2]]});
   const project = makeProject(originalSource, source);
   assert.equal(parseWholeWif(source).mode, 'both');
-  assert.throws(() => createFullReview(project), /双表示.*不生成累计修订清单.*仍可使用全稿诊断/u);
+  const review = createFullReview(project);
+  assert.equal(review.dualRepresentation, true);
+  assert.equal(review.actionLabel, '踏板');
+  assert.deepEqual(review.rows[0].before, [1]);
+  assert.deepEqual(review.rows[0].after, [2]);
+  assert.match(review.html, /提综按原系综同步/u);
+  assert.equal(review.html.includes('PRIVATE_NOTES'), false);
   const comparison = compareWholeDraft(drawdown(originalSource), drawdown(source), project.limit);
   assert.equal(comparison.changedRowCount, 1);
   assert.equal(comparison.changedCellCount, 4);

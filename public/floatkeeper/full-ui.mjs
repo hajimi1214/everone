@@ -218,7 +218,7 @@ function currentView() {
 
 function repairable(model = state.model) {
   return Boolean(model && (model.mode === 'liftplan' && Array.isArray(model.liftplan)
-    || model.mode === 'tieup' && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
+    || ['tieup', 'both'].includes(model.mode) && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
 }
 
 function assessment(analysis) {
@@ -331,15 +331,17 @@ function controls() {
     ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
   renderSequenceTradeoff();
   renderShaftReduction();
-  byId('sequence-eligibility').textContent = state.model?.mode === 'tieup'
+  byId('sequence-eligibility').textContent = state.model?.mode === 'both'
+    ? '双表示踏法域：各单踏板与本稿已用踏板组合。按原系综同步重建提综，不单独搜索任意提综，也不删掉任一表示。'
+    : state.model?.mode === 'tieup'
     ? '踏法域：各单踏板与本稿已用的踏板组合。区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
     : state.model?.mode === 'liftplan'
       ? '提综域：每梭保持原动作，或相对本次当前稿只增／删一片原编号综。可联动多梭，不受局部 0–8 梭限制；不搜索任意综片子集。'
-      : '整段精确求解支持单一踏法或单一原生提综稿；双表示仅诊断。';
+      : '完整载入有效 WIF 后可按原有踏法或原生提综动作域求解。';
   const target = selectedTarget();
   byId('search-target').disabled = !idle || !target;
   byId('target-context').textContent = !loaded ? '点选当前稿的一段超长浮线。'
-    : !repairable() ? '双表示稿不改逐梭动作。'
+    : !repairable() ? '当前没有可编辑的原生动作。'
       : state.preview ? '搜索以当前稿为准；切回当前稿可选择另一段。'
         : state.analysis.limit !== state.limit ? '上限已更改，请先重新分析全稿。'
           : target ? spanLabel(target) + '。仅检索选区内未保护的一梭；不会自动采用。'
@@ -359,9 +361,9 @@ function controls() {
   byId('handoff-clear').disabled = !idle || !state.handoff;
   byId('handoff-more').disabled = !idle;
   for (const row of byId('handoff-rows').children) row.lastElementChild.lastElementChild.disabled = !idle;
-  byId('review').disabled = !idle || state.model?.mode === 'both';
+  byId('review').disabled = !idle;
   byId('review-eligibility').textContent = state.model?.mode === 'both'
-    ? '双表示稿可继续诊断和下载；累计清单暂只支持单一踏法或单一提综表示。'
+    ? '双表示累计清单以原踏板编号列出全部已采用修订；提综按原系综同步，两个表示在完整重解析时逐梭核对。'
     : '从文件第 1 梭开始编号；清单包含全部已采用修订，不受本次自动搜索选区限制。';
   byId('download-review').disabled = !idle || !state.review;
   byId('undo-adoption').disabled = !idle || !state.previous;
@@ -393,7 +395,8 @@ function controls() {
   byId('next-violation').disabled = !idle || !hasViolations;
   for (const [id, pressed] of [['view-current', !state.preview], ['view-candidate', state.preview], ['face-front', !state.face], ['face-back', state.face], ['axis-weft', state.axis === 'weft'], ['axis-warp', state.axis === 'warp']]) byId(id).setAttribute('aria-pressed', String(pressed));
   byId('repair-eligibility').textContent = !loaded ? '载入后，可诊断全稿与选择候选范围。'
-    : !repairable() ? '只读诊断模式：双表示稿不改逐梭动作；原稿仍可下载。'
+    : !repairable() ? '当前没有可编辑动作；原稿仍可下载。'
+      : state.model.mode === 'both' ? '双表示修补沿用原穿综与系综，只搜索原踏板动作；同时更新对应提综行，完整重解析不一致就拒绝。'
       : state.model.mode === 'liftplan' ? '保留穿综和原生 LIFTPLAN；每个可改梭只加或删一片综，联合检查经纬浮长。有限贪心，不保证全部达标。'
         : '保留穿综和系综，仅在指定梭范围内寻找局部踏法改进；不保证全部达标。';
   const lifting = state.model?.mode === 'liftplan';
@@ -2002,6 +2005,9 @@ function render() {
     const {model, analysis} = currentView(); byId('grid-empty').hidden = true; byId('source-name').textContent = state.name;
     byId('source-meta').textContent = model.columns + ' 根经线 × ' + model.rows + ' 梭 · ' + model.shafts + ' 综 · ' + (model.mode === 'liftplan' ? '原生提综（踏板不参与）' : model.treadles + ' 踏板') + ' · '
       + (model.risingShed ? '升综' : '沉综') + ' · ' + (state.preview ? '候选预览，尚未采用' : state.source !== state.original ? '当前为已编辑稿' : '原稿');
+    byId('source-mechanism').hidden = model.mode !== 'both';
+    byId('source-mechanism').textContent = model.mode === 'both'
+      ? '双表示一致：本稿同时含踏法与提综。修补以原踏板动作为准，按原系综同步更新提综；保留两份表示，不重新穿综或绑踏板。' : '';
     byId('longest-warp').textContent = analysis.longestWarp === null ? '不定' : analysis.longestWarp + ' 格';
     byId('longest-weft').textContent = analysis.longestWeft === null ? '不定' : analysis.longestWeft + ' 格';
     byId('violation-count').textContent = analysis.violationCount.toLocaleString('zh-CN');
@@ -2618,7 +2624,7 @@ byId('replace-confirm').addEventListener('click', () => {
   if (!state.pending || state.busy) return;
   const {result, source, name, settings, handoffAdoption} = state.pending;
   commit(result, source, name, settings);
-  if (handoffAdoption) state.editRevision += 1;
+  if (handoffAdoption || settings.rethreaded) state.editRevision += 1;
   controls();
   say('已按你的选择打开新文件。' + packageImportNote(settings) + assessment(state.analysis));
 });

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {findTargetRepairs} from '../public/floatkeeper/target-repair.mjs';
+import {suggestTreadlingRepair} from '../public/floatkeeper/whole-repair.mjs';
 
 function makeModel({threading, tieup = null, treadling = null, liftplan = null, shafts = 5, risingShed = true}) {
   const entries = picks => picks.map((pick, index) =>
@@ -30,7 +31,7 @@ function asymmetric(mode, risingShed) {
   const treadling = [[2, 1], [1], [6], [], [3, 5], [4], [2, 5]];
   const liftplan = treadling.map(picks => [...new Set(picks.flatMap(treadle => tieup[treadle - 1]))]);
   return makeModel({threading, shafts: 5, risingShed,
-    ...(mode === 'tieup' ? {tieup, treadling} : {liftplan})});
+    ...(mode === 'liftplan' ? {liftplan} : {tieup, treadling, ...(mode === 'both' ? {liftplan} : {})})});
 }
 
 function actions(model, row) {
@@ -51,7 +52,7 @@ function actions(model, row) {
 }
 
 function trialCells(model, row, picks) {
-  const selected = new Set(model.mode === 'tieup' ? picks.flatMap(treadle => model.tieup[treadle - 1]) : picks);
+  const selected = new Set(model.mode === 'liftplan' ? picks : picks.flatMap(treadle => model.tieup[treadle - 1]));
   const cells = [...model.cells];
   for (let column = 0; column < model.columns; column += 1) {
     const affected = [].concat(model.threading[column]).some(shaft => selected.has(shaft));
@@ -157,7 +158,7 @@ function chineseError(action) {
 
 test('independent full-scan oracle agrees on asymmetric rising/sinking tieup and multi-shaft liftplan targets', () => {
   let checked = 0;
-  for (const mode of ['tieup', 'liftplan']) {
+  for (const mode of ['tieup', 'both', 'liftplan']) {
     for (const risingShed of [true, false]) {
       const model = freeze(asymmetric(mode, risingShed));
       for (const limit of [1, 2]) {
@@ -293,7 +294,7 @@ test('numeric action IDs break ties and duplicate criteria retain only their fir
   }
 });
 
-test('wrong, nonmaximal, stale, wrapping and dual-representation targets are rejected in Chinese', () => {
+test('wrong, nonmaximal, stale and wrapping targets are rejected in Chinese', () => {
   const model = makeModel({threading: [1], shafts: 1, liftplan: [[], [1], [1], [1], [], []]});
   const analysis = analyze(model, 1);
   const target = analysis.violations[0];
@@ -308,9 +309,30 @@ test('wrong, nonmaximal, stale, wrapping and dual-representation targets are rej
   }
   chineseError(() => findTargetRepairs(model, {...analysis, columns: 2}, target));
   chineseError(() => findTargetRepairs(model, {...analysis, periodic: true}, target));
-  const both = makeModel({threading: [1], shafts: 1, tieup: [[1]], treadling: [[1], [1]], liftplan: [[1], [1]]});
-  const bothAnalysis = analyze(both, 1);
-  chineseError(() => findTargetRepairs(both, bothAnalysis, bothAnalysis.violations[0]));
+});
+
+test('direct dual models validate exact shaft agreement even when an unthreaded shaft cannot change crossings', () => {
+  const model = makeModel({threading: [[1, 2], 1, 2], shafts: 3, tieup: [[1, 2], [1, 2, 3], [2]],
+    treadling: [[1], [1], [1]], liftplan: [[1, 2], [2, 1], [1, 2]]});
+  const saved = structuredClone(model);
+  const analysis = analyze(model, 1);
+  const target = analysis.violations[0];
+  assert.deepEqual(findTargetRepairs(model, analysis, target), bruteSearch(model, analysis, target));
+  assert.deepEqual(suggestTreadlingRepair(model, 1, {maxChanges: 0}).cells, model.cells);
+  for (const change of [
+    invalid => { invalid.liftplan[2] = [1, 2, 3]; },
+    invalid => { invalid.treadling[2] = [2]; },
+    invalid => { invalid.tieup[0] = [1, 2, 3]; },
+    invalid => { invalid.cells[invalid.cells.length - 1] = 0; },
+    invalid => { invalid.liftplan = null; },
+    invalid => { invalid.treadling = null; }
+  ]) {
+    const invalid = structuredClone(model);
+    change(invalid);
+    chineseError(() => findTargetRepairs(invalid, analysis, target, {lockedPicks: [0, 1, 2]}));
+    chineseError(() => suggestTreadlingRepair(invalid, 1, {maxChanges: 0}));
+  }
+  assert.deepEqual(model, saved);
 });
 
 test('invalid numeric source references and malformed editing ranges cannot silently yield exhaustion', () => {

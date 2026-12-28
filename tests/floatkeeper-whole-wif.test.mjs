@@ -142,11 +142,112 @@ test('parses liftplan rows independently and retains null for absent WIF represe
   assert.equal(parsed.cells.length, 192 * 386);
 });
 
-test('accepts matching dual representations for diagnosis and rejects mismatched rows', () => {
-  assert.equal(parseWholeWif(makeWif({mode: 'both'})).mode, 'both');
-  const source = makeWif({mode: 'both'}).replace('1=1,3\n2=2,4\n3=1,2,3,4', '1=1\n2=2,4\n3=1,2,3,4');
-  assert.throws(() => parseWholeWif(source), /不一致/u);
-  assert.throws(() => replaceTreadling(makeWif({mode: 'both'}), treadling), /LIFTPLAN/u);
+test('validates dual representations before no-op or changed-action replacement', () => {
+  const valid = makeWif({mode: 'both'});
+  assert.equal(parseWholeWif(valid).mode, 'both');
+  const picks = treadling.map(pick => [...pick]);
+  picks[0] = [2];
+  const contradictory = valid.replace('[LIFTPLAN]\n1=1,3\n', '[LIFTPLAN]\n1=2,4\n');
+  const masked = makeWif({mode: 'both', threading: [[1, 2], 2, [3, 1], 4, [2, 4], 1]})
+    .replace('[LIFTPLAN]\n1=1,3\n', '[LIFTPLAN]\n1=1\n');
+  for (const source of [contradictory, masked]) {
+    assert.throws(() => parseWholeWif(source), /不一致/u);
+    assert.throws(() => replaceTreadling(source, treadling), /不一致/u);
+    assert.throws(() => replaceTreadling(source, picks), /不一致/u);
+    assert.throws(() => replaceLiftplan(source, liftplan), /不一致/u);
+  }
+});
+
+test('dual treadling edits atomically preserve all bytes outside changed action literals', () => {
+  const threading = [[1, 2], 2, [3, 1], 4, [2, 4], 1];
+  for (const risingShed of [true, false]) {
+    for (const ending of ['\n', '\r\n', '\r']) {
+      const source = '\uFEFF' + makeWif({mode: 'both', risingShed, threading})
+        .replace('[TIEUP]\n1=1,3\n2=2,4\n', '[TIEUP]\n01 = 3, 1 ; 原系综\n2=4,2\n')
+        .replace('[TREADLING]\n1=1\n', '[TREADLING]\n01 \t= 1 \t; 原踏法\n')
+        .replace('2=2 ; keep this note\n3=1,2\n4=0\n5=3\n',
+          '03=2, 1 ; 未改踏法\n2=2 ; keep this note\n4=0\n5=3\n')
+        .replace('[LIFTPLAN]\n1=1,3\n2=2,4\n3=1,2,3,4\n',
+          '[LIFTPLAN]\n01\t= 3, 1 \t; 原提综\n2=4,2 ; 清空动作\n03=4, 2, 3, 1 ; 未改提综\n')
+        .replaceAll('\n', ending)
+        .replace('; 未改提综' + ending, '; 未改提综' + (ending === '\n' ? '\r\n' : '\n'));
+      const original = parseWholeWif(source);
+      const picks = original.treadling.map(pick => [...pick].sort((left, right) => left - right));
+      picks[0] = [2, 3]; picks[1] = []; picks[4] = [];
+      const saved = structuredClone(picks);
+      const expected = source.replace('01 \t= 1 \t; 原踏法', '01 \t= 2,3 \t; 原踏法')
+        .replace('2=2 ; keep this note', '2=0 ; keep this note')
+        .replace('5=3' + ending, '5=0' + ending)
+        .replace('01\t= 3, 1 \t; 原提综', '01\t= 2,4 \t; 原提综')
+        .replace('2=4,2 ; 清空动作', '2=0 ; 清空动作');
+      const output = replaceTreadling(source, picks);
+      assert.deepEqual(Buffer.from(output), Buffer.from(expected));
+      const parsed = parseWholeWif(output);
+      assert.equal(parsed.mode, 'both');
+      for (const key of ['threading', 'tieup', 'shafts', 'treadles', 'risingShed']) {
+        assert.deepEqual(parsed[key], original[key]);
+      }
+      assert.deepEqual(parsed.treadling, [[2, 3], [], [2, 1], [], []]);
+      assert.deepEqual(parsed.liftplan, [[2, 4], [], [4, 2, 3, 1], [], []]);
+      assert.deepEqual(parsed.cells, [[2, 4], [], [1, 2, 3, 4], [], []].flatMap(selection =>
+        threading.map(entry => Number([].concat(entry).some(shaft => selection.includes(shaft)) === risingShed))));
+      assert.equal(replaceTreadling(output, picks), output);
+      assert.deepEqual(picks, saved);
+    }
+  }
+});
+
+test('dual edits insert only needed sparse rows in either section order, including unterminated EOF', () => {
+  const sections = {
+    TREADLING: '[TREADLING]\n1=1\n2=2 ; keep this note\n3=1,2\n5=3\n; 踏法尾注',
+    LIFTPLAN: '[LIFTPLAN]\n1=1,3\n2=2,4\n3=1,2,3,4\n; 提综尾注'
+  };
+  for (const risingShed of [true, false]) {
+    for (const ending of ['\n', '\r\n', '\r']) {
+      for (const last of ['TREADLING', 'LIFTPLAN']) {
+        const first = last === 'TREADLING' ? 'LIFTPLAN' : 'TREADLING';
+        const base = makeWif({mode: 'both', risingShed})
+          .replace('[TREADLING]\n1=1\n2=2 ; keep this note\n3=1,2\n4=0\n5=3\n', '')
+          .replace('[LIFTPLAN]\n1=1,3\n2=2,4\n3=1,2,3,4\n4=0\n5=0\n', '')
+          .replace('2=2,4\n3=0\n', '2=2,4\n');
+        const source = (base + sections[first] + '\n' + sections[last]).replaceAll('\n', ending);
+        const original = parseWholeWif(source);
+        assert.equal(replaceTreadling(source, original.treadling), source);
+        const picks = original.treadling.map(pick => [...pick]); picks[3] = [2];
+        const rows = {TREADLING: '4=2', LIFTPLAN: '4=2,4'};
+        const expected = source.replace(ending + '[' + last + ']',
+          ending + rows[first] + ending + '[' + last + ']') + ending + rows[last];
+        const output = replaceTreadling(source, picks);
+        assert.deepEqual(Buffer.from(output), Buffer.from(expected));
+        const parsed = parseWholeWif(output);
+        assert.equal(parsed.mode, 'both');
+        assert.deepEqual(parsed.treadling, picks);
+        assert.deepEqual(parsed.liftplan, [[1, 3], [2, 4], [1, 2, 3, 4], [2, 4], []]);
+        assert.deepEqual(parsed.tieup, original.tieup);
+        picks[3] = [3];
+        const emptyShaftOutput = replaceTreadling(source, picks);
+        const expectedEmptyShaft = last === 'TREADLING' ? source + ending + '4=3'
+          : source.replace(ending + '[LIFTPLAN]', ending + '4=3' + ending + '[LIFTPLAN]');
+        assert.deepEqual(Buffer.from(emptyShaftOutput), Buffer.from(expectedEmptyShaft));
+        assert.deepEqual(parseWholeWif(emptyShaftOutput).liftplan, original.liftplan);
+      }
+    }
+  }
+});
+
+test('set-equivalent replacements preserve unsorted actions and sparse zero defaults byte for byte', () => {
+  for (const mode of ['tieup', 'liftplan', 'both']) {
+    const source = '\uFEFF' + makeWif({mode, ending: '\r\n'})
+      .replace('3=1,2\r\n', '03 = 2, 1 ; 原踏法顺序\r\n')
+      .replace('3=1,2,3,4\r\n', '03 = 4, 2, 1, 3 ; 原提综顺序\r\n')
+      .replace('4=0\r\n5=3\r\n', '5=3\r\n')
+      .replace('4=0\r\n5=0\r\n', '');
+    const original = parseWholeWif(source);
+    const replace = mode === 'liftplan' ? replaceLiftplan : replaceTreadling;
+    const actions = mode === 'liftplan' ? original.liftplan : original.treadling;
+    const picks = actions.map(pick => [...pick].sort((left, right) => left - right));
+    assert.equal(replace(source, picks), source);
+  }
 });
 
 test('replaces treadle rows, re-parses the result, and preserves every non-treadling byte', () => {
@@ -167,13 +268,16 @@ test('replaces treadle rows, re-parses the result, and preserves every non-tread
 });
 
 test('preserves pick count, rejects invalid treadle assignments and handles empty picks as WIF zero', () => {
-  const picks = treadling.map(row => [...row]);
-  picks[2] = [];
-  const output = replaceTreadling(makeWif(), picks);
-  assert.deepEqual(parseWholeWif(output).treadling, picks);
-  assert.throws(() => replaceTreadling(makeWif(), picks.slice(1)), /长度 5/u);
-  assert.throws(() => replaceTreadling(makeWif(), [[], [], [], [], [4]]), /1–3/u);
-  assert.throws(() => replaceTreadling(makeWif(), [[], [], [], [], [1, 1]]), /重复/u);
+  for (const mode of ['tieup', 'both']) {
+    const source = makeWif({mode});
+    const picks = treadling.map(row => [...row]);
+    picks[2] = [];
+    const output = replaceTreadling(source, picks);
+    assert.deepEqual(parseWholeWif(output).treadling, picks);
+    assert.throws(() => replaceTreadling(source, picks.slice(1)), /长度 5/u);
+    assert.throws(() => replaceTreadling(source, [[], [], [], [], [4]]), /1–3/u);
+    assert.throws(() => replaceTreadling(source, [[], [], [], [], [1, 1]]), /重复/u);
+  }
 });
 
 test('inserts missing sparse TREADLING rows but leaves unrelated sparse data intact', () => {

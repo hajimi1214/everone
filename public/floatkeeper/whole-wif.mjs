@@ -182,34 +182,17 @@ function denseArray(input, count, label) {
 }
 
 function matchingPicks(left, right) {
-  return left.length === right.length && left.every((pick, row) => pick.length === right[row].length
-    && pick.every((treadle, index) => treadle === right[row][index]));
+  return left.length === right.length && left.every((pick, row) => {
+    const selection = new Set(right[row]);
+    return pick.length === right[row].length && pick.every(number => selection.has(number));
+  });
 }
 
-function replaceActions(text, picks, kind) {
-  const { parsed, lines, sections } = readWhole(text);
-  const lifting = kind === 'LIFTPLAN';
-  if (!lifting && parsed.liftplan !== null) invalid('存在已启用的 [LIFTPLAN]；拒绝单独替换 [TREADLING] 以免双表示冲突。');
-  if (lifting && parsed.mode !== 'liftplan') invalid('仅支持单一 [LIFTPLAN] 的提综替换，不改写双表示。');
-  if (!lifting && (parsed.treadling === null || parsed.tieup === null)) invalid('仅支持原文件已启用 [TIEUP]+[TREADLING] 的替换。');
-  const original = lifting ? parsed.liftplan : parsed.treadling;
-  const maximum = lifting ? parsed.shafts : parsed.treadles;
-  const label = lifting ? '综片' : '踏板';
-  const normalized = denseArray(picks, parsed.rows, 'picks').map((pick, row) => {
-    if (!Array.isArray(pick) || pick.length > maximum) invalid('第 ' + (row + 1) + ' 梭须为有限' + label + '数组。');
-    const entries = denseArray(pick, pick.length, '第 ' + (row + 1) + ' 梭');
-    if (entries.some(number => !Number.isSafeInteger(number) || number < 1 || number > maximum)) {
-      throw new RangeError(label + '编号须为 1–' + maximum + '；空动作请使用 []。');
-    }
-    if (new Set(entries).size !== entries.length) invalid('同一梭不能重复选择同一' + label + '。');
-    return entries;
-  });
-  if (matchingPicks(normalized, original)) return text;
-  const section = sections.get(kind);
+function collectActionEdits(text, lines, section, original, picks) {
   const edits = [];
   const missing = [];
   const newline = lines[section.header].newline || lines.find(line => line.newline)?.newline || '\n';
-  for (const [row, pick] of normalized.entries()) {
+  for (const [row, pick] of picks.entries()) {
     if (matchingPicks([pick], [original[row]])) continue;
     const entry = section.entries.get(String(row + 1));
     const literal = pick.length ? pick.join(',') : '0';
@@ -233,15 +216,42 @@ function replaceActions(text, picks, kind) {
     edits.push({ start: section.end, end: section.end,
       replacement: preceding + missing.join(newline) + (!atEnd || terminated ? newline : '') });
   }
+  return edits;
+}
+
+function replaceActions(text, picks, kind) {
+  const { parsed, lines, sections } = readWhole(text);
+  const lifting = kind === 'LIFTPLAN';
+  if (lifting && parsed.mode !== 'liftplan') invalid('仅支持单一 [LIFTPLAN] 的提综替换，不改写双表示。');
+  if (!lifting && (parsed.treadling === null || parsed.tieup === null)) invalid('仅支持原文件已启用 [TIEUP]+[TREADLING] 的替换。');
+  const original = lifting ? parsed.liftplan : parsed.treadling;
+  const maximum = lifting ? parsed.shafts : parsed.treadles;
+  const label = lifting ? '综片' : '踏板';
+  const normalized = denseArray(picks, parsed.rows, 'picks').map((pick, row) => {
+    if (!Array.isArray(pick) || pick.length > maximum) invalid('第 ' + (row + 1) + ' 梭须为有限' + label + '数组。');
+    const entries = denseArray(pick, pick.length, '第 ' + (row + 1) + ' 梭');
+    if (entries.some(number => !Number.isSafeInteger(number) || number < 1 || number > maximum)) {
+      throw new RangeError(label + '编号须为 1–' + maximum + '；空动作请使用 []。');
+    }
+    if (new Set(entries).size !== entries.length) invalid('同一梭不能重复选择同一' + label + '。');
+    return entries;
+  });
+  if (matchingPicks(normalized, original)) return text;
+  const affectedShafts = lifting ? normalized : normalized.map(pick =>
+    [...new Set(pick.flatMap(treadle => parsed.tieup[treadle - 1]))].sort((left, right) => left - right));
+  const edits = collectActionEdits(text, lines, sections.get(kind), original, normalized);
+  if (!lifting && parsed.liftplan !== null) {
+    edits.push(...collectActionEdits(text, lines, sections.get('LIFTPLAN'), parsed.liftplan, affectedShafts));
+  }
   let output = text;
   for (const edit of edits.sort((left, right) => right.start - left.start)) {
     output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
   }
   const confirmed = parseWholeWif(output);
-  const expectedCells = weaveCells(parsed.threading,
-    lifting ? normalized : normalized.map(pick => [...new Set(pick.flatMap(treadle => parsed.tieup[treadle - 1]))]), parsed.risingShed);
+  const expectedCells = weaveCells(parsed.threading, affectedShafts, parsed.risingShed);
   const actions = lifting ? confirmed.liftplan : confirmed.treadling;
-  if (actions === null || !matchingPicks(actions, normalized)
+  if (confirmed.mode !== parsed.mode || actions === null || !matchingPicks(actions, normalized)
+    || !matchingPicks(confirmed.effectiveLiftplan, affectedShafts) || confirmed.cells.length !== expectedCells.length
     || confirmed.cells.some((cell, index) => cell !== expectedCells[index])) invalid('逐梭替换未通过完整重解析确认。');
   return output;
 }

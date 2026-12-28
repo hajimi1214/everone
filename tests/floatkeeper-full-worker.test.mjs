@@ -25,6 +25,12 @@ function send(data) {
 }
 globalThis.self = previous;
 
+function withLiftplan(input) {
+  const model = parseWholeWif(input);
+  return input.replace('TREADLING=yes', 'TREADLING=yes\nLIFTPLAN=yes') + '[LIFTPLAN]\n'
+    + model.effectiveLiftplan.map((pick, row) => (row + 1) + '=' + (pick.join(',') || '0')).join('\n') + '\n';
+}
+
 test('motif worker searches the complete current WIF without returning or adopting a repair', () => {
   const region = {startRow: 0, endRow: 1, startColumn: 0, endColumn: 1};
   const result = send({type: 'motifs', region});
@@ -198,9 +204,12 @@ test('crossing budget reaches only the native-liftplan exact solver and is check
 });
 
 test('whole-sequence worker returns a complete minimum and a replayable candidate independently of the local edit cap', () => {
-  const input = source.replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1');
+  for (const mode of ['tieup', 'both']) {
+  const treadled = source.replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1');
+  const input = mode === 'both' ? withLiftplan(treadled) : treadled;
   const result = send({type: 'sequence', source: input, maxChanges: 0});
   assert.equal(result.error, undefined);
+  assert.equal(result.candidate.model.mode, mode);
   assert.equal(result.candidate.sequence.complete, true);
   assert.equal(result.candidate.sequence.minimumPenalty, 0);
   assert.equal(result.candidate.afterPenalty, 0);
@@ -213,29 +222,33 @@ test('whole-sequence worker returns a complete minimum and a replayable candidat
   assert.equal(locked.candidate.sequence.minimumPenalty, locked.candidate.beforePenalty);
   assert.equal(locked.candidate.sequence.minimumChangedCells, 0);
   assert.equal(locked.candidate.source, input);
+  if (mode === 'both') assert.match(send({type: 'sequence', source: input, maxChangedCells: 0}).error, /只用于单一原生提综/u);
+  }
 });
 
 function protectedSource(mode, risingShed) {
-  return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
-    ...(mode === 'tieup' ? ['TIEUP=yes', 'TREADLING=yes'] : ['LIFTPLAN=yes']),
-    '[WEAVING]', 'Shafts=2', 'Treadles=' + (mode === 'tieup' ? 3 : 0), 'Rising Shed=' + risingShed,
+  const lifting = mode === 'liftplan';
+  const input = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+    ...(lifting ? ['LIFTPLAN=yes'] : ['TIEUP=yes', 'TREADLING=yes']),
+    '[WEAVING]', 'Shafts=2', 'Treadles=' + (lifting ? 0 : 3), 'Rising Shed=' + risingShed,
     '[WARP]', 'Threads=4', '[WEFT]', 'Threads=1', '[THREADING]', '1=1,2', '2=1', '3=2', '4=2,1',
-    ...(mode === 'tieup' ? ['[TIEUP]', '1=1,2', '2=1', '3=2', '[TREADLING]', '1=1']
-      : ['[LIFTPLAN]', '1=1,2']), ''].join('\n');
+    ...(lifting ? ['[LIFTPLAN]', '1=1,2'] : ['[TIEUP]', '1=1,2', '2=1', '3=2', '[TREADLING]', '1=1']), ''].join('\n');
+  return mode === 'both' ? withLiftplan(input) : input;
 }
 
 test('manual worker previews reject protected crossings after reconstruction but allow masked same-pick edits', () => {
-  for (const mode of ['tieup', 'liftplan']) {
+  for (const mode of ['tieup', 'both', 'liftplan']) {
     for (const risingShed of [true, false]) {
       const input = protectedSource(mode, risingShed);
       const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
         {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
       const request = {type: 'edit', source: input, limit: 2, row: 0, protectedRegions};
-      const rejected = send({...request, picks: mode === 'tieup' ? [3] : [2]});
+      const rejected = send({...request, picks: mode === 'liftplan' ? [2] : [3]});
       assert.match(rejected.error, /保护组织块.*第 1 梭、第 2 根经线/u);
       assert.equal(rejected.candidate, undefined);
-      const result = send({...request, picks: mode === 'tieup' ? [2] : [1]});
+      const result = send({...request, picks: mode === 'liftplan' ? [1] : [2]});
       assert.equal(result.error, undefined);
+      assert.equal(result.candidate.model.mode, mode);
       assert.equal(result.candidate.comparison.changedCellCount, 1);
       assert.equal(result.candidate.model.cells[2], 1 - result.model.cells[2]);
       for (const column of [0, 1, 3]) assert.equal(result.candidate.model.cells[column], result.model.cells[column]);
@@ -247,12 +260,13 @@ test('manual worker previews reject protected crossings after reconstruction but
 });
 
 test('worker repair and target requests both enforce block protection without returning new default fields', () => {
-  for (const mode of ['tieup', 'liftplan']) {
+  for (const mode of ['tieup', 'both', 'liftplan']) {
     const input = protectedSource(mode, true);
     const protectedRegions = [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1},
       {startRow: 0, endRow: 0, startColumn: 3, endColumn: 3}];
     const repaired = send({type: 'repair', source: input, limit: 2, maxChanges: 1, protectedRegions});
     assert.equal(repaired.error, undefined);
+    assert.equal(repaired.candidate.model.mode, mode);
     assert.equal(repaired.candidate.afterPenalty, 0);
     assert.equal(repaired.candidate.comparison.changedCellCount, 1);
     for (const column of [0, 1, 3]) assert.equal(repaired.candidate.model.cells[column], repaired.model.cells[column]);
@@ -260,7 +274,7 @@ test('worker repair and target requests both enforce block protection without re
     const targeted = send({type: 'target', source: input, limit: 2, target, protectedRegions});
     assert.equal(targeted.error, undefined);
     assert.equal(targeted.targetSearch.options.length, 1);
-    assert.deepEqual(targeted.targetSearch.options[0].picks, mode === 'tieup' ? [2] : [1]);
+    assert.deepEqual(targeted.targetSearch.options[0].picks, mode === 'liftplan' ? [1] : [2]);
     const blockedRegions = [...protectedRegions, {startRow: 0, endRow: 0, startColumn: 2, endColumn: 2}];
     const blocked = send({type: 'repair', source: input, limit: 2, maxChanges: 1, protectedRegions: blockedRegions});
     assert.equal(blocked.error, undefined);
@@ -271,6 +285,59 @@ test('worker repair and target requests both enforce block protection without re
     assert.deepEqual(noTarget.targetSearch.options, []);
     assert.deepEqual(send({type: 'repair', source: input, limit: 2, maxChanges: 1, protectedRegions: []}),
       send({type: 'repair', source: input, limit: 2, maxChanges: 1}));
+  }
+});
+
+test('dual iterative worker and replay keep both native representations and the original treadle domain', () => {
+  for (const risingShed of [true, false]) {
+    const treadled = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+      'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', 'NOTES=yes', '[WEAVING]', 'Shafts=4', 'Treadles=5',
+      'Rising Shed=' + risingShed, '[WARP]', 'Threads=4', '[WEFT]', 'Threads=12', '[THREADING]',
+      '1=1,3', '2=1', '3=3', '4=4', '[TIEUP]', '1=0', '2=1,3,4', '3=1', '4=4', '5=3', '[TREADLING]',
+      ...Array.from({length: 12}, (_unused, row) => (row + 1) + '=2'), '[NOTES]', '1=keep raw frames', ''].join('\n');
+    const input = withLiftplan(treadled);
+    const before = parseWholeWif(input);
+    const scope = {startPick: 1, endPick: 10, lockedPicks: [4],
+      protectedRegions: [{startRow: 2, endRow: 3, startColumn: 0, endColumn: 0}]};
+    const result = send({type: 'improve', source: input, maxRounds: 2, ...scope});
+    const baseline = send({type: 'improve', source: treadled, maxRounds: 2, ...scope});
+    assert.equal(result.error, undefined);
+    assert.equal(baseline.error, undefined);
+    assert.equal(result.candidate.iterative.rounds, 2);
+    assert.deepEqual(result.candidate.iterative.trajectory, baseline.candidate.iterative.trajectory);
+    assert.equal(result.candidate.iterative.candidateEvaluations, baseline.candidate.iterative.candidateEvaluations);
+    assert.deepEqual(result.candidate.model.treadling, baseline.candidate.model.treadling);
+    const verify = candidate => {
+      assert.equal(candidate.model.mode, 'both');
+      for (const field of ['threading', 'tieup', 'shafts', 'treadles', 'risingShed']) {
+        assert.deepEqual(candidate.model[field], before[field]);
+      }
+      const derived = candidate.model.treadling.map(pick => [...new Set(pick.flatMap(treadle => before.tieup[treadle - 1]))]
+        .sort((first, second) => first - second));
+      assert.deepEqual(candidate.model.liftplan, derived);
+      assert.deepEqual(parseWholeWif(candidate.source).cells, candidate.model.cells);
+      assert.ok(candidate.source.includes('[NOTES]\n1=keep raw frames\n'));
+      for (const row of [0, 4, 11]) assert.deepEqual(candidate.model.treadling[row], before.treadling[row]);
+      for (const row of [2, 3]) assert.equal(candidate.model.cells[row * 4], before.cells[row * 4]);
+      assert.ok(candidate.changes.every(change => change.after.length === 1));
+    };
+    verify(result.candidate);
+    for (let round = 0; round <= result.candidate.iterative.rounds; round += 1) {
+      const replay = send({type: 'repair-round', source: input, iterative: result.candidate.iterative, round, ...scope});
+      assert.equal(replay.error, undefined);
+      assert.equal(replay.candidate.afterPenalty, result.candidate.iterative.trajectory[round]);
+      verify(replay.candidate);
+      if (round === 0) assert.equal(replay.candidate.source, input);
+      if (round === result.candidate.iterative.rounds) assert.equal(replay.candidate.source, result.candidate.source);
+    }
+    const contradictory = input.replace('12=1,3,4\n', '12=1,2,3,4\n');
+    const target = scanWholeDraft({columns: before.columns, rows: before.rows, cells: before.cells}, 1).violations[0];
+    for (const type of ['load', 'edit', 'repair', 'target', 'sequence', 'improve', 'repair-round']) {
+      const rejected = send({type, source: contradictory, row: 1, picks: [5], target, iterative: result.candidate.iterative, round: 0});
+      assert.match(rejected.error, /受动综片不一致/u);
+      assert.equal(rejected.candidate, undefined);
+      assert.equal(rejected.targetSearch, undefined);
+    }
   }
 });
 

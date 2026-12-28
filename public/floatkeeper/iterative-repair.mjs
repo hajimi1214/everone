@@ -52,7 +52,7 @@ function readScope(model, input) {
 
 function draftKey(model) {
   return JSON.stringify([model.mode, model.columns, model.rows, model.shafts, model.treadles, model.risingShed,
-    model.threading, model.tieup, model.liftplan ?? model.treadling]);
+    model.threading, model.tieup, actionsOf(model)]);
 }
 
 function actionsOf(model) {
@@ -154,7 +154,7 @@ function netChanges(original, current, lifting) {
 
 export function improveWholeDraft(source, limit, options = {}, onProgress = () => {}) {
   const original = parseWholeWif(source);
-  if (!['tieup', 'liftplan'].includes(original.mode)) throw new TypeError('迭代修补仅支持单一踏法或单一提综 WIF。');
+  if (!['tieup', 'both', 'liftplan'].includes(original.mode)) throw new TypeError('迭代修补需要原生踏法或提综 WIF。');
   if (typeof onProgress !== 'function') throw new TypeError('进度回调须为函数。');
   const {maxRounds, maxCandidateEvaluations, allowPlainWeave, solverOptions: inputScope} = readOptions(options);
   const solverOptions = readScope(original, inputScope);
@@ -213,9 +213,10 @@ export function improveWholeDraft(source, limit, options = {}, onProgress = () =
       ? originalActions[row] : sameSelection(selection, previousActions[row]) ? previousActions[row] : selection)]);
     const actions = nextActions.flatMap((after, row) => sameSelection(previousActions[row], after)
       ? [] : [{row, after: [...after]}]);
+    const effectiveLiftplan = lifting ? nextActions.map(pick => [...pick]) : nextActions.map(pick =>
+      [...new Set(pick.flatMap(treadle => current.tieup[treadle - 1]))].sort((first, second) => first - second));
     current = {...current, cells: candidate.cells, treadling: lifting ? null : nextActions,
-      liftplan: lifting ? nextActions : null};
-    if (lifting) current.effectiveLiftplan = nextActions.map(pick => [...pick]);
+      liftplan: lifting || current.mode === 'both' ? effectiveLiftplan.map(pick => [...pick]) : null, effectiveLiftplan};
     penalty = candidate.afterPenalty;
     rounds += 1;
     trajectory.push(penalty);
@@ -335,6 +336,8 @@ function applyRecordedActions(original, current, entries, scope, protectedCells)
       current.cells[index] = value;
     }
     picks[row] = sameSelection(actionsOf(original)[row], after) ? [...actionsOf(original)[row]] : after;
+    current.effectiveLiftplan[row] = [...affected].sort((first, second) => first - second);
+    if (original.mode === 'both') current.liftplan[row] = [...current.effectiveLiftplan[row]];
     changedRows.add(row);
   }
   return changedRows;
@@ -342,13 +345,14 @@ function applyRecordedActions(original, current, entries, scope, protectedCells)
 
 export function replayRepairRound(source, limit, iterative, round, options = {}) {
   const original = parseWholeWif(source);
-  if (!['tieup', 'liftplan'].includes(original.mode)) throw new TypeError('轮次回放仅支持单一踏法或单一提综 WIF。');
+  if (!['tieup', 'both', 'liftplan'].includes(original.mode)) throw new TypeError('轮次回放需要原生踏法或提综 WIF。');
   integer(limit, 1, 512, '浮长上限');
   const {scope, checkpoints, trajectory, rounds} = readHistory(iterative, original, limit, options);
   integer(round, 0, rounds, '选择轮次');
   const current = {...original, cells: [...original.cells],
     treadling: original.treadling?.map(pick => [...pick]) ?? null,
-    liftplan: original.liftplan?.map(pick => [...pick]) ?? null};
+    liftplan: original.liftplan?.map(pick => [...pick]) ?? null,
+    effectiveLiftplan: original.effectiveLiftplan.map(pick => [...pick])};
   const protectedCells = protectedCellMask(scope.protectedRegions, original.columns, original.rows);
   const totals = newTotals(original.rows);
   const originalIsPlainWeave = isPlainWeave(original, original.cells, limit);

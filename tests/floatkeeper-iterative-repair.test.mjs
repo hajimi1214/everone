@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {improveWholeDraft, ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS}
+import {improveWholeDraft, replayRepairRound, ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS}
   from '../public/floatkeeper/iterative-repair.mjs';
 import {suggestLiftplanRepair} from '../public/floatkeeper/whole-liftplan-repair.mjs';
 import {suggestTreadlingRepair} from '../public/floatkeeper/whole-repair.mjs';
-import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 const repeatedPicks = [[3, 4], [3, 4], [2, 3, 4], [1, 2, 3], [3], [2, 4]];
 
@@ -12,13 +12,15 @@ function makeSource({mode = 'liftplan', picks = repeatedPicks, threading = [1, 2
   shafts = 4, tieup = [[1], [2], [3], [4]], risingShed = true} = {}) {
   const entries = selections => selections.map((selection, index) =>
     (index + 1) + '=' + ([].concat(selection).join(',') || '0')).join('\n');
-  return '[WIF]\nVersion=1.1\n[CONTENTS]\nWEAVING=yes\nWARP=yes\nWEFT=yes\nTHREADING=yes\n'
-    + (mode === 'liftplan' ? 'LIFTPLAN=yes\n' : 'TIEUP=yes\nTREADLING=yes\n')
+  const source = '[WIF]\nVersion=1.1\n[CONTENTS]\nWEAVING=yes\nWARP=yes\nWEFT=yes\nTHREADING=yes\n'
+    + (mode === 'liftplan' ? 'LIFTPLAN=yes\n' : 'TIEUP=yes\nTREADLING=yes\n' + (mode === 'both' ? 'LIFTPLAN=yes\n' : ''))
     + '[WEAVING]\nShafts=' + shafts + '\nTreadles=' + (mode === 'liftplan' ? 0 : tieup.length)
     + '\nRising Shed=' + (risingShed ? 'yes' : 'no') + '\n[WARP]\nThreads=' + threading.length
     + '\n[WEFT]\nThreads=' + picks.length + '\n[THREADING]\n' + entries(threading)
     + (mode === 'liftplan' ? '\n[LIFTPLAN]\n' : '\n[TIEUP]\n' + entries(tieup) + '\n[TREADLING]\n')
     + entries(picks) + '\n';
+  return source + (mode === 'both' ? '[LIFTPLAN]\n' + entries(picks.map(pick =>
+    [...new Set(pick.flatMap(treadle => tieup[treadle - 1]))].sort((first, second) => first - second))) + '\n' : '');
 }
 
 function fullPenalty(model, cells, limit) {
@@ -38,7 +40,12 @@ function fullPenalty(model, cells, limit) {
 function checkResult(source, result, limit) {
   const model = parseWholeWif(source);
   const original = model.mode === 'liftplan' ? model.liftplan : model.treadling;
-  const actions = result.liftplan ?? result.treadling;
+  const actions = model.mode === 'liftplan' ? result.liftplan : result.treadling;
+  if (model.mode === 'both') {
+    const affected = actions.map(pick => [...new Set(pick.flatMap(treadle => model.tieup[treadle - 1]))]
+      .sort((first, second) => first - second));
+    assert.deepEqual(result.liftplan.map(pick => [...pick].sort((first, second) => first - second)), affected);
+  }
   const cells = actions.flatMap(pick => {
     const affected = new Set(model.mode === 'liftplan' ? pick : pick.flatMap(treadle => model.tieup[treadle - 1]));
     return model.threading.map(entry => {
@@ -99,13 +106,13 @@ test('reopening a previously changed pick beats one round and reports only origi
 });
 
 test('restoring an unsorted original action set preserves its source order and does not invent a net edit', () => {
-  for (const mode of ['liftplan', 'tieup']) {
+  for (const mode of ['liftplan', 'tieup', 'both']) {
     const source = makeSource({mode, shafts: 3, threading: [2, 3, 1, 3, 3, 3, 1, 2],
       picks: [[3, 2], [3, 1], [2], [2, 1]], tieup: [[1], [2], [3]]});
     const original = parseWholeWif(source);
     const result = improveWholeDraft(source, 1);
-    const before = original.liftplan ?? original.treadling;
-    const after = result.liftplan ?? result.treadling;
+    const before = mode === 'liftplan' ? original.liftplan : original.treadling;
+    const after = mode === 'liftplan' ? result.liftplan : result.treadling;
     if (mode === 'liftplan') {
       assert.deepEqual(result.iterative.trajectory, [26, 18, 12]);
       assert.deepEqual(after[0], [3, 2]);
@@ -124,7 +131,7 @@ test('restoring an unsorted original action set preserves its source order and d
 });
 
 test('range, locked picks and protected multi-shaft OR crossings survive every round in both shed directions', () => {
-  for (const mode of ['liftplan', 'tieup']) for (const risingShed of [true, false]) {
+  for (const mode of ['liftplan', 'tieup', 'both']) for (const risingShed of [true, false]) {
     const source = makeSource({mode, risingShed, threading: [[1, 2], 1, 2, [2, 1]],
       picks: [[1, 2], [1, 2], [1, 2], [1], [2]], shafts: 2, tieup: [[1], [2]]});
     const settings = {startPick: 0, endPick: 3, lockedPicks: [1], protectedRegions: [
@@ -136,8 +143,8 @@ test('range, locked picks and protected multi-shaft OR crossings survive every r
     assert.equal(result.status, 'improved');
     assert.deepEqual(settings, saved);
     assert.deepEqual(parseWholeWif(source), before);
-    const actions = result.liftplan ?? result.treadling;
-    const original = before.liftplan ?? before.treadling;
+    const actions = mode === 'liftplan' ? result.liftplan : result.treadling;
+    const original = mode === 'liftplan' ? before.liftplan : before.treadling;
     for (const row of [1, 4]) assert.deepEqual(actions[row], original[row]);
     for (const column of [0, 1, 3]) assert.equal(result.cells[column], before.cells[column]);
     checkResult(source, result, 1);
@@ -145,7 +152,7 @@ test('range, locked picks and protected multi-shaft OR crossings survive every r
 });
 
 test('total budget keeps the best completed candidate and counts treadling sweeps explicitly', () => {
-  for (const mode of ['liftplan', 'tieup']) {
+  for (const mode of ['liftplan', 'tieup', 'both']) {
     const source = makeSource({mode});
     const model = parseWholeWif(source);
     const solve = mode === 'liftplan' ? suggestLiftplanRepair : suggestTreadlingRepair;
@@ -175,7 +182,7 @@ test('terminal reasons distinguish zero penalty, no editable picks and a local g
   assert.equal(zero.iterative.stopReason, 'penalty-zero');
   assert.equal(zero.iterative.rounds, 0);
   assert.equal(zero.iterative.candidateEvaluations, 0);
-  for (const mode of ['liftplan', 'tieup']) {
+  for (const mode of ['liftplan', 'tieup', 'both']) {
     const fixed = makeSource({mode, shafts: 1, threading: [1, 1, 1, 1], picks: [[1], [1]], tieup: [[1]]});
     const local = improveWholeDraft(fixed, 1, {protectedRegions: [
       {startRow: 0, endRow: 1, startColumn: 0, endColumn: 3}]});
@@ -213,7 +220,34 @@ test('plain-weave guard stops before a destructive zero while an explicit overri
   checkResult(source, allowed, 1);
 });
 
-test('invalid options, dual representations and late constraints fail without changing the source', () => {
+test('dual repair rounds replay native actions and bind history to treadling even for shaft-equivalent aliases', () => {
+  const source = makeSource({mode: 'both'});
+  const result = improveWholeDraft(source, 1, {maxRounds: 2});
+  const baseline = improveWholeDraft(makeSource({mode: 'tieup'}), 1, {maxRounds: 2});
+  assert.deepEqual(result.iterative.trajectory, baseline.iterative.trajectory);
+  assert.equal(result.iterative.candidateEvaluations, baseline.iterative.candidateEvaluations);
+  assert.deepEqual(result.treadling, baseline.treadling);
+  checkResult(source, result, 1);
+  for (let round = 0; round <= result.iterative.rounds; round += 1) {
+    const replay = replayRepairRound(source, 1, result.iterative, round);
+    const parsed = parseWholeWif(replaceTreadling(source, replay.treadling));
+    assert.equal(parsed.mode, 'both');
+    assert.deepEqual(parsed.cells, replay.cells);
+    assert.deepEqual(parsed.liftplan, replay.liftplan);
+    assert.equal(replay.afterPenalty, result.iterative.trajectory[round]);
+    assert.equal(replay.iterative.selectedRound, round);
+  }
+  const aliases = makeSource({mode: 'both', shafts: 2, threading: [1, 2], tieup: [[1], [1], [2]],
+    picks: [[2], [2], [3], [3]]});
+  const history = improveWholeDraft(aliases, 1).iterative;
+  assert.deepEqual(JSON.parse(history.context.draftKey).at(-1), parseWholeWif(aliases).treadling);
+  const otherActions = aliases.replace('[TREADLING]\n1=2', '[TREADLING]\n1=1');
+  assert.deepEqual(parseWholeWif(aliases).liftplan, parseWholeWif(otherActions).liftplan);
+  assert.deepEqual(parseWholeWif(aliases).cells, parseWholeWif(otherActions).cells);
+  assert.throws(() => replayRepairRound(otherActions, 1, history, 0), /不属于这份输入稿/u);
+});
+
+test('invalid options, contradictory dual representations and late constraints fail without changing the source', () => {
   const source = makeSource();
   const saved = source;
   for (const options of [{maxRounds: 0}, {maxRounds: 65}, {maxRounds: 1.5}, {maxCandidateEvaluations: -1},
@@ -224,9 +258,7 @@ test('invalid options, dual representations and late constraints fail without ch
   }
   assert.throws(() => improveWholeDraft(source, 0));
   assert.throws(() => improveWholeDraft(source, 1, {}, null), /回调/u);
-  const dual = source.replace('LIFTPLAN=yes', 'LIFTPLAN=yes\nTIEUP=yes\nTREADLING=yes')
-    .replace('Treadles=0', 'Treadles=4') + '[TIEUP]\n1=1\n2=2\n3=3\n4=4\n[TREADLING]\n'
-    + repeatedPicks.map((pick, row) => (row + 1) + '=' + pick.join(',')).join('\n') + '\n';
-  assert.throws(() => improveWholeDraft(dual, 1), /单一/u);
+  const contradictory = makeSource({mode: 'both'}).replace('[LIFTPLAN]\n1=3,4', '[LIFTPLAN]\n1=2,3,4');
+  assert.throws(() => improveWholeDraft(contradictory, 1), /受动综片不一致/u);
   assert.equal(source, saved);
 });

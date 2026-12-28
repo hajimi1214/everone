@@ -87,7 +87,7 @@ function makeTransitionCosts(patterns, depth, columns, states) {
 
 export function solveTreadlingSequence(source, limit, options = {}) {
   const model = parseWholeWif(source);
-  if (model.mode !== 'tieup') throw new RangeError('整段精确求解目前只支持单一 TIEUP + TREADLING，不改提综或双表示。');
+  if (!['tieup', 'both'].includes(model.mode)) throw new RangeError('整段踏法求解需要 TIEUP + TREADLING；原生提综另用提综求解。');
   integer(limit, 1, 64, '浮长上限');
   const settings = optionsFor(options, model); const actions = actionDomain(model);
   const threadingLinks = model.threading.reduce((sum, entry) => sum + (Array.isArray(entry) ? entry.length : 1), 0);

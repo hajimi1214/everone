@@ -115,7 +115,9 @@ function renderReview(review, name) {
   const regionRows = protectedRegions.map((region, index) => '<tr><th scope="row">' + (index + 1)
     + '</th><td>第 ' + (region.startRow + 1) + '–' + (region.endRow + 1) + ' 梭</td><td>第 '
     + (region.startColumn + 1) + '–' + (region.endColumn + 1) + ' 根经线</td></tr>').join('');
-  const modeText = actionLabel === '踏板'
+  const modeText = review.dualRepresentation
+    ? '双表示模式（TIEUP + TREADLING + LIFTPLAN）：动作列使用原踏板编号集合，提综按原系综同步；原稿和当前稿均已逐梭核对两份表示一致。'
+    : actionLabel === '踏板'
     ? '踏法模式（TIEUP + TREADLING）：动作列使用原踏板编号集合。'
     : '原生 LIFTPLAN 模式：动作列使用原受动综片编号集合，' + (risingShed ? '表示升起的综片。' : '表示沉下的综片，不是最终升起的综片。');
   const status = comparison.after.valid
@@ -205,9 +207,6 @@ export function createFullReview(project, name = '未命名织稿') {
   const validated = readFullProject(project);
   const before = parseWholeWif(validated.originalSource);
   const after = parseWholeWif(validated.source);
-  if (before.mode === 'both' || after.mode === 'both') {
-    throw new RangeError('双表示（TREADLING 与 LIFTPLAN）暂不生成累计修订清单；仍可使用全稿诊断。');
-  }
   if (typeof name !== 'string') throw new TypeError('织稿名称必须是文本。');
   const drawdown = model => ({columns: model.columns, rows: model.rows, cells: model.cells});
   const comparison = compareFloatChanges(drawdown(before), drawdown(after), validated.limit, {includeChangedRows: true});
@@ -226,6 +225,7 @@ export function createFullReview(project, name = '未命名织稿') {
   }
   const review = {comparison, rows, actionLabel: lifting ? '受动综片' : '踏板', risingShed: after.risingShed,
     columns: after.columns, picks: after.rows, lockedPicks: [...validated.lockedPicks],
-    protectedRegions: (validated.protectedRegions ?? []).map(region => ({...region}))};
+    protectedRegions: (validated.protectedRegions ?? []).map(region => ({...region})),
+    ...(after.mode === 'both' ? {dualRepresentation: true} : {})};
   return {...review, html: renderReview(review, name)};
 }

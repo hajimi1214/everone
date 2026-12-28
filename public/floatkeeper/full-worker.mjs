@@ -123,7 +123,7 @@ self.addEventListener('message', ({data}) => {
     const replace = lifting ? replaceLiftplan : replaceTreadling;
     const actions = lifting ? model.liftplan : model.treadling;
     if (data.type === 'edit') {
-      if (!['tieup', 'liftplan'].includes(model.mode)) throw new RangeError('只编辑单一踏法或单一提综表示，不改双表示。');
+      if (!['tieup', 'both', 'liftplan'].includes(model.mode)) throw new RangeError('手工编辑需要原生踏法或提综表示。');
       if (!Number.isSafeInteger(data.row) || data.row < 0 || data.row >= model.rows) throw new RangeError('手工梭号超出织稿。');
       if (lockedPicks.includes(data.row)) throw new RangeError('这梭已保护，请先解除保护。');
       const picks = actions.map(pick => [...pick]);

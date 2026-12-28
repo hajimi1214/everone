@@ -151,13 +151,22 @@ function validateModel(input) {
   const tieup = input.tieup === null ? null : denseCopy(input.tieup, treadles, '系综', (selection, index) =>
     selectionCopy(selection, shafts, '第 ' + (index + 1) + ' 组系综'));
   if (input.treadling === null) {
+    if (input.mode === 'both') throw new TypeError('双表示需要完整的 TIEUP、TREADLING 与 LIFTPLAN。');
     return {columns, rows, shafts, treadles, risingShed: input.risingShed, threading, cells, tieup, treadling: null};
   }
   if (tieup === null || !treadles) throw new TypeError('需要完整的 TIEUP 与 TREADLING；仅有 LIFTPLAN 时不可改踏法。');
   const treadling = denseCopy(input.treadling, rows, '踏法', (selection, index) =>
     selectionCopy(selection, treadles, '第 ' + (index + 1) + ' 梭踏法'));
+  const liftplan = input.mode === 'both' ? denseCopy(input.liftplan, rows, '提综', (selection, index) =>
+    selectionCopy(selection, shafts, '第 ' + (index + 1) + ' 梭提综')) : null;
   const model = {columns, rows, shafts, treadles, risingShed: input.risingShed, threading, cells, tieup, treadling};
   for (let row = 0; row < rows; row += 1) {
+    if (liftplan !== null) {
+      const affected = new Set(treadling[row].flatMap(treadle => tieup[treadle - 1]));
+      if (liftplan[row].length !== affected.size || liftplan[row].some(shaft => !affected.has(shaft))) {
+        throw new TypeError('第 ' + (row + 1) + ' 梭的 LIFTPLAN 与 TIEUP + TREADLING 受动综片不一致。');
+      }
+    }
     if (drawRow(model, treadling[row]).some((value, column) => value !== cells[row * columns + column])) {
       throw new TypeError('原组织与第 ' + (row + 1) + ' 梭的穿综、系综重建不一致。');
     }

@@ -45,8 +45,8 @@ function readModel(input) {
   const rows = integer(input.rows, 1, maximumDimension, '纬线行数');
   const shafts = integer(input.shafts, 1, maximumDimension, '综片数');
   if (typeof input.risingShed !== 'boolean') throw new TypeError('必须明确升综或沉综方向。');
-  if (input.mode !== 'tieup' && input.mode !== 'liftplan') {
-    throw new TypeError('仅支持单一踏法或单一提综；双表示不支持定向搜索。');
+  if (!['tieup', 'both', 'liftplan'].includes(input.mode)) {
+    throw new TypeError('定向搜索需要原生踏法或提综表示。');
   }
   const threading = denseArray(input.threading, columns, '穿综', (value, column) => {
     const label = '第 ' + (column + 1) + ' 根经线穿综';
@@ -55,13 +55,27 @@ function readModel(input) {
   });
   const cells = input.cells;
   if (!Array.isArray(cells) || cells.length !== columns * rows) throw new TypeError('组织图长度与织稿尺寸不符。');
-  if (input.mode === 'tieup') {
+  if (input.mode !== 'liftplan') {
     const treadles = integer(input.treadles, 1, maximumDimension, '踏板数');
     const tieup = denseArray(input.tieup, treadles, '系综', (value, index) =>
       selection(value, shafts, '第 ' + (index + 1) + ' 组系综'));
     const treadling = denseArray(input.treadling, rows, '踏法', (value, index) =>
       selection(value, treadles, '第 ' + (index + 1) + ' 梭踏法'));
-    return {mode: 'tieup', columns, rows, shafts, treadles, risingShed: input.risingShed, threading, cells, tieup, treadling};
+    const model = {mode: input.mode, columns, rows, shafts, treadles, risingShed: input.risingShed, threading, cells, tieup, treadling};
+    if (input.mode === 'both') {
+      const liftplan = denseArray(input.liftplan, rows, '提综', (value, index) =>
+        selection(value, shafts, '第 ' + (index + 1) + ' 梭提综'));
+      for (let row = 0; row < rows; row += 1) {
+        const affected = new Set(treadling[row].flatMap(treadle => tieup[treadle - 1]));
+        if (liftplan[row].length !== affected.size || liftplan[row].some(shaft => !affected.has(shaft))) {
+          throw new TypeError('第 ' + (row + 1) + ' 梭的 LIFTPLAN 与 TIEUP + TREADLING 受动综片不一致。');
+        }
+        if (drawRow(model, treadling[row], false).some((value, column) => value !== cells[row * columns + column])) {
+          throw new TypeError('原组织与第 ' + (row + 1) + ' 梭的穿综、系综重建不一致。');
+        }
+      }
+    }
+    return model;
   }
   const liftplan = denseArray(input.liftplan, rows, '提综', (value, index) =>
     selection(value, shafts, '第 ' + (index + 1) + ' 梭提综'));
@@ -278,8 +292,9 @@ export function findTargetRepairs(modelInput, analysisInput, targetInput, option
     if (target.axis === 'weft' && row !== target.line) continue;
     if (!locked.has(row)) editableRows.push(row);
   }
-  const candidates = model.mode === 'tieup' ? tieupCandidates(model) : null;
-  const evaluationsBudget = model.mode === 'tieup' ? editableRows.length * candidates.length
+  const lifting = model.mode === 'liftplan';
+  const candidates = lifting ? null : tieupCandidates(model);
+  const evaluationsBudget = !lifting ? editableRows.length * candidates.length
     : editableRows.length * model.shafts;
   const crossingVisits = model.columns * model.rows * 4 + evaluationsBudget * model.columns * 3;
   if (evaluationsBudget > TARGET_REPAIR_MAX_CANDIDATE_EVALUATIONS) {
@@ -293,13 +308,13 @@ export function findTargetRepairs(modelInput, analysisInput, targetInput, option
   let evaluations = 0;
   let shorteningCount = 0;
   for (const row of editableRows) {
-    const actions = model.mode === 'tieup' ? candidates : liftplanCandidates(model, row);
+    const actions = lifting ? liftplanCandidates(model, row) : candidates;
     const offset = row * model.columns;
     const sourceRowValues = model.cells.slice(offset, offset + model.columns);
     const sourceRowPenalty = scoreRow(sourceRowValues, limit, 0, 0, target.value).penalty;
     for (const picks of actions) {
       evaluations += 1;
-      const nextRow = drawRow(model, picks, model.mode === 'liftplan');
+      const nextRow = drawRow(model, picks, lifting);
       let changedCells = 0;
       let verticalDelta = 0;
       let protectedChange = false;
