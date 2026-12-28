@@ -276,7 +276,8 @@ export function createPickSheet(source, limit = 3, options = {}) {
     + '<title>补纬 · 全稿逐梭阅读单</title><style>' + styles() + '</style></head>'
     + '<body style="--shaft-count:' + draft.shafts + '"><main>' + sheets.join('') + '</main></body></html>';
   return {html, columns: draft.columns, rows: draft.rows, shafts: draft.shafts, risingShed: draft.risingShed,
-    mode: draft.mode, picks, threading, analysis, colors, machineOrder, mappedPicks, mappedThreading};
+    mode: draft.mode, treadles: draft.treadles, treadling: draft.treadling?.map(pick => [...pick]) ?? null,
+    picks, threading, analysis, colors, machineOrder, mappedPicks, mappedThreading};
 }
 
 

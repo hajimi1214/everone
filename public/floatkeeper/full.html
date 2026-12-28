@@ -304,6 +304,8 @@
       <header class="reader-header"><div><p class="eyebrow">FLOATKEEPER / READING DESK</p><h2 id="reader-title">只看下一梭</h2></div><button id="reader-close" class="button ghost" type="button">返回工作台 ×</button></header>
       <p id="reader-identity" class="muted"></p>
       <p id="reader-warning" class="reader-warning"></p>
+      <div class="reader-mode segmented" role="group" aria-label="逐梭动作读法"><button id="reader-mode-shafts" type="button" aria-pressed="true">受动综片</button><button id="reader-mode-treadles" type="button" aria-pressed="false" disabled>原稿踏板</button></div>
+      <p id="reader-mode-help" class="muted"></p>
       <div id="reader-stage" class="reader-stage" tabindex="0" role="group" aria-label="当前待读梭，方向键或空格翻梭" aria-describedby="reader-action reader-affected reader-original">
         <p class="reader-index"><span id="reader-pick">1</span><span id="reader-total"></span></p>
         <h3 id="reader-action"></h3><p id="reader-affected" class="reader-affected"></p><p id="reader-original" class="muted" hidden></p>
@@ -321,7 +323,7 @@
         <div class="file-actions"><button id="reader-download" class="button secondary" type="button">下载书签 JSON</button><label for="reader-file" class="button ghost">载入书签 JSON</label><input id="reader-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入逐梭阅读书签 JSON"></div>
       </section>
       <p id="reader-status" class="reader-status" role="status" aria-live="polite" aria-atomic="true"></p>
-      <details class="reader-details"><summary>综号与阅读边界</summary><p id="reader-mapping"></p><p>只读取进入阅读模式时已采用的完整当前稿，不含预览候选或搜索选区裁切。升综列抬起，沉综列沉下；空动作仍是一梭。请核对原梭号、综号方向和自己织机的对应关系。阅读光标不修改稿件，不改变工程保存提醒，不会自动重复组织或判定实际织到了哪里。</p></details>
+      <details class="reader-details"><summary>编号与阅读边界</summary><p id="reader-mapping"></p><p>只读取进入阅读模式时已采用的完整当前稿，不含预览候选或搜索选区裁切。受动综片按升综列抬起、沉综列沉下；原稿踏板按原 TREADLING 编号，“+”表示同梭同时选择，空系综踏板仍照原稿显示。仅有提综计划时不猜测踏法。综位声明只映射综号，不改变踏板号或物理脚序。空动作仍是一梭。请核对原梭号、编号方向、系综和自己织机的对应关系；本页不证明多踏可同时压下或机台兼容。切换读法不改变待读梭，显示方式不保存。阅读光标不修改稿件，不改变工程保存提醒，不会自动重复组织或判定实际织到了哪里。</p></details>
     </div>
   </dialog>
   <footer><span>EVERDAY LAB / FLOATKEEPER</span><a href="../index.html">回到实验室 ↗</a></footer>

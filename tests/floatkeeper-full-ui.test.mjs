@@ -503,6 +503,84 @@ test('reading desk shows adopted full-draft actions, declared positions and a bo
   assert.equal(ui.beforeUnload().defaultPrevented, dirty);
 });
 
+test('optional original treadle reading preserves actions, shaft context and bookmarks across both WIF representations', async () => {
+  for (const mode of ['tieup', 'both']) {
+    for (const risingShed of [true, false]) {
+      const ui = createUI();
+      const base = makeWif('Original treadle reading', 6).replace('Treadles=2', 'Treadles=3')
+        .replace('[TIEUP]\n1=1\n2=2\n', '[TIEUP]\n1=1\n2=2\n3=0\n')
+        .replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2\n5=1\n6=2\n',
+          '[TREADLING]\n1=2,1\n2=0\n3=3\n4=2\n5=1\n6=2\n')
+        .replace('Rising Shed=yes', 'Rising Shed=' + (risingShed ? 'yes' : 'no'));
+      const sourceWif = mode === 'both' ? withConsistentLiftplan(base) : base;
+      const action = risingShed ? '抬起' : '沉下';
+      await ui.open('original-treadles.wif', sourceWif);
+      const dirty = ui.beforeUnload().defaultPrevented;
+      await ui.read();
+      assert.equal(ui.get('reader-action').textContent, action + '原 WIF 综片');
+      ui.get('reader-remember').checked = true;
+      await ui.dispatch('reader-remember', 'change');
+      const stored = [...ui.localEntries];
+      const bookmark = await ui.download('reader-download');
+      await ui.click('reader-mode-treadles');
+      assert.equal(ui.get('reader-pick').textContent, '1');
+      assert.equal(ui.get('reader-action').textContent, '踩原 WIF 踏板');
+      assert.equal(ui.get('reader-affected').textContent, '2 + 1');
+      assert.equal(ui.get('reader-original').hidden, false);
+      assert.equal(ui.get('reader-original').textContent, '对应受动综片 · ' + action + '原 WIF 综号：1, 2');
+      assert.deepEqual(ui.get('reader-shafts').children.map(cell => cell.dataset.active), ['true', 'true', 'false']);
+      assert.deepEqual(ui.get('reader-shafts').children.map(cell => cell.children[0].textContent),
+        ['WIF 踏', 'WIF 踏', 'WIF 踏']);
+      assert.deepEqual([...ui.localEntries], stored);
+      assert.equal(await ui.download('reader-download'), bookmark);
+      assert.equal(ui.get('reader-after').textContent, '第 2 梭 · 不踩踏板');
+      await ui.click('reader-next');
+      assert.equal(ui.get('reader-affected').textContent, '不踩踏板');
+      assert.equal(ui.get('reader-before').textContent, '第 1 梭 · 同时踩 2 + 1');
+      assert.equal(ui.get('reader-after').textContent, '第 3 梭 · 踩 3');
+      await ui.click('reader-next');
+      assert.equal(ui.get('reader-affected').textContent, '3');
+      assert.equal(ui.get('reader-original').textContent, '对应受动综片 · ' + action + '原 WIF 综号：无综片' + action);
+      assert.deepEqual(ui.get('reader-shafts').children.map(cell => cell.dataset.active), ['false', 'false', 'true']);
+      await ui.click('reader-close');
+      await ui.read();
+      assert.equal(ui.get('reader-action').textContent, action + '原 WIF 综片');
+      await ui.click('reader-close');
+      await ui.click('sheet-order-reverse');
+      await ui.read();
+      await ui.click('reader-mode-treadles');
+      assert.equal(ui.get('reader-affected').textContent, '2 + 1');
+      ui.get('reader-position').value = '4';
+      await ui.click('reader-go');
+      assert.equal(ui.get('reader-affected').textContent, '2');
+      assert.equal(ui.get('reader-original').hidden, false);
+      assert.equal(ui.get('reader-original').textContent,
+        '对应受动综片 · ' + action + '原 WIF 综号：2；用户声明机台综位：1');
+      await ui.click('reader-mode-shafts');
+      assert.equal(ui.get('reader-pick').textContent, '4');
+      assert.equal(ui.get('reader-affected').textContent, '1');
+      await ui.click('reader-close');
+      assert.equal(await ui.download('download-current'), sourceWif);
+      assert.equal(ui.beforeUnload().defaultPrevented, dirty);
+    }
+  }
+});
+
+test('liftplan-only reading disables original treadles without inferring them from shaft numbers', async () => {
+  const ui = createUI();
+  const sourceWif = makeLiftplanWif('No original treadling', 4).replace('Treadles=0', 'Treadles=2');
+  await ui.open('liftplan-only.wif', sourceWif);
+  await ui.read();
+  assert.equal(ui.get('reader-mode-treadles').disabled, true);
+  assert.match(ui.get('reader-mode-help').textContent, /没有原踏板动作/u);
+  await ui.dispatch('reader-mode-treadles', 'click');
+  assert.equal(ui.get('reader-action').textContent, '抬起原 WIF 综片');
+  assert.equal(ui.get('reader-affected').textContent, '1');
+  assert.equal(ui.get('reader-pick').textContent, '1');
+  await ui.click('reader-close');
+  assert.equal(await ui.download('download-current'), sourceWif);
+});
+
 test('reading cursor remembers only by explicit choice and resumes the same WIF despite filename changes', async () => {
   const entries = new Map();
   const original = makeWif('Same content', 6);

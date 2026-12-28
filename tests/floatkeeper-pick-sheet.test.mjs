@@ -159,6 +159,35 @@ test('pick-sheet retains original affected IDs, OR threading, empty picks, color
   }
 });
 
+test('pick-sheet exposes detached original treadling without remapping pedals or inventing liftplan actions', () => {
+  for (const mode of ['tieup', 'both', 'liftplan']) {
+    const source = makeWif({mode});
+    const sheet = createPickSheet(source);
+    const mapped = createPickSheet(source, 3, {shaftOrder: [7, 6, 5, 4, 3, 2, 1]});
+    assert.equal(sheet.treadles, mode === 'liftplan' ? 0 : 4);
+    assert.equal(mapped.treadles, sheet.treadles);
+    if (mode === 'liftplan') {
+      assert.equal(sheet.treadling, null);
+      assert.equal(mapped.treadling, null);
+      continue;
+    }
+    assert.deepEqual(sheet.treadling, treadling);
+    assert.deepEqual(mapped.treadling, treadling);
+    assert.notEqual(sheet.treadling, mapped.treadling);
+    for (const [row, pick] of sheet.treadling.entries()) {
+      assert.notEqual(pick, treadling[row]);
+      assert.notEqual(pick, mapped.treadling[row]);
+      assert.notEqual(pick, sheet.picks[row]);
+    }
+    const originalPicks = structuredClone(sheet.picks);
+    sheet.treadling[1][0] = 99;
+    sheet.treadling[2].push(4);
+    assert.deepEqual(mapped.treadling, treadling);
+    assert.deepEqual(sheet.picks, originalPicks);
+    assert.deepEqual(createPickSheet(source).treadling, treadling);
+  }
+});
+
 test('pick-sheet covers 129+, cross-block and final 512 picks/ends with bounded complete numeric output', () => {
   for (const [rows, columns, shafts] of [[129, 65, 40], [145, 33, 40], [512, 512, 512]]) {
     const allShafts = Array.from({length: shafts}, (_unused, index) => index + 1);

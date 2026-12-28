@@ -54,35 +54,63 @@ export function createPickReader({document, storage, download}) {
     return color === null ? '未知' : '#' + color.map(channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase();
   }
 
+  function readingActions(row) {
+    const {sheet, mode} = session;
+    return mode === 'treadles' ? sheet.treadling[row]
+      : sheet.machineOrder ? sheet.mappedPicks[row] : sheet.picks[row];
+  }
+
+  function pickSummary(row) {
+    const selected = readingActions(row);
+    if (session.mode === 'treadles') return selected.length ? (selected.length > 1 ? '同时踩 ' : '踩 ')
+      + selected.join(' + ') : '不踩踏板';
+    return (session.sheet.risingShed ? '抬起 ' : '沉下 ') + (selected.join(', ') || '空动作');
+  }
+
   function render() {
-    const {sheet, pick} = session;
+    const {sheet, pick, mode} = session;
     const row = pick - 1;
-    const affected = sheet.machineOrder ? sheet.mappedPicks[row] : sheet.picks[row];
+    const treadles = mode === 'treadles';
+    const affected = readingActions(row);
     const action = sheet.risingShed ? '抬起' : '沉下';
+    byId('reader-mode-shafts').setAttribute('aria-pressed', String(!treadles));
+    byId('reader-mode-treadles').setAttribute('aria-pressed', String(treadles));
+    byId('reader-mode-treadles').disabled = sheet.treadling === null;
+    byId('reader-mode-help').textContent = sheet.treadling === null
+      ? '此稿只有提综计划，没有原踏板动作；不从综片列表猜测踏板。'
+      : treadles ? '直接读取原 TREADLING；“+”表示同一梭同时选择，不是先后踩踏。编号不是踏板物理位置，综位声明不重排踏板；请先核对实际系综与机台。'
+        : '当前显示受动综片。若要按原稿踏法阅读，可明确切换到“原稿踏板”；两种读法共用同一待读梭。';
     byId('reader-pick').textContent = pick;
     byId('reader-total').textContent = '/ ' + sheet.rows + ' 梭';
     byId('reader-position').value = pick;
     byId('reader-position').max = sheet.rows;
-    byId('reader-action').textContent = action + (sheet.machineOrder ? '机台综位 · 用户声明' : '原 WIF 综片');
-    byId('reader-affected').textContent = affected.length ? affected.join(' · ') : '空动作 · 无综片' + action;
-    byId('reader-original').hidden = !sheet.machineOrder;
-    byId('reader-original').textContent = '对应原 WIF 综号：' + (sheet.picks[row].join(', ') || '空动作');
+    byId('reader-action').textContent = treadles ? '踩原 WIF 踏板'
+      : action + (sheet.machineOrder ? '机台综位 · 用户声明' : '原 WIF 综片');
+    byId('reader-affected').textContent = affected.length ? affected.join(treadles ? ' + ' : ' · ')
+      : treadles ? '不踩踏板' : '空动作 · 无综片' + action;
+    byId('reader-original').hidden = !treadles && !sheet.machineOrder;
+    byId('reader-original').textContent = treadles
+      ? '对应受动综片 · ' + action + '原 WIF 综号：' + (sheet.picks[row].join(', ') || '无综片' + action)
+        + (sheet.machineOrder ? '；用户声明机台综位：' + (sheet.mappedPicks[row].join(', ') || '空动作') : '')
+      : '对应原 WIF 综号：' + (sheet.picks[row].join(', ') || '空动作');
     const grid = byId('reader-shafts');
     grid.replaceChildren();
-    grid.hidden = sheet.shafts > 32;
-    if (sheet.shafts <= 32) {
+    const count = treadles ? sheet.treadles : sheet.shafts;
+    grid.hidden = count > 32;
+    if (count <= 32) {
       const selected = new Set(affected);
-      for (let position = 1; position <= sheet.shafts; position += 1) {
+      for (let position = 1; position <= count; position += 1) {
         const cell = document.createElement('span');
         cell.dataset.active = String(selected.has(position));
         cell.textContent = position;
         const label = document.createElement('small');
-        label.textContent = sheet.machineOrder ? 'WIF ' + sheet.machineOrder[position - 1] : 'WIF 综';
+        label.textContent = treadles ? 'WIF 踏' : sheet.machineOrder ? 'WIF ' + sheet.machineOrder[position - 1] : 'WIF 综';
         cell.append(label);
         grid.append(cell);
       }
     }
     dialog.dataset.shed = sheet.risingShed ? 'rising' : 'sinking';
+    dialog.dataset.actionMode = mode;
     const color = colorText(sheet.colors.weft[row]);
     byId('reader-color').textContent = '原纬线色 · ' + color;
     byId('reader-swatch').hidden = color === '未知';
@@ -94,9 +122,18 @@ export function createPickReader({document, storage, download}) {
     for (const [id, offset] of [['reader-before', -1], ['reader-after', 1]]) {
       const neighbor = row + offset;
       byId(id).textContent = neighbor < 0 ? '这是第一梭' : neighbor >= sheet.rows ? '这是最后一梭'
-        : '第 ' + (neighbor + 1) + ' 梭 · ' + action + ' '
-          + ((sheet.machineOrder ? sheet.mappedPicks[neighbor] : sheet.picks[neighbor]).join(', ') || '空动作');
+        : '第 ' + (neighbor + 1) + ' 梭 · ' + pickSummary(neighbor);
     }
+  }
+
+  for (const mode of ['shafts', 'treadles']) {
+    byId('reader-mode-' + mode).addEventListener('click', () => {
+      if (!session || (mode === 'treadles' && session.sheet.treadling === null)) return;
+      session.mode = mode;
+      render();
+      say('已切换为' + (mode === 'treadles' ? '原稿踏板' : '受动综片') + '阅读。仍待读第 ' + session.pick
+        + ' 梭；稿件与书签未改。显示方式不写入书签，重开仍从综片读起。');
+    });
   }
 
   function move(pick) {
@@ -170,7 +207,7 @@ export function createPickReader({document, storage, download}) {
       const identity = await createReadingIdentity(source, sheet);
       if (!isCurrent()) return;
       const bookmarkKey = bookmarkStorageKey(identity);
-      session = {sheet, identity, pick: 1, remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
+      session = {sheet, identity, pick: 1, mode: 'shafts', remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
       byId('reader-remember').checked = false;
       byId('reader-resume').hidden = true;
       let message = '从第 1 梭开始。未启用本机记忆；阅读光标不代表实际织造进度。';
