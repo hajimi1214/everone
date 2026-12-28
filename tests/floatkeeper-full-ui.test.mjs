@@ -1741,6 +1741,7 @@ test('shaft reduction stays separate from repair and can download or stage an in
   assert.match(ui.get('task-status').textContent, /允许纯平纹/u);
   await ui.click('reduce-shafts-float');
   assert.match(ui.get('reduction-float-cost').textContent, /当前 F 的超长段为零/u);
+  assert.match(ui.get('reduction-structure').textContent, /组织结构指纹/u);
   assert.equal(ui.get('reduction-status').textContent.includes('按当前 F 重选'), true);
   const reduction = reduceWholeDraftShafts(sourceWif, 2);
   const expectedFloat = optimizeReducedShaftFloats(sourceWif, reduction, 3, {lockedPicks: [], protectedRegions: []});

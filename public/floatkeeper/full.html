@@ -144,7 +144,7 @@
         <p id="reduction-eligibility" class="muted">打开完整稿后可比较；每根经线须只穿一片综，最多 12 片实际穿经的原综。</p>
         <p class="muted">范围是完整当前已采用稿，不受上方首末梭、修补改梭数或改格预算限制；保护梭和花块内的原交点仍不可变。若保护使目标综数不可行，会明确说明。计算中可取消，原稿不动。</p>
         <div id="reduction-results" hidden>
-          <p id="reduction-status" role="status" aria-live="polite"></p><p id="reduction-floats" class="reader-warning"></p><p id="reduction-float-cost" class="reader-warning" hidden></p>
+          <p id="reduction-status" role="status" aria-live="polite"></p><p id="reduction-floats" class="reader-warning"></p><p id="reduction-float-cost" class="reader-warning" hidden></p><p id="reduction-structure" class="reduction-structure" hidden></p>
           <div class="reduction-float-choice"><button id="reduce-shafts-float" class="button secondary" type="button" disabled>按当前 F 重选提综，先满足浮长</button><button id="reduction-float-base" class="button ghost" type="button" disabled>查看最少改格方案</button><label class="reduction-plain-option"><input id="reduction-allow-plain-weave" type="checkbox" disabled>允许纯平纹候选</label><p id="reduction-float-status" class="muted">先算出少综分组；此操作保持新综分组不变，只重新选择每梭升起哪些新综，目标是先满足当前 F，再少改交点。</p><p class="muted">默认排除把非平纹输入压成全棋盘交错；这只阻止一种明显退化，不保证保留花样。可先框选重要组织块，再重算；若 F 与保护范围冲突，会保留原稿并明确显示。</p></div>
           <div class="change-table"><table><caption>原综合并到新综（不是物理综位）</caption><thead><tr><th scope="col">新综</th><th scope="col">原综号</th><th scope="col">经线根数</th></tr></thead><tbody id="reduction-groups"></tbody></table></div>
           <div id="reduction-preview" hidden>

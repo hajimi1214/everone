@@ -1124,6 +1124,21 @@ function reductionFloatKey(view) {
   return JSON.stringify([view?.key, byId('reduction-allow-plain-weave').checked]);
 }
 
+function structurePatternCounts(model) {
+  const rows = new Set(); const columns = new Set();
+  for (let row = 0; row < model.rows; row += 1) {
+    let pattern = '';
+    for (let column = 0; column < model.columns; column += 1) pattern += model.cells[row * model.columns + column];
+    rows.add(pattern);
+  }
+  for (let column = 0; column < model.columns; column += 1) {
+    let pattern = '';
+    for (let row = 0; row < model.rows; row += 1) pattern += model.cells[row * model.columns + column];
+    columns.add(pattern);
+  }
+  return {rows: rows.size, columns: columns.size};
+}
+
 function reductionEligibility() {
   if (!state.model) return '打开完整稿后可比较；每根经线须只穿一片综，最多 12 片实际穿经的原综。';
   const threading = state.model.threading.map(entry => [].concat(entry));
@@ -1148,6 +1163,7 @@ function renderShaftReduction() {
   byId('reduction-results').hidden = !result;
   byId('reduction-preview').hidden = result?.status !== 'optimal';
   byId('reduction-floats').hidden = result?.status !== 'optimal';
+  byId('reduction-structure').hidden = result?.status !== 'optimal';
   byId('download-reduction').disabled = !idle || result?.status !== 'optimal';
   byId('open-reduction').disabled = !idle || result?.status !== 'optimal';
   byId('reduce-shafts-float').disabled = !idle || base?.status !== 'optimal';
@@ -1182,6 +1198,10 @@ function renderShaftReduction() {
     + result.comparison.before.violationCount + ' → ' + result.analysis.violationCount + '；新稿经／纬最长 '
     + result.analysis.longestWarp + '／' + result.analysis.longestWeft + ' 格。'
     + (result.analysis.valid ? '格数规则下没有超限段，仍不证明可织。' : '仍有超限段；重新穿综最少改格不等于修好浮长。');
+  const beforeStructure = structurePatternCounts(state.model); const afterStructure = structurePatternCounts(result.model);
+  byId('reduction-structure').textContent = '组织结构指纹（仅二值统计）：原稿梭行型 ' + beforeStructure.rows
+    + ' → 候选 ' + afterStructure.rows + '；原稿经线历史 ' + beforeStructure.columns + ' → 候选 '
+    + afterStructure.columns + '。这是变化证据，不是花样保留证明。';
   for (const group of result.shaftGroups) {
     const row = document.createElement('tr');
     for (const value of [group.shaft, group.sourceShafts.join(' + '), group.warpEnds.length]) {
