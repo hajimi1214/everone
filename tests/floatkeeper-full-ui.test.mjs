@@ -14,7 +14,7 @@ import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
-import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
 import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
@@ -1338,6 +1338,35 @@ test('selected CAD return picks are adopted without replacing unselected rows or
   assert.doesNotMatch(adopted, /CAD note/u);
   assert.equal(await ui.download('download-original'), source);
   assert.equal(ui.get('undo-adoption').disabled, false);
+});
+
+test('selective Pankratz return persists the merged WIF and one-step undo across project reopen', async () => {
+  const original = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const model = parseWholeWif(original);
+  const changedPicks = model.treadling.map(pick => [...pick]);
+  changedPicks[0] = [2];
+  const returned = replaceTreadling(original, changedPicks);
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', original);
+  await ui.open('pankratz-cad-return.wif', returned, 'handoff-file');
+  const checkbox = ui.get('handoff-rows').children[0].children[0].children[0];
+  checkbox.checked = true;
+  checkbox.dispatch('change');
+  await ui.click('adopt-handoff-picks');
+  assert.equal(await ui.download('download-current'), returned);
+  const savedText = await ui.download('download-project');
+  const savedProject = project.readFullProject(JSON.parse(savedText));
+  assert.equal(savedProject.source, returned);
+  assert.equal(savedProject.previousSource, original);
+
+  const reopened = createUI();
+  await reopened.open('pankratz-selected-project.json', savedText);
+  assert.equal(await reopened.download('download-current'), returned);
+  assert.equal(await reopened.download('download-original'), original);
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  await reopened.click('undo-adoption');
+  assert.equal(await reopened.download('download-current'), original);
+  assert.equal(reopened.get('undo-adoption').disabled, true);
 });
 
 test('shaft-position reading sheets apply only an explicit complete order, without editing the WIF or project', async () => {
