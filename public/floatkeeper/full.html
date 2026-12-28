@@ -11,7 +11,7 @@
 <body>
   <header class="site-bar">
     <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>EVERDAY <span>LAB</span></a>
-    <nav aria-label="工作台导航"><a href="#draft-workbench">全稿工作台</a><a href="#handoff">往返核对 ↓</a><a href="./index.html">旧模式 · 小周期 ↗</a></nav>
+    <nav aria-label="工作台导航"><a id="nav-workbench" href="#draft-workbench">全稿工作台</a><a id="nav-handoff" href="#handoff">往返核对 ↓</a><a href="./index.html">旧模式 · 小周期 ↗</a></nav>
   </header>
   <main>
     <section class="intro" aria-labelledby="page-title">
@@ -21,14 +21,19 @@
     <section class="file-band" aria-labelledby="input-title">
       <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON，或本工作台生成的交接 ZIP。</p></div>
       <div class="file-actions"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON 或交接 ZIP" /><button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button></div>
-      <p class="source-link">本工具交接 ZIP 可直接重开（≤ 32 MiB）：校验后只读取 WIF，并恢复已声明的综位与记录的浮长上限，不执行包内 HTML。ZIP 不含原稿历史或保护设置；继续同一修补工程请打开工程 JSON。</p>
-      <p class="source-link">没有稿件？可从 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a> 自行取得来源 WIF，再选择本机文件。本页不捆绑、不自动获取样例。</p>
+      <details class="source-link"><summary>支持哪些文件？没有 WIF 从哪里开始？</summary><p>WIF 打开完整原稿；工程 JSON 恢复原稿、当前稿、保护和设置；本工具交接 ZIP（≤ 32 MiB）只重开 WIF、综位声明与浮长上限，不恢复工程历史，不执行包内 HTML。</p><p>没有稿件？可从 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a> 自行取得来源 WIF，再选择本机文件。本页不捆绑、不自动获取样例；蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>
     </section>
+    <nav id="workspace-nav" class="workspace-nav" aria-label="工作步骤" hidden>
+      <div class="workspace-steps" role="group" aria-label="选择当前任务"><button id="workspace-inspect" type="button" aria-pressed="true"><span>01</span>定位浮线</button><button id="workspace-protect" type="button" aria-pressed="false"><span>02</span>保护图样</button><button id="workspace-repair" type="button" aria-pressed="false"><span>03</span>全稿修补</button><button id="workspace-compare" type="button" aria-pressed="false" disabled><span>04</span>对照候选</button><button id="workspace-deliver" type="button" aria-pressed="false"><span>05</span>保存交付</button></div>
+      <div class="workspace-session"><p id="workspace-state" role="status">文件仅在本机处理，不自动保存。</p><div><button id="workspace-undo" class="button ghost" type="button" disabled>撤销采用</button><button id="workspace-save" class="button secondary" type="button" disabled>保存工程</button></div></div>
+    </nav>
     <p id="task-status" class="task-status" role="status" aria-live="polite">打开一个文件即可开始。</p>
     <section id="replace-panel" class="panel replace-panel" aria-labelledby="replace-title" hidden>
       <p class="eyebrow">KEEP YOUR WORK</p><h2 id="replace-title">替换前，先保留这份工程</h2><p id="replace-details"></p><p class="muted">只下载 WIF 不保留保护梭和设置。工程下载发起后请确认文件已落盘；未采用候选与撤销记录不写入工程。</p><div class="replace-actions"><button id="replace-cancel" class="button primary" type="button">保留当前，取消打开</button><button id="replace-save" class="button secondary" type="button">先下载当前工程</button><button id="replace-confirm" class="button ghost" type="button">放弃当前未导出工作，打开新文件</button></div>
     </section>
 
+    <div class="workspace-heading"><div><h2 id="workspace-title" tabindex="-1">定位浮线</h2><p id="workspace-help" class="muted">从一条超长浮线开始，先看结构，再决定是否改动。</p></div><div class="workspace-analysis"><label class="slider-label" for="float-limit">浮长上限 <output id="limit-readout" for="float-limit">3 格</output></label><input id="float-limit" aria-label="允许的最大浮长" type="range" min="1" max="8" value="3" disabled /><button id="analyze" class="button secondary" type="button" disabled>分析全稿</button></div></div>
+    <div id="workspace-content" class="workspace-content" data-view="inspect">
     <section id="draft-workbench" class="workbench" aria-label="全稿工作台">
       <article class="panel draft-panel">
         <div class="panel-heading"><div><p class="eyebrow">02 / 全稿</p><h2>组织概览</h2></div><label class="density">显示密度 <select id="canvas-scale" aria-label="画布显示密度"><option value="2">自动 · 最高 2×</option><option value="1">1×</option></select></label></div>
@@ -84,7 +89,7 @@
       <p id="detail-readout" class="selection-readout" aria-live="polite"></p><p id="color-readout" class="color-readout" hidden><span><i id="warp-color-swatch"></i>这根经线 <b id="warp-color-value"></b></span><span><i id="weft-color-swatch"></i>这一梭 <b id="weft-color-value"></b></span></p><p id="detail-help" class="muted">点选两图任意交点同步定位；方向键移动，Shift + 方向键每次 8 格。行从上向下为文件梭号，列从左向右为经线；上缘标综号（多综以 + 连接），右缘标踏板或受动综片。关闭标注查看原始平涂配色，不改变分析或 WIF。颜色不是纱线材质、光泽或成布模拟。</p>
     </section>
 
-    <section class="panel region-protection" aria-labelledby="region-title">
+    <section id="region-panel" class="panel region-protection" aria-labelledby="region-title">
       <div class="panel-heading"><div><p class="eyebrow">KEEP THE MOTIF</p><h2 id="region-title">这块花纹，先别动</h2></div><span class="region-key"><i aria-hidden="true"></i>琥珀色框 · 保护块</span></div>
       <p class="muted">只保留框内的经纬交点，不必锁死整梭。先在大图或放大图点选一个交点，再记为起角；另选一个交点后记为止角，或直接填写范围。起止都包含在内。</p>
       <div class="region-shortcuts"><button id="region-drag-toggle" class="button secondary" type="button" aria-pressed="false" disabled>在组织图拖框选区域</button><button id="region-first" class="button ghost" type="button" disabled>当前交点作起角</button><button id="region-last" class="button ghost" type="button" disabled>当前交点作止角</button><button id="region-window" class="button ghost" type="button" disabled>填入当前放大窗口</button></div>
@@ -107,10 +112,9 @@
       <p class="muted">保护约束本工具的自动、定点及手工修补；若撤销或采用回导稿会改变保护交点，须先解除相应保护。保护从当前稿开始，不证明此前未改。工程 JSON 会保留范围，WIF 不携带保护；关闭标注可暂时隐藏框。</p>
     </section>
 
-    <section class="panel repair-panel" aria-labelledby="repair-title">
+    <section id="repair-panel" class="panel repair-panel" aria-labelledby="repair-title">
       <div class="panel-heading"><div><p class="eyebrow">05 / 修补</p><h2 id="repair-title">限定能动的梭</h2></div><span class="plain-badge">完整稿 · 非周期</span></div>
       <div class="repair-settings">
-        <div><label class="slider-label" for="float-limit">允许的最大浮长 <output id="limit-readout" for="float-limit">3 格</output></label><input id="float-limit" type="range" min="1" max="8" value="3" disabled /></div>
         <div><label class="slider-label" for="start-pick">首梭 <output id="start-readout" for="start-pick">1</output></label><input id="start-pick" type="range" min="1" max="1" value="1" disabled /></div>
         <div><label class="slider-label" for="end-pick">末梭 <output id="end-readout" for="end-pick">1</output></label><input id="end-pick" type="range" min="1" max="1" value="1" disabled /></div>
         <div><label class="slider-label" for="max-changes">局部搜索最多改梭 <output id="changes-readout" for="max-changes">8</output></label><input id="max-changes" type="range" min="0" max="8" value="8" disabled /></div>
@@ -120,9 +124,11 @@
         <div class="iterative-controls"><label class="weave-policy" for="allow-plain-weave"><input id="allow-plain-weave" type="checkbox" disabled />允许出现全平纹候选</label><label for="repair-rounds">最多尝试轮数<select id="repair-rounds" disabled><option value="64">64 轮 · 默认上限</option><option value="16">16 轮 · 较少改动机会</option><option value="4">4 轮 · 快速尝试</option></select></label><button id="improve-draft" class="button primary" type="button" disabled>多轮修补候选</button></div>
         <progress id="repair-progress" aria-label="已完成的修补轮数，不代表剩余计算时间" value="0" max="64" hidden></progress>
       </section>
-      <div class="repair-actions"><button id="analyze" class="button secondary" type="button" disabled>分析全稿</button><button id="repair" class="button secondary" type="button" disabled>找踏法候选</button><p id="repair-eligibility" class="muted">载入后，可诊断全稿与选择候选范围。</p></div>
+      <div class="repair-actions"><button id="repair" class="button secondary" type="button" disabled>找踏法候选</button><p id="repair-eligibility" class="muted">载入后，可诊断全稿与选择候选范围。</p></div>
       <div class="sequence-solve"><div><h3>不再一梭一梭试</h3><p class="muted">把首梭到末梭作为整体，在明确的踏法／提综动作域内精确寻找最低超限罚分；同分时最少改格。保留穿综、升沉方向、整梭与花块保护，也计算选区外和交界处的浮长。</p><p class="muted">这是独立的整段操作，不受“局部搜索最多改梭”限制，可能改很多梭。花块外的样式不是优化目标；仍需预览后采用。单一踏法或提综稿可用，状态数超预算会明确停止，不截断成近似最优。</p><p id="sequence-eligibility" class="muted"></p></div><button id="solve-sequence" class="button secondary" type="button" disabled>整段求最低罚分</button></div>
       <div class="protected-picks"><p id="locked-summary" class="muted">尚无保护梭。</p><div id="locked-picks" role="group" aria-label="已保护的梭，可点选定位"></div></div>
+    </section>
+    <div id="candidate-workspace" class="panel candidate-workspace">
       <section id="candidate-panel" class="candidate-panel" aria-labelledby="candidate-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow">CURRENT → CANDIDATE</p><h3 id="candidate-title">候选对照</h3></div><button id="accept-candidate" class="button primary" type="button" disabled>采用候选为当前稿</button></div>
         <p id="candidate-summary"></p><p id="candidate-details" class="muted"></p>
@@ -136,9 +142,9 @@
           <p id="candidate-float-count" class="muted"></p><div class="change-table float-change-table" role="region" aria-label="候选浮线变化明细，可横向滚动" tabindex="0"><table><thead><tr><th scope="col">变化</th><th scope="col">所在面与线</th><th scope="col">当前超长范围</th><th scope="col">候选超长范围</th><th scope="col">本组罚分</th><th scope="col">定位放大</th></tr></thead><tbody id="candidate-float-rows"></tbody></table></div><button id="candidate-float-more" class="button ghost" type="button" hidden>再显示 25 组</button>
         </section>
       </section>
-    </section>
+    </div>
 
-    <section class="panel review-panel" aria-labelledby="review-title">
+    <section id="review-panel" class="panel review-panel" aria-labelledby="review-title">
       <div class="panel-heading"><div><p class="eyebrow">06 / 累计核对</p><h2 id="review-title">从最初原稿，到这份当前稿</h2></div><button id="review" class="button secondary" type="button" disabled>核对全部修订</button></div>
       <p class="muted">逐梭列出多次采用后的累计动作与改格经线范围，不只看最近一步。未采用候选不列入；保护标记只表示当前设置，不证明此前未改。</p>
       <p id="review-eligibility" class="muted">打开本机稿件后可生成。</p>
@@ -151,7 +157,7 @@
       <div class="review-actions"><p class="muted">清单 HTML 可在离线浏览器查看，并用浏览器打印。它不是完整 WIF 文本差异、机台指令、通过证书或工程备份。</p><button id="download-review" class="button ghost" type="button" disabled>下载修订清单 HTML</button></div>
     </section>
 
-    <section class="panel export-panel" aria-labelledby="export-title">
+    <section id="export-panel" class="panel export-panel" aria-labelledby="export-title">
       <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">下载各自独立的文件</h2><p class="muted">工程 JSON 保留原稿、当前稿、保护梭、保护块和设置；不保存预览候选或撤销记录。重开后重新分析，也能分别下载两份 WIF。没有上传或自动保存。</p></div>
       <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="download-original" class="button secondary" type="button" disabled>下载原稿 WIF</button><button id="download-current" class="button secondary" type="button" disabled>下载当前 WIF</button><button id="download-liftplan" class="button secondary" type="button" disabled>另存当前稿为提综 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button></div>
       <p class="muted export-format-note">“另存提综”将当前稿每梭踏板转换为原编号受动综片，生成仅含 LIFTPLAN 的独立文件；升综仍是升起，沉综仍是沉下，不冒充统一的向上杠杆表。原稿和工程不变。目标软件须自行检查方向、空动作与编号。</p>
@@ -197,6 +203,7 @@
       </div>
       <p class="muted">组织相同不等于文件、穿综或织机相同。只比较同一尺寸下的第 1 梭／第 1 根经线起始坐标，不自动翻转、转置或平移；缺失色保留为未知。核对仅在本次会话保留，不进入工程文件。</p>
     </section>
+    </div>
 
     <section class="boundaries" aria-labelledby="boundaries-title"><p class="eyebrow">READ BEFORE WEAVING</p><h2 id="boundaries-title">看清组织，不替代织造判断。</h2><p>踏法修补支持常规 <code>[TIEUP]</code> 与 <code>[TREADLING]</code>，提综修补支持单一 <code>[LIFTPLAN]</code>。两种表示分别保留原升综或沉综语义，不生成新系综或踏板。双表示文件仍只读诊断，避免改动一份表示却留下矛盾的另一份。候选仅替换原动作章节的改动行，其他来源内容保持原样；实际是否可织，仍须回到自己的软件与织机核对。</p><p>以连续同态交点数表示两向浮长，不把首尾相接，不计算毫米、张力或织缩。局部搜索不保证最优；整段求解的最小性只限所列动作域与保护约束，仍可能有超长段。<a href="./index.html">旧版 4–16 格小周期模式 ↗</a> 仍可独立使用，其单元结果不代表全稿；本工作台不裁切输入。</p></section>
   </main>

@@ -4,6 +4,7 @@ import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createPickReader} from './pick-reader.mjs';
+import {createWorkspace} from './workspace.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -20,6 +21,9 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
 let requestId = 0;
 let drawFrame = null;
 let handoffOperation = null;
+const workspace = createWorkspace({document, onChange: () => {
+  scheduleDraw();
+}});
 const pickReader = createPickReader({document, storage: () => window.localStorage,
   download: (text, suffix) => download(text, 'application/json;charset=utf-8', suffix)});
 
@@ -124,7 +128,7 @@ function commit(result, source, name, settings) {
   byId('handoff-status').textContent = handoffPrompt;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
-  invalidateRaster(); render();
+  invalidateRaster(); render(); workspace.show('inspect');
 }
 
 async function openFile(file) {
@@ -314,6 +318,19 @@ function controls() {
     : '从文件第 1 梭开始编号；清单包含全部已采用修订，不受本次自动搜索选区限制。';
   byId('download-review').disabled = !idle || !state.review;
   byId('undo-adoption').disabled = !idle || !state.previous;
+  byId('workspace-save').disabled = !idle;
+  byId('workspace-undo').disabled = !idle || !state.previous;
+  document.body.dataset.loaded = String(loaded);
+  workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
+  const sessionState = byId('workspace-state');
+  sessionState.dataset.tone = state.candidate?.model ? 'candidate' : hasUnexportedWork() ? 'unsaved' : 'normal';
+  sessionState.textContent = !loaded ? '文件仅在本机处理，不自动保存。'
+    : state.pending ? '替换尚未确认 · 当前工程仍保留'
+      : state.busy ? '正在计算 · 当前稿未改'
+        : state.analysis.limit !== state.limit ? '显示 F=' + state.analysis.limit + ' 的旧诊断 · 请分析全稿'
+          : state.candidate?.model ? '候选未采用 · 下载和阅读仍使用当前稿'
+            : hasUnexportedWork() ? '工程有未导出更改 · 请保存工程'
+              : '当前已采用稿 · 无未导出的工程更改';
   const locked = state.lockedPicks.has(state.row);
   byId('lock-pick').disabled = !idle || !repairable();
   byId('pick-treadles').disabled = !idle || !repairable() || locked;
@@ -1544,6 +1561,7 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     state.model = result.model; state.analysis = result.analysis; state.candidate = candidate;
     state.preview = Boolean(candidate.model); if (state.preview) setRegionDragMode(false, false);
     state.selectedViolation = -1; invalidateRaster(); render();
+    if (candidate.model) workspace.show('compare', {focus: true});
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
       : sequence ? '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。' + assessment(candidate.analysis)
         : iterative ? '多轮修补已停止；净改 ' + candidate.changes.length + ' 梭，候选未采用。' + assessment(candidate.analysis)
@@ -1624,6 +1642,14 @@ function download(contents, type, suffix) {
 }
 
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
+byId('workspace-save').addEventListener('click', downloadProject);
+byId('workspace-undo').addEventListener('click', undoAdoption);
+for (const [id, view] of [['nav-workbench', 'inspect'], ['nav-handoff', 'deliver']]) {
+  byId(id).addEventListener('click', event => {
+    event.preventDefault(); workspace.show(view);
+    byId(view === 'deliver' ? 'handoff-title' : 'workspace-title').focus();
+  });
+}
 byId('cancel-task').addEventListener('click', () => {
   if (handoffOperation === state.operation) byId('handoff-status').textContent = '已取消回导核对；当前稿未变。'
     + (state.handoff ? ' 下方仍是上次成功核对。' : '');
