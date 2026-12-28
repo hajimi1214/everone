@@ -144,7 +144,7 @@ const filterButtons = filters.map(label => {
 get('archive-categories').append(...filterButtons);
 
 function renderArchive() {
-  const query = search.value.trim().toLowerCase().split(/s+/u).filter(Boolean);
+  const query = search.value.trim().toLowerCase().split(/\s+/u).filter(Boolean);
   const results = entries.filter(entry => {
     const words = [entry.title, entry.english, entry.category, entry.summary, entry.slug].join(' ').toLowerCase();
     return (selected === filters[0] || selected === entry.category) && query.every(term => words.includes(term));
