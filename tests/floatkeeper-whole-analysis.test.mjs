@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compareWholeDraft, scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {compareWholeDraft, compareWholeDraftProfile, scanWholeDraft, scanWholeDraftProfile} from '../public/floatkeeper/whole-analysis.mjs';
 
 function draft(columns, rows, values) {
   return {columns, rows, cells: values.flat()};
@@ -112,4 +112,19 @@ test('FWA-06: rejects malformed lines, limits and comparisons without mutating c
   assert.throws(() => scanWholeDraft(before, 2, {periodic: 1}), /必须是布尔值/);
   assert.throws(() => compareWholeDraft(before, plainWeave(5, 4), 2), /行列数必须相同/);
   assert.equal(JSON.stringify(before), original);
+});
+
+test('FWA-07: four-class threshold profiles label warp/weft face and back runs without changing symmetric scans', () => {
+  const source = draft(4, 4, [[1, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 1], [0, 0, 1, 1]]);
+  const profile = {warpFace: 1, warpBack: 1, weftFace: 1, weftBack: 1};
+  const result = scanWholeDraftProfile(source, profile);
+  assert.deepEqual(result.limits, profile);
+  assert.deepEqual(new Set(result.violations.map(span => span.profileKey)),
+    new Set(['warpFace', 'warpBack', 'weftFace', 'weftBack']));
+  assert.ok(result.violations.every(span => span.limit === 1));
+  const changed = {...source, cells: [...source.cells]}; changed.cells[0] = 0;
+  const comparison = compareWholeDraftProfile(source, changed, profile, {includeChangedRows: true});
+  assert.deepEqual(comparison.changedRowIndices, [0]);
+  assert.deepEqual(comparison.limits, profile);
+  assert.equal(scanWholeDraft(source, 1).violations.some(span => Object.hasOwn(span, 'profileKey')), false);
 });

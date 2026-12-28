@@ -61,19 +61,43 @@ function readOptions(options, label, allowChangedRows = false) {
   return {periodic: options.periodic ?? false, includeChangedRows: options.includeChangedRows ?? false};
 }
 
-function scanValidatedDraft(draft, limit, periodic) {
+const profileKeys = ['warpFace', 'warpBack', 'weftFace', 'weftBack'];
+
+function readProfile(profile) {
+  record(profile, '浮线阈值剖面', profileKeys);
+  const result = {};
+  for (const key of profileKeys) {
+    if (!Number.isSafeInteger(profile[key]) || profile[key] < 1 || profile[key] > 64) {
+      throw new RangeError('浮线阈值剖面的 ' + key + ' 须为 1–64 格。');
+    }
+    result[key] = profile[key];
+  }
+  return result;
+}
+
+function profileKey(axis, value) {
+  const face = axis === 'warp' ? value === 1 : value === 0;
+  return axis + (face ? 'Face' : 'Back');
+}
+
+function scanValidatedDraft(draft, limit, periodic, limits = null) {
   const violations = [];
   const violating = new Uint8Array(draft.cells.length);
   let longestWarp = 0;
   let longestWeft = 0;
+  const longestByProfile = limits ? Object.fromEntries(profileKeys.map(key => [key, 0])) : null;
   let unboundedWarp = false;
   let unboundedWeft = false;
 
   function addSpan(axis, line, start, length, value, indexAt, unbounded = false) {
     if (axis === 'warp') longestWarp = Math.max(longestWarp, length);
     else longestWeft = Math.max(longestWeft, length);
-    if (length <= limit) return;
-    violations.push({axis, line, start, length, value, ...(unbounded ? {unbounded: true} : {})});
+    const key = limits ? profileKey(axis, value) : null;
+    const spanLimit = limits ? limits[key] : limit;
+    if (limits) longestByProfile[key] = Math.max(longestByProfile[key], length);
+    if (length <= spanLimit) return;
+    violations.push({axis, line, start, length, value,
+      ...(limits ? {profileKey: key, limit: spanLimit} : {}), ...(unbounded ? {unbounded: true} : {})});
     for (let offset = 0; offset < length; offset += 1) violating[indexAt((start + offset) % (axis === 'warp' ? draft.rows : draft.columns))] = 1;
   }
 
@@ -120,7 +144,8 @@ function scanValidatedDraft(draft, limit, periodic) {
   let violatingCellCount = 0;
   for (const cell of violating) violatingCellCount += cell;
   const violationCount = violations.length;
-  return {columns: draft.columns, rows: draft.rows, periodic, limit, valid: violationCount === 0,
+  return {columns: draft.columns, rows: draft.rows, periodic, limit,
+    ...(limits ? {limits: {...limits}, longestByProfile} : {}), valid: violationCount === 0,
     longestWarp: unboundedWarp ? null : longestWarp, longestWeft: unboundedWeft ? null : longestWeft,
     violations, violatingCellCount, violationCount};
 }
@@ -133,6 +158,12 @@ export function scanWholeDraft(input, limit, options = {}) {
   readLimit(limit);
   const {periodic} = readOptions(options, '扫描选项');
   return scanValidatedDraft(readDraft(input, '织稿'), limit, periodic);
+}
+
+export function scanWholeDraftProfile(input, profile, options = {}) {
+  const limits = readProfile(profile);
+  const {periodic} = readOptions(options, '阈值剖面扫描选项');
+  return scanValidatedDraft(readDraft(input, '织稿'), null, periodic, limits);
 }
 
 export function compareWholeDraft(beforeInput, afterInput, limit, options = {}) {
@@ -167,6 +198,31 @@ export function compareWholeDraft(beforeInput, afterInput, limit, options = {}) 
     after: scanValidatedDraft(afterDraft, limit, periodic),
     changedRowCount, changedCellCount,
   };
+  if (includeChangedRows) result.changedRowIndices = changedRowIndices;
+  return result;
+}
+
+export function compareWholeDraftProfile(beforeInput, afterInput, profile, options = {}) {
+  const limits = readProfile(profile);
+  const {periodic, includeChangedRows} = readOptions(options, '阈值剖面比较选项', true);
+  const beforeDraft = readDraft(beforeInput, '原织稿');
+  const afterDraft = readDraft(afterInput, '改后织稿');
+  if (beforeDraft.columns !== afterDraft.columns || beforeDraft.rows !== afterDraft.rows) {
+    throw new RangeError('前后织稿的行列数必须相同。');
+  }
+  let changedCellCount = 0; let changedRowCount = 0;
+  const changedRowIndices = includeChangedRows ? [] : null;
+  for (let row = 0; row < beforeDraft.rows; row += 1) {
+    let changedInRow = false; const offset = row * beforeDraft.columns;
+    for (let column = 0; column < beforeDraft.columns; column += 1) {
+      if (beforeDraft.cells[offset + column] !== afterDraft.cells[offset + column]) {
+        changedCellCount += 1; changedInRow = true;
+      }
+    }
+    if (changedInRow) { changedRowCount += 1; changedRowIndices?.push(row); }
+  }
+  const result = {limits, periodic, before: scanValidatedDraft(beforeDraft, null, periodic, limits),
+    after: scanValidatedDraft(afterDraft, null, periodic, limits), changedRowCount, changedCellCount};
   if (includeChangedRows) result.changedRowIndices = changedRowIndices;
   return result;
 }

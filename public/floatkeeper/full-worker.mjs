@@ -1,5 +1,5 @@
 import {parseWholeWif, replaceTreadling, replaceLiftplan} from './whole-wif.mjs';
-import {scanWholeDraft} from './whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
@@ -90,6 +90,18 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'review') {
       self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
+      return;
+    }
+    if (data.type === 'profile') {
+      const model = parseWholeWif(data.source);
+      const before = scanWholeDraftProfile(drawdown(model), data.profile);
+      let after = null;
+      if (data.candidateSource) {
+        const candidate = parseWholeWif(data.candidateSource);
+        if (candidate.columns !== model.columns || candidate.rows !== model.rows) throw new RangeError('阈值剖面对照稿尺寸不一致。');
+        after = scanWholeDraftProfile(drawdown(candidate), data.profile);
+      }
+      self.postMessage({id: data.id, profile: {limits: {...data.profile}, before, after}});
       return;
     }
     if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence', 'improve', 'repair-round'].includes(data.type)) throw new RangeError('未知的全稿操作。');

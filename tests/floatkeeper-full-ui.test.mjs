@@ -312,6 +312,21 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.match(ui.get('candidate-pattern').textContent, /不是花样识别、审美评分或成布预测/u);
 });
 
+test('four-class threshold profile compares the current draft and an unadopted candidate without changing the repair F', async () => {
+  const ui = createUI();
+  await ui.open('threshold-profile.wif', makeWif('Threshold profile', 6));
+  for (const id of ['warp-face-limit', 'warp-back-limit', 'weft-face-limit', 'weft-back-limit']) ui.get(id).value = '1';
+  await ui.click('analyze-profile');
+  assert.match(ui.get('profile-status').textContent, /经面 F=1/u);
+  assert.match(ui.get('task-status').textContent, /没有改变工程或求解器/u);
+  assert.equal(ui.get('float-limit').value, '3');
+  ui.get('pick-treadles').value = '2'; await ui.click('preview-pick');
+  await ui.click('analyze-profile');
+  assert.match(ui.get('profile-status').textContent, /候选：/u);
+  assert.equal(ui.get('float-limit').value, '3');
+  assert.equal(ui.get('candidate-panel').hidden, false);
+});
+
 test('dropping a WIF into the source area uses the same transactional loader as the file picker', async () => {
   const ui = createUI();
   const source = makeWif('Dropped source', 6);

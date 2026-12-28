@@ -19,7 +19,7 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
-  editRevision: 0, exportedRevision: 0, pending: null,
+  editRevision: 0, exportedRevision: 0, pending: null, profile: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -49,6 +49,7 @@ function begin(message) {
     + (state.handoff ? ' 下方仍是上次成功核对。' : '');
   state.operation += 1;
   stopWorker();
+  state.profile = null;
   state.busy = true;
   byId('repair-progress').hidden = true;
   byId('repair-progress').value = 0;
@@ -134,7 +135,7 @@ function commit(result, source, name, settings) {
   state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
   for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) byId(id).value = 1;
   state.detailWindow = null; state.detailFits.clear();
-  state.editRevision = 0; state.exportedRevision = 0; state.pending = null;
+  state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.profile = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
   state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.targetSearch = null; state.traceTarget = null;
@@ -242,6 +243,66 @@ function assessment(analysis) {
     + '；剩余 ' + analysis.violationCount + ' 段，' + (analysis.valid ? '本次非周期浮长检查达标。' : '非通过，仍有超长段。');
 }
 
+const profileFields = [['warp-face-limit', '经面'], ['warp-back-limit', '经背'],
+  ['weft-face-limit', '纬面'], ['weft-back-limit', '纬背']];
+
+function profileKeyFromId(id) {
+  return id.replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase()).replace(/Limit$/u, '');
+}
+
+function readProfile() {
+  const profile = {};
+  for (const [id] of profileFields) {
+    const value = Number(byId(id).value);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 64) throw new RangeError('四类阈值都须为 1–64 格的整数。');
+    profile[profileKeyFromId(id)] = value;
+  }
+  return profile;
+}
+
+function profileCounts(analysis) {
+  const counts = Object.fromEntries(profileFields.map(([id]) => [id, 0]));
+  for (const span of analysis.violations) {
+    const id = span.profileKey.replace(/([A-Z])/gu, '-$1').toLowerCase() + '-limit';
+    if (Object.hasOwn(counts, id)) counts[id] += 1;
+  }
+  return counts;
+}
+
+function profileSummary(analysis) {
+  const counts = profileCounts(analysis);
+  return profileFields.map(([id, label]) => label + ' F=' + analysis.limits[profileKeyFromId(id)]
+    + '：' + counts[id] + ' 段').join('；');
+}
+
+function renderProfile() {
+  const status = byId('profile-status');
+  if (!state.profile) {
+    status.textContent = '尚未运行；只影响这次读图，不改变当前 F、求解器、工程或 WIF。';
+    return;
+  }
+  const {before, after} = state.profile;
+  status.textContent = '当前稿：' + profileSummary(before)
+    + (after ? '。候选：' + profileSummary(after) : '')
+    + '。这是四类二值浮线阈值的读图比较，不是毫米、纱线材料或织机适配判断。';
+}
+
+async function analyzeProfile() {
+  if (!state.source || state.busy || state.pending) return;
+  let profile;
+  try { profile = readProfile(); } catch (error) { say(error.message, true); return; }
+  const operation = begin('正在按四类读图阈值扫描当前稿；不改变 F 求解或工程…');
+  try {
+    const result = await request({type: 'profile', source: state.source,
+      candidateSource: state.candidate?.source ?? null, profile}, operation);
+    if (operation !== state.operation) return;
+    state.profile = result.profile; renderProfile();
+    say('四类阈值剖面已完成；它只标记当前稿' + (state.profile.after ? '与未采用候选' : '')
+      + '，没有改变工程或求解器。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 async function downloadSequenceReport() {
   const candidate = state.candidate;
   if (!candidate?.sequence?.complete || state.busy || state.pending) return;
@@ -326,6 +387,9 @@ function controls() {
   byId('source-file').disabled = Boolean(state.pending);
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
+  for (const [id] of profileFields) byId(id).disabled = !idle;
+  byId('analyze-profile').disabled = !idle;
+  renderProfile();
   byId('source-color-option').disabled = !state.colors?.available;
   byId('cancel-task').hidden = !state.busy;
   if (!state.busy) byId('repair-progress').hidden = true;
@@ -2291,6 +2355,7 @@ sourceDropzone.addEventListener('drop', event => {
   void openFile(event.dataTransfer?.files?.[0]);
 });
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
+byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
@@ -2795,7 +2860,7 @@ for (const [id, step] of [['previous-violation', -1], ['next-violation', 1]]) by
 });
 for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(id).addEventListener('input', () => {
   if (state.busy || !state.model) return;
-  state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
+  state.profile = null; state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
   if (state.start > state.end) { if (id === 'start-pick') state.end = state.start; else state.start = state.end; }
   state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null; state.traceTarget = null; invalidateRaster(); render();
   state.editRevision += 1;
