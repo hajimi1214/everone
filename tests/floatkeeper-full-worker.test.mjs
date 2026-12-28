@@ -449,3 +449,16 @@ test('treadle sheet worker matches the chosen independent WIF and includes the c
   assert.equal(result.sheet.analysis.limit, 1);
   assert.match(send({type: 'treadle-sheet', configuration: {maxTreadles: 0, maxPressed: 1}}).error, /1–64 踏/u);
 });
+
+test('worker exports a user-ordered WIF copy without changing drawdown or pick numbering', () => {
+  const before = parseWholeWif(source);
+  const result = send({type: 'shaft-order-export', shaftOrder: [2, 1]});
+  assert.equal(result.error, undefined);
+  const mapped = parseWholeWif(result.shaftOrderExport.source);
+  assert.deepEqual(mapped.threading, before.threading.map(shaft => 3 - shaft));
+  assert.deepEqual(mapped.effectiveLiftplan, before.effectiveLiftplan.map(pick =>
+    pick.map(shaft => 3 - shaft).sort((left, right) => left - right)));
+  assert.deepEqual(mapped.cells, before.cells);
+  assert.deepEqual(mapped.treadling, before.treadling);
+  assert.deepEqual(result.shaftOrderExport.sourceShaftOrder, [2, 1]);
+});

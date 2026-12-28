@@ -3115,8 +3115,10 @@ function readSheetOrder() {
 
 function renderSheetOrder() {
   const readout = byId('sheet-order-readout');
+  const idle = Boolean(state.model) && !state.busy && !state.pending;
   if (!state.model) {
     readout.textContent = '打开织稿后可声明机台综位；留空按 WIF 原编号导出。';
+    byId('export-shaft-order-wif').disabled = true;
     readout.dataset.valid = 'true'; return;
   }
   try {
@@ -3125,12 +3127,45 @@ function renderSheetOrder() {
     readout.textContent = order
       ? '已声明从织者侧到后梁的 ' + order.length + ' 个位置：'
         + order.map((shaft, index) => '位置 ' + (index + 1) + '＝WIF ' + shaft).join('；')
-        + '。仅此阅读单使用；未识别织机，也不改变抬起／沉下语义。'
+        + '。阅读单按此位置显示；另存 WIF 时同步重编号 THREADING/TIEUP/LIFTPLAN，使新 WIF 综 1 对应织者侧位置 1。只适用于目标 CAD 将综 1 解释为织者侧最近位置的配置。'
       : '未声明机台位置：导出仍使用 WIF 的 1–' + state.model.shafts + ' 原综号，不推断前后顺序。';
-  } catch (error) { readout.textContent = error.message; readout.dataset.valid = 'false'; }
+    byId('export-shaft-order-wif').disabled = !idle || !order;
+  } catch (error) {
+    byId('export-shaft-order-wif').disabled = true;
+    readout.textContent = error.message; readout.dataset.valid = 'false';
+  }
+}
+
+async function exportShaftOrderWif() {
+  if (!state.source || state.busy || state.pending) return;
+  let shaftOrder;
+  try { shaftOrder = readSheetOrder(); }
+  catch (error) { say(error.message + ' 当前稿未改变，未导出 WIF。', true); return; }
+  if (!shaftOrder) { say('先声明从织者侧到后梁的完整 WIF 综位置换；未猜测 CAD 或机台顺序。', true); return; }
+  const source = state.source;
+  const operation = begin('正在按你声明的综位重编号副本；当前稿与工程不变…');
+  try {
+    const {shaftOrderExport: converted} = await request({type: 'shaft-order-export', source, shaftOrder}, operation);
+    if (operation !== state.operation) return;
+    if (!converted || state.source !== source || converted.shafts !== state.model.shafts
+      || converted.rows !== state.model.rows || converted.columns !== state.model.columns
+      || converted.risingShed !== state.model.risingShed
+      || JSON.stringify(converted.sourceShaftOrder) !== JSON.stringify(shaftOrder)
+      || JSON.stringify(converted.cells) !== JSON.stringify(state.model.cells)
+      || JSON.stringify(converted.effectiveLiftplan) !== JSON.stringify(state.model.effectiveLiftplan.map(pick =>
+        pick.map(shaft => shaftOrder.indexOf(shaft) + 1).sort((left, right) => left - right)))) {
+      throw new Error('重编号 WIF 未通过本机逐格复核，未下载；当前稿未变。');
+    }
+    sourceSize(converted.source);
+    download(converted.source, 'text/plain;charset=utf-8', '-loom-order.wif');
+    say('已另存独立综位 WIF：新综号按已声明位置生成，完整穿综、踏序／提综和 ' + converted.cells.length
+      + ' 个交点复核通过。当前稿、候选与工程未改；目标 CAD 顺序和实际综位仍须自行核对。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
 }
 
 byId('sheet-shaft-order').addEventListener('input', renderSheetOrder);
+byId('export-shaft-order-wif').addEventListener('click', () => { void exportShaftOrderWif(); });
 byId('weavepoint-mode').addEventListener('change', renderWeavePointMode);
 byId('weavepoint-preservation').addEventListener('change', renderWeavePointMode);
 for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reverse', true]]) {

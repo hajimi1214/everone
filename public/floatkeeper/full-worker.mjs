@@ -15,7 +15,7 @@ import {createPickSheet, createTreadlePickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
 import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
-import {exportReducedShaftWif} from './shaft-reduction-export.mjs';
+import {exportOrderedShaftWif, exportReducedShaftWif} from './shaft-reduction-export.mjs';
 import {optimizeReducedShaftFloats} from './shaft-reduction-float.mjs';
 import {solveTreadleReduction} from './treadle-reduction.mjs';
 import {exportTreadleReductionWif} from './shaft-reduction-export.mjs';
@@ -126,6 +126,11 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'liftplan-export') {
       self.postMessage({id: data.id, converted: convertToLiftplan(data.source)});
+      return;
+    }
+    if (data.type === 'shaft-order-export') {
+      const converted = exportOrderedShaftWif(data.source, data.shaftOrder);
+      self.postMessage({id: data.id, shaftOrderExport: converted});
       return;
     }
     if (data.type === 'pick-sheet') {

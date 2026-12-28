@@ -1280,6 +1280,32 @@ test('shaft-position reading sheets apply only an explicit complete order, witho
   assert.equal(ui.get('sheet-shaft-order').value, '');
 });
 
+test('declared physical order exports a separately remapped WIF while the adopted current draft stays byte-identical', async () => {
+  const ui = createUI();
+  const source = makeWif('Physical shaft-order WIF adaptation', 8);
+  await ui.open('physical-order.wif', source);
+  assert.equal(ui.get('export-shaft-order-wif').disabled, true);
+  await ui.click('sheet-order-reverse');
+  assert.equal(ui.get('export-shaft-order-wif').disabled, false);
+  await ui.click('export-shaft-order-wif');
+  assert.match(ui.get('task-status').textContent, /目标 CAD 顺序和实际综位仍须自行核对/u);
+  const output = await ui.downloads.at(-1).blob.text();
+  const before = parseWholeWif(source);
+  const after = parseWholeWif(output);
+  assert.deepEqual(after.threading, before.threading.map(shaft => before.shafts + 1 - shaft));
+  assert.deepEqual(after.effectiveLiftplan, before.effectiveLiftplan.map(pick => pick
+    .map(shaft => before.shafts + 1 - shaft).sort((left, right) => left - right)));
+  assert.deepEqual(after.cells, before.cells);
+  assert.match(output, /Source WIF shaft order: 2,1/u);
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  const count = ui.downloads.length;
+  ui.get('sheet-shaft-order').value = '8,8,6,5,4,3,2,1';
+  await ui.dispatch('sheet-shaft-order', 'input');
+  assert.equal(ui.get('export-shaft-order-wif').disabled, true);
+  assert.equal(ui.downloads.length, count);
+});
+
 test('different-size handoff scans remain exportable but cannot be adopted as a coordinate-aligned draft', async () => {
   const ui = createUI();
   await ui.open('base.wif', makeWif('Base'));

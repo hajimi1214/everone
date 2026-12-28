@@ -438,3 +438,97 @@ export function exportTreadleReductionWif(source, input) {
     treadles: checked.treadles, maxTreadles: verified.maxTreadles, maxPressed: verified.maxPressed,
     risingShed: checked.risingShed, mode: checked.mode};
 }
+
+function appendShaftOrderNote(source, sections, order, edits, appendedSections, appendedNotes) {
+  const contents = sections.get('CONTENTS');
+  const notesFlag = contents?.entries.get('NOTES');
+  if (notesFlag) edits.push(valueEdit(notesFlag, 'yes'));
+  else if (contents) edits.push(appendAt(source, sections, contents, ['NOTES=yes']));
+  else throw new TypeError('WIF 缺少 [CONTENTS]。');
+  const note = 'EVERDAY Lab shaft-order adapter: output WIF shaft numbers follow user-declared position order from the weaver side to the back beam. Source WIF shaft order: '
+    + order.join(',') + '. Drawdown and shed direction are preserved. Physical loom and CAD interpretation are not certified.';
+  const notes = sections.get('NOTES');
+  if (!notes) {
+    appendedSections.push('[NOTES]', '1=' + note);
+    return note;
+  }
+  const numeric = [...notes.entries.keys()].filter(key => /^\d+$/u.test(key)).map(Number);
+  if (numeric.some(number => !Number.isSafeInteger(number))) throw new RangeError('[NOTES] 编号不安全，不能追加综位映射来源。');
+  const next = numeric.length ? Math.max(...numeric) + 1 : 1;
+  if (!Number.isSafeInteger(next)) throw new RangeError('[NOTES] 编号已到安全整数上限，不能追加综位映射来源。');
+  const entry = next + '=' + note;
+  if (notes.end === source.length) appendedNotes.push(entry);
+  else edits.push(appendAt(source, sections, notes, [entry]));
+  return note;
+}
+
+function remapShaftPicks(picks, sourceToTarget) {
+  return picks.map(pick => pick.map(shaft => sourceToTarget.get(shaft)));
+}
+
+export function exportOrderedShaftWif(source, physicalOrder) {
+  const original = parseWholeWif(source);
+  const order = dense(physicalOrder, original.shafts, '综位顺序', shaft => safeInteger(shaft, 1, original.shafts, '源 WIF 综号'));
+  if (new Set(order).size !== original.shafts) throw new TypeError('综位顺序必须恰好是 1–' + original.shafts + ' 的完整置换。');
+  const sections = layout(source);
+  rejectPhysicalMetadata(sections);
+  for (const name of ['THREADING', 'TIEUP', 'LIFTPLAN']) {
+    const section = sections.get(name);
+    if (!section) continue;
+    const lines = source.slice(section.header.start, section.end).split(/\r\n|\r|\n/u).slice(1);
+    if (section.header.text.includes(';') || lines.some(line => line.trimStart().startsWith(';') || line.includes(';'))) {
+      throw new TypeError('[' + name + '] 含可能引用旧综号的注释；为避免留下错误映射，已拒绝导出。');
+    }
+  }
+  const sourceToTarget = new Map(order.map((shaft, position) => [shaft, position + 1]));
+  const threading = original.threading.map(shaft => Array.isArray(shaft)
+    ? shaft.map(value => sourceToTarget.get(value)) : sourceToTarget.get(shaft));
+  const tieup = original.tieup ? remapShaftPicks(original.tieup, sourceToTarget) : null;
+  const liftplan = original.liftplan ? remapShaftPicks(original.liftplan, sourceToTarget) : null;
+  const expectedLiftplan = remapShaftPicks(original.effectiveLiftplan, sourceToTarget);
+  const edits = [];
+  const appendedSections = [];
+  const appendedNotes = [];
+  rewriteNumberedSection(source, sections, 'THREADING', threading, edits, appendedSections,
+    picks => Array.isArray(picks) ? picks.join(',') : String(picks));
+  if (tieup) rewriteNumberedSection(source, sections, 'TIEUP', tieup, edits, appendedSections,
+    pick => pick.length ? pick.join(',') : '0');
+  if (liftplan) rewriteNumberedSection(source, sections, 'LIFTPLAN', liftplan, edits, appendedSections,
+    pick => pick.length ? pick.join(',') : '0');
+  const note = appendShaftOrderNote(source, sections, order, edits, appendedSections, appendedNotes);
+  if (appendedNotes.length || appendedSections.length) {
+    edits.push(appendAt(source, sections, null, [...appendedNotes, ...appendedSections]));
+  }
+  let output = source;
+  for (const edit of edits.sort((left, right) => right.start - left.start || right.end - left.end)) {
+    output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
+  }
+  if (new TextEncoder().encode(output).byteLength > MAX_BYTES) throw new RangeError('综位重排 WIF 超过 512 KiB。');
+  const checked = parseWholeWif(output);
+  const expectedThreading = threading.map(shaft => Array.isArray(shaft) ? shaft : [shaft]);
+  const checkedThreading = checked.threading.map(shaft => Array.isArray(shaft) ? shaft : [shaft]);
+  if (checked.columns !== original.columns || checked.rows !== original.rows || checked.shafts !== original.shafts
+    || checked.risingShed !== original.risingShed || !samePicks(checkedThreading, expectedThreading)
+    || !samePicks(checked.effectiveLiftplan, expectedLiftplan)
+    || (original.treadling && !samePicks(checked.treadling, original.treadling))
+    || checked.cells.length !== original.cells.length
+    || checked.cells.some((value, index) => value !== original.cells[index])
+    || (tieup && !samePicks(checked.tieup, tieup))
+    || (liftplan && !samePicks(checked.liftplan, liftplan))) {
+    throw new Error('综位重排 WIF 未通过完整穿综、系综、提综、升沉方向与交点复核。');
+  }
+  const finalSections = layout(output);
+  if (sections.get('TREADLING')?.raw !== finalSections.get('TREADLING')?.raw) {
+    throw new Error('综位重排意外改变了踏序编号；拒绝导出。');
+  }
+  const notesFlag = finalSections.get('CONTENTS')?.entries.get('NOTES');
+  const noteValues = [...(finalSections.get('NOTES')?.entries.values() ?? [])].map(lineValue);
+  if (!notesFlag || !['TRUE', 'YES', 'ON', '1'].includes(lineValue(notesFlag).toUpperCase()) || !noteValues.includes(note)) {
+    throw new Error('综位重排 WIF 未保留映射来源说明：' + JSON.stringify({flag: notesFlag ? lineValue(notesFlag) : null, note, noteValues}));
+  }
+  validatePreservedBytes(sections, finalSections);
+  return {source: output, columns: checked.columns, rows: checked.rows, shafts: checked.shafts,
+    treadles: checked.treadles, risingShed: checked.risingShed, sourceShaftOrder: order,
+    threading: checked.threading, tieup: checked.tieup, treadling: checked.treadling, liftplan: checked.liftplan,
+    effectiveLiftplan: checked.effectiveLiftplan, cells: checked.cells};
+}
