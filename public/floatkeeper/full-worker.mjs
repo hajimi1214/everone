@@ -71,6 +71,10 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     const lockedPicks = data.lockedPicks ?? [];
+    const hasCellBudget = Object.hasOwn(data, 'maxChangedCells');
+    if (hasCellBudget && (data.type !== 'sequence' || model.mode !== 'liftplan')) {
+      throw new RangeError('交点改格上限只用于单一原生提综的整段精确求解。');
+    }
     if (!Array.isArray(lockedPicks) || Object.keys(lockedPicks).length !== lockedPicks.length
       || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)
       || new Set(lockedPicks).size !== lockedPicks.length) throw new RangeError('保护梭列表无效。');
@@ -102,7 +106,7 @@ self.addEventListener('message', ({data}) => {
       allowPlainWeave: data.allowPlainWeave ?? false},
     progress => self.postMessage({id: data.id, progress}));
     else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
-      endPick: data.endPick, lockedPicks, protectedRegions});
+      endPick: data.endPick, lockedPicks, protectedRegions, ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
     else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
     if (result.status === 'liftplan-only') {
@@ -127,6 +131,10 @@ self.addEventListener('message', ({data}) => {
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
       if (lifting && (result.sequence.mode !== 'liftplan' || result.sequence.domain !== 'per-pick-single-shaft-toggle'
         || result.sequence.maxTogglesPerPick !== 1)) throw new Error('原生提综整段动作域不一致，保留当前稿。');
+      if (hasCellBudget && (result.sequence.budgetConstrained !== true || result.sequence.maxChangedCells !== data.maxChangedCells
+        || comparison.changedCellCount > data.maxChangedCells)) {
+        throw new Error('整段提综的改格上限与完整 WIF 复算不一致，保留当前稿。');
+      }
       if (!result.sequence.complete || result.beforePenalty !== penalty(comparison.before)
         || result.afterPenalty !== penalty(comparison.after) || result.sequence.minimumPenalty !== result.afterPenalty
         || result.sequence.minimumChangedCells !== comparison.changedCellCount) {

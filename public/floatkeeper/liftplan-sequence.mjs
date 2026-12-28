@@ -2,8 +2,9 @@ import {parseWholeWif} from './whole-wif.mjs';
 import {scanWholeDraft} from './whole-analysis.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
 
-export const LIFTPLAN_SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 2000000,
-  transitions: 40000000, wordVisits: 128000000, reconstructionVisits: 128000000});
+export const LIFTPLAN_SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 8000000,
+  transitions: 40000000, wordVisits: 128000000, reconstructionVisits: 128000000,
+  paretoLabels: 262144, labelVisits: 160000000});
 
 function integer(value, minimum, maximum, label) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new RangeError(label + ' 须为 ' + minimum + '–' + maximum + ' 的整数。');
@@ -12,7 +13,7 @@ function integer(value, minimum, maximum, label) {
 
 function optionsFor(input, model) {
   if (!input || Object.getPrototypeOf(input) !== Object.prototype) throw new TypeError('整段提综选项须为普通对象。');
-  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions'];
+  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions', 'maxChangedCells'];
   for (const key of Reflect.ownKeys(input)) {
     const field = Object.getOwnPropertyDescriptor(input, key);
     if (!allowed.includes(key) || !field.enumerable || !Object.hasOwn(field, 'value')) throw new TypeError('整段提综选项字段无效。');
@@ -31,7 +32,9 @@ function optionsFor(input, model) {
     locked.add(row);
   }
   const mask = protectedCellMask(input.protectedRegions === undefined ? [] : input.protectedRegions, model.columns, model.rows);
-  return {start, end, locked, mask};
+  const maxChangedCells = input.maxChangedCells === undefined ? undefined
+    : integer(input.maxChangedCells, 0, model.cells.length, '实际净改格上限');
+  return {start, end, locked, mask, maxChangedCells};
 }
 
 function spend(work, field, amount, label) {
@@ -220,6 +223,125 @@ function minimumSequence(model, limit, patterns, domains, work) {
   return {path, cost, factor, peak, traceEntries};
 }
 
+function insertParetoLabel(labels, candidate, counts, work) {
+  let low = 0; let high = labels.length;
+  while (low < high) {
+    spend(work, 'labelVisits', 1, 'Pareto 标签访问');
+    const middle = Math.floor((low + high) / 2);
+    if (labels[middle].edits < candidate.edits) low = middle + 1;
+    else high = middle;
+  }
+  if (low > 0) {
+    spend(work, 'labelVisits', 1, 'Pareto 标签访问');
+    if (labels[low - 1].penalty <= candidate.penalty) return;
+  }
+  if (low < labels.length) {
+    spend(work, 'labelVisits', 1, 'Pareto 标签访问');
+    if (labels[low].edits === candidate.edits && labels[low].penalty <= candidate.penalty) return;
+  }
+  let end = low;
+  while (end < labels.length) {
+    spend(work, 'labelVisits', 1, 'Pareto 标签访问');
+    if (labels[end].penalty < candidate.penalty) break;
+    end += 1;
+  }
+  const nextCount = counts.next + 1 - (end - low);
+  if (counts.frontier + nextCount > LIFTPLAN_SEQUENCE_LIMITS.paretoLabels) {
+    throw new RangeError('整段提综 Pareto 同时存活标签数超限，未截断搜索或改变稿件。');
+  }
+  if (counts.trace + nextCount > LIFTPLAN_SEQUENCE_LIMITS.traceEntries) {
+    throw new RangeError('整段提综回溯条目超限，未截断搜索或改变稿件。');
+  }
+  spend(work, 'labelVisits', labels.length - end + 1, 'Pareto 标签移动');
+  labels.splice(low, end - low, candidate);
+  counts.next = nextCount;
+  counts.peak = Math.max(counts.peak, counts.frontier + nextCount);
+}
+
+function minimumBudgetedSequence(model, limit, patterns, domains, maxChangedCells, work) {
+  const depth = limit < model.rows ? limit : 0; const count = patterns.length;
+  const {numeric, tail} = historyEncoding(count, depth);
+  const wordCount = Math.ceil(model.columns / 32); const remainder = model.columns % 32;
+  const finalMask = remainder ? 2 ** remainder - 1 : 0xffffffff;
+  const vertical = new Uint16Array(Math.max(...domains.map(domain => domain.length)));
+  const history = new Array(depth); const trace = [];
+  let frontier = [{key: numeric ? 0 : '', labels: [{edits: 0, penalty: 0, index: 0}]}];
+  const counts = {frontier: 1, next: 0, trace: 0, peak: 1};
+  let peak = 1;
+  for (let row = 0; row < model.rows; row += 1) {
+    const domain = domains[row]; const domainCount = domain.length;
+    spend(work, 'wordVisits', wordCount * domainCount * 2, '位集访问');
+    const rowWords = new Uint32Array(wordCount * domainCount);
+    for (let word = 0; word < wordCount; word += 1) {
+      for (let action = 0; action < domainCount; action += 1) rowWords[word * domainCount + action] = patterns[domain[action].pattern].words[word];
+    }
+    const next = []; const indices = new Map(); counts.next = 0;
+    for (const state of frontier) {
+      spend(work, 'transitions', state.labels.length * domainCount, '状态转移');
+      vertical.fill(0, 0, domainCount);
+      if (depth && row >= limit) {
+        if (numeric) {
+          let value = state.key;
+          for (let distance = 0; distance < depth; distance += 1) { history[distance] = value % count; value = Math.floor(value / count); }
+        } else {
+          const values = state.key.split(',');
+          for (let distance = 0; distance < depth; distance += 1) history[distance] = Number(values[distance]);
+        }
+        spend(work, 'wordVisits', wordCount * (depth + domainCount), '经向位集访问');
+        for (let word = 0; word < wordCount; word += 1) {
+          let ones = word === wordCount - 1 ? finalMask : 0xffffffff; let zeros = ones;
+          for (let distance = 0; distance < depth; distance += 1) {
+            const bits = patterns[history[distance]].words[word];
+            ones &= bits; zeros &= ~bits;
+          }
+          for (let action = 0; action < domainCount; action += 1) {
+            const bits = rowWords[word * domainCount + action];
+            vertical[action] += popcount((ones & bits) | (zeros & ~bits));
+          }
+        }
+      }
+      let prefix;
+      if (numeric) prefix = depth ? (state.key % tail) * count : 0;
+      else { prefix = row < depth ? state.key : state.key.slice(state.key.indexOf(',') + 1); if (prefix) prefix += ','; }
+      for (const label of state.labels) {
+        for (let action = 0; action < domainCount; action += 1) {
+          const choice = domain[action]; const edits = label.edits + choice.edits;
+          if (edits > maxChangedCells) continue;
+          const key = !depth ? 0 : prefix + choice.pattern;
+          let index = indices.get(key);
+          if (index === undefined) {
+            if (next.length >= LIFTPLAN_SEQUENCE_LIMITS.states) throw new RangeError('整段提综可达状态数超限，未截断搜索或改变稿件。');
+            index = next.length; indices.set(key, index); next.push({key, labels: []});
+          }
+          insertParetoLabel(next[index].labels, {edits, penalty: label.penalty + patterns[choice.pattern].horizontal
+            + vertical[action], parent: label.index, action}, counts, work);
+        }
+      }
+    }
+    peak = Math.max(peak, next.length);
+    const parents = new Int32Array(counts.next); const actions = new Uint16Array(counts.next);
+    let index = 0;
+    for (const state of next) for (const label of state.labels) {
+      parents[index] = label.parent; actions[index] = label.action; label.index = index; index += 1;
+    }
+    trace.push({parents, actions}); counts.trace += counts.next; counts.frontier = counts.next; frontier = next;
+  }
+  let best = null;
+  for (const state of frontier) for (const label of state.labels) {
+    if (best === null || label.penalty < best.penalty || label.penalty === best.penalty && label.edits < best.edits) best = label;
+  }
+  if (best === null) throw new Error('整段提综预算内未得到完整有限路径，保留当前稿。');
+  let selected = best.index;
+  spend(work, 'reconstructionVisits', model.rows, '回溯重建');
+  const path = new Uint16Array(model.rows);
+  for (let row = model.rows - 1; row >= 0; row -= 1) {
+    if (selected < 0 || selected >= trace[row].parents.length) throw new Error('整段提综回溯缺失，保留当前稿。');
+    path[row] = trace[row].actions[selected]; selected = trace[row].parents[selected];
+  }
+  if (selected !== 0) throw new Error('整段提综回溯起点无效，保留当前稿。');
+  return {path, penalty: best.penalty, edits: best.edits, peak, traceEntries: counts.trace, labels: counts.peak};
+}
+
 function reconstruct(model, settings, patterns, domains, solution, threadingLinks, work) {
   spend(work, 'reconstructionVisits', model.cells.length, '完整交点分配');
   const cells = new Array(model.cells.length); const liftplan = []; const changes = [];
@@ -259,18 +381,27 @@ export function solveLiftplanSequence(source, limit, options = {}) {
   integer(limit, 1, 64, '浮长上限');
   const settings = optionsFor(options, model); const work = {wordVisits: 0, reconstructionVisits: 0, transitions: 0};
   const {patterns, domains, threadingLinks} = makeDomains(model, settings, limit, work);
-  const solution = minimumSequence(model, limit, patterns, domains, work);
+  const budgetConstrained = settings.maxChangedCells !== undefined;
+  if (budgetConstrained) work.labelVisits = 0;
+  const solution = budgetConstrained
+    ? minimumBudgetedSequence(model, limit, patterns, domains, settings.maxChangedCells, work)
+    : minimumSequence(model, limit, patterns, domains, work);
   const {cells, liftplan, changes} = reconstruct(model, settings, patterns, domains, solution, threadingLinks, work);
   spend(work, 'reconstructionVisits', model.cells.length * 6, '全稿重扫');
   const before = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
   const after = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
   const penaltyOf = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
   const afterPenalty = penaltyOf(after); const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0);
-  if (afterPenalty !== Math.floor(solution.cost / solution.factor) || changedCells !== solution.cost % solution.factor) throw new Error('整段提综得分与全稿重扫不一致，保留当前稿。');
+  const expectedPenalty = budgetConstrained ? solution.penalty : Math.floor(solution.cost / solution.factor);
+  const expectedEdits = budgetConstrained ? solution.edits : solution.cost % solution.factor;
+  if (afterPenalty !== expectedPenalty || changedCells !== expectedEdits
+    || budgetConstrained && changedCells > settings.maxChangedCells) throw new Error('整段提综得分与全稿重扫不一致，保留当前稿。');
   return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, liftplan, changes,
     beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, mode: 'liftplan',
       domain: 'per-pick-single-shaft-toggle', maxTogglesPerPick: 1, patternCount: patterns.length,
       states: solution.peak, traceEntries: solution.traceEntries, evaluated: work.transitions, wordVisits: work.wordVisits,
       startPick: settings.start, endPick: settings.end, minimumPenalty: afterPenalty, minimumChangedCells: changedCells,
-      rowDomainCounts: domains.map(domain => domain.length)}};
+      rowDomainCounts: domains.map(domain => domain.length),
+      ...(budgetConstrained ? {maxChangedCells: settings.maxChangedCells, budgetConstrained: true,
+        labels: solution.labels, labelVisits: work.labelVisits, reconstructionVisits: work.reconstructionVisits} : {})}};
 }

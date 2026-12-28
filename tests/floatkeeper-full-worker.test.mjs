@@ -175,6 +175,28 @@ test('native liftplan sequence worker preserves representation, shed and protect
   }
 });
 
+test('crossing budget reaches only the native-liftplan exact solver and is checked after complete WIF replay', () => {
+  const native = source.replace('TIEUP=yes\nTREADLING=yes', 'LIFTPLAN=yes')
+    .replace('[TIEUP]\n1=1\n2=2\n[TREADLING]\n1=1\n2=2\n3=1\n4=2',
+      '[LIFTPLAN]\n1=1,2\n2=1,2\n3=1,2\n4=1,2');
+  const constrained = send({type: 'sequence', source: native, maxChangedCells: 0});
+  assert.equal(constrained.error, undefined);
+  assert.equal(constrained.candidate.sequence.budgetConstrained, true);
+  assert.equal(constrained.candidate.sequence.maxChangedCells, 0);
+  assert.equal(constrained.candidate.sequence.minimumChangedCells, 0);
+  assert.equal(constrained.candidate.source, native);
+  assert.match(constrained.candidate.sequence.minimumPenalty.toString(), /^[0-9]+$/u);
+
+  const finite = send({type: 'sequence', source: native, maxChangedCells: 4});
+  assert.equal(finite.error, undefined);
+  assert.ok(finite.candidate.comparison.changedCellCount <= 4);
+  assert.equal(finite.candidate.comparison.changedCellCount, finite.candidate.sequence.minimumChangedCells);
+  assert.equal(finite.candidate.sequence.maxChangedCells, 4);
+  assert.deepEqual(parseWholeWif(finite.candidate.source).cells, finite.candidate.model.cells);
+  assert.match(send({type: 'sequence', maxChangedCells: 1}).error, /只用于单一原生提综/u);
+  assert.match(send({type: 'repair', maxChangedCells: 1}).error, /只用于单一原生提综/u);
+});
+
 test('whole-sequence worker returns a complete minimum and a replayable candidate independently of the local edit cap', () => {
   const input = source.replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=1\n3=1\n4=1');
   const result = send({type: 'sequence', source: input, maxChanges: 0});

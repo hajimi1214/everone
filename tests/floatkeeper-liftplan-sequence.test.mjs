@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import {parseWholeWif, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 import {LIFTPLAN_SEQUENCE_LIMITS, solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 
@@ -38,7 +39,8 @@ function penalty(model, cells, limit) {
 
 function bruteForce(source, limit, options = {}) {
   const model = parseWholeWif(source); const cells = []; const rowDomainCounts = [];
-  const {startPick = 0, endPick = model.rows - 1, lockedPicks = [], protectedRegions = []} = options;
+  const {startPick = 0, endPick = model.rows - 1, lockedPicks = [], protectedRegions = [],
+    maxChangedCells = model.cells.length} = options;
   const domains = model.liftplan.map((original, row) => {
     const choices = [original];
     if (row >= startPick && row <= endPick && !lockedPicks.includes(row)) {
@@ -60,6 +62,7 @@ function bruteForce(source, limit, options = {}) {
   function visit(row) {
     if (row === model.rows) {
       const score = [penalty(model, cells, limit), cells.reduce((sum, value, index) => sum + Number(value !== model.cells[index]), 0)];
+      if (score[1] > maxChangedCells) return;
       if (score[0] < best[0] || score[0] === best[0] && score[1] < best[1]) best = score;
       return;
     }
@@ -81,6 +84,23 @@ function compareOracle(source, limit, options = {}) {
   assert.equal(actual.sequence.mode, 'liftplan');
   assert.equal(actual.sequence.domain, 'per-pick-single-shaft-toggle');
   assert.equal(actual.sequence.maxTogglesPerPick, 1);
+  assert.ok(actual.sequence.states <= LIFTPLAN_SEQUENCE_LIMITS.states);
+  if (options.maxChangedCells !== undefined) {
+    assert.equal(actual.sequence.maxChangedCells, options.maxChangedCells);
+    assert.equal(actual.sequence.budgetConstrained, true);
+    assert.ok(actual.sequence.minimumChangedCells <= options.maxChangedCells);
+    assert.equal(Number.isSafeInteger(actual.sequence.maxChangedCells), true);
+    assert.ok(actual.sequence.labels <= LIFTPLAN_SEQUENCE_LIMITS.paretoLabels);
+    assert.equal(Object.hasOwn(actual.sequence, 'paretoLabels'), false);
+    for (const field of ['traceEntries', 'labelVisits', 'wordVisits', 'reconstructionVisits']) {
+      assert.ok(actual.sequence[field] <= LIFTPLAN_SEQUENCE_LIMITS[field]);
+    }
+    assert.ok(actual.sequence.evaluated <= LIFTPLAN_SEQUENCE_LIMITS.transitions);
+  } else {
+    assert.equal(Object.hasOwn(actual.sequence, 'maxChangedCells'), false);
+    assert.equal(Object.hasOwn(actual.sequence, 'budgetConstrained'), false);
+    assert.equal(Object.hasOwn(actual.sequence, 'labels'), false);
+  }
   for (let row = 0; row < expected.model.rows; row += 1) {
     const original = expected.model.liftplan[row]; const action = actual.liftplan[row];
     assert.ok(original.filter(shaft => !action.includes(shaft)).length + action.filter(shaft => !original.includes(shaft)).length <= 1);
@@ -185,7 +205,9 @@ test('invalid WIF modes, late data and malformed constraints reject without invo
     .replace('[LIFTPLAN]', ['[TIEUP]', '1=1', '2=2', '3=3', '[TREADLING]'].join(newline));
   const both = source.replace('LIFTPLAN=yes', ['LIFTPLAN=yes', 'TIEUP=yes', 'TREADLING=yes'].join(newline)).replace('Treadles=0', 'Treadles=3')
     + ['[TIEUP]', '1=1', '2=2', '3=3', '[TREADLING]', '1=3,1', '2=0', '3=2', '4=1,2,3', '5=1', ''].join(newline);
-  for (const input of [tieup, both]) assert.throws(() => solveLiftplanSequence(input, 2), /单一 LIFTPLAN/u);
+  for (const input of [tieup, both]) for (const options of [{}, {maxChangedCells: 0}]) {
+    assert.throws(() => solveLiftplanSequence(input, 2, options), /单一 LIFTPLAN/u);
+  }
   assert.throws(() => solveLiftplanSequence(source.replace('5=1' + newline, '5=4' + newline), 2), /LIFTPLAN/u);
   assert.throws(() => solveLiftplanSequence('', 2), /WIF/u);
   for (const limit of [0, 65, 1.5, '3']) assert.throws(() => solveLiftplanSequence(source, limit), /浮长上限/u);
@@ -201,8 +223,8 @@ test('invalid WIF modes, late data and malformed constraints reject without invo
 });
 
 test('actual frontier budgets reject transactionally and never return an interrupted optimum', () => {
-  assert.deepEqual(LIFTPLAN_SEQUENCE_LIMITS, {states: 65536, traceEntries: 2000000, transitions: 40000000,
-    wordVisits: 128000000, reconstructionVisits: 128000000});
+  assert.deepEqual(LIFTPLAN_SEQUENCE_LIMITS, {states: 65536, traceEntries: 8000000, transitions: 40000000,
+    wordVisits: 128000000, reconstructionVisits: 128000000, paretoLabels: 262144, labelVisits: 160000000});
   assert.equal(Object.isFrozen(LIFTPLAN_SEQUENCE_LIMITS), true);
   const source = makeWif({shafts: 41, threading: Array.from({length: 41}, (_unused, column) => column + 1),
     picks: Array.from({length: 4}, () => [])});
@@ -213,4 +235,121 @@ test('actual frontier budgets reject transactionally and never return an interru
   assert.equal(fixed.status, 'sequence-unchanged');
   assert.equal(fixed.sequence.states, 1);
   assert.deepEqual(fixed.sequence.rowDomainCounts, [1, 1, 1, 1]);
+});
+
+test('Hamming caps exactly minimize penalty then edits against an independent exhaustive oracle', () => {
+  for (const risingShed of [true, false]) for (const limit of [1, 2, 3]) {
+    const source = makeWif({risingShed});
+    const unbounded = compareOracle(source, limit).actual;
+    assert.deepEqual(solveLiftplanSequence(source, limit, {maxChangedCells: undefined}), unbounded);
+    for (const maxChangedCells of [0, 1, 2, 3, 5, 25]) {
+      const {actual} = compareOracle(source, limit, {maxChangedCells});
+      if (maxChangedCells === 0) {
+        assert.deepEqual(actual.liftplan, parseWholeWif(source).liftplan);
+        assert.deepEqual(actual.changes, []);
+      }
+      if (maxChangedCells === 25) assert.deepEqual([actual.afterPenalty, actual.sequence.minimumChangedCells],
+        [unbounded.afterPenalty, unbounded.sequence.minimumChangedCells]);
+    }
+  }
+});
+
+test('budget labels retain an initially worse low-edit prefix, and a zero-penalty threshold is exact', () => {
+  const source = makeWif({shafts: 2, threading: [1, 1, 1, 2, 2, 2, 2], picks: [[], []]});
+  for (const maxChangedCells of [0, 2, 3, 5, 6, 14]) {
+    const {actual} = compareOracle(source, 2, {maxChangedCells});
+    assert.deepEqual([actual.afterPenalty, actual.sequence.minimumChangedCells],
+      maxChangedCells < 3 ? [10, 0] : maxChangedCells < 6 ? [8, 3] : [6, 6]);
+    assert.equal(actual.sequence.states, 1);
+    if (maxChangedCells >= 3) assert.ok(actual.sequence.labels > 2);
+  }
+  const threshold = makeWif({shafts: 2, threading: [1, 2], picks: [[], [], [], []]});
+  for (const maxChangedCells of [0, 1, 2, 3, 4, 8]) {
+    const {actual} = compareOracle(threshold, 1, {maxChangedCells});
+    assert.equal(actual.afterPenalty === 0, maxChangedCells >= 4);
+    if (maxChangedCells >= 4) assert.equal(actual.sequence.minimumChangedCells, 4);
+    assert.deepEqual(solveLiftplanSequence(threshold, 1, {maxChangedCells}), actual);
+  }
+});
+
+test('budgeted full-draft paths retain locked multi-shaft boundaries, empty actions and protected regions', () => {
+  const variants = [{startPick: 0, endPick: 0}, {startPick: 4, endPick: 4},
+    {startPick: 1, endPick: 3, lockedPicks: [2], protectedRegions: [
+      {startRow: 1, endRow: 2, startColumn: 0, endColumn: 1},
+      {startRow: 2, endRow: 3, startColumn: 1, endColumn: 2}]},
+    {lockedPicks: [0, 1, 2, 3, 4]},
+    {protectedRegions: [{startRow: 0, endRow: 4, startColumn: 0, endColumn: 4}]}];
+  for (const risingShed of [true, false]) for (const constraints of variants) {
+    const source = makeWif({risingShed, picks: [[], [2], [2], [2], []]});
+    const before = parseWholeWif(source);
+    for (const maxChangedCells of [0, 2, 25]) {
+      const options = {...constraints, maxChangedCells}; const saved = structuredClone(options);
+      const {actual} = compareOracle(source, 2, options);
+      const replay = parseWholeWif(replaceLiftplan(source, actual.liftplan));
+      assert.deepEqual(replay.cells, actual.cells);
+      assert.deepEqual(replay.threading, before.threading);
+      assert.equal(replay.risingShed, risingShed);
+      assert.deepEqual(options, saved);
+      assert.deepEqual(parseWholeWif(source), before);
+    }
+  }
+});
+
+test('budgeted bitset edges, aliases and string-encoded long tails have deterministic exact WIF witnesses', () => {
+  for (const columns of [32, 33, 65]) {
+    const source = makeWif({shafts: 3, threading: Array.from({length: columns}, (_unused, column) =>
+      column % 3 === 0 ? [1, 2] : column % 3 + 1), picks: [[3, 1], [], [2], []], risingShed: false});
+    const {actual} = compareOracle(source, 2, {maxChangedCells: columns});
+    assert.deepEqual(parseWholeWif(replaceLiftplan(source, actual.liftplan)).cells, actual.cells);
+    assert.deepEqual(solveLiftplanSequence(source, 2, {maxChangedCells: columns}), actual);
+  }
+  const aliases = makeWif({shafts: 3, threading: [[1, 2]], picks: [[], [], []]});
+  const {actual} = compareOracle(aliases, 1, {maxChangedCells: 1});
+  assert.ok(actual.changes.every(change => change.after[0] === 1));
+  const long = makeWif({shafts: 3, threading: [1, 2, 3], picks: Array.from({length: 66}, () => [])});
+  for (const maxChangedCells of [0, 1, 2, 6]) {
+    compareOracle(long, 64, {startPick: 0, endPick: 1, maxChangedCells});
+  }
+});
+
+test('invalid caps and unsupported WIF scope reject before search, while zero cap avoids a large frontier', () => {
+  const source = makeWif();
+  for (const maxChangedCells of [-1, 26, 0.5, '1', null, false, NaN, Infinity]) {
+    assert.throws(() => solveLiftplanSequence(source, 2, {maxChangedCells}), /净改格上限/u);
+  }
+  let invoked = false;
+  const options = Object.defineProperty({}, 'maxChangedCells', {enumerable: true, get() { invoked = true; return 0; }});
+  assert.throws(() => solveLiftplanSequence(source, 2, options), /字段/u);
+  assert.equal(invoked, false);
+  assert.throws(() => solveLiftplanSequence('', 2, {maxChangedCells: 0}), /WIF/u);
+  const large = makeWif({shafts: 41, threading: Array.from({length: 41}, (_unused, column) => column + 1),
+    picks: Array.from({length: 4}, () => [])});
+  const before = parseWholeWif(large);
+  assert.throws(() => solveLiftplanSequence(large, 3, {maxChangedCells: 164}), /可达状态数超限/u);
+  const unchanged = solveLiftplanSequence(large, 3, {maxChangedCells: 0});
+  assert.deepEqual(unchanged.cells, before.cells);
+  assert.equal(unchanged.sequence.states, 1);
+  assert.equal(unchanged.sequence.labels, 2);
+  assert.deepEqual(parseWholeWif(large), before);
+});
+
+test('isolated low-budget modules exercise each hard resource stop without large allocations or partial optima', async () => {
+  const moduleUrl = new URL('../public/floatkeeper/liftplan-sequence.mjs', import.meta.url);
+  const code = (await readFile(moduleUrl, 'utf8')).replace(/from '([^']+)'/gu,
+    (_match, relative) => 'from ' + JSON.stringify(new URL(relative, moduleUrl).href));
+  const source = makeWif(); const before = parseWholeWif(source);
+  for (const [field, value, expected] of [['paretoLabels', 1, /Pareto.*标签数超限/u],
+    ['traceEntries', 1, /回溯条目超限/u], ['labelVisits', 0, /Pareto.*预算/u],
+    ['transitions', 0, /状态转移.*预算/u], ['wordVisits', 0, /位集访问.*预算/u],
+    ['reconstructionVisits', 0, /穿综重建.*预算/u]]) {
+    const isolated = code.replace(field + ': ' + LIFTPLAN_SEQUENCE_LIMITS[field], field + ': ' + value);
+    assert.notEqual(isolated, code);
+    const solver = await import('data:text/javascript;base64,' + Buffer.from(isolated).toString('base64'));
+    const options = {maxChangedCells: 25, lockedPicks: [1], protectedRegions: []};
+    const saved = structuredClone(options);
+    assert.throws(() => solver.solveLiftplanSequence(source, 2, options), error =>
+      error instanceof RangeError && expected.test(error.message) && /未截断搜索或改变稿件/u.test(error.message));
+    assert.deepEqual(options, saved);
+    assert.deepEqual(parseWholeWif(source), before);
+  }
 });

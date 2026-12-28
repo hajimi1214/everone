@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from '../public/floatkeeper/full-project.mjs';
-import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 const encoder = new TextEncoder();
 const MAX_SOURCE_BYTES = 512 * 1024;
@@ -208,6 +208,95 @@ test('v3 validates region bounds and strict fields without evaluating protected-
   assert.throws(() => createFullProject(accessorState), /数据字段/u);
   assert.throws(() => readFullProject(accessorRecord), /数据字段/u);
   assert.equal(invoked, false);
+});
+
+test('v4 round-trip saves exact liftplan cell budgets and both untouched/current WIF texts', () => {
+  for (const risingShed of [true, false]) {
+    const originalSource = makeWif({mode: 'liftplan', risingShed});
+    const original = parseWholeWif(originalSource);
+    const actions = original.liftplan.map(action => [...action]);
+    actions[1] = actions[1].includes(1) ? actions[1].filter(shaft => shaft !== 1) : [...actions[1], 1];
+    const source = replaceLiftplan(originalSource, actions);
+    assert.notEqual(source, originalSource);
+    const maximum = parseWholeWif(source).cells.length;
+    for (const maxChangedCells of [0, maximum]) {
+      const state = {...makeState(source), originalSource, maxChangedCells};
+      const before = structuredClone(state);
+      const expected = {format: 'everday-full-weave', version: 4, ...state, protectedRegions: []};
+      const saved = createFullProject(state);
+      assert.deepEqual(saved, expected);
+      assert.deepEqual(state, before);
+      assert.equal(saved.maxChangedCells, maxChangedCells);
+      assert.deepEqual(readFullProject(saved), expected);
+      assert.deepEqual(readFullProject(JSON.stringify(saved)), expected);
+      assert.equal(readFullProject(JSON.stringify(saved)).source, source);
+      assert.equal(readFullProject(JSON.stringify(saved)).originalSource, originalSource);
+      assert.equal(parseWholeWif(readFullProject(saved).source).risingShed, risingShed);
+    }
+  }
+});
+
+test('v4 retains nonempty protected regions and normalizes omitted regions to an empty list', () => {
+  const source = makeWif({mode: 'liftplan'});
+  const region = {startRow: 1, endRow: 3, startColumn: 0, endColumn: 2};
+  const withRegion = createFullProject({...makeState(source), maxChangedCells: 5, protectedRegions: [region]});
+  assert.equal(withRegion.version, 4);
+  assert.deepEqual(withRegion.protectedRegions, [region]);
+  assert.deepEqual(readFullProject(JSON.stringify(withRegion)), withRegion);
+  const withoutRegion = createFullProject({...makeState(source), maxChangedCells: 5});
+  assert.deepEqual(withoutRegion.protectedRegions, []);
+  assert.equal(withoutRegion.version, 4);
+});
+
+test('v4 rejects invalid or non-liftplan budgets without modifying inputs or evaluating accessors', () => {
+  const liftplan = makeWif({mode: 'liftplan'});
+  const maximum = parseWholeWif(liftplan).cells.length;
+  const state = {...makeState(liftplan), maxChangedCells: 0};
+  const valid = createFullProject(state);
+  for (const maxChangedCells of [undefined, null, -1, maximum + 1, 0.5, '0', NaN, Infinity]) {
+    const invalidState = {...state, maxChangedCells};
+    const stateBefore = structuredClone(invalidState);
+    const invalidProject = {...valid, maxChangedCells};
+    const projectBefore = structuredClone(invalidProject);
+    assert.throws(() => createFullProject(invalidState));
+    assert.throws(() => readFullProject(invalidProject));
+    assert.deepEqual(invalidState, stateBefore);
+    assert.deepEqual(invalidProject, projectBefore);
+  }
+  for (const source of [makeWif(), makeWif({mode: 'both'})]) {
+    assert.throws(() => createFullProject({...makeState(source), maxChangedCells: 0}), /LIFTPLAN/u);
+  }
+  let invoked = false;
+  for (const create of [createFullProject, readFullProject]) {
+    const input = create === createFullProject ? {...makeState(liftplan)} : {...valid};
+    Object.defineProperty(input, 'maxChangedCells', {enumerable: true, get() {
+      invoked = true;
+      return 0;
+    }});
+    assert.throws(() => create(input), /数据字段/u);
+  }
+  assert.equal(invoked, false);
+  assert.throws(() => readFullProject({...valid, candidate: {}}));
+  assert.throws(() => readFullProject({...valid, version: 3}));
+  const missingRegions = {...valid};
+  delete missingRegions.protectedRegions;
+  assert.throws(() => readFullProject(missingRegions));
+});
+
+test('v1 through v3 remain byte-shape compatible alongside v4 project saving', () => {
+  const source = makeWif();
+  const state = makeState(source);
+  const legacy = {format: 'everday-full-weave', version: 1, source, limit: 3, startPick: 0, endPick: 4, maxChanges: 8};
+  const v2 = createFullProject(state);
+  const v3 = createFullProject({...state, protectedRegions: [
+    {startRow: 0, endRow: 2, startColumn: 0, endColumn: 1}]});
+  assert.equal(v2.version, 2);
+  assert.deepEqual(Object.keys(v2), ['format', 'version', 'source', 'originalSource', 'limit', 'startPick', 'endPick', 'maxChanges', 'lockedPicks']);
+  assert.equal(v3.version, 3);
+  assert.deepEqual(readFullProject(legacy), {...legacy, version: 2, originalSource: source, lockedPicks: []});
+  assert.deepEqual(readFullProject(v2), v2);
+  assert.deepEqual(readFullProject(JSON.stringify(v3)), v3);
+  assert.deepEqual(readFullProject(createFullProject({...makeState(makeWif({mode: 'liftplan'})), maxChangedCells: 0})).protectedRegions, []);
 });
 
 test('ignored local real WIF sources reopen without embedding them or replacing the original with a candidate', context => {

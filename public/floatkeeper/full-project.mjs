@@ -10,6 +10,9 @@ const projectFields = ['format', 'version', ...stateFields];
 const legacyFields = projectFields.filter(key => key !== 'originalSource' && key !== 'lockedPicks');
 const regionStateFields = [...stateFields, 'protectedRegions'];
 const regionProjectFields = [...projectFields, 'protectedRegions'];
+const budgetStateFields = [...stateFields, 'maxChangedCells'];
+const budgetRegionStateFields = [...regionStateFields, 'maxChangedCells'];
+const budgetProjectFields = [...regionProjectFields, 'maxChangedCells'];
 
 function fields(input, required) {
   if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype
@@ -82,9 +85,19 @@ function validateState(state) {
   const lockedPicks = protectedPicks(state.lockedPicks, current.rows);
   const protectedRegions = Object.hasOwn(state, 'protectedRegions')
     ? validateProtectedRegions(state.protectedRegions, current.columns, current.rows) : [];
+  const hasCellBudget = Object.hasOwn(state, 'maxChangedCells');
+  const maxChangedCells = hasCellBudget
+    ? integer(state.maxChangedCells, 0, current.cells.length, '实际净改格上限') : undefined;
+  if (hasCellBudget && (current.mode !== 'liftplan' || current.treadling !== null)) {
+    throw new RangeError('实际净改格上限只支持单一 [LIFTPLAN]，不支持踏法或双表示。');
+  }
   const record = {format: 'everday-full-weave', version: 2, source: state.source, originalSource: state.originalSource,
     limit, startPick, endPick, maxChanges, lockedPicks};
-  if (protectedRegions.length) {
+  if (hasCellBudget) {
+    record.version = 4;
+    record.protectedRegions = protectedRegions;
+    record.maxChangedCells = maxChangedCells;
+  } else if (protectedRegions.length) {
     record.version = 3;
     record.protectedRegions = protectedRegions;
   }
@@ -98,14 +111,18 @@ export function readFullProject(raw) {
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const input = fields(raw, version === 1 ? legacyFields : version === 3 ? regionProjectFields : projectFields);
-  if (input.format !== 'everday-full-weave' || ![1, 2, 3].includes(input.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2 或 v3 完整工程。');
+  const input = fields(raw, version === 1 ? legacyFields : version === 3 ? regionProjectFields
+    : version === 4 ? budgetProjectFields : projectFields);
+  if (input.format !== 'everday-full-weave' || ![1, 2, 3, 4].includes(input.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2、v3 或 v4 完整工程。');
   }
   return validateState(input.version === 1 ? {...input, originalSource: input.source, lockedPicks: []} : input);
 }
 
 export function createFullProject(state) {
   const hasRegions = state && typeof state === 'object' && Object.hasOwn(state, 'protectedRegions');
-  return validateState(fields(state, hasRegions ? regionStateFields : stateFields));
+  const hasCellBudget = state && typeof state === 'object' && Object.hasOwn(state, 'maxChangedCells');
+  const required = hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
+    : hasRegions ? regionStateFields : stateFields;
+  return validateState(fields(state, required));
 }

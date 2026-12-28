@@ -17,7 +17,7 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null,
-  preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8,
+  preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
 let drawFrame = null;
@@ -130,6 +130,8 @@ function commit(result, source, name, settings) {
   byId('handoff-status').textContent = handoffPrompt;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
+  state.maxChangedCells = settings.maxChangedCells ?? null;
+  byId('sequence-budget').value = state.maxChangedCells === null ? '' : String(state.maxChangedCells);
   invalidateRaster(); render(); workspace.show('inspect');
 }
 
@@ -233,14 +235,18 @@ async function downloadSequenceReport() {
     const nativeLiftplan = evidence.mode === 'liftplan';
     const report = {
       format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-      version: nativeLiftplan ? 2 : 1, complete: evidence.complete,
-      algorithm: nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
+      version: nativeLiftplan ? evidence.budgetConstrained ? 3 : 2 : 1, complete: evidence.complete,
+      algorithm: evidence.budgetConstrained ? 'resource-constrained sparse dynamic programming with nondominated edit/penalty labels over the last F binary row patterns'
+        : nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
         : 'dynamic programming over the last F binary row patterns',
       objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
       scope: {columns: state.model.columns, rows: state.model.rows, floatLimit: state.limit,
         editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
         lockedPicks: [...state.lockedPicks].sort((first, second) => first - second),
         protectedRegions: state.protectedRegions.map(region => ({...region})),
+        ...(evidence.budgetConstrained ? {maxChangedCells: evidence.maxChangedCells,
+          changedCellsBasis: 'cellwise Hamming distance from this input WIF; not changed-pick count or cumulative prior edits',
+          budgetConstrained: true, peakLabels: evidence.labels} : {}),
         patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
         allowedActions: nativeLiftplan
           ? 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
@@ -254,9 +260,10 @@ async function downloadSequenceReport() {
         candidatePenalty: candidate.afterPenalty, candidateOverlengthSpans: comparison.after.violationCount,
         longestWarp: comparison.after.longestWarp, longestWeft: comparison.after.longestWeft, changedPicks: candidate.changes.length,
         protectedChangedCrossings: countProtectedChanges(state.model, candidate.model, state.protectedRegions).count},
-      claims: ['Minimum is exact within the listed finite row-pattern action domain, pick interval, and hard locks.',
+      claims: ['Minimum is exact within the listed finite row-pattern action domain, pick interval, and hard locks'
+        + (evidence.budgetConstrained ? ', also subject to at most ' + evidence.maxChangedCells + ' changed crossings from this input.' : '.'),
         evidence.minimumPenalty === 0 ? 'The listed domain contains a sequence meeting this float limit.'
-          : 'No sequence in the listed domain meets this float limit; other domains and constraints are not excluded.',
+          : 'No sequence in the listed domain and all listed constraints meets this float limit; other domains and constraints are not excluded.',
         'Penalty counts over-limit run excess by axis; an interlacement may contribute once per axis.',
         'This certificate does not embed WIF text, local paths, notes, user identity, loom instructions, or proof of physical suitability.']
     };
@@ -301,7 +308,13 @@ function controls() {
   repairRoundChoice();
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
-  byId('solve-sequence').disabled = !idle || !repairable();
+  byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
+  byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
+  byId('sequence-budget').max = state.model?.cells.length ?? 0;
+  const budgetValid = renderSequenceBudget();
+  byId('solve-sequence').disabled = !idle || !repairable() || !budgetValid;
+  byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
+    ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
   byId('sequence-eligibility').textContent = state.model?.mode === 'tieup'
     ? '踏法域：各单踏板与本稿已用的踏板组合。区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
     : state.model?.mode === 'liftplan'
@@ -1073,6 +1086,38 @@ function renderFloatChanges(prefix, comparison) {
   byId(prefix + '-float-more').hidden = view.visible >= entries.length;
 }
 
+function readSequenceBudget() {
+  if (state.model?.mode !== 'liftplan') return null;
+  const raw = byId('sequence-budget').value.trim();
+  if (byId('sequence-budget').validity?.badInput) throw new RangeError('请输入完整的交点数量，或清空以取消上限。');
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!/^[0-9]+$/u.test(raw) || !Number.isSafeInteger(value) || value < 0 || value > state.model.cells.length) {
+    throw new RangeError('改格上限须为 0–' + state.model.cells.length + ' 的整数；留空才是不设上限。');
+  }
+  return value;
+}
+
+function renderSequenceBudget() {
+  const input = byId('sequence-budget');
+  try {
+    const budget = readSequenceBudget();
+    input.setAttribute('aria-invalid', 'false');
+    byId('sequence-budget-status').textContent = budget === null ? '未设置改格上限。'
+      : '整段提综这一次最多净改 ' + budget + ' / ' + state.model.cells.length + ' 格。0 格只保留本次当前稿。';
+    return true;
+  } catch (error) {
+    input.setAttribute('aria-invalid', 'true');
+    byId('sequence-budget-status').textContent = error.message;
+    return false;
+  }
+}
+
+function sequenceBudgetState() {
+  const budget = readSequenceBudget();
+  return budget === null ? {} : {maxChangedCells: budget};
+}
+
 function repairRoundChoice() {
   const history = state.candidate?.iterative;
   const choice = byId('repair-round-choice');
@@ -1141,7 +1186,9 @@ function candidateUI() {
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
   const method = candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
     + ' 格；只改一梭，不代表其他浮线达标。'
-    : candidate.sequence ? '已完整求解当前有限行模式序列：先最小全稿罚分，再最少改格。'
+    : candidate.sequence ? '已完整求解当前有限行模式序列：'
+      + (candidate.sequence.budgetConstrained ? '限制最多改 ' + candidate.sequence.maxChangedCells + ' 格；' : '')
+      + '先最小全稿罚分，再最少改格。'
       + (candidate.sequence.mode === 'liftplan' ? '每梭最多增／删一片综；不是任意提综集合的最优。' : '不是所有系综动作或织造方案的最优。')
       : candidate.iterative ? '多轮贪心修补，同一梭可在后续轮再改。不是最优证明；更少改格的方案可能存在。'
         : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
@@ -1185,10 +1232,15 @@ function candidateUI() {
       ? '在下面明确的动作域与保护约束内，可以满足 F=' + state.limit + '；此候选达到最低罚分 0，并在达到 0 的序列中改格最少。'
       : '最低罚分仍为 ' + result.minimumPenalty + '：在下面明确的动作域、首末梭范围和保护约束内，不存在全部浮长达到 F='
         + state.limit + ' 的序列。改变约束可能改变结论；不表示织稿在其他方法下不可修。';
+    if (result.budgetConstrained) byId('sequence-conclusion').textContent = '加上相对本次输入最多改 '
+      + result.maxChangedCells + ' 个交点的硬约束后：' + byId('sequence-conclusion').textContent;
     byId('sequence-scope').textContent = '本次以载入的当前稿计算改格；第 ' + (result.startPick + 1) + '–' + (result.endPick + 1)
       + ' 梭可变，区外固定。' + result.patternCount + ' 种二值行模式，' + result.states.toLocaleString('zh-CN')
       + (result.mode === 'liftplan' ? ' 个峰值可达状态，' : ' 个记忆状态，')
-      + '实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。罚分为两向超限总超出量，不是段数或物理长度。';
+      + '实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。'
+      + (result.budgetConstrained ? '峰值 ' + result.labels.toLocaleString('zh-CN') + ' 个非支配标签；净改 '
+        + result.minimumChangedCells + ' / 上限 ' + result.maxChangedCells + ' 格。' : '')
+      + '罚分为两向超限总超出量，不是段数或物理长度。';
     byId('sequence-domain').textContent = result.mode === 'liftplan'
       ? '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
       : '动作域只含当前 WIF 各单踏板与已用踏板组合，不包含所有踏板子集、新系综或穿综改变。同一二值行可用多个动作表达时，未改行保持原动作，改行使用确定的原编号表达。不是织机或材料证明。';
@@ -1513,7 +1565,7 @@ function renderReview() {
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-    protectedRegions: state.protectedRegions});
+    protectedRegions: state.protectedRegions, ...sequenceBudgetState()});
 }
 
 async function reviewChanges() {
@@ -1586,6 +1638,9 @@ async function searchTarget() {
 
 async function repair(edit = null, targeted = null, sequence = false, iterative = false) {
   if (!state.model || state.busy || !repairable()) return;
+  let budget = {};
+  try { if (sequence) budget = sequenceBudgetState(); }
+  catch (error) { say(error.message + ' 当前稿与候选保留。', true); return; }
   const maxRounds = Number(byId('repair-rounds').value);
   const operation = begin(iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
     : sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
@@ -1594,7 +1649,7 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     const result = validResponse(await request({type: iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds,
-        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...edit}, operation, progress => {
+        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...budget, ...edit}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
       byId('repair-progress').max = maxRounds;
       byId('repair-progress').hidden = false;
@@ -1606,6 +1661,9 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
     if (sequence && (!candidate.sequence?.complete || candidate.sequence.minimumPenalty !== candidate.afterPenalty
       || candidate.sequence.minimumChangedCells !== candidate.comparison?.changedCellCount)) throw new Error('整段求解证据不完整，不采用候选。');
+    if (Object.hasOwn(budget, 'maxChangedCells') && (candidate.sequence.budgetConstrained !== true
+      || candidate.sequence.maxChangedCells !== budget.maxChangedCells
+      || candidate.comparison.changedCellCount > budget.maxChangedCells)) throw new Error('候选没有满足所选改格上限，保留当前稿。');
     if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '这份候选'); }
     if (candidate.iterative) renderRepairTradeoff(candidate.iterative);
     if (targeted) {
@@ -1703,14 +1761,15 @@ async function adoptHandoff() {
     || !handoff.review.sameDimensions) return;
   const operation = begin('正在重新解析已核对的回导稿；当前稿尚未替换…');
   const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
-    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, originalSource: state.original};
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, originalSource: state.original,
+    ...sequenceBudgetState()};
   try {
     const result = await loadSource(handoff.returnedSource, settings, operation);
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用回导稿');
     createFullProject({source: handoff.returnedSource, originalSource: state.original, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
-      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions});
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, ...sequenceBudgetState()});
     if (hasUnexportedWork()) {
       state.pending = {result, source: handoff.returnedSource, name: handoff.returnedName, settings, handoffAdoption: true};
       renderReplacement(); say('回导稿已复核，但当前工程仍有未导出工作。请先保留当前、下载工程或明确放弃。');
@@ -1760,6 +1819,14 @@ byId('allow-plain-weave').addEventListener('change', () => {
     : '已启用平纹保护：下一步会抹掉非平纹组织时，多轮搜索停在前一份稿。');
 });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
+byId('sequence-budget').addEventListener('input', () => {
+  if (state.busy || state.pending || state.model?.mode !== 'liftplan') return;
+  try { state.maxChangedCells = readSequenceBudget(); } catch {}
+  state.editRevision += 1; state.review = null; state.candidate = null; state.preview = false;
+  state.traceTarget = null; invalidateRaster(); render();
+  say(renderSequenceBudget() ? '整段提综的交点改动上限已更新；只在下一次整段求解使用，当前 WIF 未改。'
+    : '改格上限尚未有效；不能整段求解或另存工程，当前 WIF 保持不变。');
+});
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('find-motifs').addEventListener('click', () => { void findMotifs(); });
 byId('motif-match-colors').addEventListener('change', () => {

@@ -33,6 +33,16 @@ function makeWif(name, size = 24) {
     '[TREADLING]', ...entries, '[NOTES]', '1=retain this source note', ''].join('\n');
 }
 
+function makeLiftplanWif(name = 'Budgeted liftplan', size = 8) {
+  return ['[WIF]', 'Version=1.1', 'Source Program=' + name, '[CONTENTS]', 'WEAVING=yes',
+    'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', 'NOTES=yes', '[WEAVING]',
+    'Shafts=2', 'Treadles=0', 'Rising Shed=yes', '[WARP]', 'Threads=' + size,
+    '[WEFT]', 'Threads=' + size, '[THREADING]',
+    ...Array.from({length: size}, (_unused, index) => (index + 1) + '=' + (index % 2 + 1)),
+    '[LIFTPLAN]', ...Array.from({length: size}, (_unused, index) => (index + 1) + '=1'),
+    '[NOTES]', '1=keep the source text', ''].join('\n');
+}
+
 class Element {
   constructor(tagName, document) {
     this.tagName = tagName;
@@ -1627,4 +1637,45 @@ test('a fully protected sequence reports a domain-specific nonzero minimum witho
   ui.get('protected-regions').children[0].children[2].click();
   await ui.dispatch('canvas-scale', 'change');
   assert.equal(ui.get('sequence-evidence').hidden, true);
+});
+
+test('the native-liftplan-only crossing budget constrains exact search and persists with the full project', async () => {
+  const ui = createUI();
+  await ui.open('budgeted.wif', makeLiftplanWif());
+  const budget = ui.get('sequence-budget');
+  assert.equal(ui.get('sequence-budget-panel').hidden, false, ui.get('task-status').textContent + ' ' + ui.get('source-meta').textContent);
+  assert.equal(budget.disabled, false);
+  budget.value = '0'; await ui.dispatch('sequence-budget', 'input');
+  assert.equal(ui.get('solve-sequence').disabled, false);
+  assert.match(ui.get('sequence-budget-status').textContent, /最多净改 0 \/ 64 格/u);
+  await ui.click('solve-sequence');
+  assert.equal(ui.get('sequence-minimum').textContent, '40');
+  assert.equal(ui.get('sequence-edits').textContent, '0');
+  assert.match(ui.get('sequence-conclusion').textContent, /最多改 0 个交点/u);
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-sequence-report'));
+  assert.equal(record.version, 3);
+  assert.equal(record.scope.maxChangedCells, 0);
+  assert.equal(record.scope.budgetConstrained, true);
+  assert.equal(record.result.minimumChangedCrossings, 0);
+  const project = JSON.parse(await ui.download('download-project'));
+  assert.equal(project.version, 4);
+  assert.equal(project.maxChangedCells, 0);
+  const reopened = createUI(); await reopened.open('budgeted-project.json', JSON.stringify(project));
+  assert.equal(reopened.get('sequence-budget').value, '0');
+  assert.equal(reopened.get('sequence-budget-panel').hidden, false);
+
+  reopened.get('sequence-budget').value = '16'; await reopened.dispatch('sequence-budget', 'input');
+  await reopened.click('solve-sequence');
+  assert.equal(reopened.get('sequence-minimum').textContent, '18');
+  assert.equal(reopened.get('sequence-edits').textContent, '8');
+  assert.match(reopened.get('sequence-conclusion').textContent, /最多改 16 个交点/u);
+  const finiteProject = JSON.parse(await reopened.download('download-project'));
+  assert.equal(finiteProject.maxChangedCells, 16);
+
+  reopened.get('sequence-budget').value = '74113'; await reopened.dispatch('sequence-budget', 'input');
+  assert.equal(reopened.get('solve-sequence').disabled, true);
+  assert.match(reopened.get('sequence-budget-status').textContent, /0–64/u);
+
+  const treadling = createUI(); await treadling.open('ordinary-tieup.wif', makeWif('No per-crossing liftplan cap', 6));
+  assert.equal(treadling.get('sequence-budget-panel').hidden, true);
 });
