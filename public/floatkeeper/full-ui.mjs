@@ -21,7 +21,7 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
-  editRevision: 0, exportedRevision: 0, pending: null, profile: null,
+  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -137,7 +137,7 @@ function commit(result, source, name, settings) {
   state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
   for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) byId(id).value = 1;
   state.detailWindow = null; state.detailFits.clear();
-  state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.profile = null;
+  state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.pendingProjectExport = null; state.profile = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis;
   state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
@@ -581,6 +581,12 @@ function controls() {
   byId('undo-adoption').disabled = !idle || !state.previous;
   byId('workspace-save').disabled = !idle;
   byId('workspace-undo').disabled = !idle || !state.previous;
+  byId('download-project').disabled = !idle || Boolean(state.pendingProjectExport);
+  byId('download-project-package').disabled = !idle || Boolean(state.pendingProjectExport || state.pending);
+  byId('replace-save').disabled = state.busy || !state.pending || Boolean(state.pendingProjectExport);
+  byId('confirm-project-export').disabled = state.busy || !state.pendingProjectExport;
+  byId('dismiss-project-export').disabled = state.busy || !state.pendingProjectExport;
+  renderProjectExportConfirmation();
   document.body.dataset.loaded = String(loaded);
   workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
   const sessionState = byId('workspace-state');
@@ -623,6 +629,20 @@ function hasUnexportedWork() {
   return Boolean(state.model && state.editRevision !== state.exportedRevision);
 }
 
+function renderProjectExportConfirmation() {
+  const pending = state.pendingProjectExport;
+  byId('project-export-confirmation').hidden = !pending;
+  if (!pending) return;
+  const canContinue = Boolean(pending.continueWithReplacement && state.pending
+    && pending.source === state.source && pending.revision === state.editRevision);
+  byId('project-export-confirmation-text').textContent = '浏览器已收到下载请求，但网页无法知道文件是否真正落盘。'
+    + (canContinue ? '请在下载目录找到本次工程 JSON 后确认；确认后会继续打开已选的新文件。'
+      : pending.continueWithReplacement ? '请在下载目录找到本次工程 JSON 后确认。若期间工程有新改动，确认只记录这份下载的版本，新文件不会替换当前工程。'
+        : '找到本次 ' + pending.format + ' 文件后再确认；否则请保留“未保存”状态。');
+  byId('confirm-project-export').textContent = canContinue
+    ? '确认文件已落盘并继续打开新文件' : '确认这份工程文件已落盘';
+}
+
 function renderReplacement() {
   byId('replace-panel').hidden = !state.pending;
   if (!state.pending) return;
@@ -632,10 +652,19 @@ function renderReplacement() {
     byId('replace-confirm').textContent = unexported ? '放弃未导出更改，打开少综新工程' : '确认打开少综独立工程';
     return;
   }
-  byId('replace-details').textContent = '当前“' + state.name + (unexported ? '”有尚未导出的改动或设置。' : '”的工程已发起下载。')
+  byId('replace-details').textContent = '当前“' + state.name + (unexported ? '”有尚未导出的改动或设置。' : '”的工程已确认保存。')
     + '新文件“' + state.pending.name + '”已验证成功；选择前不会替换任何稿件。'
     + packageImportNote(state.pending.settings);
-  byId('replace-confirm').textContent = unexported ? '放弃当前未导出工作，打开新文件' : '已发起工程下载，打开新文件';
+  byId('replace-confirm').textContent = unexported ? '放弃当前未导出工作，打开新文件' : '已确认工程文件已保存，打开新文件';
+}
+
+function applyPendingSource() {
+  if (!state.pending || state.busy) return;
+  const {result, source, name, settings, handoffAdoption} = state.pending;
+  commit(result, source, name, settings);
+  if (handoffAdoption || settings.rethreaded) state.editRevision += 1;
+  controls();
+  say('已按你的选择打开新文件。' + packageImportNote(settings) + assessment(state.analysis));
 }
 
 function settingsUI() {
@@ -2859,21 +2888,22 @@ async function downloadPickSheet(packaged = false) {
 
 async function downloadFullProjectPackage() {
   if (!state.source || state.busy || state.pending) return;
+  const revision = state.editRevision;
+  const source = state.source;
   const operation = begin('正在打包完整工程、当前稿和逐梭阅读单；不上传文件…');
   try {
     const projectText = JSON.stringify(projectRecord(), null, 2) + '\n';
-    const {sheet} = await request({type: 'pick-sheet', source: state.source, limit: state.limit}, operation);
+    const {sheet} = await request({type: 'pick-sheet', source, limit: state.limit}, operation);
     if (operation !== state.operation) return;
     validatePickSheet(sheet, null);
     const archive = await createFullProjectPackage({projectText, sheetHtml: sheet.html});
     if (operation !== state.operation) return;
     download(archive, 'application/zip', '-project-package.zip');
-    state.exportedRevision = state.editRevision; controls();
-    say('已打包完整工程与当前稿阅读单；重开此 ZIP 可继续工程'
-      + (state.previous ? '并撤销最近一次采用。' : '；当前没有可撤销的上一版。')
-      + '不含未采用候选、机台综位声明或本机梭位书签；包内 HTML 不会自动执行。文件保留来源备注，分享前请检查；请确认下载已落盘。');
+    state.pendingProjectExport = {revision, source, format: '完整工程 ZIP', continueWithReplacement: false};
+    say('已发起完整工程 ZIP 下载；确认文件已落盘前，未保存标记和页面离开保护均保留。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
+  byId('confirm-project-export').focus();
 }
 byId('download-project-package').addEventListener('click', () => { void downloadFullProjectPackage(); });
 byId('download-pick-sheet').addEventListener('click', () => { void downloadPickSheet(); });
@@ -3004,31 +3034,53 @@ byId('verify-review-record-file').addEventListener('change', async event => {
     status.dataset.tone = 'error';
   }
 });
-function downloadProject() {
+function downloadProject(continueWithReplacement = false) {
   if (!state.model || state.busy) return;
   try {
+    const revision = state.editRevision;
+    const source = state.source;
     const project = projectRecord();
     const text = JSON.stringify(project, null, 2) + String.fromCharCode(10);
     if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 3 MiB，请分开下载两份 WIF。');
     download(text, 'application/json;charset=utf-8', '-project.json');
-    state.exportedRevision = state.editRevision; renderReplacement();
-    controls();
-    say('已发起当前工程下载；请确认文件已落盘。保留原稿和最近一次采用前版本，重开后仍可撤销一次；未采用候选及更早历史不在工程中。');
+    state.pendingProjectExport = {revision, source, format: '工程 JSON',
+      continueWithReplacement: Boolean(continueWithReplacement && state.pending)};
+    renderReplacement(); controls();
+    say('已发起当前工程 JSON 下载；确认文件已落盘前，未保存标记和页面离开保护均保留。');
+    byId('confirm-project-export').focus();
   } catch (error) { say(error.message, true); }
 }
-byId('download-project').addEventListener('click', downloadProject);
-byId('replace-save').addEventListener('click', downloadProject);
+byId('download-project').addEventListener('click', () => downloadProject(false));
+byId('replace-save').addEventListener('click', () => downloadProject(true));
+byId('confirm-project-export').addEventListener('click', () => {
+  const exported = state.pendingProjectExport;
+  if (!exported || exported.source !== state.source || state.busy) {
+    say('工程来源已变化；没有将下载标记为已保存。', true); return;
+  }
+  state.exportedRevision = Math.max(state.exportedRevision, exported.revision);
+  state.pendingProjectExport = null;
+  const continueWithReplacement = exported.continueWithReplacement && state.pending
+    && state.editRevision === exported.revision;
+  if (continueWithReplacement) { applyPendingSource(); return; }
+  renderReplacement(); controls();
+  say(state.editRevision === exported.revision
+    ? '已确认该工程文件已在下载目录；当前版本可从此文件恢复。'
+    : '已确认下载时的工程版本已落盘；下载之后的更改仍未保存。');
+});
+byId('dismiss-project-export').addEventListener('click', () => {
+  if (!state.pendingProjectExport || state.busy) return;
+  state.pendingProjectExport = null;
+  renderReplacement(); controls();
+  say('未确认工程文件落盘；当前未保存状态和页面离开保护均保留。');
+});
 byId('replace-cancel').addEventListener('click', () => {
+  if (state.pendingProjectExport) state.pendingProjectExport.continueWithReplacement = false;
   state.pending = null; renderReplacement(); controls();
   say('已取消打开新文件；当前稿、原稿、保护梭和上次采用的撤销仍保留。');
 });
 byId('replace-confirm').addEventListener('click', () => {
   if (!state.pending || state.busy) return;
-  const {result, source, name, settings, handoffAdoption} = state.pending;
-  commit(result, source, name, settings);
-  if (handoffAdoption || settings.rethreaded) state.editRevision += 1;
-  controls();
-  say('已按你的选择打开新文件。' + packageImportNote(settings) + assessment(state.analysis));
+  applyPendingSource();
 });
 for (const [id, preview] of [['view-current', false], ['view-candidate', true]]) byId(id).addEventListener('click', () => { if (state.busy || (preview && !state.candidate?.model)) return; state.preview = preview; if (preview) setRegionDragMode(false, false); state.selectedViolation = -1; invalidateRaster(); render(); });
 for (const [id, face] of [['face-front', false], ['face-back', true]]) byId(id).addEventListener('click', () => { state.face = face; invalidateRaster(); render(); });

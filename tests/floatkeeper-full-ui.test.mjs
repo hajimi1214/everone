@@ -258,17 +258,22 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
       await settle();
     },
     async dispatch(id, type, properties) { const event = get(id).dispatch(type, properties); await settle(); return event; },
-    async download(id) {
+    async downloadUnconfirmed(id) {
       const count = document.downloads.length;
       await click(id);
       assert.equal(document.downloads.length, count + 1);
       return document.downloads.at(-1).blob.text();
     },
+    async download(id) {
+      const text = await this.downloadUnconfirmed(id);
+      if (id === 'download-project' || id === 'replace-save') await click('confirm-project-export');
+      return text;
+    },
     beforeUnload() { return window.dispatch('beforeunload'); }
   };
 }
 
-async function downloadAfterAsyncAction(ui, id, asBytes = false) {
+async function downloadAfterAsyncAction(ui, id, asBytes = false, confirmProjectExport = true) {
   const count = ui.downloads.length;
   assert.equal(ui.get(id).disabled, false);
   ui.get(id).click();
@@ -276,7 +281,9 @@ async function downloadAfterAsyncAction(ui, id, asBytes = false) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
   assert.equal(ui.downloads.length, count + 1);
-  return asBytes ? Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer()) : ui.downloads.at(-1).blob.text();
+  const result = asBytes ? Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer()) : await ui.downloads.at(-1).blob.text();
+  if (id === 'download-project-package' && confirmProjectExport) await ui.click('confirm-project-export');
+  return result;
 }
 
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
@@ -773,13 +780,15 @@ test('candidate review ZIP replacement can cancel or save before confirmation wi
   assert.equal(ui.get('undo-adoption').disabled, false);
   assert.equal(ui.beforeUnload().defaultPrevented, true);
   await openPackage(ui, 'incoming-candidate.zip', archive);
-  const preserved = JSON.parse(await ui.download('replace-save'));
+  const preserved = JSON.parse(await ui.downloadUnconfirmed('replace-save'));
   assert.equal(preserved.source, current);
   assert.equal(preserved.originalSource, original);
   assert.equal(preserved.previousSource, original);
   assert.equal(ui.get('replace-panel').hidden, false);
   assert.equal(ui.get('source-name').textContent, 'existing.wif');
-  await ui.click('replace-confirm');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.click('confirm-project-export');
+  assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(ui.get('source-name').textContent, 'incoming-candidate.zip');
   assert.equal(ui.get('workspace-content').dataset.view, 'compare');
@@ -932,9 +941,12 @@ test('full project ZIP resumes original, adopted draft, settings, protection and
     ui.get(id).value = value; await ui.dispatch(id, 'input');
   }
   assert.equal(ui.beforeUnload().defaultPrevented, true);
-  const archive = await downloadAfterAsyncAction(ui, 'download-project-package', true);
+  const archive = await downloadAfterAsyncAction(ui, 'download-project-package', true, false);
   assert.equal(ui.downloads.at(-1).blob.type, 'application/zip');
   assert.match(ui.downloads.at(-1).name, /-project-package\.zip$/u);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.equal(ui.get('project-export-confirmation').hidden, false);
+  await ui.click('confirm-project-export');
   assert.equal(ui.beforeUnload().defaultPrevented, false);
   const bundle = await fullPackage.readFullProjectPackage(archive);
   const saved = project.readFullProject(bundle.projectText);
@@ -1015,7 +1027,7 @@ test('full project ZIP rejects corruption and invalid history before preserving 
   assert.equal(ui.get('undo-adoption').disabled, false);
   assert.equal(ui.beforeUnload().defaultPrevented, true);
   await openPackage(ui, 'incoming-project.zip', archive);
-  const preserved = JSON.parse(await ui.download('replace-save'));
+  const preserved = JSON.parse(await ui.downloadUnconfirmed('replace-save'));
   assert.equal(preserved.source, current);
   assert.equal(preserved.originalSource, original);
   assert.equal(preserved.previousSource, original);
@@ -1023,7 +1035,8 @@ test('full project ZIP rejects corruption and invalid history before preserving 
   assert.equal(preserved.maxChanges, 3);
   assert.equal(ui.get('replace-panel').hidden, false);
   assert.equal(ui.get('source-name').textContent, 'keep-project.wif');
-  await ui.click('replace-confirm');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.click('confirm-project-export');
   assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(ui.get('source-name').textContent, 'incoming-project.zip');
   assert.deepEqual(JSON.parse(await ui.download('download-project')), incomingProject);
@@ -1332,7 +1345,46 @@ test('canceling a validated replacement preserves adopted WIF, original, protect
   assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
-test('save-before-replace downloads the old complete project without applying the pending source', async () => {
+test('cancelled project downloads keep leave and replacement protection until the exact file is confirmed', async () => {
+  const ui = createUI();
+  const original = makeWif('Draft A');
+  const replacement = makeWif('Draft B');
+  await ui.open('draft-a.wif', original);
+  await adoptFirstPick(ui);
+  await ui.click('lock-pick');
+  const notConfirmed = JSON.parse(await ui.downloadUnconfirmed('download-project'));
+  assert.equal(notConfirmed.lockedPicks.length, 1);
+  assert.equal(ui.get('project-export-confirmation').hidden, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.open('draft-b.wif', replacement);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'draft-a.wif');
+  await ui.click('replace-cancel');
+  await ui.click('dismiss-project-export');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.equal(ui.get('project-export-confirmation').hidden, true);
+  await ui.open('draft-b.wif', replacement);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('replace-save').disabled, false, ui.get('task-status').textContent + ' / ' + ui.get('replace-details').textContent);
+  const saved = JSON.parse(await ui.downloadUnconfirmed('replace-save'));
+  assert.equal(saved.format, 'everday-full-weave');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'draft-a.wif');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.click('confirm-project-export');
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('source-name').textContent, 'draft-b.wif');
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  ui.get('float-limit').value = '4';
+  await ui.dispatch('float-limit', 'input');
+  const archive = await downloadAfterAsyncAction(ui, 'download-project-package', true, false);
+  assert.equal((await fullPackage.readFullProjectPackage(archive)).projectText.includes('"limit": 4'), true);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.click('confirm-project-export');
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+});
+
+test('save-before-replace waits for explicit file confirmation before applying the pending source', async () => {
   const ui = createUI();
   const original = makeWif('Draft A');
   const replacement = makeWif('Draft B');
@@ -1343,7 +1395,7 @@ test('save-before-replace downloads the old complete project without applying th
   await ui.dispatch('float-limit', 'input');
   await ui.open('draft-b.wif', replacement);
   assert.equal(ui.get('replace-panel').hidden, false);
-  const saved = JSON.parse(await ui.download('replace-save'));
+  const saved = JSON.parse(await ui.downloadUnconfirmed('replace-save'));
   assert.equal(saved.format, 'everday-full-weave');
   assert.equal(saved.version, 5);
   assert.equal(saved.source, original.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2'));
@@ -1353,11 +1405,11 @@ test('save-before-replace downloads the old complete project without applying th
   assert.equal(ui.downloads.at(-1).name, 'draft-a-project.json');
   assert.equal(ui.get('replace-panel').hidden, false);
   assert.equal(ui.get('source-name').textContent, 'draft-a.wif');
-  assert.equal(ui.beforeUnload().defaultPrevented, false);
-  await ui.click('replace-cancel');
-  assert.equal(ui.get('undo-adoption').disabled, false);
-  await ui.open('draft-b.wif', replacement);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await ui.click('confirm-project-export');
   assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('source-name').textContent, 'draft-b.wif');
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
   assert.equal(await ui.download('download-current'), replacement);
 });
 
