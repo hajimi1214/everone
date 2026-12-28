@@ -4,7 +4,7 @@ import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
-import {createCandidatePackage} from './candidate-package.mjs';
+import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
@@ -138,14 +138,15 @@ function commit(result, source, name, settings) {
   state.detailWindow = null; state.detailFits.clear();
   state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.profile = null;
   state.pickEditorModel = null;
-  state.model = result.model; state.analysis = result.analysis; state.candidate = null; state.preview = false;
+  state.model = result.model; state.analysis = result.analysis;
+  state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
   state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.targetSearch = null; state.traceTarget = null;
   byId('handoff-status').textContent = handoffPrompt;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   state.maxChangedCells = settings.maxChangedCells ?? null;
   byId('sequence-budget').value = state.maxChangedCells === null ? '' : String(state.maxChangedCells);
-  invalidateRaster(); render(); workspace.show('inspect');
+  invalidateRaster(); render(); workspace.show(state.candidate ? 'compare' : 'inspect');
 }
 
 async function openFile(file) {
@@ -159,7 +160,7 @@ async function openFile(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (operation !== state.operation) return;
     const isZip = zipName || bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
-    let settings;
+    let settings; let checkedCandidate = null;
     if (isZip) {
       let fullPackage;
       try { fullPackage = await readFullProjectPackage(bytes); } catch { fullPackage = null; }
@@ -167,11 +168,24 @@ async function openFile(file) {
         const project = readFullProject(fullPackage.projectText);
         settings = {...project, start: project.startPick, end: project.endPick, projectPackage: true};
       } else {
-        const bundle = await readHandoffPackage(bytes);
+        let reviewPackage;
+        try { reviewPackage = await readCandidatePackage(bytes); } catch { reviewPackage = null; }
         if (operation !== state.operation) return;
-        settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
-          shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
-          defaultPackageLimit: bundle.floatLimit === undefined};
+        if (reviewPackage) {
+          checkedCandidate = validResponse(await request({type: 'candidate-review',
+            currentWif: reviewPackage.currentWif, candidateWif: reviewPackage.candidateWif,
+            reviewText: reviewPackage.reviewText,
+            currentSha256: reviewPackage.manifest.files['current.wif'].sha256,
+            candidateSha256: reviewPackage.manifest.files['candidate.wif'].sha256}, operation));
+          if (operation !== state.operation) return;
+          settings = {...checkedCandidate.settings, source: reviewPackage.currentWif, candidatePackage: true};
+        } else {
+          const bundle = await readHandoffPackage(bytes);
+          if (operation !== state.operation) return;
+          settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
+            shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
+            defaultPackageLimit: bundle.floatLimit === undefined};
+        }
       }
     } else {
       if (bytes.byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
@@ -182,7 +196,7 @@ async function openFile(file) {
       settings = project ? {...project, start: project.startPick, end: project.endPick}
         : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
     }
-    const result = await loadSource(settings.source, settings, operation);
+    const result = checkedCandidate ?? await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
     if (settings.importedPackage && (result.model.risingShed !== settings.risingShed
       || settings.shaftOrder && settings.shaftOrder.length !== result.model.shafts)) {
@@ -218,6 +232,8 @@ async function openSample() {
 }
 
 function packageImportNote(settings) {
+  if (settings.candidatePackage) return '候选审阅包已通过字节校验和完整组织复算；已恢复浮长上限、可改范围和保护设置，候选仍未采用。'
+    + '不恢复发送者的最初原稿、撤销历史或求解证书。保存工程不含此未采用候选；继续交接请另存候选审阅 ZIP。';
   if (settings.projectPackage) return '完整工程包已通过字节校验；恢复原稿、当前稿、保护设置'
     + (settings.previousSource ? '和最近一次采用前版本，可撤销一次。' : '；本包没有可撤销的上一版。')
     + '包内阅读单不执行，当前阅读单会从当前 WIF 重新生成；不恢复机台综位声明或本机梭位书签。';
@@ -562,6 +578,7 @@ function controls() {
   byId('workspace-undo').disabled = !idle || !state.previous;
   document.body.dataset.loaded = String(loaded);
   workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
+  if (state.candidate?.model && state.preview) workspace.show('compare');
   const sessionState = byId('workspace-state');
   sessionState.dataset.tone = state.candidate?.model ? 'candidate' : hasUnexportedWork() ? 'unsaved' : 'normal';
   sessionState.textContent = !loaded ? '文件仅在本机处理，不自动保存。'
@@ -1813,11 +1830,12 @@ function candidateUI() {
       + '先最小全稿罚分，再最少改格。'
       + (candidate.sequence.mode === 'liftplan' ? '每梭最多增／删一片综；不是任意提综集合的最优。' : '不是所有系综动作或织造方案的最优。')
       : candidate.iterative ? '多轮贪心修补，同一梭可在后续轮再改。不是最优证明；更少改格的方案可能存在。'
-        : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
+        : candidate.status === 'imported-review' ? '外部候选已由两份完整 WIF 重新计算动作、改格、浮长、保护与结构指纹；未恢复发送者的搜索或最优性结论。'
+          : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
     + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
-    + (candidate.changes.length ? '采用后才可下载这一版 WIF。' : '没有产生逐梭动作改动，不提供采用。');
+    + (candidate.changes.length ? '可先另存未采用候选或审阅包；采用后才替换当前稿。' : '没有产生逐梭动作改动，不提供采用。');
   if (candidate.iterative) {
     const result = candidate.iterative;
     const reasons = {'penalty-zero': '本次全稿非周期浮长已在上限内',

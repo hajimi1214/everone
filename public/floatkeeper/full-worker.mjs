@@ -17,6 +17,7 @@ import {findMotifMatches} from './motif-matches.mjs';
 import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
 import {exportReducedShaftWif} from './shaft-reduction-export.mjs';
 import {optimizeReducedShaftFloats} from './shaft-reduction-float.mjs';
+import {inspectCandidateReview} from './candidate-review.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -31,6 +32,13 @@ function assertProtectedUnchanged(before, after, regions) {
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'candidate-review') {
+      const workerSelf = self;
+      Promise.resolve().then(() => inspectCandidateReview(data))
+        .then(result => workerSelf.postMessage({id: data.id, ...result}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
     if (data.type === 'reduce-shafts') {
       const model = parseWholeWif(data.source); const limit = data.limit ?? 3;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');

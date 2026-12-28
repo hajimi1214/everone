@@ -639,6 +639,11 @@ async function openPackage(ui, name, bytes) {
   assert.equal(ui.get('cancel-task').hidden, true, 'package import must finish or fail');
 }
 
+async function exportCandidatePackage(ui) {
+  const archive = await downloadAfterAsyncAction(ui, 'download-candidate-package', true);
+  return {archive, bundle: await candidatePackage.readCandidatePackage(archive)};
+}
+
 async function adoptFirstPick(ui) {
   ui.get('pick-treadles').value = '2';
   await ui.click('preview-pick');
@@ -647,6 +652,169 @@ async function adoptFirstPick(ui) {
   assert.equal(ui.get('candidate-panel').hidden, true);
   assert.equal(ui.get('undo-adoption').disabled, false);
 }
+
+test('candidate review ZIP restores the unadopted comparison and protected scope before adoption and undo', async () => {
+  const ui = createUI();
+  const currentWif = makeWif('Candidate review scope', 6);
+  await ui.open('candidate-scope.wif', currentWif);
+  for (const [id, value] of [['float-limit', '4'], ['start-pick', '2'], ['end-pick', '5']]) {
+    ui.get(id).value = value; await ui.dispatch(id, 'input');
+  }
+  ui.get('detail-row').value = '5'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  ui.get('region-start-row').value = '3'; ui.get('region-end-row').value = '4';
+  ui.get('region-start-column').value = '2'; ui.get('region-end-column').value = '3';
+  await ui.dispatch('region-form', 'submit');
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  ui.get('pick-treadles').value = '1'; await ui.click('preview-pick');
+  const {archive, bundle} = await exportCandidatePackage(ui);
+  const report = JSON.parse(bundle.reviewText);
+  assert.equal(bundle.currentWif, currentWif);
+  assert.notEqual(bundle.candidateWif, currentWif);
+  assert.deepEqual(report.scope, {floatLimit: 4, editablePicks: {start: 1, end: 4, zeroBasedInclusive: true},
+    lockedPicks: [4], protectedRegions: [{startRow: 2, endRow: 3, startColumn: 1, endColumn: 2}]});
+
+  const reopened = createUI();
+  await openPackage(reopened, 'candidate-review.zip', archive);
+  assert.equal(reopened.get('workspace-content').dataset.view, 'compare');
+  assert.equal(reopened.get('candidate-panel').hidden, false);
+  assert.equal(reopened.get('view-candidate').getAttribute('aria-pressed'), 'true');
+  assert.equal(reopened.get('accept-candidate').disabled, false);
+  assert.equal(reopened.get('undo-adoption').disabled, true);
+  assert.equal(await reopened.download('download-current'), currentWif);
+  assert.equal(await reopened.download('download-original'), currentWif);
+  assert.equal(await reopened.download('download-candidate'), bundle.candidateWif);
+  assert.deepEqual(['float-limit', 'start-pick', 'end-pick'].map(id => reopened.get(id).value), ['4', '2', '5']);
+  assert.equal(reopened.get('locked-picks').children.length, 1);
+  assert.match(reopened.get('region-status').textContent, /1 块、4 个交点/u);
+  const regenerated = JSON.parse(await downloadAfterAsyncAction(reopened, 'download-candidate-report'));
+  for (const key of ['scope', 'comparison', 'actions', 'patternFingerprint']) {
+    assert.deepEqual(regenerated[key], report[key]);
+  }
+  const restored = JSON.parse(await reopened.download('download-project'));
+  assert.equal(restored.source, currentWif);
+  assert.equal(restored.originalSource, currentWif);
+  assert.equal(restored.previousSource, null);
+  assert.equal(restored.limit, 4); assert.equal(restored.startPick, 1); assert.equal(restored.endPick, 4);
+  assert.deepEqual(restored.lockedPicks, report.scope.lockedPicks);
+  assert.deepEqual(restored.protectedRegions, report.scope.protectedRegions);
+  await reopened.click('view-current');
+  assert.equal(reopened.get('view-current').getAttribute('aria-pressed'), 'true');
+  await reopened.click('view-candidate');
+  assert.equal(await reopened.download('download-current'), currentWif);
+  await reopened.click('accept-candidate');
+  assert.equal(await reopened.download('download-current'), bundle.candidateWif);
+  assert.equal(await reopened.download('download-original'), currentWif);
+  assert.equal(reopened.get('candidate-panel').hidden, true);
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  assert.equal(reopened.beforeUnload().defaultPrevented, true);
+  await reopened.click('undo-adoption');
+  assert.equal(await reopened.download('download-current'), currentWif);
+  assert.equal(reopened.get('undo-adoption').disabled, true);
+  assert.equal(reopened.get('locked-picks').children.length, 1);
+  assert.deepEqual(JSON.parse(await reopened.download('download-project')).protectedRegions, report.scope.protectedRegions);
+});
+
+test('candidate review ZIP rejects a rehashed false metric while preserving the existing project and candidate', async () => {
+  const sender = createUI();
+  await sender.open('incoming.wif', makeWif('Incoming candidate review', 4));
+  sender.get('pick-treadles').value = '2'; await sender.click('preview-pick');
+  const {bundle} = await exportCandidatePackage(sender);
+  const report = JSON.parse(bundle.reviewText);
+  report.comparison.changedCellCount += 1;
+  const invalid = await candidatePackage.createCandidatePackage({...bundle, reviewText: JSON.stringify(report)});
+  const verifiedBytes = await candidatePackage.readCandidatePackage(invalid);
+  assert.deepEqual(JSON.parse(verifiedBytes.reviewText), report);
+
+  const ui = createUI(); const original = makeWif('Keep existing candidate', 6);
+  await ui.open('keep-candidate.wif', original);
+  await adoptFirstPick(ui);
+  ui.get('detail-row').value = '3'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  const saved = JSON.parse(await ui.download('download-project'));
+  ui.get('max-changes').value = '3'; await ui.dispatch('max-changes', 'input');
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  ui.get('pick-treadles').value = '1'; await ui.click('preview-pick');
+  const candidateWif = await ui.download('download-candidate');
+  const summary = ui.get('candidate-summary').textContent;
+  await openPackage(ui, 'false-metric.zip', invalid);
+  assert.equal(ui.get('task-status').dataset.tone, 'error');
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('source-name').textContent, 'keep-candidate.wif');
+  assert.equal(await ui.download('download-current'), saved.source);
+  assert.equal(await ui.download('download-original'), original);
+  assert.equal(await ui.download('download-candidate'), candidateWif);
+  assert.equal(ui.get('candidate-summary').textContent, summary);
+  assert.equal(ui.get('view-candidate').getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.get('undo-adoption').disabled, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.deepEqual(JSON.parse(await ui.download('download-project')), {...saved, maxChanges: 3});
+});
+
+test('candidate review ZIP replacement can cancel or save before confirmation without losing the incoming candidate', async () => {
+  const sender = createUI();
+  await sender.open('incoming.wif', makeWif('Incoming comparison', 6));
+  sender.get('pick-treadles').value = '2'; await sender.click('preview-pick');
+  const {archive, bundle} = await exportCandidatePackage(sender);
+  const ui = createUI(); const original = makeWif('Existing unsaved comparison', 4);
+  await ui.open('existing.wif', original);
+  await adoptFirstPick(ui);
+  const current = await ui.download('download-current');
+  ui.get('pick-treadles').value = '1'; await ui.click('preview-pick');
+  const candidate = await ui.download('download-candidate');
+  await openPackage(ui, 'incoming-candidate.zip', archive);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'existing.wif');
+  await ui.click('replace-cancel');
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(await ui.download('download-candidate'), candidate);
+  assert.equal(ui.get('undo-adoption').disabled, false);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  await openPackage(ui, 'incoming-candidate.zip', archive);
+  const preserved = JSON.parse(await ui.download('replace-save'));
+  assert.equal(preserved.source, current);
+  assert.equal(preserved.originalSource, original);
+  assert.equal(preserved.previousSource, original);
+  assert.equal(ui.get('replace-panel').hidden, false);
+  assert.equal(ui.get('source-name').textContent, 'existing.wif');
+  await ui.click('replace-confirm');
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('source-name').textContent, 'incoming-candidate.zip');
+  assert.equal(ui.get('workspace-content').dataset.view, 'compare');
+  assert.equal(ui.get('view-candidate').getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(ui.get('accept-candidate').disabled, false);
+  assert.equal(await ui.download('download-current'), bundle.currentWif);
+  assert.equal(await ui.download('download-original'), bundle.currentWif);
+  assert.equal(await ui.download('download-candidate'), bundle.candidateWif);
+  assert.equal(ui.get('undo-adoption').disabled, true);
+});
+
+test('candidate review ZIP reopens native liftplan and consistent dual drafts with regenerated reports', async () => {
+  for (const [mode, currentWif] of [['liftplan', makeLiftplanWif('Native review', 4)],
+    ['both', withConsistentLiftplan(makeWif('Dual review', 4))]]) {
+    const ui = createUI();
+    await ui.open(mode + '.wif', currentWif);
+    ui.get('pick-treadles').value = '2'; await ui.click('preview-pick');
+    const {archive, bundle} = await exportCandidatePackage(ui);
+    const report = JSON.parse(bundle.reviewText);
+    assert.equal(report.identity.mode, mode);
+    const reopened = createUI();
+    await openPackage(reopened, mode + '-candidate.zip', archive);
+    assert.equal(reopened.get('candidate-panel').hidden, false);
+    assert.equal(reopened.get('view-candidate').getAttribute('aria-pressed'), 'true');
+    assert.equal(await reopened.download('download-current'), currentWif);
+    assert.equal(await reopened.download('download-candidate'), bundle.candidateWif);
+    const regenerated = JSON.parse(await downloadAfterAsyncAction(reopened, 'download-candidate-report'));
+    assert.deepEqual(regenerated.identity, report.identity);
+    assert.deepEqual(regenerated.actions, report.actions);
+    assert.deepEqual(regenerated.comparison, report.comparison);
+    await reopened.click('accept-candidate');
+    const adopted = await reopened.download('download-current');
+    assert.equal(adopted, bundle.candidateWif);
+    assert.equal(parseWholeWif(adopted).mode, mode);
+  }
+});
 
 test('pick-sheet downloads use the complete adopted draft, never a preview or the editable interval', async () => {
   const ui = createUI();
