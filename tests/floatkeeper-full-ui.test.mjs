@@ -843,8 +843,13 @@ test('canceling a validated replacement preserves adopted WIF, original, protect
   assert.equal(await ui.download('download-current'), edited);
   assert.equal(await ui.download('download-original'), original);
   await ui.click('undo-adoption');
+  assert.match(ui.get('task-status').textContent, /撤销会改变 24 个已保护梭交点/u);
+  assert.equal(await ui.download('download-current'), edited);
+  ui.get('locked-picks').children[0].click();
+  await ui.click('lock-pick');
+  await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), original);
-  assert.equal(ui.get('lock-pick').getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.get('lock-pick').getAttribute('aria-pressed'), 'false');
   await ui.open('draft-b.wif', replacement);
   assert.equal(ui.get('replace-panel').hidden, false);
   await ui.click('replace-confirm');
@@ -1430,6 +1435,43 @@ test('undo and reviewed return adoption cannot silently change newly protected c
   await ui.dispatch('canvas-scale', 'change');
   await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), source);
+});
+
+test('locked picks protect reviewed return adoption and undo before any replacement prompt', async () => {
+  const source = makeWif('Locked pick protection');
+  const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
+  const saved = createUI();
+  await saved.open('locked.wif', source);
+  await saved.click('lock-pick');
+  await saved.download('download-project');
+  await saved.open('returned.wif', returned, 'handoff-file');
+  await saved.click('adopt-handoff');
+  assert.match(saved.get('task-status').textContent, /会改变 24 个已保护梭交点，首处为第 1 梭、第 1 根经线/u);
+  assert.equal(saved.get('replace-panel').hidden, true);
+  assert.equal(await saved.download('download-current'), source);
+  saved.get('locked-picks').children[0].click();
+  await saved.click('lock-pick');
+  await saved.download('download-project');
+  await saved.click('adopt-handoff');
+  assert.equal(await saved.download('download-current'), returned);
+
+  const unsaved = createUI();
+  await unsaved.open('locked.wif', source);
+  await unsaved.click('lock-pick');
+  await unsaved.open('returned.wif', returned, 'handoff-file');
+  await unsaved.click('adopt-handoff');
+  assert.match(unsaved.get('task-status').textContent, /已保护梭交点/u);
+  assert.equal(unsaved.get('replace-panel').hidden, true);
+  assert.equal(await unsaved.download('download-current'), source);
+
+  const undo = createUI();
+  await undo.open('locked.wif', source);
+  await adoptFirstPick(undo);
+  await undo.click('lock-pick');
+  const current = await undo.download('download-current');
+  await undo.click('undo-adoption');
+  assert.match(undo.get('task-status').textContent, /撤销会改变 24 个已保护梭交点/u);
+  assert.equal(await undo.download('download-current'), current);
 });
 
 test('a coordinate-matching return with a new loom structure cannot leave an unsavable original/current project', async () => {

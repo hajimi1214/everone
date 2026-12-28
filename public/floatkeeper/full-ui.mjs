@@ -1882,6 +1882,23 @@ function updateProtection(regions) {
 }
 
 function ensureProtected(model, action) {
+  if (state.lockedPicks.size) {
+    if (state.model.columns !== model.columns || state.model.rows !== model.rows) {
+      throw new RangeError(action + '无法保持已保护梭，因为稿件尺寸改变。请先解除梭保护；当前稿未改。');
+    }
+    let count = 0;
+    let first = null;
+    for (const row of state.lockedPicks) {
+      const offset = row * state.model.columns;
+      for (let column = 0; column < state.model.columns; column += 1) {
+        if (state.model.cells[offset + column] === model.cells[offset + column]) continue;
+        count += 1;
+        first ??= {row, column};
+      }
+    }
+    if (count) throw new RangeError(action + '会改变 ' + count + ' 个已保护梭交点，首处为第 '
+      + (first.row + 1) + ' 梭、第 ' + (first.column + 1) + ' 根经线。请先解除相应梭保护；当前稿未改。');
+  }
   if (!state.protectedRegions.length) return;
   const change = countProtectedChanges(state.model, model, state.protectedRegions);
   if (change.count) throw new RangeError(action + '会改变 ' + change.count + ' 个保护交点，首处为第 '

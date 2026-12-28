@@ -9,7 +9,7 @@ export const categories = [
 export const experiments = [
   {slug: 'borrowspace', title: '借位', english: 'Borrowspace', category: '制造与设计', summary: '调整平面图中的家具，在有限网格上寻找通路并比较需要移开的物件。', href: './borrowspace/index.html', status: 'archive'},
   {slug: 'commonshade', title: '共荫', english: 'Commonshade', category: '制造与设计', summary: '在虚构庭院中调整树木与遮阳设施，比较各活动区在使用时段内的模拟直晒。', href: './commonshade.html', status: 'archive'},
-  {slug: 'floatkeeper', title: '补纬', english: 'Floatkeeper', category: '制造与设计', summary: '锁定织纹交点，在经纬浮长和选定织机约束下寻找少改动的周期织纹，并可导出 WIF。', href: './floatkeeper/index.html', status: 'selected'},
+  {slug: 'floatkeeper', title: '补纬', english: 'Floatkeeper', category: '制造与设计', summary: '打开完整 WIF，定位经纬超长浮线，保护花块，比较可审阅的修补候选并导出工程、阅读单与交接包。', href: './floatkeeper/full.html', status: 'selected'},
   {slug: 'jumpweave', title: '跳织', english: 'Jumpweave', category: '制造与设计', summary: '在不拆分或反向的前提下重排同色针迹块，缩短块间跳转距离并导出可编辑 SVG。', href: './jumpweave/index.html', status: 'archive'},
   {slug: 'matchseam', title: '合缝', english: 'Matchseam', category: '制造与设计', summary: '沿两片纸样的等长缝边寻找同时满足两片边距的对应孔心，并导出带标尺的对位图。', href: './matchseam/index.html', status: 'archive'},
   {slug: 'passwise', title: '并序', english: 'Passwise', category: '制造与设计', summary: '在保留异色遮挡顺序或最终实色画面的条件下，重排有限个凸图形以减少换色批次。', href: './passwise/index.html', status: 'archive'},
