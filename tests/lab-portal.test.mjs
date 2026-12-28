@@ -23,7 +23,7 @@ test('the searchable archive contains every unique working page without hiding o
   assert.deepEqual(experiments.filter(item => item.status === 'selected').map(item => item.slug), ['floatkeeper']);
   const flagship = experiments.find(item => item.slug === 'floatkeeper');
   assert.equal(flagship.href, './floatkeeper/full.html');
-  assert.match(flagship.summary, /完整 WIF.*交接包/u);
+  assert.match(flagship.summary, /完整 WIF.*完整工程 ZIP.*交接包/u);
   for (const item of experiments) {
     assert.ok(item.title && item.english && item.summary, item.slug);
     assert.ok(item.href === './commonshade.html' || (item.href.startsWith('./')
