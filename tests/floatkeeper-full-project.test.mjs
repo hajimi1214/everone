@@ -248,6 +248,29 @@ test('v4 retains nonempty protected regions and normalizes omitted regions to an
   assert.equal(withoutRegion.version, 4);
 });
 
+test('v5 stores one previous WIF for cross-session undo and retains current protection and budgets', () => {
+  const originalSource = makeWif({mode: 'liftplan'});
+  const parsed = parseWholeWif(originalSource);
+  const actions = parsed.liftplan.map(action => [...action]);
+  actions[1] = actions[1].includes(1) ? actions[1].filter(shaft => shaft !== 1) : [...actions[1], 1];
+  const source = replaceLiftplan(originalSource, actions);
+  const state = {...makeState(source), originalSource, previousSource: originalSource, maxChangedCells: 2,
+    protectedRegions: [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1}]};
+  const saved = createFullProject(state);
+  assert.equal(saved.version, 5);
+  assert.equal(saved.previousSource, originalSource);
+  assert.deepEqual(readFullProject(JSON.stringify(saved)), saved);
+  assert.equal(readFullProject(saved).source, source);
+  assert.equal(readFullProject(saved).previousSource, originalSource);
+  for (const invalid of [{...saved, previousSource: source},
+    {...saved, previousSource: makeWif()}, {...saved, previousSource: ''}]) {
+    assert.throws(() => readFullProject(invalid));
+  }
+  const noPrevious = createFullProject({...state, previousSource: null});
+  assert.equal(noPrevious.previousSource, null);
+  assert.deepEqual(readFullProject(noPrevious), noPrevious);
+});
+
 test('v4 rejects invalid or non-liftplan budgets without modifying inputs or evaluating accessors', () => {
   const liftplan = makeWif({mode: 'liftplan'});
   const maximum = parseWholeWif(liftplan).cells.length;
@@ -283,7 +306,7 @@ test('v4 rejects invalid or non-liftplan budgets without modifying inputs or eva
   assert.throws(() => readFullProject(missingRegions));
 });
 
-test('v1 through v3 remain byte-shape compatible alongside v4 project saving', () => {
+test('v1 through v4 remain byte-shape compatible alongside v5 project saving', () => {
   const source = makeWif();
   const state = makeState(source);
   const legacy = {format: 'everday-full-weave', version: 1, source, limit: 3, startPick: 0, endPick: 4, maxChanges: 8};

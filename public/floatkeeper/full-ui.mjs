@@ -122,7 +122,8 @@ function resetReductionChoice() {
 function commit(result, source, name, settings) {
   resetReductionChoice();
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
-  state.source = source; state.original = settings.originalSource ?? source; state.previous = ''; state.name = name;
+  state.source = source; state.original = settings.originalSource ?? source;
+  state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   state.motifs = null;
   byId('motif-match-colors').checked = false;
@@ -1991,7 +1992,7 @@ function renderReview() {
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-    protectedRegions: state.protectedRegions, ...sequenceBudgetState()});
+    protectedRegions: state.protectedRegions, previousSource: state.previous || null, ...sequenceBudgetState()});
 }
 
 async function reviewChanges() {
@@ -2195,14 +2196,15 @@ async function adoptHandoff() {
   const operation = begin('正在重新解析已核对的回导稿；当前稿尚未替换…');
   const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
     lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, originalSource: state.original,
-    ...sequenceBudgetState()};
+    previousSource: state.source === handoff.returnedSource ? null : state.source, ...sequenceBudgetState()};
   try {
     const result = await loadSource(handoff.returnedSource, settings, operation);
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用回导稿');
     createFullProject({source: handoff.returnedSource, originalSource: state.original, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
-      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, ...sequenceBudgetState()});
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      previousSource: state.source === handoff.returnedSource ? null : state.source, ...sequenceBudgetState()});
     if (hasUnexportedWork()) {
       state.pending = {result, source: handoff.returnedSource, name: handoff.returnedName, settings, handoffAdoption: true};
       renderReplacement(); say('回导稿已复核，但当前工程仍有未导出工作。请先保留当前、下载工程或明确放弃。');
@@ -2680,7 +2682,8 @@ function downloadProject() {
     if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 3 MiB，请分开下载两份 WIF。');
     download(text, 'application/json;charset=utf-8', '-project.json');
     state.exportedRevision = state.editRevision; renderReplacement();
-    say('已发起当前工程下载；请确认文件已落盘。未采用候选与撤销记录不在工程中。');
+    controls();
+    say('已发起当前工程下载；请确认文件已落盘。保留原稿和最近一次采用前版本，重开后仍可撤销一次；未采用候选及更早历史不在工程中。');
   } catch (error) { say(error.message, true); }
 }
 byId('download-project').addEventListener('click', downloadProject);

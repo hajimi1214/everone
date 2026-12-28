@@ -298,6 +298,34 @@ test('open licensed sample uses the real file workflow and supports explicit edi
   assert.equal(await ui.download('download-current'), openSampleWif);
 });
 
+test('v5 project restores the previous adopted WIF for one-step undo without becoming dirty', async () => {
+  const ui = createUI();
+  const source = makeWif('Persistent undo');
+  await ui.open('persistent-undo.wif', source);
+  await adoptFirstPick(ui);
+  const adopted = await ui.download('download-current');
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  const projectText = await ui.download('download-project');
+  const saved = JSON.parse(projectText);
+  assert.equal(saved.version, 5);
+  assert.equal(saved.previousSource, source);
+  assert.match(ui.get('workspace-state').textContent, /无未导出的工程更改/u);
+
+  const reopened = createUI();
+  await reopened.open('persistent-undo-project.json', projectText);
+  assert.equal(await reopened.download('download-current'), adopted);
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  assert.equal(reopened.beforeUnload().defaultPrevented, false);
+  assert.equal(reopened.get('locked-picks').children.length, 1);
+  await reopened.click('undo-adoption');
+  assert.equal(await reopened.download('download-current'), source);
+  assert.equal(reopened.get('locked-picks').children.length, 1);
+  const consumed = JSON.parse(await reopened.download('download-project'));
+  assert.equal(consumed.version, 5);
+  assert.equal(consumed.previousSource, null);
+});
+
 test('sample replacement honors unsaved work and request or parse failures retain both draft versions', async () => {
   let response = () => new Response(openSampleWif);
   const ui = createUI(new Map(), {fetchSample: async () => response()});
@@ -941,7 +969,7 @@ test('save-before-replace downloads the old complete project without applying th
   assert.equal(ui.get('replace-panel').hidden, false);
   const saved = JSON.parse(await ui.download('replace-save'));
   assert.equal(saved.format, 'everday-full-weave');
-  assert.equal(saved.version, 2);
+  assert.equal(saved.version, 5);
   assert.equal(saved.source, original.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2'));
   assert.equal(saved.originalSource, original);
   assert.deepEqual(saved.lockedPicks, [0]);
@@ -1288,7 +1316,7 @@ test('local motif protection permits changes outside the block in the same pick 
   assert.notEqual(revised.cells[1], original.cells[1]);
   const text = await ui.download('download-project');
   const saved = JSON.parse(text);
-  assert.equal(saved.version, 3);
+  assert.equal(saved.version, 5);
   assert.deepEqual(saved.protectedRegions, [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 0}]);
   const reopened = createUI();
   await reopened.open('motif-project.json', text);
@@ -1804,7 +1832,7 @@ test('the native-liftplan-only crossing budget constrains exact search and persi
   assert.equal(ui.get('sequence-tradeoff').hidden, false);
   assert.equal(ui.get('sequence-tradeoff-choice').disabled, true);
   const project = JSON.parse(await ui.download('download-project'));
-  assert.equal(project.version, 4);
+  assert.equal(project.version, 5);
   assert.equal(project.maxChangedCells, 0);
   const reopened = createUI(); await reopened.open('budgeted-project.json', JSON.stringify(project));
   assert.equal(reopened.get('sequence-budget').value, '0');

@@ -13,6 +13,14 @@ const regionProjectFields = [...projectFields, 'protectedRegions'];
 const budgetStateFields = [...stateFields, 'maxChangedCells'];
 const budgetRegionStateFields = [...regionStateFields, 'maxChangedCells'];
 const budgetProjectFields = [...regionProjectFields, 'maxChangedCells'];
+const undoStateFields = [...stateFields, 'previousSource'];
+const undoRegionStateFields = [...regionStateFields, 'previousSource'];
+const undoBudgetStateFields = [...undoStateFields, 'maxChangedCells'];
+const undoBudgetRegionStateFields = [...undoRegionStateFields, 'maxChangedCells'];
+const undoProjectFields = [...projectFields, 'previousSource'];
+const undoRegionProjectFields = [...regionProjectFields, 'previousSource'];
+const undoBudgetProjectFields = [...budgetProjectFields, 'previousSource'];
+const undoBudgetRegionProjectFields = [...budgetProjectFields, 'previousSource'];
 
 function fields(input, required) {
   if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype
@@ -78,6 +86,13 @@ function validateState(state) {
   if (structureKey(current) !== structureKey(original)) {
     throw new RangeError('当前稿与原稿的尺寸、穿综、系综、升沉综方向和表示模式须一致。');
   }
+  const previousSource = Object.hasOwn(state, 'previousSource') ? state.previousSource : null;
+  if (previousSource !== null) {
+    const previous = sourceModel(previousSource, 'previousSource');
+    if (previousSource === state.source || structureKey(current) !== structureKey(previous)) {
+      throw new RangeError('上一版 WIF 须与当前稿机制一致，且不能是当前稿本身。');
+    }
+  }
   const limit = integer(state.limit, 1, 8, '浮长上限');
   const startPick = integer(state.startPick, 0, current.rows - 1, '首个可改梭号');
   const endPick = integer(state.endPick, startPick, current.rows - 1, '最后可改梭号');
@@ -101,6 +116,12 @@ function validateState(state) {
     record.version = 3;
     record.protectedRegions = protectedRegions;
   }
+  if (Object.hasOwn(state, 'previousSource')) {
+    record.version = 5;
+    record.previousSource = previousSource;
+    record.protectedRegions = protectedRegions;
+    if (hasCellBudget) record.maxChangedCells = maxChangedCells;
+  }
   projectSize(JSON.stringify(record));
   return record;
 }
@@ -112,9 +133,12 @@ export function readFullProject(raw) {
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
   const input = fields(raw, version === 1 ? legacyFields : version === 3 ? regionProjectFields
-    : version === 4 ? budgetProjectFields : projectFields);
-  if (input.format !== 'everday-full-weave' || ![1, 2, 3, 4].includes(input.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2、v3 或 v4 完整工程。');
+    : version === 4 ? budgetProjectFields : version === 5
+      ? Object.hasOwn(raw, 'maxChangedCells') ? Object.hasOwn(raw, 'protectedRegions')
+        ? undoBudgetRegionProjectFields : undoBudgetProjectFields
+        : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields);
+  if (input.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5].includes(input.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4 或 v5 完整工程。');
   }
   return validateState(input.version === 1 ? {...input, originalSource: input.source, lockedPicks: []} : input);
 }
@@ -122,7 +146,10 @@ export function readFullProject(raw) {
 export function createFullProject(state) {
   const hasRegions = state && typeof state === 'object' && Object.hasOwn(state, 'protectedRegions');
   const hasCellBudget = state && typeof state === 'object' && Object.hasOwn(state, 'maxChangedCells');
-  const required = hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
+  const hasPrevious = state && typeof state === 'object' && Object.hasOwn(state, 'previousSource');
+  const required = hasPrevious ? hasCellBudget ? hasRegions ? undoBudgetRegionStateFields : undoBudgetStateFields
+    : hasRegions ? undoRegionStateFields : undoStateFields
+    : hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
     : hasRegions ? regionStateFields : stateFields;
   return validateState(fields(state, required));
 }
