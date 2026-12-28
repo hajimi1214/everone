@@ -6,6 +6,7 @@ import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
+import * as handoffRecord from '../public/floatkeeper/handoff-record.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
@@ -212,15 +213,16 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/handoff-record\.mjs';\r?\n/mu, 'const {$1} = handoffRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/candidate-package\.mjs';\r?\n/mu, 'const {$1} = candidatePackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -1092,6 +1094,7 @@ test('returned WIF is checked without adopting it, and changing the current sour
   await ui.open('base.wif', source);
   ui.get('pick-treadles').value = '2';
   await ui.click('preview-pick');
+  assert.equal(ui.get('workspace-content').dataset.view, 'compare');
   await ui.open('returned.wif', returned, 'handoff-file');
   assert.match(ui.get('handoff-summary').textContent, /24 个交点不同，涉及 1 梭/u);
   assert.match(ui.get('handoff-structure').textContent, /未知线程：48 → 48/u);
@@ -1099,14 +1102,33 @@ test('returned WIF is checked without adopting it, and changing the current sour
   assert.equal(ui.get('handoff-float-rows').children.length, 6);
   assert.deepEqual(ui.get('handoff-float-rows').children[0].children.map(cell => cell.textContent), ['超长浮线段', '0', '0']);
   assert.equal(ui.get('adopt-handoff').disabled, false);
-  const record = JSON.parse(await ui.download('download-handoff-record'));
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-handoff-record'));
   assert.equal(record.format, 'everone-floatkeeper-handoff-review');
   assert.equal(record.comparison.changedCells, 24);
   assert.equal(record.comparison.changedRows[0].row, 0);
   assert.equal(typeof record.identity.currentWifSha256, 'string');
   assert.doesNotMatch(JSON.stringify(record), /not copied to the report|returned\.wif|<script|pick-sheet/iu);
-  assert.equal(ui.get('candidate-panel').hidden, false);
+  const candidate = await ui.download('download-candidate');
+  await ui.click('workspace-deliver');
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  await ui.open('handoff-review.json', JSON.stringify(record), 'verify-handoff-record-file');
+  for (let attempt = 0; attempt < 100 && !ui.get('cancel-task').hidden; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(ui.get('handoff-record-status').textContent, /核对通过/u);
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
   assert.equal(await ui.download('download-current'), source);
+  assert.equal(await ui.download('download-candidate'), candidate);
+  const altered = structuredClone(record); altered.comparison.changedCells += 1;
+  await ui.open('altered-handoff-review.json', JSON.stringify(altered), 'verify-handoff-record-file');
+  for (let attempt = 0; attempt < 100 && !ui.get('cancel-task').hidden; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(ui.get('handoff-record-status').textContent, /核对未通过.*完整复算不一致/u);
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  assert.equal(await ui.download('download-current'), source);
+  assert.equal(await ui.download('download-candidate'), candidate);
+  assert.equal(ui.get('candidate-panel').hidden, false);
   const firstDifference = ui.get('handoff-rows').children[0];
   assert.equal(firstDifference.children[2].textContent, '1–24');
   firstDifference.lastElementChild.lastElementChild.click();

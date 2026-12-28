@@ -18,6 +18,7 @@ import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
 import {exportReducedShaftWif} from './shaft-reduction-export.mjs';
 import {optimizeReducedShaftFloats} from './shaft-reduction-float.mjs';
 import {inspectCandidateReview} from './candidate-review.mjs';
+import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -35,6 +36,13 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'candidate-review') {
       const workerSelf = self;
       Promise.resolve().then(() => inspectCandidateReview(data))
+        .then(result => workerSelf.postMessage({id: data.id, ...result}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'verify-handoff-record') {
+      const workerSelf = self;
+      Promise.resolve().then(() => verifyHandoffReviewRecord(data))
         .then(result => workerSelf.postMessage({id: data.id, ...result}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;

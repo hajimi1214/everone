@@ -233,7 +233,9 @@
     <section id="handoff" class="panel handoff-workbench" aria-labelledby="handoff-title">
       <div class="panel-heading"><div><p class="eyebrow">08 / 往返核对</p><h2 id="handoff-title">目标 CAD 有没有改动织稿？</h2></div></div>
       <p class="muted">先下载当前 WIF，或另存为提综 WIF。在目标 CAD 中打开并重新导出 WIF，再把导出件选到这里。补纬只在本机与当前已采用稿对照，不上传、不替换稿件，不计入预览候选。另存提综造成的表示差异也会列出。</p>
-      <div class="file-actions"><input id="handoff-file" class="file-input" type="file" accept=".wif,text/plain" aria-describedby="handoff-status" disabled><label id="handoff-file-label" class="button primary" for="handoff-file" aria-disabled="true">选择回导 WIF</label><button id="download-handoff" class="button secondary" type="button" disabled>下载核对清单 HTML</button><button id="download-handoff-record" class="button ghost" type="button" disabled>下载核对记录 JSON</button><button id="handoff-clear" class="button ghost" type="button" disabled>清除核对</button></div>
+      <div class="file-actions"><input id="handoff-file" class="file-input" type="file" accept=".wif,text/plain" aria-describedby="handoff-status" disabled><label id="handoff-file-label" class="button primary" for="handoff-file" aria-disabled="true">选择回导 WIF</label><button id="download-handoff" class="button secondary" type="button" disabled>下载核对清单 HTML</button><button id="download-handoff-record" class="button ghost" type="button" disabled>下载核对记录 JSON</button><input id="verify-handoff-record-file" class="file-input" type="file" accept=".json,application/json" disabled><label id="verify-handoff-record-label" class="button ghost" for="verify-handoff-record-file" aria-disabled="true">核对导出 JSON</label><button id="handoff-clear" class="button ghost" type="button" disabled>清除核对</button></div>
+      <p class="muted">交给协作者复核时，另存核对记录 JSON，并分别提供这两份 WIF。接收方先载入对应当前稿和回导稿，再选“核对导出 JSON”，按记录中的 F 全量复算；不采用回导稿，不上传文件，也不认证来源身份。</p>
+      <p id="handoff-record-status" class="muted" role="status" aria-live="polite"></p>
       <p id="handoff-status" class="muted" role="status">选择目标 CAD 重新导出的 WIF；当前稿不会被替换。</p>
       <div id="handoff-results" hidden>
         <p id="handoff-summary" role="status"></p>

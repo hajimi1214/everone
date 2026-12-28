@@ -3,6 +3,7 @@ import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
+import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {createPickReader} from './pick-reader.mjs';
@@ -141,6 +142,7 @@ function commit(result, source, name, settings) {
   state.model = result.model; state.analysis = result.analysis;
   state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
   state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.targetSearch = null; state.traceTarget = null;
+  byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
   byId('handoff-status').textContent = handoffPrompt;
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
@@ -563,6 +565,8 @@ function controls() {
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
   byId('download-handoff').disabled = !idle || !state.handoff;
   byId('download-handoff-record').disabled = !idle || !state.handoff;
+  byId('verify-handoff-record-file').disabled = !idle || !state.handoff;
+  byId('verify-handoff-record-label').setAttribute('aria-disabled', String(!idle || !state.handoff));
   byId('handoff-clear').disabled = !idle || !state.handoff;
   byId('handoff-more').disabled = !idle;
   for (const row of byId('handoff-rows').children) row.lastElementChild.lastElementChild.disabled = !idle;
@@ -579,7 +583,6 @@ function controls() {
   byId('workspace-undo').disabled = !idle || !state.previous;
   document.body.dataset.loaded = String(loaded);
   workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
-  if (state.candidate?.model && state.preview) workspace.show('compare');
   const sessionState = byId('workspace-state');
   sessionState.dataset.tone = state.candidate?.model ? 'candidate' : hasUnexportedWork() ? 'unsaved' : 'normal';
   sessionState.textContent = !loaded ? '文件仅在本机处理，不自动保存。'
@@ -849,6 +852,7 @@ function renderHandoff() {
 const handoffPrompt = '选择目标 CAD 重新导出的 WIF；当前稿不会被替换。';
 async function checkHandoff(file) {
   if (!file || !state.model || state.busy || state.pending) return;
+  byId('handoff-record-status').textContent = '';
   const operation = begin('正在本机解析回导 WIF 并逐格核对；不替换当前稿…');
   handoffOperation = operation;
   byId('handoff-status').textContent = '正在完整读取回导文件…';
@@ -2381,6 +2385,7 @@ async function previewRepairRound() {
     sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '所选轮次');
     state.candidate = candidate; state.preview = true; state.traceTarget = null;
     state.selectedViolation = -1; invalidateRaster(); render();
+    workspace.show('compare', {focus: true});
     say('已预览' + (round ? '第 ' + round + ' 轮' : '本次未修改输入稿') + '：净改 '
       + checkpoint.changedCells + ' 格，罚分 ' + checkpoint.penalty + '。尚未采用。' + assessment(candidate.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -2884,6 +2889,7 @@ byId('handoff-clear').addEventListener('click', () => {
   if (state.busy || state.pending) return;
   state.handoff = null; renderHandoff(); controls();
   byId('handoff-status').textContent = handoffPrompt;
+  byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
 });
 byId('download-handoff').addEventListener('click', () => {
   if (!state.busy && !state.pending && state.handoff?.source === state.source) {
@@ -2893,36 +2899,47 @@ byId('download-handoff').addEventListener('click', () => {
 async function downloadHandoffRecord() {
   if (state.busy || state.pending || !state.handoff || state.handoff.source !== state.source) return;
   const handoff = state.handoff; const source = handoff.source; const returned = handoff.returnedSource;
-  const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
-    byte => byte.toString(16).padStart(2, '0')).join('');
   try {
-    const [currentWifSha256, returnedWifSha256] = await Promise.all([digest(source), digest(returned)]);
+    const record = await createHandoffReviewRecord({currentWif: source, returnedWif: returned,
+      floatLimit: handoff.review.floatComparison.limit});
     if (state.handoff !== handoff || state.source !== source) {
       say('回导核对已改变，未导出旧记录。', true); return;
     }
-    const review = handoff.review;
-    const record = {format: 'everone-floatkeeper-handoff-review', version: 1,
-      identity: {currentWifSha256, returnedWifSha256, columns: review.before.columns, rows: review.before.rows},
-      scope: {floatLimit: review.floatComparison.limit, current: {columns: review.before.columns, rows: review.before.rows},
-        returned: {columns: review.after.columns, rows: review.after.rows}},
-      comparison: {sameText: review.sameText, sameDimensions: review.sameDimensions,
-        sameCrossings: review.sameCrossings, changedCells: review.changedCells,
-        changedRows: review.changedRows.map(row => ({row: row.row, changedCells: row.changedCells,
-          ranges: row.ranges.map(range => ({start: range.start, end: range.end}))})),
-        structure: review.structure.map(item => ({id: item.id, label: item.label, same: item.same, detail: item.detail ?? null})),
-        orientationHypotheses: review.orientationHypotheses.map(item => ({id: item.id, label: item.label,
-          transposed: item.transposed, reversePicks: item.reversePicks, reverseEnds: item.reverseEnds,
-          compatibleDimensions: item.compatibleDimensions, changedCells: item.changedCells})),
-        floatComparison: {limit: review.floatComparison.limit, before: {...review.floatComparison.before},
-          returned: {...review.floatComparison.returned}}},
-      claims: ['This record is a detached comparison of two complete WIF drawdowns.',
-        'SHA-256 identifies the exact UTF-8 WIF texts supplied to this local comparison; it does not authenticate source or authorship.',
-        'The record contains no WIF text, local paths, filenames, HTML, colors, machine instructions, or physical-loom conclusion.']};
     download(JSON.stringify(record, null, 2) + '\n', 'application/json;charset=utf-8', '-handoff-review.json');
     say('已导出回导核对 JSON；不含 WIF 文本、路径、文件名或 HTML。');
   } catch (error) { say('回导核对记录未导出：' + error.message, true); }
 }
 byId('download-handoff-record').addEventListener('click', () => { void downloadHandoffRecord(); });
+byId('verify-handoff-record-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void verifyHandoffRecordFile(file);
+});
+async function verifyHandoffRecordFile(file) {
+  const handoff = state.handoff;
+  if (!file || !handoff || state.busy || state.pending || handoff.source !== state.source) return;
+  const source = state.source; const returned = handoff.returnedSource;
+  const operation = begin('正在用当前稿和已选回导稿重新计算核对 JSON；当前稿不变…');
+  try {
+    if (file.size > MAX_HANDOFF_REVIEW_RECORD_BYTES) throw new RangeError('回导核对 JSON 超过 1 MiB。');
+    const recordText = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+    if (operation !== state.operation) return;
+    const result = await request({type: 'verify-handoff-record', currentWif: source, returnedWif: returned,
+      recordText}, operation);
+    if (operation !== state.operation) return;
+    if (state.handoff !== handoff || state.source !== source || result?.verified !== true) {
+      throw new Error('稿件或成功回导结果已改变；核对记录无效。');
+    }
+    byId('handoff-record-status').textContent = '核对通过：两个 WIF 哈希、结构字段、坐标变化、八种有限方向假设与浮长摘要均与当前本机复算一致。';
+    byId('handoff-record-status').dataset.tone = 'normal';
+    say('回导 JSON 与当前稿、已选回导稿的完整本机复算一致；未采用或改动任何稿件。');
+  } catch (error) {
+    if (state.handoff === handoff && state.source === source) {
+      byId('handoff-record-status').textContent = '核对未通过：' + error.message + ' 两份 WIF 和原核对结果保持不变。';
+      byId('handoff-record-status').dataset.tone = 'error';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+}
 for (const prefix of ['candidate', 'review']) {
   byId(prefix + '-float-filter').addEventListener('change', event => {
     if (state.busy || state.pending) return;
