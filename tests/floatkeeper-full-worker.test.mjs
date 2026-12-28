@@ -27,7 +27,7 @@ globalThis.self = previous;
 
 test('multi-round worker reports progress before a fully replayed, non-adopted candidate', () => {
   const original = source.replace('2=2\n3=1\n4=2\n[NOTES]', '2=1\n3=1\n4=1\n[NOTES]');
-  const result = send({type: 'improve', source: original, limit: 1, maxRounds: 4});
+  const result = send({type: 'improve', source: original, limit: 1, maxRounds: 4, allowPlainWeave: true});
   assert.equal(result.error, undefined);
   assert.ok(messages.some(message => message.progress));
   assert.ok(messages.slice(0, -1).every(message => message.id === 5 && message.progress));

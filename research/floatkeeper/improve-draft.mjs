@@ -8,7 +8,7 @@ import {createFullProject, readFullProject} from '../../public/floatkeeper/full-
 import {createPickSheet} from '../../public/floatkeeper/pick-sheet.mjs';
 import {createHandoffPackage, readHandoffPackage} from '../../public/floatkeeper/handoff-package.mjs';
 
-const usage = 'Usage: node research/floatkeeper/improve-draft.mjs <local.wif> [F=3] [output-directory]';
+const usage = 'Usage: node research/floatkeeper/improve-draft.mjs <local.wif> [F=3] [output-directory] [--allow-plain-weave]';
 const hash = input => createHash('sha256').update(input).digest('hex');
 const same = (first, second) => isDeepStrictEqual(first, second);
 const actionsOf = model => model.mode === 'liftplan' ? model.liftplan : model.treadling;
@@ -115,13 +115,19 @@ function verifyIterative(result, beforePenalty, afterPenalty, maxRounds, maxCand
     check(Number.isSafeInteger(penalty) && penalty >= 0
       && (index === 0 || penalty <= evidence.trajectory[index - 1]), 'Trajectory is invalid or increases penalty.');
   });
+  if (evidence.stopReason === 'plain-weave-guard') {
+    check(evidence.allowPlainWeave === false && evidence.plainWeaveGuard?.blockedPenalty === 0
+      && evidence.plainWeaveGuard.blockedLongestWarp === 1 && evidence.plainWeaveGuard.blockedLongestWeft === 1
+      && afterPenalty > 0, 'The plain-weave guard did not retain a non-plain candidate before the forbidden zero.');
+  } else check(evidence.plainWeaveGuard === undefined, 'Unexpected plain-weave guard evidence.');
   return {rounds: evidence.rounds, stopReason: evidence.stopReason,
     candidateEvaluations: evidence.candidateEvaluations,
     candidateEvaluationsKind: evidence.candidateEvaluationsKind ?? null,
     candidateEvaluationsSource: evidence.candidateEvaluationsSource ?? null,
     maxRounds: evidence.maxRounds ?? maxRounds,
     maxCandidateEvaluations: evidence.maxCandidateEvaluations ?? maxCandidateEvaluations,
-    trajectory: [...evidence.trajectory]};
+    trajectory: [...evidence.trajectory], allowPlainWeave: evidence.allowPlainWeave,
+    ...(evidence.plainWeaveGuard ? {plainWeaveGuard: evidence.plainWeaveGuard} : {})};
 }
 
 async function verifyArtifacts(source, candidate, original, model, limit, analysis) {
@@ -208,11 +214,19 @@ async function saveOutputs(directory, inputPath, final, projectJson, archive, su
 }
 
 async function main() {
-  const [inputPath, limitText = '3', outputDirectory, ...extra] = process.argv.slice(2);
-  if (inputPath === '--help' || inputPath === '-h') {
+  const arguments_ = process.argv.slice(2);
+  if (arguments_[0] === '--help' || arguments_[0] === '-h') {
     console.log(usage);
     return;
   }
+  const allowPlainFlags = arguments_.filter(argument => argument === '--allow-plain-weave');
+  if (allowPlainFlags.length > 1) throw new RangeError(usage + ' (Use --allow-plain-weave at most once.)');
+  const allowPlainWeave = allowPlainFlags.length === 1;
+  const operands = arguments_.filter(argument => argument !== '--allow-plain-weave');
+  if (operands.includes('--help') || operands.includes('-h')) {
+    throw new RangeError(usage + ' (Help options must be the first argument.)');
+  }
+  const [inputPath, limitText = '3', outputDirectory, ...extra] = operands;
   const limit = Number(limitText);
   if (!inputPath || extra.length || !Number.isSafeInteger(limit) || limit < 1 || limit > 8) {
     throw new RangeError(usage + ' (F must be an integer from 1 to 8.)');
@@ -234,9 +248,9 @@ async function main() {
     'Core must export the iterative solver and its positive shared candidate budget.');
   const initial = measure(original, original, scan(original, limit));
   const singleRound = await runCandidate(improveWholeDraft, source, original, initial, limit,
-    {maxRounds: 1, maxCandidateEvaluations: budget}, 1, budget);
+    {maxRounds: 1, maxCandidateEvaluations: budget, allowPlainWeave}, 1, budget);
   const multiRound = await runCandidate(improveWholeDraft, source, original, initial, limit,
-    {maxRounds: 64, maxCandidateEvaluations: budget}, 64, budget);
+    {maxRounds: 64, maxCandidateEvaluations: budget, allowPlainWeave}, 64, budget);
   check(multiRound.summary.penalty <= singleRound.summary.penalty,
     'Default 64-round penalty is worse than the same-budget one-round replay.');
   const artifacts = await verifyArtifacts(source, multiRound.candidate, original,
@@ -247,6 +261,8 @@ async function main() {
       crossings: original.columns * original.rows, shafts: original.shafts, treadles: original.treadles,
       mode: original.mode, risingShed: original.risingShed, floatLimit: limit},
     objective: 'sum of max(0, run length - F) over both weave states and both nonperiodic directions',
+    plainWeavePolicy: allowPlainWeave ? 'explicitly allowed; not a motif-preservation claim'
+      : 'stop before a formerly non-plain drawdown becomes fully plain weave',
     domain: original.mode === 'liftplan' ? 'bounded iterative single-shaft toggles; a pick may change again in a later round'
       : 'bounded iterative single source treadles and combinations present in each round input; a pick may change again later',
     original: initial, singleRound: singleRound.summary, multiRound: multiRound.summary,

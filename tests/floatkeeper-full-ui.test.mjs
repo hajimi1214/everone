@@ -1235,6 +1235,8 @@ test('multi-round repair previews a full candidate, then saves, reopens and undo
   await ui.open('full-draft.wif', source);
   ui.get('float-limit').value = '1'; await ui.dispatch('float-limit', 'input');
   ui.get('max-changes').value = '0'; await ui.dispatch('max-changes', 'input');
+  assert.equal(ui.get('allow-plain-weave').checked, false);
+  ui.get('allow-plain-weave').checked = true; await ui.dispatch('allow-plain-weave', 'change');
   assert.equal(ui.get('repair').disabled, true);
   assert.equal(ui.get('improve-draft').disabled, false);
   await ui.click('improve-draft');
@@ -1243,6 +1245,7 @@ test('multi-round repair previews a full candidate, then saves, reopens and undo
   assert.ok(ui.get('iterative-trajectory').children.length > 2);
   assert.match(ui.get('iterative-penalty').textContent, /→ 0$/u);
   assert.equal(ui.get('candidate-plain-warning').hidden, false);
+  assert.equal(ui.get('iterative-guard-warning').hidden, true);
   assert.match(ui.get('candidate-details').textContent, /不是最优证明/u);
   assert.equal(await ui.download('download-current'), source);
   await ui.click('accept-candidate');
@@ -1256,6 +1259,27 @@ test('multi-round repair previews a full candidate, then saves, reopens and undo
   assert.equal(await reopened.download('download-current'), candidate);
   assert.equal(await reopened.download('download-original'), source);
   await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), source);
+});
+
+test('multi-round repair guards a deliberate flattening and reruns only after explicit override', async () => {
+  const ui = createUI();
+  const source = makeWif('Guard patterned picks', 64).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _actions, next) => header + Array.from({length: 64}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('guarded-pattern.wif', source);
+  ui.get('float-limit').value = '1'; await ui.dispatch('float-limit', 'input');
+  await ui.click('improve-draft');
+  assert.match(ui.get('iterative-stop').textContent, /会让两向最大浮长都降至 1/u);
+  assert.equal(ui.get('iterative-guard-warning').hidden, false);
+  assert.equal(ui.get('candidate-plain-warning').hidden, true);
+  assert.ok(Number(ui.get('iterative-penalty').textContent.split(' → ')[1]) > 0);
+  assert.equal(await ui.download('download-current'), source);
+  ui.get('allow-plain-weave').checked = true; await ui.dispatch('allow-plain-weave', 'change');
+  assert.equal(ui.get('candidate-panel').hidden, true);
+  await ui.click('improve-draft');
+  assert.equal(ui.get('iterative-guard-warning').hidden, true);
+  assert.equal(ui.get('candidate-plain-warning').hidden, false);
+  assert.match(ui.get('iterative-penalty').textContent, /→ 0$/u);
   assert.equal(await ui.download('download-current'), source);
 });
 

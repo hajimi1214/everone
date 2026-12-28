@@ -183,11 +183,33 @@ test('terminal reasons distinguish zero penalty, no editable picks and a local g
   checkResult(source, complete, 1);
 });
 
+test('plain-weave guard stops before a destructive zero while an explicit override permits it', () => {
+  const source = makeSource({mode: 'tieup', shafts: 2, threading: [1, 2],
+    picks: Array.from({length: 8}, () => [1]), tieup: [[1], [2]]});
+  const saved = parseWholeWif(source);
+  const guarded = improveWholeDraft(source, 1);
+  assert.equal(guarded.iterative.stopReason, 'plain-weave-guard');
+  assert.equal(guarded.iterative.allowPlainWeave, false);
+  assert.equal(guarded.iterative.plainWeaveGuard.blockedPenalty, 0);
+  assert.equal(guarded.afterPenalty, 14);
+  assert.ok(guarded.afterPenalty > 0);
+  assert.deepEqual(parseWholeWif(source), saved);
+  checkResult(source, guarded, 1);
+  const allowed = improveWholeDraft(source, 1, {allowPlainWeave: true});
+  assert.equal(allowed.iterative.stopReason, 'penalty-zero');
+  assert.equal(allowed.iterative.allowPlainWeave, true);
+  assert.equal(allowed.iterative.plainWeaveGuard, undefined);
+  assert.equal(allowed.afterPenalty, 0);
+  assert.ok(Array.from({length: saved.rows}, (_unused, row) => allowed.cells[row * saved.columns]
+    !== allowed.cells[row * saved.columns + 1]).every(Boolean));
+  checkResult(source, allowed, 1);
+});
+
 test('invalid options, dual representations and late constraints fail without changing the source', () => {
   const source = makeSource();
   const saved = source;
   for (const options of [{maxRounds: 0}, {maxRounds: 65}, {maxRounds: 1.5}, {maxCandidateEvaluations: -1},
-    {maxCandidateEvaluations: ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS + 1},
+    {maxCandidateEvaluations: ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS + 1}, {allowPlainWeave: 'true'},
     {unknown: 1}, {lockedPicks: [0, 0]}, {startPick: 3, endPick: 2},
     {protectedRegions: [{startRow: 0, endRow: 6, startColumn: 0, endColumn: 0}]}]) {
     assert.throws(() => improveWholeDraft(source, 1, options));

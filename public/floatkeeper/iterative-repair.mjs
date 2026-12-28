@@ -2,6 +2,7 @@ import {parseWholeWif} from './whole-wif.mjs';
 import {suggestTreadlingRepair, WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS} from './whole-repair.mjs';
 import {suggestLiftplanRepair, WHOLE_LIFTPLAN_REPAIR_MAX_CANDIDATE_EVALUATIONS}
   from './whole-liftplan-repair.mjs';
+import {scanWholeDraft} from './whole-analysis.mjs';
 
 export const ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS = 4000000;
 
@@ -14,7 +15,8 @@ function integer(value, minimum, maximum, label) {
 
 function readOptions(input) {
   if (!input || Object.getPrototypeOf(input) !== Object.prototype) throw new TypeError('迭代选项须为普通对象。');
-  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions', 'maxRounds', 'maxCandidateEvaluations'];
+  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions', 'maxRounds',
+    'maxCandidateEvaluations', 'allowPlainWeave'];
   for (const key of Reflect.ownKeys(input)) {
     const field = Object.getOwnPropertyDescriptor(input, key);
     if (!allowed.includes(key) || !field.enumerable || !Object.hasOwn(field, 'value')) {
@@ -25,11 +27,13 @@ function readOptions(input) {
   const maxCandidateEvaluations = integer(input.maxCandidateEvaluations === undefined
     ? ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS : input.maxCandidateEvaluations,
     0, ITERATIVE_REPAIR_MAX_CANDIDATE_EVALUATIONS, '总候选预算');
+  const allowPlainWeave = input.allowPlainWeave === undefined ? false : input.allowPlainWeave;
+  if (typeof allowPlainWeave !== 'boolean') throw new TypeError('允许平纹候选的设置必须是布尔值。');
   const solverOptions = {};
   for (const key of ['startPick', 'endPick', 'lockedPicks', 'protectedRegions']) {
     if (Object.hasOwn(input, key)) solverOptions[key] = input[key];
   }
-  return {maxRounds, maxCandidateEvaluations, solverOptions};
+  return {maxRounds, maxCandidateEvaluations, allowPlainWeave, solverOptions};
 }
 
 function treadlingDomainSize(model) {
@@ -43,6 +47,12 @@ function treadlingDomainSize(model) {
 
 function sameSelection(first, second) {
   return first.length === second.length && first.every(value => second.includes(value));
+}
+
+function isPlainWeave(model, cells, limit) {
+  if (model.columns < 2 || model.rows < 2) return false;
+  const analysis = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
+  return analysis.longestWarp === 1 && analysis.longestWeft === 1;
 }
 
 function netChanges(original, current, lifting) {
@@ -66,11 +76,12 @@ export function improveWholeDraft(source, limit, options = {}, onProgress = () =
   const original = parseWholeWif(source);
   if (!['tieup', 'liftplan'].includes(original.mode)) throw new TypeError('迭代修补仅支持单一踏法或单一提综 WIF。');
   if (typeof onProgress !== 'function') throw new TypeError('进度回调须为函数。');
-  const {maxRounds, maxCandidateEvaluations, solverOptions} = readOptions(options);
+  const {maxRounds, maxCandidateEvaluations, allowPlainWeave, solverOptions} = readOptions(options);
   const lifting = original.mode === 'liftplan';
   const solve = lifting ? suggestLiftplanRepair : suggestTreadlingRepair;
   const validated = solve(original, limit, {...solverOptions, maxChanges: 0});
   const initialPenalty = validated.beforePenalty;
+  const originalIsPlainWeave = isPlainWeave(original, original.cells, limit);
   const locked = new Set(solverOptions.lockedPicks ?? []);
   const start = solverOptions.startPick ?? 0;
   const end = solverOptions.endPick ?? original.rows - 1;
@@ -84,6 +95,7 @@ export function improveWholeDraft(source, limit, options = {}, onProgress = () =
   let penalty = initialPenalty;
   let candidateEvaluations = 0;
   let stopReason = 'round-limit';
+  let plainWeaveGuard = null;
   while (rounds < maxRounds) {
     if (penalty === 0) { stopReason = 'penalty-zero'; break; }
     if (!editablePicks) { stopReason = 'no-editable-picks'; break; }
@@ -103,6 +115,14 @@ export function improveWholeDraft(source, limit, options = {}, onProgress = () =
     candidateEvaluations += lifting ? candidate.search.candidateEvaluations
       : completeSweeps * editablePicks * candidatesPerPick;
     if (candidate.afterPenalty >= penalty) { stopReason = 'local-minimum'; break; }
+    if (!allowPlainWeave && !originalIsPlainWeave && candidate.afterPenalty === 0
+      && isPlainWeave(current, candidate.cells, limit)) {
+      stopReason = 'plain-weave-guard';
+      plainWeaveGuard = {blockedPenalty: candidate.afterPenalty,
+        blockedLongestWarp: 1, blockedLongestWeft: 1, blockedChangedPicks: candidate.changes.length,
+        action: 'leave-last-non-plain-draft-unchanged'};
+      break;
+    }
     current = {...current, cells: candidate.cells, treadling: candidate.treadling,
       liftplan: lifting ? candidate.liftplan : null};
     if (lifting) current.effectiveLiftplan = candidate.liftplan.map(pick => [...pick]);
@@ -123,6 +143,7 @@ export function improveWholeDraft(source, limit, options = {}, onProgress = () =
     liftplan: current.liftplan?.map(pick => [...pick]) ?? null, changes,
     beforePenalty: initialPenalty, afterPenalty: penalty,
     iterative: {rounds, stopReason, candidateEvaluations, trajectory, maxRounds, maxCandidateEvaluations,
+      allowPlainWeave, ...(plainWeaveGuard ? {plainWeaveGuard} : {}),
       periodic: false, optimal: false, candidateEvaluationsKind: 'enumerated-candidate-visits',
       candidateEvaluationsSource: lifting ? 'solver-counter' : 'derived-complete-sweeps'}};
 }

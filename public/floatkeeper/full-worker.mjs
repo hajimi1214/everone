@@ -88,7 +88,8 @@ self.addEventListener('message', ({data}) => {
         changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
           after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
     } else if (data.type === 'improve') result = improveWholeDraft(data.source, limit, {startPick: data.startPick,
-      endPick: data.endPick, lockedPicks, protectedRegions, maxRounds: data.maxRounds ?? 64},
+      endPick: data.endPick, lockedPicks, protectedRegions, maxRounds: data.maxRounds ?? 64,
+      allowPlainWeave: data.allowPlainWeave ?? false},
     progress => self.postMessage({id: data.id, progress}));
     else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
       endPick: data.endPick, lockedPicks, protectedRegions});

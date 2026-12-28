@@ -266,6 +266,7 @@ function controls() {
   if (!state.busy) byId('repair-progress').hidden = true;
   byId('repair').disabled = !idle || !repairable() || state.maxChanges === 0;
   byId('improve-draft').disabled = !idle || !repairable();
+  byId('allow-plain-weave').disabled = !idle;
   byId('repair-rounds').disabled = !idle;
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
@@ -976,6 +977,7 @@ function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
   byId('sequence-evidence').hidden = !candidate?.sequence?.complete;
   byId('iterative-result').hidden = !candidate?.iterative;
+  byId('iterative-guard-warning').hidden = !candidate?.iterative?.plainWeaveGuard;
   byId('candidate-plain-warning').hidden = true;
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
@@ -1010,6 +1012,7 @@ function candidateUI() {
       'local-minimum': '单步邻域没有继续降低罚分的动作，不表示其他修法无解',
       'round-limit': '已到所选轮数，未搜索完其他修法',
       'candidate-budget': '已到计算预算，保留已完成轮次的候选',
+      'plain-weave-guard': '下一步会让两向最大浮长都降至 1；默认保留本次最后一个非平纹稿',
       'no-editable-picks': '没有未保护的可改梭'};
     byId('iterative-stop').textContent = '完成 ' + result.rounds + ' 轮 · '
       + (reasons[result.stopReason] ?? '本次有界搜索已停止：' + result.stopReason) + '。';
@@ -1241,7 +1244,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   try {
     const result = validResponse(await request({type: iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-      protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds} : {}), ...edit}, operation, progress => {
+      protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds,
+        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...edit}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
       byId('repair-progress').max = maxRounds;
       byId('repair-progress').hidden = false;
@@ -1356,6 +1360,12 @@ byId('cancel-task').addEventListener('click', () => {
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
 byId('improve-draft').addEventListener('click', () => { void repair(null, null, false, true); });
+byId('allow-plain-weave').addEventListener('change', () => {
+  state.candidate = null; state.preview = false; invalidateRaster(); render();
+  say(byId('allow-plain-weave').checked
+    ? '已允许下一次多轮搜索预览全平纹候选；候选仍不会自动采用。'
+    : '已启用平纹保护：下一步会抹掉非平纹组织时，多轮搜索停在前一份稿。');
+});
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('search-target').addEventListener('click', searchTarget);
