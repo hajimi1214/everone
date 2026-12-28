@@ -716,9 +716,10 @@ test('full project ZIP resumes original, adopted draft, settings, protection and
   assert.notEqual(bundle.sheetHtml, createPickSheet(original, 5).html);
 
   const reopened = createUI();
-  await openPackage(reopened, 'complete-project.zip', archive);
+  await openPackage(reopened, 'complete-project-package.zip', archive);
   assert.equal(await reopened.download('download-original'), original);
   assert.equal(await reopened.download('download-current'), current);
+  assert.equal(reopened.downloads.at(-1).name, 'complete-current.wif');
   assert.equal(reopened.get('undo-adoption').disabled, false);
   assert.equal(reopened.beforeUnload().defaultPrevented, false);
   assert.match(reopened.get('task-status').textContent, /包内阅读单不执行.*重新生成/u);

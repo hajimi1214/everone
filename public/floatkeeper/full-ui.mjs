@@ -2233,7 +2233,7 @@ async function adoptHandoff() {
 }
 
 function download(contents, type, suffix) {
-  const stem = (state.name || 'floatkeeper').replace(/[.](wif|json|zip)$/i, '');
+  const stem = (state.name || 'floatkeeper').replace(/[.](wif|json|zip)$/i, '').replace(/-(project-package|handoff)$/iu, '');
   const blob = new Blob([typeof contents === 'string' ? encoder.encode(contents) : contents], {type}); const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = stem + suffix; document.body.append(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
