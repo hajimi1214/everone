@@ -590,13 +590,19 @@ function controls() {
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
+  const patchSelection = state.handoff?.selectedRows?.size ?? 0;
+  byId('adopt-handoff-picks').disabled = !idle || patchSelection === 0 || !canAdoptHandoffPicks(state.handoff);
+  byId('adopt-handoff-picks').textContent = '采用所选 ' + patchSelection + ' 梭';
   byId('download-handoff').disabled = !idle || !state.handoff;
   byId('download-handoff-record').disabled = !idle || !state.handoff;
   byId('verify-handoff-record-file').disabled = !idle || !state.handoff;
   byId('verify-handoff-record-label').setAttribute('aria-disabled', String(!idle || !state.handoff));
   byId('handoff-clear').disabled = !idle || !state.handoff;
   byId('handoff-more').disabled = !idle;
-  for (const row of byId('handoff-rows').children) row.lastElementChild.lastElementChild.disabled = !idle;
+  for (const row of byId('handoff-rows').children) {
+    row.lastElementChild.lastElementChild.disabled = !idle;
+    row.children[0].children[0].disabled = !idle;
+  }
   byId('review').disabled = !idle;
   byId('review-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示累计清单以原踏板编号列出全部已采用修订；提综按原系综同步，两个表示在完整重解析时逐梭核对。'
@@ -921,9 +927,20 @@ function renderHandoff() {
   const rows = byId('handoff-rows'); rows.replaceChildren();
   for (const change of review.changedRows.slice(0, visible)) {
     const row = document.createElement('tr');
+    const pickCell = document.createElement('td');
+    const select = document.createElement('input');
+    select.type = 'checkbox'; select.checked = snapshot.selectedRows?.has(change.row) ?? false;
+    select.setAttribute('aria-label', '选择采用回导稿第 ' + (change.row + 1) + ' 梭');
+    select.addEventListener('change', () => {
+      if (state.handoff !== snapshot || state.busy || state.pending) return;
+      snapshot.selectedRows ??= new Set();
+      if (select.checked) snapshot.selectedRows.add(change.row); else snapshot.selectedRows.delete(change.row);
+      controls();
+    });
     const ranges = change.ranges.map(range => range.start === range.end
       ? String(range.start + 1) : (range.start + 1) + '–' + (range.end + 1)).join('、');
-    for (const value of [change.row + 1, change.changedCells, ranges]) {
+    pickCell.textContent = change.row + 1; pickCell.append(select); row.append(pickCell);
+    for (const value of [change.changedCells, ranges]) {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     }
     const action = document.createElement('td'); const button = document.createElement('button');
@@ -960,6 +977,11 @@ function renderHandoff() {
 }
 
 const handoffPrompt = '选择目标 CAD 重新导出的 WIF；当前稿不会被替换。';
+function canAdoptHandoffPicks(handoff) {
+  const required = new Set(['threading', 'shafts', 'treadles', 'tieup', 'mode', 'risingShed']);
+  return Boolean(handoff?.review?.sameDimensions && handoff.review.structure
+    .filter(item => required.has(item.id)).every(item => item.same));
+}
 async function checkHandoff(file) {
   if (!file || !state.model || state.busy || state.pending) return;
   byId('handoff-record-status').textContent = '';
@@ -976,7 +998,7 @@ async function checkHandoff(file) {
     if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
       || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');
     state.handoff = {review: handoff, source: state.source, returnedSource,
-      returnedName: file.name, visible: 25};
+      returnedName: file.name, visible: 25, selectedRows: new Set()};
     byId('handoff-status').textContent = '已在本机核对“' + file.name + '”。仅对照当前已采用稿，不含预览候选。';
     render(); say('回导核对已完成，当前稿、候选、保护梭和工程保持不变。');
   } catch (error) {
@@ -2964,6 +2986,48 @@ async function adoptHandoff() {
   finish(operation);
 }
 
+async function adoptHandoffPicks() {
+  const handoff = state.handoff;
+  const rows = [...(handoff?.selectedRows ?? [])].sort((left, right) => left - right);
+  if (!handoff || !rows.length || state.busy || state.pending || handoff.source !== state.source
+    || !canAdoptHandoffPicks(handoff)) return;
+  const operation = begin('正在按所选变化梭生成合并稿，并逐格复核全部未选梭…');
+  try {
+    const merged = await request({type: 'merge-handoff-picks', source: handoff.source,
+      returnedSource: handoff.returnedSource, rows, lockedPicks: [...state.lockedPicks],
+      protectedRegions: state.protectedRegions}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
+    if (typeof merged?.handoffPatch?.source !== 'string' || merged.handoffPatch.rows.length !== rows.length
+      || merged.handoffPatch.rows.some((row, index) => row !== rows[index])) throw new Error('选择性回导结果与所选梭不一致。');
+    const source = merged.handoffPatch.source;
+    sourceSize(source);
+    const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint})), originalSource: state.original,
+      previousSource: state.source, ...sequenceBudgetState()};
+    const result = await loadSource(source, settings, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
+    ensureProtected(result.model, '选择性回导');
+    createFullProject({source, originalSource: state.original, limit: state.limit,
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      previousSource: state.source,
+      ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
+      ...sequenceBudgetState()});
+    const name = handoff.returnedName.replace(/[.]wif$/iu, '') + '-selected';
+    if (hasUnexportedWork()) {
+      state.pending = {result, source, name, settings, handoffAdoption: true};
+      renderReplacement(); say('所选 ' + rows.length + ' 梭已合并并重新核对；工程尚未导出，请先保留当前、下载工程或明确放弃。');
+      finish(operation); byId('replace-cancel').focus(); return;
+    }
+    commit(result, source, name, settings);
+    state.editRevision += 1;
+    state.review = null; state.handoff = null;
+    render(); say('已选择性采用 ' + rows.length + ' 梭；其余梭保持当前版，保护区与结构已复核。' + assessment(state.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 function download(contents, type, suffix) {
   const stem = (state.name || 'floatkeeper').replace(/[.](wif|json|zip)$/i, '').replace(/-(project-package|handoff)$/iu, '');
   const blob = new Blob([typeof contents === 'string' ? encoder.encode(contents) : contents], {type}); const url = URL.createObjectURL(blob);
@@ -3265,6 +3329,7 @@ byId('lock-pick').addEventListener('click', () => {
 byId('accept-candidate').addEventListener('click', acceptCandidate);
 byId('undo-adoption').addEventListener('click', undoAdoption);
 byId('adopt-handoff').addEventListener('click', adoptHandoff);
+byId('adopt-handoff-picks').addEventListener('click', () => { void adoptHandoffPicks(); });
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
 byId('download-liftplan').addEventListener('click', async () => {

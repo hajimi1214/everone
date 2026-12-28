@@ -21,6 +21,7 @@ import {solveTreadleReduction} from './treadle-reduction.mjs';
 import {exportTreadleReductionWif} from './shaft-reduction-export.mjs';
 import {inspectCandidateReview} from './candidate-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
+import {applyHandoffPickPatch} from './handoff-patch.mjs';
 import {createTreadlePlanRecord, inspectTreadlePlan, verifyTreadlePlanSource} from './treadle-record.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
@@ -57,6 +58,23 @@ self.addEventListener('message', ({data}) => {
       Promise.resolve().then(() => verifyHandoffReviewRecord(data))
         .then(result => workerSelf.postMessage({id: data.id, ...result}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'merge-handoff-picks') {
+      const model = parseWholeWif(data.source);
+      const regions = validateProtectedRegions(data.protectedRegions === undefined ? [] : data.protectedRegions,
+        model.columns, model.rows);
+      if (!Array.isArray(data.lockedPicks) || data.lockedPicks.some(row => !Number.isSafeInteger(row)
+        || row < 0 || row >= model.rows) || new Set(data.lockedPicks).size !== data.lockedPicks.length) {
+        throw new RangeError('保护梭列表无效。');
+      }
+      if (!Array.isArray(data.rows) || data.rows.some(row => data.lockedPicks.includes(row))) {
+        throw new RangeError('选择性回导不能修改已保护的梭。');
+      }
+      const patch = applyHandoffPickPatch(data.source, data.returnedSource, data.rows);
+      const merged = parseWholeWif(patch.source);
+      assertProtectedUnchanged(model, merged, regions);
+      self.postMessage({id: data.id, handoffPatch: patch});
       return;
     }
     if (data.type === 'reduce-treadles') {

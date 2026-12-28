@@ -105,6 +105,47 @@ test('WIF handoff separately reanalyzes both exact grids under the same requeste
   assert.match(result.handoff.html, /经纬向可能重复计入同一交点/u);
 });
 
+test('selective WIF handoff adopts only requested rows and retains the current WIF elsewhere', () => {
+  const returnedSource = source.replace('[TREADLING]\n1=1\n2=2', '[TREADLING]\n1=1\n2=1');
+  const result = send({type: 'merge-handoff-picks', source, returnedSource, rows: [1], lockedPicks: [], protectedRegions: []});
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.handoffPatch.rows, [1]);
+  const merged = parseWholeWif(result.handoffPatch.source);
+  const current = parseWholeWif(source);
+  const returned = parseWholeWif(returnedSource);
+  assert.deepEqual(merged.cells.slice(0, current.columns), current.cells.slice(0, current.columns));
+  assert.deepEqual(merged.cells.slice(current.columns, current.columns * 2), returned.cells.slice(current.columns, current.columns * 2));
+  assert.deepEqual(merged.cells.slice(current.columns * 2), current.cells.slice(current.columns * 2));
+  assert.match(result.handoffPatch.source, /1=unchanged note/u);
+});
+
+test('selective WIF handoff rejects changed structure, unchanged rows, and protected rows', () => {
+  const returnedSource = source.replace('[TREADLING]\n1=1\n2=2', '[TREADLING]\n1=1\n2=1');
+  assert.match(send({type: 'merge-handoff-picks', source, returnedSource,
+    rows: [1], lockedPicks: [1], protectedRegions: []}).error, /保护的梭/u);
+  assert.match(send({type: 'merge-handoff-picks', source, returnedSource,
+    rows: [0], lockedPicks: [], protectedRegions: []}).error, /没有回导交点变化/u);
+  const changedTieup = returnedSource.replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=1\n2=1');
+  assert.match(send({type: 'merge-handoff-picks', source, returnedSource: changedTieup,
+    rows: [1], lockedPicks: [], protectedRegions: []}).error, /系综/u);
+  assert.match(send({type: 'merge-handoff-picks', source, returnedSource,
+    rows: [1], lockedPicks: [], protectedRegions: [{startRow: 1, endRow: 1, startColumn: 0, endColumn: 3}]}).error,
+  /保护/u);
+});
+
+test('selective WIF handoff synchronizes a consistent dual representation through the existing treadle writer', () => {
+  const current = withLiftplan(source);
+  const returnedSource = withLiftplan(source.replace('[TREADLING]\n1=1\n2=2', '[TREADLING]\n1=1\n2=1'));
+  const result = send({type: 'merge-handoff-picks', source: current, returnedSource, rows: [1],
+    lockedPicks: [], protectedRegions: []});
+  assert.equal(result.error, undefined);
+  const merged = parseWholeWif(result.handoffPatch.source);
+  const returned = parseWholeWif(returnedSource);
+  assert.deepEqual(merged.cells.slice(merged.columns, merged.columns * 2),
+    returned.cells.slice(returned.columns, returned.columns * 2));
+  assert.deepEqual(merged.liftplan[1], returned.liftplan[1]);
+});
+
 test('pick-sheet worker exports the full original-number shaft sequence without embedding WIF notes', () => {
   const result = send({type: 'pick-sheet', startPick: 1, endPick: 1});
   assert.equal(result.error, undefined);

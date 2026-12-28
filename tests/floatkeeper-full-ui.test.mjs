@@ -1322,6 +1322,24 @@ test('same-size CAD returns expose an exact same-coordinate two-grid preview wit
   assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
+test('selected CAD return picks are adopted without replacing unselected rows or current-file notes', async () => {
+  const ui = createUI();
+  const source = makeWif('Selective return', 24);
+  const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2')
+    .replace('1=keep the source text', '1=CAD note');
+  await ui.open('selective-source.wif', source);
+  await ui.open('cad-return.wif', returned, 'handoff-file');
+  const checkbox = ui.get('handoff-rows').children[0].children[0].children[0];
+  checkbox.checked = true;
+  checkbox.dispatch('change');
+  await ui.click('adopt-handoff-picks');
+  const adopted = await ui.download('download-current');
+  assert.equal(adopted, source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2'));
+  assert.doesNotMatch(adopted, /CAD note/u);
+  assert.equal(await ui.download('download-original'), source);
+  assert.equal(ui.get('undo-adoption').disabled, false);
+});
+
 test('shaft-position reading sheets apply only an explicit complete order, without editing the WIF or project', async () => {
   const ui = createUI();
   assert.equal(ui.get('sheet-shaft-order').disabled, true);

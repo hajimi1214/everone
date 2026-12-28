@@ -277,7 +277,7 @@
         <h3 id="handoff-float-heading">同一浮长上限下的全稿对照</h3>
         <div class="change-table handoff-table" role="region" aria-label="回导前后浮长指标" tabindex="0"><table><thead><tr><th scope="col">指标</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead><tbody id="handoff-float-rows"></tbody></table></div>
         <p class="muted">两个完整组织按同一 F 独立扫描；连续段不跨文件首尾。超限段总超出交点数为每条超长段的（长度 − F）之和，同一交点若同时属于经、纬超长段会分别计入；这不是独立改格数，也不是织机或材料判断。</p>
-        <div class="file-actions"><button id="adopt-handoff" class="button primary" type="button" disabled>采用回导稿为当前稿</button></div>
+        <div class="file-actions"><button id="adopt-handoff" class="button primary" type="button" disabled>采用回导稿为当前稿</button><button id="adopt-handoff-picks" class="button secondary" type="button" disabled>采用所选 0 梭</button></div>
         <p class="muted">采用只接受同尺寸结果并完整重解析；原稿另存，已有锁和设置保留。未保存的编辑或设置会先进入工程保留确认。</p>
         <div id="handoff-differences" hidden>
           <p id="handoff-count" class="muted"></p>
@@ -290,7 +290,8 @@
             </div>
             <p class="muted">两图均按原梭号／经线号显示，不做翻转、转置、平移、自动修正或花纹价值判断。琥珀色边框是所选差异位置；这只是局部视觉核对，不改变当前稿与采用条件。</p>
           </section>
-          <div class="change-table handoff-table" role="region" aria-label="回导差异，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号</th><th scope="col">改格数</th><th scope="col">不同的经线编号</th><th scope="col">当前稿</th></tr></thead><tbody id="handoff-rows"></tbody></table></div>
+          <div class="change-table handoff-table" role="region" aria-label="回导差异，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号 / 选用</th><th scope="col">改格数</th><th scope="col">不同的经线编号</th><th scope="col">当前稿</th></tr></thead><tbody id="handoff-rows"></tbody></table></div>
+          <p class="muted">选择性采用仅在原编号穿综、系综、综／踏板数量、动作表示和升沉方向一致时开放。只写入勾选梭的回导动作；未选梭与本机颜色等非动作内容留在当前稿。所有选中梭重解析逐格匹配回导稿，未选梭逐格匹配当前稿；保护梭或保护花块会拒绝冲突。</p>
           <button id="handoff-more" class="button ghost" type="button" hidden>再显示 25 梭</button>
         </div>
       </div>
