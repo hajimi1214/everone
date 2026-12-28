@@ -1166,6 +1166,34 @@ function structurePatternCounts(model) {
   return {rows: rows.size, columns: columns.size};
 }
 
+function structurePatternComparison(before, after) {
+  const beforePatterns = structurePatternCounts(before); const afterPatterns = structurePatternCounts(after);
+  let unchangedRows = 0; let unchangedColumns = 0;
+  for (let row = 0; row < before.rows; row += 1) {
+    let unchanged = true;
+    for (let column = 0; column < before.columns; column += 1) {
+      if (before.cells[row * before.columns + column] !== after.cells[row * after.columns + column]) { unchanged = false; break; }
+    }
+    if (unchanged) unchangedRows += 1;
+  }
+  for (let column = 0; column < before.columns; column += 1) {
+    let unchanged = true;
+    for (let row = 0; row < before.rows; row += 1) {
+      if (before.cells[row * before.columns + column] !== after.cells[row * after.columns + column]) { unchanged = false; break; }
+    }
+    if (unchanged) unchangedColumns += 1;
+  }
+  return {before: beforePatterns, after: afterPatterns, unchangedRows, unchangedColumns};
+}
+
+function structurePatternLabel(before, after) {
+  const comparison = structurePatternComparison(before, after);
+  return '二值结构指纹：完整梭行型 ' + comparison.before.rows + ' → ' + comparison.after.rows
+    + ' 种、经线历史 ' + comparison.before.columns + ' → ' + comparison.after.columns + ' 种；逐梭未变 '
+    + comparison.unchangedRows + '/' + before.rows + '，逐经线未变 ' + comparison.unchangedColumns + '/' + before.columns
+    + '。这是重复模式统计，不是花样识别、审美评分或成布预测。';
+}
+
 function reductionEligibility() {
   if (!state.model) return '打开完整稿后可比较；每根经线须只穿一片综，最多 12 片实际穿经的原综。';
   const threading = state.model.threading.map(entry => [].concat(entry));
@@ -1579,6 +1607,7 @@ function renderRepairTradeoff(history) {
 
 function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
+  byId('candidate-pattern').hidden = !candidate?.model;
   byId('sequence-evidence').hidden = !candidate?.sequence?.complete;
   byId('iterative-result').hidden = !candidate?.iterative;
   byId('iterative-guard-warning').hidden = !candidate?.iterative?.plainWeaveGuard
@@ -1594,6 +1623,7 @@ function candidateUI() {
     byId('candidate-summary').textContent = '仅 LIFTPLAN：只读诊断，不生成可采用的踏法候选。';
     byId('candidate-details').textContent = '原稿下载仍可使用；当前来源没有被改写。'; return;
   }
+  byId('candidate-pattern').textContent = structurePatternLabel(state.model, candidate.model);
   const comparison = candidate.comparison;
   const becamePlainWeave = candidate.model.columns > 1 && candidate.model.rows > 1
     && candidate.analysis.longestWarp === 1 && candidate.analysis.longestWeft === 1

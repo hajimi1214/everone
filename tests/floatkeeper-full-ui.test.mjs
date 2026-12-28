@@ -301,6 +301,17 @@ test('open licensed sample uses the real file workflow and supports explicit edi
   assert.equal(await ui.download('download-current'), openSampleWif);
 });
 
+test('candidate review exposes a binary structure fingerprint without pretending to score pattern quality', async () => {
+  const ui = createUI();
+  await ui.open('pattern-fingerprint.wif', makeWif('Pattern fingerprint', 6));
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-pattern').hidden, false);
+  assert.match(ui.get('candidate-pattern').textContent, /二值结构指纹：完整梭行型 2 → 2 种、经线历史 2 → 2 种/u);
+  assert.match(ui.get('candidate-pattern').textContent, /逐梭未变 5\/6/u);
+  assert.match(ui.get('candidate-pattern').textContent, /不是花样识别、审美评分或成布预测/u);
+});
+
 test('dropping a WIF into the source area uses the same transactional loader as the file picker', async () => {
   const ui = createUI();
   const source = makeWif('Dropped source', 6);
