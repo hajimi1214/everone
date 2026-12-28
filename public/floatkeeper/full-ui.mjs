@@ -2583,6 +2583,7 @@ function renderCheckpoints() {
   const checkpoint = selectedCheckpoint();
   byId('checkpoint-restore').disabled = !idle || !checkpoint || checkpoint.source === state.source;
   byId('checkpoint-delete').disabled = !idle || !selectedCheckpoint();
+  byId('checkpoint-export').disabled = !idle || !selectedCheckpoint();
   const review = state.checkpointReview;
   if (!review) {
     byId('checkpoint-detail').replaceChildren();
@@ -2668,6 +2669,21 @@ function deleteCheckpoint() {
   state.checkpoints = state.checkpoints.filter(item => item !== checkpoint);
   state.checkpointReview = null; state.editRevision += 1; render();
   say('已删除版本“' + checkpoint.name + '”；当前稿未改变。保存工程后才会更新工程文件。');
+}
+
+function exportCheckpoint() {
+  if (state.busy || state.pending) return;
+  const checkpoint = selectedCheckpoint();
+  if (!checkpoint) return;
+  try {
+    sourceSize(checkpoint.source);
+    const index = state.checkpoints.indexOf(checkpoint) + 1;
+    const safeName = checkpoint.name.replace(/[<>:"/\\|?*\u0000-\u001F]/gu, '-')
+      .replace(/\s+/gu, '-').replace(/-+/gu, '-').replace(/^[. -]+|[. -]+$/gu, '').slice(0, 64) || 'version';
+    download(checkpoint.source, 'text/plain;charset=utf-8', '-snapshot-' + String(index).padStart(2, '0')
+      + '-' + safeName + '.wif');
+    say('已另存命名版本“' + checkpoint.name + '”为独立 WIF 副本；当前稿、快照、工程保存状态与撤销均未改变。请检查保留下来的源备注，并在目标 CAD 核对。');
+  } catch (error) { say('命名版本未导出：' + error.message + ' 当前稿未改变。', true); }
 }
 
 async function compareCheckpoint() {
@@ -2986,6 +3002,7 @@ byId('checkpoint-save').addEventListener('click', saveCheckpoint);
 byId('checkpoint-delete').addEventListener('click', deleteCheckpoint);
 byId('checkpoint-compare').addEventListener('click', () => { void compareCheckpoint(); });
 byId('checkpoint-restore').addEventListener('click', () => { void restoreCheckpoint(); });
+byId('checkpoint-export').addEventListener('click', exportCheckpoint);
 byId('checkpoint-select').addEventListener('change', () => { state.checkpointReview = null; renderCheckpoints(); });
 for (const [id, view] of [['nav-workbench', 'inspect'], ['nav-handoff', 'deliver']]) {
   byId(id).addEventListener('click', event => {

@@ -2857,3 +2857,24 @@ test('adopting a reviewed WIF keeps named checkpoints inside the saved project',
   assert.equal(reopened.get('checkpoint-select').children.length, 1);
   assert.equal(reopened.get('checkpoint-select').options[0].textContent, 'pre-CAD');
 });
+
+test('exporting a named checkpoint writes its exact independent WIF without changing the current project', async () => {
+  const source = makeWif('Checkpoint WIF copy', 6);
+  const ui = createUI();
+  await ui.open('loom-copy.wif', source);
+  assert.equal(ui.get('checkpoint-export').disabled, true);
+  ui.get('checkpoint-name').value = 'Before / loom';
+  await ui.click('checkpoint-save');
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  await ui.click('accept-candidate');
+  const current = await ui.download('download-current');
+  assert.notEqual(current, source);
+  const exported = await ui.download('checkpoint-export');
+  assert.equal(exported, source);
+  assert.equal(ui.downloads.at(-1).name, 'loom-copy-snapshot-01-Before-loom.wif');
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(ui.get('checkpoint-select').children.length, 1);
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  assert.match(ui.get('task-status').textContent, /当前稿、快照、工程保存状态与撤销均未改变/u);
+});
