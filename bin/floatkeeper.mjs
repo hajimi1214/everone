@@ -6,14 +6,16 @@ import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
-import {exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
+import {exportOrderedShaftWif, exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs';
 
-const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n\n'
+const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
+  + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
   + '  --json                  将机器可读结果输出到标准输出\n'
-  + '  --max-treadles N        踏板上限，默认 8\n  --max-pressed N         每梭最多同时踩 1 或 2 踏，默认 2\n'
+  + '  --shaft-order LIST     order-shafts 专用：织者侧到后梁依次填写源 WIF 综号\n'
+  + '  --max-treadles N        reduce-treadles 踏板上限，默认 8\n  --max-pressed N         每梭最多同时踩 1 或 2 踏，默认 2\n'
   + '  --max-states N          最少踏数搜索状态预算，默认 50000\n'
   + 'WIF 文件大小上限为 512 KiB；输入稿只读，不覆盖已有输出。';
 
@@ -31,8 +33,11 @@ function integer(value, name, minimum, maximum) {
 }
 
 function parseArgs(argv) {
-  if (argv[0] !== 'reduce-treadles' || !argv[1]) fail('必须提供 reduce-treadles 和输入 WIF。');
-  const options = {input: argv[1], output: null, report: null, json: false, maxTreadles: 8, maxPressed: 2, maxStates: 50000};
+  if (!['reduce-treadles', 'order-shafts'].includes(argv[0]) || !argv[1]) {
+    fail('必须提供 reduce-treadles 或 order-shafts 和输入 WIF。');
+  }
+  const options = {command: argv[0], input: argv[1], output: null, report: null, json: false,
+    maxTreadles: 8, maxPressed: 2, maxStates: 50000, shaftOrder: null};
   for (let index = 2; index < argv.length; index += 1) {
     const flag = argv[index];
     if (flag === '--json') { options.json = true; continue; }
@@ -40,12 +45,22 @@ function parseArgs(argv) {
     if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
     if (flag === '--output') options.output = value;
     else if (flag === '--report') options.report = value;
-    else if (flag === '--max-treadles') options.maxTreadles = integer(value, flag, 1, 64);
-    else if (flag === '--max-pressed') options.maxPressed = integer(value, flag, 1, 2);
-    else if (flag === '--max-states') options.maxStates = integer(value, flag, 1, 50000);
+    else if (flag === '--shaft-order') {
+      if (options.command !== 'order-shafts') fail('--shaft-order 仅适用于 order-shafts。');
+      const tokens = value.split(',').map(token => token.trim());
+      if (tokens.some(token => !/^\d+$/u.test(token))) fail('--shaft-order 须为逗号分隔的正整数置换。');
+      options.shaftOrder = tokens.map(Number);
+    }
+    else if (['--max-treadles', '--max-pressed', '--max-states'].includes(flag)) {
+      if (options.command !== 'reduce-treadles') fail(flag + ' 仅适用于 reduce-treadles。');
+      if (flag === '--max-treadles') options.maxTreadles = integer(value, flag, 1, 64);
+      if (flag === '--max-pressed') options.maxPressed = integer(value, flag, 1, 2);
+      if (flag === '--max-states') options.maxStates = integer(value, flag, 1, 50000);
+    }
     else fail('未知选项：' + flag);
   }
   if (!options.output) fail('必须用 --output 指定独立输出 WIF；不会覆盖输入稿。');
+  if (options.command === 'order-shafts' && !options.shaftOrder) fail('order-shafts 须用 --shaft-order 显式声明完整综位顺序。');
   return options;
 }
 
@@ -90,7 +105,7 @@ function verify(sourceModel, generatedSource) {
 
 function reportFor(options, source, model, result, output) {
   return {
-    format: 'everday-floatkeeper-cli-result', formatVersion: 1, command: 'reduce-treadles',
+    format: 'everday-floatkeeper-cli-result', formatVersion: 1, command: options.command,
     input: path.basename(options.input), output: result.status === 'feasible' ? path.basename(output) : null,
     sourceWifSha256: hash(source), status: result.status, columns: model.columns, rows: model.rows,
     shafts: model.shafts, risingShed: model.risingShed, maxTreadles: result.maxTreadles,
@@ -103,6 +118,16 @@ function reportFor(options, source, model, result, output) {
     ...(result.proof ? {proof: result.proof} : {}),
     ...(result.reason ? {reason: result.reason} : {}),
     ...(result.minimumSearchReason ? {minimumSearchReason: result.minimumSearchReason} : {})
+  };
+}
+
+function reportForShaftOrder(options, source, model, converted) {
+  return {
+    format: 'everday-floatkeeper-cli-result', formatVersion: 1, command: options.command,
+    input: path.basename(options.input), output: path.basename(options.output),
+    sourceWifSha256: hash(source), generatedWifSha256: hash(converted.source), status: 'feasible',
+    columns: model.columns, rows: model.rows, shafts: model.shafts, treadles: model.treadles,
+    risingShed: model.risingShed, sourceShaftOrder: converted.sourceShaftOrder
   };
 }
 
@@ -136,6 +161,26 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (bytes.byteLength > 512 * 1024) fail('输入 WIF 超过 512 KiB 上限。');
   const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
   const model = parseWholeWif(source);
+  if (options.command === 'order-shafts') {
+    const converted = exportOrderedShaftWif(source, options.shaftOrder);
+    const checked = parseWholeWif(converted.source);
+    const sourceToTarget = new Map(options.shaftOrder.map((shaft, position) => [shaft, position + 1]));
+    const expected = model.effectiveLiftplan.map(pick => pick.map(shaft => sourceToTarget.get(shaft))
+      .sort((left, right) => left - right));
+    if (checked.columns !== model.columns || checked.rows !== model.rows || checked.shafts !== model.shafts
+      || checked.risingShed !== model.risingShed || checked.treadles !== model.treadles
+      || checked.cells.some((value, index) => value !== model.cells[index])
+      || checked.effectiveLiftplan.some((pick, row) => !sameArray(pick, expected[row]))) {
+      throw new Error('综位重排未通过独立命令层的逐格复核；未写出输出。');
+    }
+    await writeFile(options.output, converted.source, {encoding: 'utf8', flag: 'wx'});
+    const report = reportForShaftOrder(options, source, model, converted);
+    if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
+    if (options.json) stdout.write(JSON.stringify(report) + '\n');
+    else stdout.write('可行：综号按声明顺序重排；' + model.columns + '×' + model.rows + '；已核对 '
+      + checked.cells.length + ' 个交点，源 WIF 与踏序保持不变。\n');
+    return report;
+  }
   const result = solveTreadleReduction(model, options);
   if (result.status !== 'feasible') {
     const report = reportFor(options, source, model, result, options.output);

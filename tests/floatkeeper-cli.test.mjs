@@ -46,6 +46,45 @@ test('CLI exports a separately named minimum-treadle WIF and JSON provenance', a
   }
 });
 
+test('CLI applies an explicit source-shaft order without changing pick order or drawdown', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const output = path.join(directory, 'pankratz-loom-order.wif');
+    const report = path.join(directory, 'order.json');
+    const result = await runCli(['order-shafts', sample, '--shaft-order', '4,3,2,1',
+      '--output', output, '--report', report]);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /已核对 1152 个交点/u);
+    const sourceModel = parseWholeWif(await readFile(sample, 'utf8'));
+    const outputModel = parseWholeWif(await readFile(output, 'utf8'));
+    assert.equal(outputModel.mode, sourceModel.mode);
+    assert.equal(outputModel.risingShed, sourceModel.risingShed);
+    assert.deepEqual(outputModel.threading, sourceModel.threading.map(shaft => sourceModel.shafts + 1 - shaft));
+    assert.deepEqual(outputModel.tieup, sourceModel.tieup.map(pick => pick.map(shaft => sourceModel.shafts + 1 - shaft)));
+    assert.deepEqual(outputModel.treadling, sourceModel.treadling);
+    assert.deepEqual(outputModel.cells, sourceModel.cells);
+    const record = JSON.parse(await readFile(report, 'utf8'));
+    assert.equal(record.command, 'order-shafts');
+    assert.deepEqual(record.sourceShaftOrder, [4, 3, 2, 1]);
+    assert.equal(record.status, 'feasible');
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI order-shafts requires a complete permutation and does not write rejected output', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const output = path.join(directory, 'must-not-exist.wif');
+    const result = await runCli(['order-shafts', sample, '--shaft-order', '4,4,2,1', '--output', output]);
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /完整置换/u);
+    await assert.rejects(readFile(output));
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI refuses an infeasible bound without creating an output file', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {
@@ -121,6 +160,7 @@ test('CLI help prints the supported local workflow without starting a search', a
   const result = await runCli(['--help']);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /--max-treadles/u);
+  assert.match(result.stdout, /order-shafts/u);
   assert.match(result.stdout, /不会覆盖输入稿/u);
 });
 
