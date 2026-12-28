@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
 import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
 import * as adacadPreflight from '../public/floatkeeper/adacad-preflight.mjs';
+import * as weavepointPreflight from '../public/floatkeeper/weavepoint-preflight.mjs';
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as handoffRecord from '../public/floatkeeper/handoff-record.mjs';
@@ -211,6 +212,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   const script = source.replace(importLine, 'const {$1} = project;\n')
     .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n')
     .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/weavepoint-preflight\.mjs';\r?\n/mu, 'const {$1} = weavepointPreflight;\n')
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-record\.mjs';\r?\n/mu, 'const {$1} = handoffRecord;\n')
@@ -220,9 +222,9 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -310,6 +312,21 @@ test('open licensed sample uses the real file workflow and supports explicit edi
   assert.match(adopted.source, /Design parameters by Elizabeth Pankratz/u);
   await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
+test('WeavePoint preflight distinguishes dual WIF mode selection from single-representation files', async () => {
+  const ui = createUI();
+  const dual = withConsistentLiftplan(makeWif('WeavePoint dual', 4));
+  await ui.open('dual.wif', dual);
+  assert.equal(ui.get('weavepoint-handoff').hidden, false);
+  assert.match(ui.get('weavepoint-handoff-summary').textContent, /同时含一致/u);
+  assert.match(ui.get('weavepoint-handoff-save').textContent, /Save in both Tie-up and Liftplan format/u);
+  ui.get('weavepoint-mode').value = 'liftplan';
+  await ui.dispatch('weavepoint-mode', 'change');
+  assert.match(ui.get('weavepoint-mode-readout').textContent, /LIFTPLAN/u);
+  await ui.open('single.wif', makeWif('WeavePoint single', 4));
+  assert.match(ui.get('weavepoint-handoff-summary').textContent, /只有 TIEUP\/TREADLING/u);
+  assert.equal(ui.get('weavepoint-mode-label').hidden, true);
 });
 
 test('candidate review exposes a binary structure fingerprint without pretending to score pattern quality', async () => {

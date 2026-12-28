@@ -1,6 +1,7 @@
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
 import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
+import {inspectWeavePointHandoff} from './weavepoint-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
@@ -705,6 +706,8 @@ function renderSourceColors() {
 }
 
 let checkedAdaCadModel = null;
+let checkedWeavePointModel = null;
+let weavePointResult = null;
 function renderAdaCadHandoff() {
   const panel = byId('adacad-handoff');
   panel.hidden = !state.model;
@@ -726,6 +729,44 @@ function renderAdaCadHandoff() {
   byId('adacad-file-source').href = result.profile.fileService;
   byId('adacad-workspace-source').href = result.profile.workspaceService;
   byId('adacad-upload-source').href = result.profile.uploadService;
+}
+
+function renderWeavePointMode() {
+  const select = byId('weavepoint-mode');
+  const readout = byId('weavepoint-mode-readout');
+  if (!weavePointResult || weavePointResult.status !== 'dual') {
+    readout.textContent = '';
+    return;
+  }
+  const mode = weavePointResult.modes.find(item => item.id === select.value) ?? weavePointResult.modes[0];
+  if (select.value !== mode.id) select.value = mode.id;
+  readout.textContent = mode.text;
+}
+
+function renderWeavePointHandoff() {
+  const panel = byId('weavepoint-handoff');
+  panel.hidden = !state.model;
+  if (!state.model) {
+    checkedWeavePointModel = null; weavePointResult = null;
+    return;
+  }
+  if (checkedWeavePointModel !== state.model) {
+    weavePointResult = inspectWeavePointHandoff(state.model);
+    checkedWeavePointModel = state.model;
+    byId('weavepoint-handoff-summary').textContent = weavePointResult.summary;
+    byId('weavepoint-handoff-save').textContent = weavePointResult.saveInstruction;
+    byId('weavepoint-handoff-claims').replaceChildren(
+      ...weavePointResult.claims.map(text => { const item = document.createElement('li'); item.textContent = text; return item; })
+    );
+    const select = byId('weavepoint-mode');
+    select.replaceChildren(...weavePointResult.modes.map(mode => {
+      const option = document.createElement('option'); option.value = mode.id; option.textContent = mode.label; return option;
+    }));
+    select.hidden = weavePointResult.status !== 'dual';
+    byId('weavepoint-mode-label').hidden = weavePointResult.status !== 'dual';
+    byId('weavepoint-manual').href = weavePointResult.profile.manual;
+  }
+  renderWeavePointMode();
 }
 
 let renderedHandoff = null;
@@ -2283,6 +2324,7 @@ function render() {
   renderProtectedRegions();
   renderSourceColors();
   renderAdaCadHandoff();
+  renderWeavePointHandoff();
   renderHandoff();
   renderReview();
   renderTargetSearch();
@@ -2814,6 +2856,7 @@ function renderSheetOrder() {
 }
 
 byId('sheet-shaft-order').addEventListener('input', renderSheetOrder);
+byId('weavepoint-mode').addEventListener('change', renderWeavePointMode);
 for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reverse', true]]) {
   byId(id).addEventListener('click', () => {
     if (!state.model || state.busy || state.pending) return;

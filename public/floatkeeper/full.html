@@ -229,6 +229,15 @@
         <ul id="adacad-handoff-findings"></ul>
         <p class="muted">这只检查固定源码版本中已确认的解析边界，不会打开或上传文件，不证明其他版本、网格回导或织机可用性。<a id="adacad-wif-source" target="_blank" rel="noopener noreferrer">查看解析源码 ↗</a> · <a id="adacad-file-source" target="_blank" rel="noopener noreferrer">查看导入／导出流程 ↗</a> · <a id="adacad-workspace-source" target="_blank" rel="noopener noreferrer">查看账户保存流程 ↗</a> · <a id="adacad-upload-source" target="_blank" rel="noopener noreferrer">查看 Firebase 上传流程 ↗</a></p>
       </section>
+      <section id="weavepoint-handoff" class="handoff-panel" aria-labelledby="weavepoint-handoff-title" hidden>
+        <div><p class="eyebrow">EXTERNAL HANDOFF / MANUAL-BOUND PREFLIGHT</p><h3 id="weavepoint-handoff-title">给 WeavePoint 9 的双表示预检</h3></div>
+        <p id="weavepoint-handoff-summary" role="status"></p>
+        <label id="weavepoint-mode-label" for="weavepoint-mode">目标软件当前模式 <select id="weavepoint-mode"><option value="tieup">Tie-up / Treadling</option><option value="liftplan">Liftplan</option></select></label>
+        <p id="weavepoint-mode-readout" class="muted" role="status"></p>
+        <p id="weavepoint-handoff-save" class="reader-warning"></p>
+        <ul id="weavepoint-handoff-claims"></ul>
+        <p class="muted">依据 <a id="weavepoint-manual" target="_blank" rel="noopener noreferrer">WeavePoint 9 手册第 30 页 ↗</a>；这里只提示表示选择与保存选项，不访问目标软件。</p>
+      </section>
     </section>
 
     <section id="handoff" class="panel handoff-workbench" aria-labelledby="handoff-title">
