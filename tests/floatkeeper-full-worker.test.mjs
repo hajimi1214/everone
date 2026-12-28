@@ -436,3 +436,16 @@ test('treadle reduction worker returns a verified standalone WIF without replaci
   assert.deepEqual(parseWholeWif(result.treadleReduction.source).cells, parseWholeWif(source).cells);
   assert.equal(result.reduction, undefined);
 });
+
+test('treadle sheet worker matches the chosen independent WIF and includes the complete threading', () => {
+  const result = send({type: 'treadle-sheet', configuration: {maxTreadles: 2, maxPressed: 2}, limit: 1});
+  assert.equal(result.error, undefined);
+  assert.equal(result.sheet.columns, 4);
+  assert.equal(result.sheet.rows, 4);
+  assert.equal(result.sheet.treadles, 2);
+  assert.equal((result.sheet.html.match(/<tr data-pick=/gu) ?? []).length, 4);
+  assert.equal((result.sheet.html.match(/<tr data-end=/gu) ?? []).length, 4);
+  assert.match(result.sheet.html, /同时踩两踏是配置假设/u);
+  assert.equal(result.sheet.analysis.limit, 1);
+  assert.match(send({type: 'treadle-sheet', configuration: {maxTreadles: 0, maxPressed: 1}}).error, /1–64 踏/u);
+});

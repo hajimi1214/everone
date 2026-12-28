@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
+import {createPickSheet, createTreadlePickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {knownDraftAttribution} from '../public/floatkeeper/sample-attribution.mjs';
 
 const threading = [[2, 7], 2, [1, 5], 6, 7, [5, 2], 1];
@@ -305,6 +305,51 @@ test('pick-sheet rejects invalid F and invalid/inconsistent full WIF instead of 
     makeWif({rows: 513}), source.replace('Rising Shed=yes', 'Rising Shed=guess')]) {
     assert.throws(() => createPickSheet(invalid));
   }
+});
+
+test('treadle pick sheet prints the exported tie-up, concurrent pedal pairs, original threading and exact pick sets', () => {
+  const source = makeWif();
+  const sheet = createTreadlePickSheet(source, {maxTreadles: 4, maxPressed: 2}, 2);
+  assert.equal(sheet.columns, 7);
+  assert.equal(sheet.rows, 6);
+  assert.equal(sheet.treadles, 4);
+  assert.equal(sheet.mode, 'tieup');
+  assert.equal(sheet.maxPressed, 2);
+  assert.deepEqual(sheet.tieup, tieup.map(pick => [...pick]));
+  assert.deepEqual(sheet.treadling, treadling.map(pick => [...pick]));
+  assert.deepEqual(sheet.picks.map(pick => [...pick].sort((left, right) => left - right)),
+    liftplan.map(pick => [...pick].sort((left, right) => left - right)));
+  assert.deepEqual(sheet.threading, threading);
+  assert.match(sheet.html, /踏板系综对照/u);
+  assert.match(sheet.html, /同时踩两踏是配置假设/u);
+  assert.match(sheet.html, /完整原 WIF 穿综/u);
+  assert.match(sheet.html, /<tr data-pick="2" data-treadles="2,1" data-shafts="2,5,7"/u);
+  assert.match(sheet.html, /<tr data-pick="3" data-treadles="" data-shafts=""/u);
+  assert.equal((sheet.html.match(/<tr data-treadle=/gu) ?? []).length, tieup.length);
+  assert.equal((sheet.html.match(/<tr data-pick=/gu) ?? []).length, treadling.length);
+  assert.equal((sheet.html.match(/<tr data-end=/gu) ?? []).length, threading.length);
+  assert.match(sheet.html, /default-src 'none'/u);
+  assert.doesNotMatch(sheet.html, /<(?:script|link|iframe|img|object|embed|form|input|button|textarea|select|base)\b/iu);
+  assert.doesNotMatch(sheet.html, /\s(?:src|srcset|action|on[a-z]+)\s*=/iu);
+});
+
+test('treadle pick sheet refuses liftplan-only, invalid concurrent limits and actions beyond the stated limit', () => {
+  const source = makeWif();
+  for (const maxPressed of [0, 3, 1.5, '2', null]) {
+    assert.throws(() => createTreadlePickSheet(source, {maxTreadles: 4, maxPressed}), /1 或 2 踏/u);
+  }
+  assert.throws(() => createTreadlePickSheet(makeWif({mode: 'liftplan'}), {maxTreadles: 4, maxPressed: 2}), /TIEUP/u);
+  assert.throws(() => createTreadlePickSheet(source, {maxTreadles: 4, maxPressed: 1}), /超过本次声明/u);
+  assert.throws(() => createTreadlePickSheet(source, {maxTreadles: 3, maxPressed: 2}), /超过本次声明/u);
+  assert.throws(() => createTreadlePickSheet(source, {maxTreadles: 4, maxPressed: 2}, 0), /F 必须为 1–64/u);
+});
+
+test('treadle pick sheet treats equivalent shaft sets as equal despite source order', () => {
+  const unordered = liftplan.map(pick => [...pick].reverse());
+  const source = makeWif({mode: 'both', shaftPicks: unordered});
+  const sheet = createTreadlePickSheet(source, {maxTreadles: tieup.length, maxPressed: 2});
+  assert.deepEqual(sheet.picks.map(pick => [...pick].sort((left, right) => left - right)),
+    unordered.map(pick => [...pick].sort((left, right) => left - right)));
 });
 
 test('user-declared reverse shaft order maps digits, marks and threading while original WIF IDs reconstruct every crossing', () => {

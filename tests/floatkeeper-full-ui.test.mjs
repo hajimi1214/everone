@@ -2539,3 +2539,45 @@ test('treadle reduction stays separate from rethreading and exports an unchanged
   assert.equal(ui.get('treadle-reduction-results').hidden, true);
   assert.equal(ui.get('treadle-limit').disabled, false);
 });
+
+test('treadle reduction exports a matching print sheet for the same generated WIF', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Treadle print source', 8);
+  await ui.open('treadle-print.wif', sourceWif);
+  ui.get('treadle-limit').value = '2';
+  ui.get('treadle-press-limit').value = '1';
+  await ui.dispatch('treadle-press-limit', 'change');
+  await ui.click('reduce-treadles');
+  assert.equal(ui.get('download-treadle-sheet').disabled, false);
+  const before = parseWholeWif(sourceWif);
+  const printSheet = await ui.download('download-treadle-sheet');
+  assert.match(printSheet, /踏板系综对照/u);
+  assert.match(printSheet, /同时踩的 WIF 踏板号/u);
+  assert.match(printSheet, /完整原 WIF 穿综/u);
+  assert.equal((printSheet.match(/<tr data-pick=/gu) ?? []).length, before.rows);
+  assert.equal((printSheet.match(/<tr data-end=/gu) ?? []).length, before.columns);
+  assert.equal(ui.get('task-status').textContent.includes('当前稿、工程及撤销历史未改'), true);
+});
+
+test('treadle handoff ZIP binds the configuration WIF and loom-side sheet with file hashes', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Packaged treadle source', 8);
+  await ui.open('treadle-package.wif', sourceWif);
+  ui.get('treadle-limit').value = '2';
+  ui.get('treadle-press-limit').value = '1';
+  await ui.dispatch('treadle-press-limit', 'change');
+  await ui.click('reduce-treadles');
+  const archive = await downloadAfterAsyncAction(ui, 'download-treadle-package', true, false);
+  const bundle = await handoffPackage.readHandoffPackage(archive);
+  const generated = parseWholeWif(bundle.currentWif);
+  const original = parseWholeWif(sourceWif);
+  assert.equal(generated.treadles, 2);
+  assert.deepEqual(generated.cells, original.cells);
+  assert.match(bundle.sheetHtml, /踏板系综对照/u);
+  assert.match(bundle.sheetHtml, /完整原 WIF 穿综/u);
+  assert.equal(bundle.risingShed, original.risingShed);
+  assert.equal(bundle.manifest.shaftOrder, null);
+  assert.equal(bundle.manifest.floatLimit, 3);
+  assert.match(ui.get('task-status').textContent, /SHA-256 清单/u);
+  assert.equal(ui.get('workspace-undo').disabled, true);
+});

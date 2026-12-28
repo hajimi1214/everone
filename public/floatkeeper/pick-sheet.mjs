@@ -278,3 +278,88 @@ export function createPickSheet(source, limit = 3, options = {}) {
   return {html, columns: draft.columns, rows: draft.rows, shafts: draft.shafts, risingShed: draft.risingShed,
     mode: draft.mode, picks, threading, analysis, colors, machineOrder, mappedPicks, mappedThreading};
 }
+
+
+export function createTreadlePickSheet(source, {maxTreadles, maxPressed}, limit = 3) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('踏板配置阅读单的 F 必须为 1–64 的整数。');
+  if (!Number.isSafeInteger(maxTreadles) || maxTreadles < 1 || maxTreadles > 64 || ![1, 2].includes(maxPressed)) {
+    throw new RangeError('踏板阅读单需要明确的 1–64 踏与每梭 1 或 2 踏上限。');
+  }
+  const draft = parseWholeWif(source);
+  if (draft.tieup === null || draft.treadling === null || !['tieup', 'both'].includes(draft.mode)) {
+    throw new TypeError('踏板阅读单需要完整的 TIEUP 与 TREADLING WIF。');
+  }
+  if (draft.treadles < 1 || draft.treadles > maxTreadles || draft.treadling.some(pick => pick.length > maxPressed)) {
+    throw new RangeError('WIF 踏板数或逐梭同时动作数超过本次声明的配置。');
+  }
+  const analysis = scanWholeDraft({columns: draft.columns, rows: draft.rows, cells: draft.cells}, limit, {periodic: false});
+  const sourceColors = readWifColors(source);
+  const action = draft.risingShed ? '抬起' : '沉下';
+  const sheets = [];
+  const commonHeader = (heading, first = false) => '<header><p class="eyebrow">补纬 / FLOATKEEPER · 踏板配置阅读单</p>'
+    + '<' + (first ? 'h1' : 'h2') + '>' + heading + '</' + (first ? 'h1' : 'h2') + '>'
+    + '<p class="facts">' + draft.columns + ' 经 × ' + draft.rows + ' 梭 · ' + draft.shafts + ' 综 · '
+    + draft.treadles + ' 踏 · ' + (draft.risingShed ? '升综：抬起' : '沉综：沉下') + '表中受动综片</p>'
+    + '<p class="analysis">逐梭动作来自当前导出 WIF；' + draft.treadles + ' 个系综合并得出原受动综片集合。</p></header>';
+  const footer = () => '<footer>独立静态 HTML · WIF 原综号保持不变 · 纸面记号不保存。打印前请核对同次导出的 WIF。</footer>';
+  sheets.push('<section class="sheet" data-kind="tieup"><header><p class="eyebrow">SAME THREADING / NEW TIE-UP</p>'
+    + '<h1>踏板系综对照</h1><p class="facts">' + draft.treadles + ' 个 WIF 踏板 · 用户声明可用上限 '
+    + maxTreadles + ' · 每梭最多同时踩 ' + maxPressed + ' 踏</p>'
+    + '<div class="instructions"><p><strong>踏板号按 WIF 的 1-based 编号。</strong>每个系综列出该踏板动作会令哪些原编号综片受动。</p>'
+    + '<p>对同一梭同时踩下的多只踏板，将其系综受动综片取并集；本表保留此 WIF 的升综／沉综方向。'
+    + '同时踩两踏是配置假设，不证明实体踏板可同时压下、踏法舒适或织机兼容；请先在目标软件与织机旁核对。</p>'
+    + '<p>WIF 穿综和交点没有改写。此单不识别踏板物理位置，也不告诉织者侧脚序、联动机构或织造安全性。</p></div></header>'
+    + '<table class="tieup"><caption>完整踏板系综 · WIF 原编号</caption><colgroup><col class="number-column"><col><col class="grid-column"></colgroup>'
+    + '<thead><tr><th scope="col">踏板号</th><th scope="col">同时受动综片（原编号）</th>'
+    + (draft.shafts <= 16 ? '<th scope="col">' + action + '记号 ' + shaftGrid(draft.shafts) + '</th>' : '')
+    + '</tr></thead><tbody>' + draft.tieup.map((pick, index) => {
+      const displayed = pick.join(', ') || '<span class="empty">空系综</span>';
+      return '<tr data-treadle="' + (index + 1) + '" data-shafts="' + pick.join(',') + '"><th scope="row">'
+        + (index + 1) + '</th><td class="numbers">' + displayed + '</td>'
+        + (draft.shafts <= 16 ? '<td>' + shaftGrid(draft.shafts, new Set(pick)) + '</td>' : '') + '</tr>';
+    }).join('') + '</tbody></table>' + footer() + '</section>');
+  for (let start = 0; start < draft.rows; start += picksPerSheet) {
+    const end = Math.min(start + picksPerSheet, draft.rows);
+    const rows = draft.treadling.slice(start, end).map((pedals, offset) => {
+      const pickIndex = start + offset;
+      const liftSet = draft.effectiveLiftplan[pickIndex];
+      return '<tr data-pick="' + (pickIndex + 1) + '" data-treadles="' + pedals.join(',')
+        + '" data-shafts="' + liftSet.join(',') + '"><th scope="row">' + (pickIndex + 1)
+        + '</th><td class="numbers">' + (pedals.length ? pedals.join(' + ') : '<span class="empty">不踩</span>')
+        + '</td><td class="numbers">' + (liftSet.length ? liftSet.join(', ') : '<span class="empty">无受动综片</span>')
+        + '</td>' + colorCell(sourceColors.weft[pickIndex]) + '<td class="paper-mark"></td></tr>';
+    }).join('');
+    sheets.push('<section class="sheet" data-kind="picks" data-from="' + (start + 1) + '" data-to="' + end + '">'
+      + commonHeader('逐梭踏板 · 第 ' + (start + 1) + '–' + end + ' 梭', true)
+      + '<p class="facts">非周期 F=' + analysis.limit + ' · 超长段 ' + analysis.violationCount
+      + ' · 经向 max ' + analysis.longestWarp + ' · 纬向 max ' + analysis.longestWeft + '</p>'
+      + '<p class="instructions">踏板列的 “+” 表示同一梭同时选择这些踏板；旁列是由完整 WIF 重建的实际受动综片。'
+      + (draft.risingShed ? '这些综片抬起。' : '这些综片沉下，不是抬起列表。')
+      + ' 这份对照不证明硬件能执行；序号按文件行序从 1 开始。</p>'
+      + '<table class="picks"><caption>完整逐梭配置 · 数字不中途简写</caption><colgroup><col class="number-column"><col><col>'
+      + '<col class="color-column"><col class="mark-column"></colgroup><thead><tr><th scope="col">原梭号</th>'
+      + '<th scope="col">同时踩的 WIF 踏板号</th><th scope="col">重建的受动综片号</th><th scope="col">原纬线色 · RGB</th>'
+      + '<th scope="col">纸面记号</th></tr></thead><tbody>' + rows + '</tbody></table>' + footer() + '</section>');
+  }
+  for (let start = 0; start < draft.columns; start += endsPerSheet) {
+    const end = Math.min(start + endsPerSheet, draft.columns);
+    const body = draft.threading.slice(start, end).map((entry, offset) =>
+      renderEnd(entry, start + offset, sourceColors.warp[start + offset])).join('');
+    sheets.push('<section class="sheet" data-kind="threading" data-from="' + (start + 1) + '" data-to="' + end + '">'
+      + commonHeader('完整穿综 · 第 ' + (start + 1) + '–' + end + ' 经')
+      + '<table class="threading"><caption>与上方踏板表配套的完整原 WIF 穿综</caption><colgroup><col class="number-column"><col>'
+      + '<col class="color-column"><col class="mark-column"></colgroup><thead><tr><th scope="col">原经号</th>'
+      + '<th scope="col">穿入综片（原编号）</th><th scope="col">原经线色 · RGB</th><th scope="col">纸面记号</th>'
+      + '</tr></thead><tbody>' + body + '</tbody></table>' + footer() + '</section>');
+  }
+  const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'>'
+    + '<title>补纬 · 踏板配置阅读单</title><style>' + styles() + '</style></head>'
+    + '<body style="--shaft-count:' + draft.shafts + '"><main>' + sheets.join('') + '</main></body></html>';
+  return {html, columns: draft.columns, rows: draft.rows, shafts: draft.shafts, treadles: draft.treadles,
+    maxTreadles, maxPressed, risingShed: draft.risingShed, mode: draft.mode,
+    tieup: draft.tieup.map(pick => [...pick]), treadling: draft.treadling.map(pick => [...pick]),
+    picks: draft.effectiveLiftplan.map(pick => [...pick]), threading: draft.threading.map(entry => Array.isArray(entry) ? [...entry] : entry),
+    analysis, colors: {warp: sourceColors.warp, weft: sourceColors.weft}};
+}

@@ -11,7 +11,7 @@ import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
 import {solveLiftplanSequence} from './liftplan-sequence.mjs';
-import {createPickSheet} from './pick-sheet.mjs';
+import {createPickSheet, createTreadlePickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
 import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
@@ -58,7 +58,7 @@ self.addEventListener('message', ({data}) => {
       if (checked.columns !== model.columns || checked.rows !== model.rows || checked.shafts !== model.shafts
         || checked.risingShed !== model.risingShed || checked.cells.some((value, index) => value !== model.cells[index])
         || checked.effectiveLiftplan.some((pick, row) => pick.length !== model.effectiveLiftplan[row].length
-          || pick.some((shaft, index) => shaft !== model.effectiveLiftplan[row][index]))) {
+          || pick.some(shaft => !model.effectiveLiftplan[row].includes(shaft)))) {
         throw new Error('新系综和踏序未能逐格重建完整原稿；当前稿不变。');
       }
       self.postMessage({id: data.id, treadleReduction: {...plan, source: converted.source,
@@ -121,6 +121,10 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'pick-sheet') {
       self.postMessage({id: data.id, sheet: createPickSheet(data.source, data.limit ?? 3,
         data.shaftOrder === undefined ? {} : {shaftOrder: data.shaftOrder})});
+      return;
+    }
+    if (data.type === 'treadle-sheet') {
+      self.postMessage({id: data.id, sheet: createTreadlePickSheet(data.source, data.configuration, data.limit ?? 3)});
       return;
     }
     if (data.type === 'review') {

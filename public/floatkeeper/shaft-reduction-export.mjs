@@ -344,7 +344,7 @@ function appendTreadleNote(source, sections, maxTreadles, maxPressed, edits, app
 function samePicks(left, right) {
   return Array.isArray(left) && Array.isArray(right) && left.length === right.length
     && left.every((pick, index) => pick.length === right[index].length
-      && pick.every((value, item) => value === right[index][item]));
+      && pick.every(value => right[index].includes(value)));
 }
 
 function sameValues(left, right) {

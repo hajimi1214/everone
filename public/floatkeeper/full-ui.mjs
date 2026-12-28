@@ -1753,6 +1753,8 @@ function renderTreadleReduction() {
   byId('treadle-press-limit').disabled = !idle;
   byId('reduce-treadles').disabled = !idle;
   byId('download-treadle-wif').disabled = !idle || result?.status !== 'feasible';
+  byId('download-treadle-sheet').disabled = !idle || result?.status !== 'feasible';
+  byId('download-treadle-package').disabled = !idle || result?.status !== 'feasible';
   byId('treadle-reduction-results').hidden = !result;
   if (!result) return;
   if (result.status !== 'feasible') {
@@ -1835,6 +1837,37 @@ function downloadTreadleReduction() {
   if (!result || result.status !== 'feasible' || state.busy || state.pending) return;
   download(result.source, 'text/plain;charset=utf-8', '-treadle-reduced.wif');
   say('已下载独立踏板配置 WIF；当前稿与工程未替换。请在目标软件核对踏板编号、同时踩踏动作与实际设备后再决定使用。');
+}
+
+async function downloadTreadlePickSheet(packaged = false) {
+  const result = state.treadleReduction;
+  if (!result || result.status !== 'feasible' || state.busy || state.pending) return;
+  const operation = begin('正在生成与这份踏板 WIF 配套的织机旁打印单；当前稿不变…');
+  try {
+    const {sheet} = await request({type: 'treadle-sheet', source: result.source,
+      configuration: {maxTreadles: result.maxTreadles, maxPressed: result.maxPressed}, limit: state.limit}, operation);
+    if (operation !== state.operation) return;
+    if (state.treadleReduction !== result || typeof sheet?.html !== 'string'
+      || sheet.columns !== result.columns || sheet.rows !== result.rows || sheet.shafts !== result.shaftCount
+      || sheet.treadles !== result.actualTreadles || sheet.maxTreadles !== result.maxTreadles
+      || sheet.maxPressed !== result.maxPressed || sheet.risingShed !== result.risingShed
+      || sheet.tieup.length !== result.tieup.length || sheet.treadling.length !== result.treadling.length
+      || sheet.picks.some((pick, row) => pick.length !== state.model.effectiveLiftplan[row].length
+        || pick.some(shaft => !state.model.effectiveLiftplan[row].includes(shaft)))) {
+      throw new Error('打印阅读单与踏板方案未能逐项对齐；未下载。');
+    }
+    if (packaged) {
+      const archive = await createHandoffPackage({currentWif: result.source, sheetHtml: sheet.html,
+        shaftOrder: null, risingShed: sheet.risingShed, floatLimit: state.limit});
+      if (operation !== state.operation) return;
+      download(archive, 'application/zip', '-treadle-handoff.zip');
+    } else {
+      download(sheet.html, 'text/html;charset=utf-8', '-treadle-pick-sheet.html');
+    }
+    say(packaged ? '已打包同一份踏板 WIF、织机旁阅读单与 SHA-256 清单；当前稿、工程及撤销历史未改。校验只核对文件字节，不验证硬件。'
+      : '已下载与当前踏板配置同稿的逐梭阅读单；当前稿、工程及撤销历史未改。单页说明不验证实际踏板硬件。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
 }
 
 function renderSequenceBudget() {
@@ -2699,6 +2732,8 @@ byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
 byId('reduce-shafts-float').addEventListener('click', () => { void reduceShaftsFloat(); });
 byId('reduce-treadles').addEventListener('click', () => { void reduceTreadles(); });
 byId('download-treadle-wif').addEventListener('click', downloadTreadleReduction);
+byId('download-treadle-sheet').addEventListener('click', () => { void downloadTreadlePickSheet(); });
+byId('download-treadle-package').addEventListener('click', () => { void downloadTreadlePickSheet(true); });
 for (const id of ['treadle-limit', 'treadle-press-limit']) byId(id).addEventListener('change', () => {
   if (state.busy || state.pending) return;
   state.treadleReduction = null;
