@@ -3,6 +3,7 @@ import { renderPatternSvg } from './export.mjs';
 import { deriveShaftPlan, deriveTreadleChoices, renderWeavingWif } from './loom.mjs';
 import { parseWeavingWif } from './wif.mjs';
 import { validateWeavingProject } from './project.mjs';
+import {knownDraftAttribution} from './sample-attribution.mjs';
 
 const grid = document.querySelector('#loom');
 const widthInput = document.querySelector('#columns');
@@ -581,7 +582,8 @@ document.querySelector('#export-wif').addEventListener('click', () => {
   try {
     const threading = activeThreading();
     const fixedTieup = activeFixedTieup();
-    const wif = renderWeavingWif(draft, { threading, fixedTieup, maxPresses: Number(maxPressesInput.value) });
+    const wif = renderWeavingWif(draft, {threading, fixedTieup, maxPresses: Number(maxPressesInput.value),
+      attribution: draft.sourceAttribution});
     const url = URL.createObjectURL(new Blob([wif], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;
@@ -620,11 +622,12 @@ function installProject(candidate) {
   untouchedDraft = clean.originalDraft;
   exportOriginalButton.hidden = untouchedDraft === null;
   searchMetrics.replaceChildren();
-  searchStatus.textContent = `修补工程已打开：图样、锁格和编辑条件已恢复${untouchedDraft === null ? '' : '，未修改原稿副本也已恢复'}；未恢复候选或最优性证书，须重新搜索才能给出证明。${importedRepeat === null ? '' : '仅恢复周期单元及来源尺寸记录，未附完整原图。'}`;
+  searchStatus.textContent = `修补工程已打开：图样、锁格和编辑条件已恢复${untouchedDraft === null ? '' : '，未修改原稿副本也已恢复'}；未恢复候选或最优性证书，须重新搜索才能给出证明。${importedRepeat === null ? '' : '仅恢复周期单元及来源尺寸记录，未附完整原图。'}${draft.sourceAttribution ? ' 已恢复公开样稿署名，后续图样与衍生导出仍保留来源及许可。' : ''}`;
 }
 
-function installImport(candidate, wifImport) {
-  const clean = validateDraft(candidate);
+function installImport(candidate, wifImport, sourceAttribution = null) {
+  const clean = validateDraft(sourceAttribution && !candidate.sourceAttribution
+    ? {...candidate, sourceAttribution} : candidate);
   const analysis = analyzeDraft(clean);
   const candidateWeaving = wifImport === null ? null : {
     columns: clean.columns, rows: clean.rows, threading: [...wifImport.threading],
@@ -645,9 +648,10 @@ function installImport(candidate, wifImport) {
   const importedMessage = wifImport !== null
     ? `${importedRepeat === null ? 'WIF' : `原 ${importedRepeat.sourceColumns} 经 × ${importedRepeat.sourceRows} 梭 WIF 已全量核对；当前周期单元`} ${clean.columns} 经 × ${clean.rows} 梭已导入，默认保留同综关系；原系综须另外勾选。颜色与材料不属于当前模型。${wifImport.warnings.length ? ` ${wifImport.warnings.length} 项说明见下方。` : ''}`
     : 'JSON 图样完整导入；源文件未更改。';
-  searchStatus.textContent = analysis.violationCount
+  const attributionMessage = clean.sourceAttribution ? ' 来源署名会随图样 JSON、工程、SVG 和重新导出的 WIF 一同保存。' : '';
+  searchStatus.textContent = (analysis.violationCount
     ? `${importedMessage} 发现 ${analysis.violationCount} 个浮长窗口违例。`
-    : `${importedMessage} 织纹已满足当前浮长目标。`;
+    : `${importedMessage} 织纹已满足当前浮长目标。`) + attributionMessage;
   searchMetrics.replaceChildren();
   if (wifImport?.warnings.length) {
     const warning = document.createElement('span');
@@ -708,7 +712,7 @@ fileInput.addEventListener('change', async () => {
       ? parseWeavingWif(sourceText, { maxFloat: draft.maxFloat, reduceRepeats: selectedRepeatMode }) : null;
     const candidate = wifImport?.draft ?? JSON.parse(sourceText);
     if (candidate?.format === 'everone-floatkeeper-project') installProject(candidate);
-    else installImport(candidate, wifImport);
+    else installImport(candidate, wifImport, wifImport === null ? null : knownDraftAttribution(sourceText));
   } catch (error) {
     if (generation !== importGeneration) return;
     searchStatus.textContent = `导入失败，原图完整保留：${error.message}`;

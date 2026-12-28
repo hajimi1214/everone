@@ -1,9 +1,12 @@
+import {validateKnownDraftAttribution} from './sample-attribution.mjs';
+
 const schemaVersion = 1;
 const minimumDimension = 4;
 const maximumDimension = 16;
 const defaultNodeLimit = 30000;
 const maximumNodeLimit = 1000000;
 const requiredDraftKeys = ['schemaVersion', 'columns', 'rows', 'maxFloat', 'cells', 'locked'];
+const draftAttributionKey = 'sourceAttribution';
 
 export const MODEL = Object.freeze({ schemaVersion: 1, defaultColumns: 8, defaultRows: 8, defaultMaxFloat: 2 });
 export const LIMITS = Object.freeze({ minimumDimension, maximumDimension, maximumCells: maximumDimension ** 2,
@@ -55,7 +58,9 @@ export function createScene() {
 }
 
 export function validateDraft(input) {
-  requirePlainRecord(input, '草稿', requiredDraftKeys);
+  const keys = input && typeof input === 'object' && !Array.isArray(input) && Object.hasOwn(input, draftAttributionKey)
+    ? [...requiredDraftKeys, draftAttributionKey] : requiredDraftKeys;
+  requirePlainRecord(input, '草稿', keys);
   if (input.schemaVersion !== schemaVersion) {
     throw new RangeError('草稿 schemaVersion 必须为 ' + schemaVersion + '。');
   }
@@ -80,7 +85,13 @@ export function validateDraft(input) {
     if (typeof value !== 'boolean') throw new TypeError('locked 第 ' + index + ' 项必须为布尔值。');
     return value;
   });
-  return { schemaVersion, columns: input.columns, rows: input.rows, maxFloat: input.maxFloat, cells, locked };
+  const result = { schemaVersion, columns: input.columns, rows: input.rows, maxFloat: input.maxFloat, cells, locked };
+  if (keys.length > requiredDraftKeys.length) {
+    const sourceAttribution = validateKnownDraftAttribution(input[draftAttributionKey]);
+    if (!sourceAttribution) throw new TypeError('sourceAttribution 必须与受支持的公开织稿署名记录完全匹配。');
+    result.sourceAttribution = sourceAttribution;
+  }
+  return result;
 }
 
 export const validateScene = validateDraft;

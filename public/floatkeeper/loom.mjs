@@ -1,4 +1,5 @@
 import { validateDraft, validateThreading } from './engine.mjs';
+import {createAttributionNotes, validateKnownDraftAttribution} from './sample-attribution.mjs';
 
 function readTieupArray(input, minimum, maximum, label, accept) {
   if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype
@@ -166,6 +167,8 @@ export function renderWeavingWif(input, options = {}) {
     ['TIEUP', ties.map((shafts, index) => `${index + 1}=${shafts.length ? shafts.join(',') : 0}`)],
     ['TREADLING', treadling.map((treadles, index) => `${index + 1}=${treadles.join(',')}`)]
   ];
+  const sourceAttribution = validateKnownDraftAttribution(options.attribution ?? draft.sourceAttribution);
+  if (sourceAttribution) sections.push(['NOTES', createAttributionNotes(sourceAttribution)]);
   return [
     '[WIF]',
     'Version=1.1',
