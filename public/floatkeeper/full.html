@@ -232,9 +232,11 @@
       <section id="weavepoint-handoff" class="handoff-panel" aria-labelledby="weavepoint-handoff-title" hidden>
         <div><p class="eyebrow">EXTERNAL HANDOFF / MANUAL-BOUND PREFLIGHT</p><h3 id="weavepoint-handoff-title">给 WeavePoint 9 的双表示预检</h3></div>
         <p id="weavepoint-handoff-summary" role="status"></p>
-        <label id="weavepoint-mode-label" for="weavepoint-mode">目标软件当前模式 <select id="weavepoint-mode"><option value="tieup">Tie-up / Treadling</option><option value="liftplan">Liftplan</option></select></label>
+        <label id="weavepoint-mode-label" for="weavepoint-mode">目标软件当前模式 <select id="weavepoint-mode"><option value="">先选择目标软件当前模式</option><option value="tieup">Tie-up / Treadling</option><option value="liftplan">Liftplan</option></select></label>
+        <label id="weavepoint-preservation-label" for="weavepoint-preservation">本次要保存的表示 <select id="weavepoint-preservation"><option value="">先声明保存方式</option><option value="current">只保留所选当前模式</option><option value="both">同时保留两种表示</option></select></label>
         <p id="weavepoint-mode-readout" class="muted" role="status"></p>
         <p id="weavepoint-handoff-save" class="reader-warning"></p>
+        <p class="muted">回导后只核对返回 WIF 实际包含的表示；这不能证明 WeavePoint 实际载入了哪种模式。</p>
         <ul id="weavepoint-handoff-claims"></ul>
         <p class="muted">依据 <a id="weavepoint-manual" target="_blank" rel="noopener noreferrer">WeavePoint 9 手册第 30 页 ↗</a>；这里只提示表示选择与保存选项，不访问目标软件。</p>
       </section>

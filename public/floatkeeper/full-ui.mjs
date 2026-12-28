@@ -738,9 +738,16 @@ function renderWeavePointMode() {
     readout.textContent = '';
     return;
   }
-  const mode = weavePointResult.modes.find(item => item.id === select.value) ?? weavePointResult.modes[0];
-  if (select.value !== mode.id) select.value = mode.id;
-  readout.textContent = mode.text;
+  const declaredMode = select.value || null;
+  const preservation = byId('weavepoint-preservation').value || null;
+  const returnedMode = state.handoff?.source === state.source ? state.handoff.review.after.mode : null;
+  const result = inspectWeavePointHandoff(state.model, {declaredMode, preservation, returnedMode});
+  byId('weavepoint-handoff-save').textContent = result.saveInstruction
+    + (result.returnCheck ? ' ' + result.returnCheck.text : '');
+  readout.textContent = !declaredMode ? '先查看 WeavePoint 9 当前工作模式，再选择；这里没有默认推断。'
+    : !preservation ? '已声明当前模式为 ' + result.modes.find(item => item.id === declaredMode).label
+      + '；请选择要保存当前模式还是两种表示。'
+      : result.modes.find(item => item.id === declaredMode).text;
 }
 
 function renderWeavePointHandoff() {
@@ -759,11 +766,18 @@ function renderWeavePointHandoff() {
       ...weavePointResult.claims.map(text => { const item = document.createElement('li'); item.textContent = text; return item; })
     );
     const select = byId('weavepoint-mode');
-    select.replaceChildren(...weavePointResult.modes.map(mode => {
+    select.replaceChildren(...[{id: '', label: '先选择目标软件当前模式'}, ...weavePointResult.modes].map(mode => {
       const option = document.createElement('option'); option.value = mode.id; option.textContent = mode.label; return option;
     }));
+    byId('weavepoint-preservation').replaceChildren(...[
+      {id: '', label: '先声明保存方式'},
+      {id: 'current', label: '只保留所选当前模式'},
+      {id: 'both', label: '同时保留两种表示'}
+    ].map(item => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.label; return option; }));
     select.hidden = weavePointResult.status !== 'dual';
     byId('weavepoint-mode-label').hidden = weavePointResult.status !== 'dual';
+    byId('weavepoint-preservation').hidden = weavePointResult.status !== 'dual';
+    byId('weavepoint-preservation-label').hidden = weavePointResult.status !== 'dual';
     byId('weavepoint-manual').href = weavePointResult.profile.manual;
   }
   renderWeavePointMode();
@@ -2857,6 +2871,7 @@ function renderSheetOrder() {
 
 byId('sheet-shaft-order').addEventListener('input', renderSheetOrder);
 byId('weavepoint-mode').addEventListener('change', renderWeavePointMode);
+byId('weavepoint-preservation').addEventListener('change', renderWeavePointMode);
 for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reverse', true]]) {
   byId(id).addEventListener('click', () => {
     if (!state.model || state.busy || state.pending) return;
