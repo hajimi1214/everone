@@ -1583,7 +1583,7 @@ async function acceptCandidate() {
     state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
-    invalidateRaster(); render();
+    invalidateRaster(); render(); workspace.show('deliver', {focus: true});
     say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);

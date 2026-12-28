@@ -879,6 +879,8 @@ test('multi-shaft source context survives manual adoption, protection and projec
   await ui.click('preview-pick');
   assert.match(ui.get('detail-readout').textContent, /当前经上.*候选经上/u);
   await ui.click('accept-candidate');
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  await ui.click('workspace-inspect');
   await ui.click('lock-pick');
   const saved = await ui.download('download-project');
   const reopened = createUI();
