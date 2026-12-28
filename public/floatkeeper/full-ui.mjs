@@ -1095,6 +1095,43 @@ function regionKey(region) {
   return [region.startRow, region.endRow, region.startColumn, region.endColumn].join(':');
 }
 
+function renderMotifPreview(region, index) {
+  const columns = region.endColumn - region.startColumn + 1;
+  const rows = region.endRow - region.startRow + 1;
+  const source = raster(state.model, state.analysis).image;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'motif-preview'; canvas.width = columns; canvas.height = rows;
+  canvas.style.width = columns * 5 + 'px'; canvas.style.height = rows * 5 + 'px';
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(columns, rows);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const sourcePixel = ((region.startRow + row) * state.model.columns + region.startColumn + column) * 4;
+      const targetPixel = (row * columns + column) * 4;
+      image.data.set(source.data.subarray(sourcePixel, sourcePixel + 4), targetPixel);
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const frame = document.createElement('div');
+  frame.className = 'motif-preview-frame'; frame.tabIndex = 0;
+  frame.setAttribute('role', 'img');
+  frame.setAttribute('aria-label', '匹配 ' + (index + 1) + ' 的当前组织预览：' + regionLabel(region)
+    + '，' + rows + ' 梭 × ' + columns + ' 根经线；行从上向下为梭，列从左向右为经线；颜色与主画布当前'
+    + (state.face ? '背面' : '正面') + '一致。方向键逐格滚动，Shift 加方向键每次滚动 8 格。');
+  frame.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');
+  canvas.setAttribute('aria-hidden', 'true');
+  frame.addEventListener('keydown', event => {
+    const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const step = 5 * (event.shiftKey ? 8 : 1);
+    frame.scrollLeft = Math.max(0, (frame.scrollLeft || 0) + direction[0] * step);
+    frame.scrollTop = Math.max(0, (frame.scrollTop || 0) + direction[1] * step);
+  });
+  frame.append(canvas);
+  return frame;
+}
+
 function setRegionDragMode(enabled, announce = true) {
   state.regionDragMode = Boolean(enabled && state.model && !state.busy && !state.pending && !state.preview);
   if (!state.regionDragMode && state.regionDrag) state.regionSelection = state.regionDrag.previousSelection;
@@ -1215,7 +1252,7 @@ function renderMotifMatches() {
       state.detailWindow = null; state.selectedViolation = -1; state.traceTarget = null; render();
       byId('detail-current').focus();
     });
-    item.append(label, locate); return item;
+    item.append(label, locate, renderMotifPreview(region, index)); return item;
   }));
   const additions = visible.filter((region, offset) => !keys.has(regionKey(region)) && !preview.selected.has(start + offset)).length;
   byId('motif-select-page').textContent = '勾选本页（新增 ' + additions + ' 块）';

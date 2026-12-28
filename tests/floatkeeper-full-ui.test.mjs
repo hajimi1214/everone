@@ -99,7 +99,10 @@ class Element {
       'fillText', 'setLineDash', 'strokeRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke']
       .map(name => [name, () => {}]));
     this.context.createImageData = (width, height) => ({data: new Uint8ClampedArray(width * height * 4)});
-    this.context.putImageData = image => { this.ownerDocument.rasters.push(new Uint8ClampedArray(image.data)); };
+    this.context.putImageData = image => {
+      this.context.lastImage = new Uint8ClampedArray(image.data);
+      this.ownerDocument.rasters.push(new Uint8ClampedArray(image.data));
+    };
     return this.context;
   }
 }
@@ -1104,6 +1107,44 @@ test('repeated motif preview is opt-in, batch protection survives projects and d
   reopened.get('pick-treadles').value = '2'; await reopened.click('preview-pick');
   assert.match(reopened.get('task-status').textContent, /保护/u);
   assert.equal(await reopened.download('download-current'), sourceWif);
+});
+
+test('visible motif matches crop exact main-canvas cells into proportional keyboard-readable previews', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Motif cell preview', 6);
+  await ui.open('motif-preview.wif', sourceWif);
+  const fullRaster = ui.rasters.find(image => image.length === 6 * 6 * 4);
+  assert.ok(fullRaster);
+  ui.get('region-end-row').value = '2'; ui.get('region-end-column').value = '3';
+  await ui.click('find-motifs');
+  assert.ok(ui.get('motif-matches').children.length > 0 && ui.get('motif-matches').children.length <= 24);
+  const item = ui.get('motif-matches').children[0];
+  const frame = item.children[2];
+  const canvas = frame.children[0];
+  assert.equal(frame.getAttribute('role'), 'img');
+  assert.equal(frame.tabIndex, 0);
+  assert.equal(frame.getAttribute('aria-keyshortcuts').includes('ArrowRight'), true);
+  assert.match(frame.getAttribute('aria-label'), /第 1–2 梭 × 第 1–3 根经线/u);
+  assert.match(frame.getAttribute('aria-label'), /行从上向下为梭，列从左向右为经线/u);
+  assert.equal(canvas.width, 3); assert.equal(canvas.height, 2);
+  assert.equal(canvas.style.width, '15px'); assert.equal(canvas.style.height, '10px');
+  assert.equal(canvas.getAttribute('aria-hidden'), 'true');
+  const expected = [];
+  for (let row = 0; row < 2; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      const pixel = (row * 6 + column) * 4;
+      expected.push(...fullRaster.slice(pixel, pixel + 4));
+    }
+  }
+  assert.deepEqual([...canvas.context.lastImage], expected);
+  const right = frame.dispatch('keydown', {key: 'ArrowRight'});
+  const down = frame.dispatch('keydown', {key: 'ArrowDown', shiftKey: true});
+  assert.equal(right.defaultPrevented, true); assert.equal(frame.scrollLeft, 5);
+  assert.equal(down.defaultPrevented, true); assert.equal(frame.scrollTop, 40);
+  assert.equal(item.children[0].children[0].checked, false);
+  assert.equal(ui.get('protected-regions').children.length, 0);
+  assert.equal(ui.beforeUnload().defaultPrevented, false);
+  assert.equal(await ui.download('download-current'), sourceWif);
 });
 
 test('color-aware motif choices are explicit, stale on mode changes and unavailable for incomplete WIF colors', async () => {
