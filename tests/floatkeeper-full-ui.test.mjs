@@ -1543,6 +1543,35 @@ test('multi-round repair previews a full candidate, then saves, reopens and undo
   assert.equal(await ui.download('download-current'), source);
 });
 
+test('a completed repair checkpoint can be compared without adopting, then a chosen round can be adopted', async () => {
+  const ui = createUI();
+  const source = makeWif('Checkpoint choice', 64).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,
+    (_match, header, _actions, next) => header + Array.from({length: 64}, (_unused, row) => (row + 1) + '=1').join('\n') + '\n' + next);
+  await ui.open('checkpoint-choice.wif', source);
+  ui.get('float-limit').value = '1'; await ui.dispatch('float-limit', 'input');
+  ui.get('max-changes').value = '0'; await ui.dispatch('max-changes', 'input');
+  ui.get('allow-plain-weave').checked = true; await ui.dispatch('allow-plain-weave', 'change');
+  await ui.click('improve-draft');
+  const select = ui.get('repair-round-choice');
+  assert.ok(select.options.length > 3);
+  select.value = '1'; await ui.dispatch('repair-round-choice', 'change');
+  assert.match(ui.get('repair-round-summary').textContent, /尚未预览/u);
+  assert.equal(await ui.download('download-current'), source);
+  await ui.click('preview-repair-round');
+  assert.match(ui.get('repair-round-summary').textContent, /当前预览：第 1 轮/u, ui.get('task-status').textContent);
+  assert.match(ui.get('iterative-stop').textContent, /已回看第 1 轮/u, ui.get('task-status').textContent);
+  assert.equal(await ui.download('download-current'), source);
+  select.value = String(select.options.length - 1); await ui.dispatch('repair-round-choice', 'change');
+  await ui.click('preview-repair-round');
+  assert.ok(ui.get('repair-round-summary').textContent.includes('当前预览：第 '));
+  assert.equal(ui.get('accept-candidate').disabled, false);
+  await ui.click('accept-candidate');
+  const adopted = await ui.download('download-current');
+  assert.notEqual(adopted, source);
+  assert.deepEqual(parseWholeWif(adopted).threading, parseWholeWif(source).threading);
+  assert.deepEqual(parseWholeWif(adopted).tieup, parseWholeWif(source).tieup);
+});
+
 test('multi-round repair guards a deliberate flattening and reruns only after explicit override', async () => {
   const ui = createUI();
   const source = makeWif('Guard patterned picks', 64).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,

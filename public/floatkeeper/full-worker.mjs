@@ -12,7 +12,7 @@ import {validateProtectedRegions, countProtectedChanges} from './protected-regio
 import {solveTreadlingSequence} from './sequence-repair.mjs';
 import {solveLiftplanSequence} from './liftplan-sequence.mjs';
 import {createPickSheet} from './pick-sheet.mjs';
-import {improveWholeDraft} from './iterative-repair.mjs';
+import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
@@ -52,7 +52,7 @@ self.addEventListener('message', ({data}) => {
       self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
       return;
     }
-    if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence', 'improve'].includes(data.type)) throw new RangeError('未知的全稿操作。');
+    if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence', 'improve', 'repair-round'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
@@ -95,7 +95,9 @@ self.addEventListener('message', ({data}) => {
         beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
         changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
           after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
-    } else if (data.type === 'improve') result = improveWholeDraft(data.source, limit, {startPick: data.startPick,
+    } else if (data.type === 'repair-round') result = replayRepairRound(data.source, limit, data.iterative, data.round,
+      {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions});
+    else if (data.type === 'improve') result = improveWholeDraft(data.source, limit, {startPick: data.startPick,
       endPick: data.endPick, lockedPicks, protectedRegions, maxRounds: data.maxRounds ?? 64,
       allowPlainWeave: data.allowPlainWeave ?? false},
     progress => self.postMessage({id: data.id, progress}));

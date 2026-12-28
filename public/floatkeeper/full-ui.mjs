@@ -298,6 +298,7 @@ function controls() {
   byId('improve-draft').disabled = !idle || !repairable();
   byId('allow-plain-weave').disabled = !idle;
   byId('repair-rounds').disabled = !idle;
+  repairRoundChoice();
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
   byId('solve-sequence').disabled = !idle || !repairable();
@@ -1072,11 +1073,54 @@ function renderFloatChanges(prefix, comparison) {
   byId(prefix + '-float-more').hidden = view.visible >= entries.length;
 }
 
+function repairRoundChoice() {
+  const history = state.candidate?.iterative;
+  const choice = byId('repair-round-choice');
+  const checkpoint = history?.checkpoints?.[Number(choice.value)];
+  const enabled = Boolean(checkpoint) && !state.busy && !state.pending;
+  choice.disabled = !enabled;
+  byId('preview-repair-round').disabled = !enabled || checkpoint.round === history.selectedRound;
+  if (!checkpoint) { byId('repair-round-summary').textContent = ''; return; }
+  const selected = checkpoint.round === history.selectedRound;
+  byId('repair-round-summary').textContent = (selected ? '当前预览：' : '尚未预览：')
+    + (checkpoint.round ? '第 ' + checkpoint.round + ' 轮' : '本次输入稿（第 0 轮）')
+    + ' · 净改 ' + checkpoint.changedPicks + ' 梭 / ' + checkpoint.changedCells + ' 格 · 剩余罚分 '
+    + checkpoint.penalty + '。' + (selected ? '当前已采用稿未改变。' : '点击预览后才替换候选；当前候选未改变。');
+}
+
+function renderRepairTradeoff(history) {
+  byId('repair-tradeoff').hidden = !history?.checkpoints?.length;
+  if (!history?.checkpoints?.length) return;
+  const choice = byId('repair-round-choice');
+  const points = byId('tradeoff-points');
+  choice.replaceChildren(); points.replaceChildren();
+  const maxEdits = Math.max(1, ...history.checkpoints.map(checkpoint => checkpoint.changedCells));
+  const maxPenalty = Math.max(1, ...history.trajectory);
+  byId('tradeoff-edits-max').textContent = String(maxEdits);
+  byId('tradeoff-penalty-max').textContent = String(maxPenalty);
+  for (const checkpoint of history.checkpoints) {
+    const option = document.createElement('option');
+    option.value = String(checkpoint.round);
+    option.textContent = (checkpoint.round ? '第 ' + checkpoint.round + ' 轮' : '输入稿')
+      + ' · ' + checkpoint.changedCells + ' 改格 · ' + checkpoint.penalty + ' 罚分';
+    choice.append(option);
+    const point = document.createElement('span');
+    point.style.left = checkpoint.changedCells / maxEdits * 100 + '%';
+    point.style.bottom = checkpoint.penalty / maxPenalty * 100 + '%';
+    point.dataset.selected = String(checkpoint.round === history.selectedRound);
+    points.append(point);
+  }
+  choice.value = String(history.selectedRound);
+  repairRoundChoice();
+}
+
 function candidateUI() {
   const candidate = state.candidate; byId('candidate-panel').hidden = !candidate;
   byId('sequence-evidence').hidden = !candidate?.sequence?.complete;
   byId('iterative-result').hidden = !candidate?.iterative;
-  byId('iterative-guard-warning').hidden = !candidate?.iterative?.plainWeaveGuard;
+  byId('iterative-guard-warning').hidden = !candidate?.iterative?.plainWeaveGuard
+    || candidate.iterative.selectedRound !== candidate.iterative.rounds;
+  renderRepairTradeoff(candidate?.iterative);
   byId('candidate-plain-warning').hidden = true;
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
@@ -1113,7 +1157,9 @@ function candidateUI() {
       'candidate-budget': '已到计算预算，保留已完成轮次的候选',
       'plain-weave-guard': '下一步会让两向最大浮长都降至 1；默认保留本次最后一个非平纹稿',
       'no-editable-picks': '没有未保护的可改梭'};
-    byId('iterative-stop').textContent = '完成 ' + result.rounds + ' 轮 · '
+    byId('iterative-stop').textContent = (result.selectedRound === result.rounds
+      ? '完成 ' + result.rounds + ' 轮 · '
+      : '已回看第 ' + result.selectedRound + ' 轮（总搜索 ' + result.rounds + ' 轮）· ')
       + (reasons[result.stopReason] ?? '本次有界搜索已停止：' + result.stopReason) + '。';
     byId('iterative-penalty').textContent = candidate.beforePenalty + ' → ' + candidate.afterPenalty;
     const chart = byId('iterative-trajectory'); chart.replaceChildren();
@@ -1123,11 +1169,12 @@ function candidateUI() {
       bar.style.height = Math.max(2, penalty / maximum * 100) + '%';
       bar.setAttribute('aria-label', (round ? '第 ' + round + ' 轮' : '输入稿') + '：罚分 ' + penalty);
       bar.title = (round ? '第 ' + round + ' 轮' : '输入稿') + ' · ' + penalty;
+      bar.dataset.selected = String(round === result.selectedRound);
       chart.append(bar);
     });
-    byId('iterative-counts').textContent = '从左到右为输入稿和每个已完成轮次的真实罚分。'
+    byId('iterative-counts').textContent = '从左到右为输入稿和每个已完成轮次的真实罚分，橙色为当前预览轮次。'
       + result.candidateEvaluations.toLocaleString('zh-CN') + ' 次计入预算的候选探查；净改 '
-      + changedRows + ' 梭、' + changedCells + ' 格。花块外的样式与纱线特性不在优化目标内。';
+      + changedRows + ' 梭、' + changedCells + ' 格（相对本次输入）。花块外的样式与纱线特性不在优化目标内。';
   }
   if (candidate.sequence) {
     const result = candidate.sequence;
@@ -1560,6 +1607,7 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     if (sequence && (!candidate.sequence?.complete || candidate.sequence.minimumPenalty !== candidate.afterPenalty
       || candidate.sequence.minimumChangedCells !== candidate.comparison?.changedCellCount)) throw new Error('整段求解证据不完整，不采用候选。');
     if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '这份候选'); }
+    if (candidate.iterative) renderRepairTradeoff(candidate.iterative);
     if (targeted) {
       const {search, option} = targeted; const span = search.target;
       if (candidate.beforePenalty !== search.beforePenalty || candidate.afterPenalty !== option.afterPenalty
@@ -1586,6 +1634,33 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   } catch (error) { finish(operation, error); return; }
   finish(operation);
   if (targeted) byId('detail-current').focus();
+}
+
+async function previewRepairRound() {
+  const history = state.candidate?.iterative;
+  const round = Number(byId('repair-round-choice').value);
+  if (state.busy || state.pending || !history?.checkpoints?.[round] || round === history.selectedRound) return;
+  const operation = begin('正在回放第 ' + round + ' 轮并重算完整 WIF；不重新搜索，当前稿不变…');
+  try {
+    const result = validResponse(await request({type: 'repair-round', source: state.source, limit: state.limit,
+      iterative: history, round, startPick: state.start, endPick: state.end,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions}, operation));
+    if (operation !== state.operation) return;
+    const candidate = result.candidate;
+    const checkpoint = history.checkpoints[round];
+    if (!candidate?.model || candidate.iterative?.selectedRound !== round
+      || candidate.afterPenalty !== checkpoint.penalty
+      || candidate.comparison?.changedCellCount !== checkpoint.changedCells
+      || candidate.changes?.length !== checkpoint.changedPicks) {
+      throw new Error('所选轮次未通过完整稿核对，保留原候选。');
+    }
+    sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '所选轮次');
+    state.candidate = candidate; state.preview = true; state.traceTarget = null;
+    state.selectedViolation = -1; invalidateRaster(); render();
+    say('已预览' + (round ? '第 ' + round + ' 轮' : '本次未修改输入稿') + '：净改 '
+      + checkpoint.changedCells + ' 格，罚分 ' + checkpoint.penalty + '。尚未采用。' + assessment(candidate.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
 }
 
 async function acceptCandidate() {
@@ -1676,6 +1751,8 @@ byId('cancel-task').addEventListener('click', () => {
 byId('analyze').addEventListener('click', analyze);
 byId('repair').addEventListener('click', () => { void repair(); });
 byId('improve-draft').addEventListener('click', () => { void repair(null, null, false, true); });
+byId('repair-round-choice').addEventListener('change', repairRoundChoice);
+byId('preview-repair-round').addEventListener('click', () => { void previewRepairRound(); });
 byId('allow-plain-weave').addEventListener('change', () => {
   state.candidate = null; state.preview = false; invalidateRaster(); render();
   say(byId('allow-plain-weave').checked

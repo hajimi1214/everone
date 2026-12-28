@@ -63,6 +63,14 @@ function checkResult(source, result, limit) {
   assert.equal(result.iterative.trajectory.length, result.iterative.rounds + 1);
   assert.equal(result.iterative.trajectory[0], result.beforePenalty);
   assert.equal(result.iterative.trajectory.at(-1), result.afterPenalty);
+  assert.equal(result.iterative.selectedRound, result.iterative.rounds);
+  assert.equal(result.iterative.checkpoints.length, result.iterative.rounds + 1);
+  assert.deepEqual(result.iterative.checkpoints[0],
+    {round: 0, penalty: result.beforePenalty, changedCells: 0, changedPicks: 0, actions: []});
+  const checkpoint = result.iterative.checkpoints.at(-1);
+  assert.equal(checkpoint.changedCells, result.changes.reduce((sum, change) => sum + change.changedCells, 0));
+  assert.equal(checkpoint.changedPicks, result.changes.length);
+  for (const completed of result.iterative.checkpoints) assert.ok(completed.actions.length <= 8);
   for (let index = 1; index < result.iterative.trajectory.length; index += 1) {
     assert.ok(result.iterative.trajectory[index] < result.iterative.trajectory[index - 1]);
   }
