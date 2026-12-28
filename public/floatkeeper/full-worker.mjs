@@ -16,6 +16,7 @@ import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
 import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
 import {exportReducedShaftWif} from './shaft-reduction-export.mjs';
+import {optimizeReducedShaftFloats} from './shaft-reduction-float.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -45,6 +46,25 @@ self.addEventListener('message', ({data}) => {
         throw new Error('重新穿综的逐格复算与最少改格数不一致，当前稿不变。');
       }
       self.postMessage({id: data.id, reduction: {...reduction, source: converted.source, model: reducedModel,
+        analysis: comparison.after, comparison, colors: readWifColors(converted.source)}});
+      return;
+    }
+    if (data.type === 'reduce-shafts-float') {
+      const model = parseWholeWif(data.source); const limit = data.limit ?? 3;
+      const protectedRegions = validateProtectedRegions(data.protectedRegions ?? [], model.columns, model.rows);
+      const optimized = optimizeReducedShaftFloats(data.source, data.reduction, limit,
+        {lockedPicks: data.lockedPicks ?? [], protectedRegions});
+      if (optimized.status !== 'optimal') {
+        self.postMessage({id: data.id, reduction: {...optimized, sourceShafts: [...data.reduction.sourceShafts],
+          shaftGroups: data.reduction.shaftGroups.map(group => ({...group}))}}); return;
+      }
+      const converted = exportReducedShaftWif(data.source, optimized);
+      const reducedModel = parseWholeWif(converted.source);
+      assertProtectedUnchanged(model, reducedModel, protectedRegions);
+      const comparison = compareFloatChanges(drawdown(model), drawdown(reducedModel), limit);
+      if (comparison.changedCellCount !== optimized.minimumChangedCells || comparison.changedRowCount !== optimized.changedPicks
+        || comparison.after.violationCount !== optimized.minimumPenalty) throw new Error('按 F 重选的逐格复算与精确结果不一致，当前稿不变。');
+      self.postMessage({id: data.id, reduction: {...optimized, source: converted.source, model: reducedModel,
         analysis: comparison.after, comparison, colors: readWifColors(converted.source)}});
       return;
     }

@@ -10,6 +10,8 @@ import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
+import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -1725,21 +1727,32 @@ test('exact crossing-budget breakpoints are inspectable without pretending to pr
 });
 
 test('shaft reduction stays separate from repair and can download or stage an independent new project', async () => {
-  const ui = createUI(); const sourceWif = makeLiftplanWif('Reduction source', 8);
+  const ui = createUI(); const sourceWif = makeLiftplanWif('Reduction source', 4);
   await ui.open('reduction.wif', sourceWif);
   assert.equal(ui.get('shaft-reduction-panel').hidden, false);
-  ui.get('reduction-shafts').value = '1'; await ui.dispatch('reduction-shafts', 'change');
+  ui.get('reduction-shafts').value = '2'; await ui.dispatch('reduction-shafts', 'change');
   await ui.click('reduce-shafts');
   assert.match(ui.get('reduction-status').textContent, /精确最少改/u);
   assert.match(ui.get('reduction-floats').textContent, /F=3/u);
+  assert.equal(ui.get('reduce-shafts-float').disabled, false);
+  await ui.click('reduce-shafts-float');
+  assert.match(ui.get('reduction-float-cost').textContent, /当前 F 的超长段为零/u);
+  assert.equal(ui.get('reduction-status').textContent.includes('按当前 F 重选'), true);
+  const reduction = reduceWholeDraftShafts(sourceWif, 2);
+  const expectedFloat = optimizeReducedShaftFloats(sourceWif, reduction, 3, {lockedPicks: [], protectedRegions: []});
+  const floatWif = await ui.download('download-reduction');
+  assert.deepEqual(parseWholeWif(floatWif).cells, expectedFloat.cells);
+  await ui.click('reduction-float-base');
+  assert.match(ui.get('reduction-status').textContent, /精确最少改/u);
   assert.equal(ui.get('candidate-panel').hidden, true);
   const reduced = await ui.download('download-reduction');
-  assert.match(reduced, /Shafts=1/u);
-  assert.match(reduced, /rethreaded derivative/u);
+  assert.deepEqual(parseWholeWif(reduced).cells, parseWholeWif(sourceWif).cells);
+  await ui.click('reduce-shafts-float');
   await ui.click('open-reduction');
   assert.equal(ui.get('replace-panel').hidden, false);
   assert.match(ui.get('replace-details').textContent, /独立新工程/u);
-  await ui.click('replace-cancel');
-  assert.equal(ui.get('replace-panel').hidden, true);
-  assert.equal(await ui.download('download-current'), sourceWif);
+  await ui.click('replace-confirm');
+  assert.equal(ui.get('source-name').textContent, 'reduction-2shafts-rethreaded.wif');
+  assert.equal(await ui.download('download-current'), floatWif);
+  assert.match(ui.get('source-meta').textContent, /2 综/u);
 });

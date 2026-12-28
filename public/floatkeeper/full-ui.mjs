@@ -1137,12 +1137,20 @@ function renderShaftReduction() {
   byId('reduction-eligibility').textContent = reason || '从完整当前稿出发：在最多 '
     + byId('reduction-shafts').value + ' 片新综内，精确最少改变经纬交点；浮长仅另行重扫，不进入这个最小化目标。';
   if (state.reduction && (state.reduction.input !== state.source || state.reduction.key !== reductionKey())) state.reduction = null;
-  const view = state.reduction; const result = view?.result;
+  const view = state.reduction; const base = view?.result;
+  const result = view?.display === 'float' ? view.floatResult : base;
   byId('reduction-results').hidden = !result;
   byId('reduction-preview').hidden = result?.status !== 'optimal';
   byId('reduction-floats').hidden = result?.status !== 'optimal';
   byId('download-reduction').disabled = !idle || result?.status !== 'optimal';
   byId('open-reduction').disabled = !idle || result?.status !== 'optimal';
+  byId('reduce-shafts-float').disabled = !idle || base?.status !== 'optimal';
+  byId('reduce-shafts-float').textContent = view?.floatResult ? '查看已算出的按 F 方案' : '按当前 F 重选提综，先满足浮长';
+  byId('reduction-float-base').disabled = !idle || !view?.floatResult || view.display !== 'float';
+  byId('reduction-float-status').textContent = !base ? '先算出少综分组；此操作保持新综分组不变，只重新选择每梭升起哪些新综，目标是先满足当前 F，再少改交点。'
+    : view?.floatResult ? (view.display === 'float' ? '当前显示按 F 重选结果；可切回最少改格方案，两个结果都不会自动替换当前稿。'
+      : '已算出按 F 重选结果；当前仍显示最少改格方案。点击按钮再次切换显示。')
+      : '保持当前新综分组，只重新选择逐梭提综；精确先满足当前 F，再最少改交点。';
   byId('reduction-pick').disabled = !idle || result?.status !== 'optimal';
   byId('reduction-groups').replaceChildren();
   if (!result) return;
@@ -1151,9 +1159,15 @@ function renderShaftReduction() {
       + view.target + ' 综不可行。原稿和已有候选都未改；这不排除拆分原同综关系或其他重新设计。';
     return;
   }
-  byId('reduction-status').textContent = '原稿实际用 ' + result.sourceShafts.length + ' 综 → 新稿 '
+  byId('reduction-status').textContent = (view?.display === 'float' ? '按当前 F 重选逐梭提综：' : '') + '原稿实际用 ' + result.sourceShafts.length + ' 综 → 新稿 '
     + result.shaftCount + ' 综（上限 ' + view.target + '）：精确最少改 ' + result.changedCells.toLocaleString('zh-CN')
     + ' / ' + state.model.cells.length.toLocaleString('zh-CN') + ' 个交点、涉及 ' + result.changedPicks + ' 梭。当前稿未改。';
+  byId('reduction-float-cost').hidden = view?.display !== 'float';
+  if (view?.display === 'float') byId('reduction-float-cost').textContent = '固定这组 '
+    + result.shaftCount + ' 综分组，在全体新综逐梭动作中精确搜索：罚分 ' + result.minimumPenalty
+    + '，改 ' + result.minimumChangedCells.toLocaleString('zh-CN') + ' 格；'
+    + (result.feasible ? '当前 F 的超长段为零。' : '仍有浮长超限。')
+    + '两个方案目标不同，各自精确；均未替换当前稿。';
   byId('reduction-floats').textContent = 'F=' + state.limit + ' 独立重扫：超长段 '
     + result.comparison.before.violationCount + ' → ' + result.analysis.violationCount + '；新稿经／纬最长 '
     + result.analysis.longestWarp + '／' + result.analysis.longestWeft + ' 格。'
@@ -1248,6 +1262,36 @@ async function reduceShafts() {
     say(reduction.status === 'optimal' ? '重新穿综方案已算出，精确最少改 ' + reduction.changedCells
       + ' 格。当前稿未改；请在少综对照中检查浮长与花块，再下载或打开独立新工程。'
       : '当前保护与原同综不拆分条件下，目标综数不可行；没有改变当前稿。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+async function reduceShaftsFloat() {
+  const view = state.reduction;
+  if (state.busy || state.pending || !view?.result || view.result.status !== 'optimal') return;
+  if (view.floatResult) {
+    view.display = 'float'; view.rendered = null; render();
+    say('已切回已计算的当前 F 方案；逐梭提综分组固定，当前稿未改。');
+    return;
+  }
+  const input = state.source; const key = reductionKey();
+  const operation = begin('正在固定少综分组、精确重选逐梭提综以满足当前 F；当前稿不变，可取消…');
+  try {
+    const response = await request({type: 'reduce-shafts-float', source: input, reduction: view.result,
+      limit: state.limit, lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions}, operation);
+    if (operation !== state.operation) return;
+    const result = response.reduction;
+    if (!result || !['optimal', 'infeasible'].includes(result.status)
+      || result.scope !== 'fixed-rethreaded-threading-all-picks') throw new Error('按 F 重选结果不完整，当前稿不变。');
+    if (result.status === 'optimal') {
+      sourceSize(result.source); validResponse(result); ensureProtected(result.model, '按 F 重选少综稿');
+      if (result.minimumChangedCells !== result.comparison.changedCellCount
+        || result.minimumPenalty !== result.comparison.after.violationCount) throw new Error('按 F 重选结果未通过完整复扫。');
+    }
+    state.reduction = {...view, key, floatResult: result, display: 'float', rendered: null}; render();
+    say(result.status === 'optimal' ? '按 F 重选方案已算出：浮长罚分 ' + result.minimumPenalty
+      + '，改 ' + result.changedCells + ' 格。当前稿未改；可切回最少改格方案比较。'
+      : '固定少综分组与保护约束下，按当前 F 无可行逐梭提综；当前稿未改。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -2059,6 +2103,12 @@ byId('allow-plain-weave').addEventListener('change', () => {
 });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
+byId('reduce-shafts-float').addEventListener('click', () => { void reduceShaftsFloat(); });
+byId('reduction-float-base').addEventListener('click', () => {
+  if (state.busy || !state.reduction?.result) return;
+  state.reduction.display = 'base'; state.reduction.rendered = null; render();
+  say('已切回原综分组下最少改格方案；仍未替换当前稿。');
+});
 byId('reduction-shafts').addEventListener('change', () => {
   if (state.busy || state.pending) return;
   state.reduction = null; render(); say('少综目标已改变，原穿综与当前 WIF 未改。请重新比较。');
@@ -2094,13 +2144,13 @@ for (const id of ['reduction-before', 'reduction-after']) {
   });
 }
 byId('download-reduction').addEventListener('click', () => {
-  const result = state.reduction?.result;
+  const result = state.reduction?.display === 'float' ? state.reduction.floatResult : state.reduction?.result;
   if (state.busy || state.pending || result?.status !== 'optimal') return;
   download(result.source, 'text/plain;charset=utf-8', '-' + result.shaftCount + 'shafts-rethreaded.wif');
   say('已另存少综 WIF；当前工程与原穿综未改。新稿需要重新穿综和实际机台核对，不是原踏法替换件。');
 });
 byId('open-reduction').addEventListener('click', () => {
-  const result = state.reduction?.result;
+  const result = state.reduction?.display === 'float' ? state.reduction.floatResult : state.reduction?.result;
   if (state.busy || state.pending || result?.status !== 'optimal') return;
   const stem = state.name.replace(/[.](wif|json|zip)$/i, '');
   state.pending = {result, source: result.source, name: stem + '-' + result.shaftCount + 'shafts-rethreaded.wif',

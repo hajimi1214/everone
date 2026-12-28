@@ -331,3 +331,14 @@ test('shaft reduction returns an independently re-parsed WIF and exact merge-onl
   assert.equal(result.reduction.comparison.changedCellCount, result.reduction.changedCells);
   assert.match(result.reduction.source, /rethreaded derivative/u);
 });
+
+test('fixed reduced-shaft liftplan domain can satisfy F without changing the selected rethread groups', () => {
+  const first = send({type: 'reduce-shafts', targetShafts: 1});
+  assert.equal(first.error, undefined);
+  const result = send({type: 'reduce-shafts-float', reduction: first.reduction, limit: 4});
+  assert.equal(result.error, undefined);
+  assert.equal(result.reduction.feasible, true);
+  assert.equal(result.reduction.analysis.violationCount, 0);
+  assert.deepEqual(result.reduction.threading, first.reduction.threading);
+  assert.equal(result.reduction.changedCells, 8);
+});

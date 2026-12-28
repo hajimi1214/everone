@@ -180,7 +180,7 @@ function validate(source, input) {
   }
   const result = objectFields(input, ['columns', 'rows', 'cells', 'threading', 'liftplan', 'shaftCount',
     'sourceShafts', 'shaftGroups', 'changedCells', 'changedPicks', 'minimumChangedCells', 'status', 'scope'], 'result');
-  if (result.status !== 'optimal' || result.scope !== 'merge-source-shafts-no-splitting') {
+  if (result.status !== 'optimal' || !['merge-source-shafts-no-splitting', 'fixed-rethreaded-threading-all-picks'].includes(result.scope)) {
     throw new TypeError('只接受已完成的精确源综合并结果。');
   }
   if (result.columns !== original.columns || result.rows !== original.rows) throw new RangeError('少综结果尺寸与完整 WIF 不一致。');
