@@ -87,6 +87,10 @@ function hash(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
+function hashBytes(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
 function sameArray(left, right) {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
@@ -150,10 +154,11 @@ function reportForShaftOrder(options, source, model, converted) {
   };
 }
 
-function reportForCandidateReview(options, packageData, result) {
+function reportForCandidateReview(options, packageData, result, packageBytes) {
   const currentModel = result.model; const candidate = result.candidate;
   return {format: 'everday-floatkeeper-candidate-review-cli-result', formatVersion: 1,
-    command: options.command, input: path.basename(options.input), status: 'valid',
+    command: options.command, input: path.basename(options.input), status: 'valid', adopted: false,
+    containsWifText: false, packageSha256: hashBytes(packageBytes),
     reviewVersion: JSON.parse(packageData.reviewText).version,
     currentWifSha256: hash(packageData.currentWif), candidateWifSha256: hash(packageData.candidateWif),
     columns: currentModel.columns, rows: currentModel.rows, shafts: currentModel.shafts,
@@ -191,7 +196,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     const result = inspectCandidateReview({currentWif: packageData.currentWif,
       candidateWif: packageData.candidateWif, reviewText: packageData.reviewText,
       currentSha256: hash(packageData.currentWif), candidateSha256: hash(packageData.candidateWif)});
-    const report = reportForCandidateReview(options, packageData, result);
+    const report = reportForCandidateReview(options, packageData, result, bytes);
     if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
     if (options.json) stdout.write(JSON.stringify(report) + '\n');
     else stdout.write('有效：候选审阅 v' + report.reviewVersion + '；' + report.columns + '×' + report.rows

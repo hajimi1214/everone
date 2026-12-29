@@ -64,7 +64,7 @@ F 优先 DP 默认排除将非棋盘交错输入精确压成完整棋盘交错�
 
 不打开浏览器也可在项目根目录复核 ZIP：
 node bin/floatkeeper.mjs review-candidate REVIEW.zip --report review-result.json --json
-该命令只读四个 ZIP 条目，验证 manifest／CRC／SHA-256，再按 v1 或 v2 报告完整重放；成功时输出尺寸、模式、改动梭／格数、罚分和系综改动摘要，失败不生成报告，也不采用任一 WIF。输出报告不嵌入 WIF 文本，适合在交接前或 CI 中做确定性复核。
+该命令只读四个 ZIP 条目，验证 manifest／CRC／SHA-256，再按 v1 或 v2 报告完整重放；成功时输出 ZIP 本体 SHA-256、尺寸、模式、改动梭／格数、罚分和系综改动摘要，并明确标记 adopted=false、containsWifText=false；失败不生成报告，也不采用任一 WIF。输出报告不嵌入 WIF 文本，适合在交接前或 CI 中做确定性复核。
 
 同一候选区还可**另存未采用候选 WIF**。该导出只复制已验证的候选文本，不替换当前稿、不清除候选、不标记工程已保存，也不写入撤销历史；协作者可在另一份 Floatkeeper 或目标软件中打开它，再结合审阅 JSON 核对。WIF 仍可能含源 Notes 与元数据，分享前须检查；导出不证明 CAD 兼容或实织可行。
 

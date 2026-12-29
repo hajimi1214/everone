@@ -280,6 +280,9 @@ test('CLI replays a candidate review ZIP without adopting either WIF', async () 
     assert.equal(result.code, 0, result.stderr);
     const record = JSON.parse(await readFile(reportPath, 'utf8'));
     assert.equal(record.status, 'valid');
+    assert.equal(record.adopted, false);
+    assert.equal(record.containsWifText, false);
+    assert.equal(record.packageSha256.length, 64);
     assert.equal(record.reviewVersion, 1);
     assert.equal(record.changedPicks, 0);
     assert.equal(record.changedCells, 0);
@@ -310,6 +313,9 @@ test('CLI replays a v2 tie-up ZIP and reports only verified derived changes', as
     assert.deepEqual(await readFile(packagePath), originalPackage);
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
     assert.equal(report.reviewVersion, 2);
+    assert.equal(report.adopted, false);
+    assert.equal(report.containsWifText, false);
+    assert.equal(report.packageSha256.length, 64);
     assert.equal(report.changedPicks, 2);
     assert.equal(report.changedCells, 4);
     assert.deepEqual(report.tieupChanges, tieupChanges);
