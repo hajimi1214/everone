@@ -20,6 +20,8 @@ import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-expor
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
 import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
+import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
+import {createTabbyPlan} from '../public/floatkeeper/tabby-sequence.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -381,6 +383,46 @@ test('tabby expansion reads explicit liftplan actions, exports a printable read-
   assert.match(html, /Tabby 扩展梭序/u);
   assert.match(html, /原稿第 24 梭/u);
   assert.match(html, /default-src 'none'/u);
+  assert.equal(parseWholeWif(sampleWif).rows, 24);
+});
+
+test('tabby WIF export creates a separate full-height draft and preserves all source picks and colors', async () => {
+  const sampleWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});
+  await ui.click('open-weavedraft-sample');
+  ui.get('tabby-every').value = '2';
+  ui.get('tabby-action-first').value = '1';
+  ui.get('tabby-action-second').value = '2';
+  await ui.click('tabby-build');
+  ui.get('tabby-color-a').value = '1';
+  ui.get('tabby-color-b').value = '2';
+  const savedProject = JSON.parse(await ui.download('download-project'));
+  const expandedWif = await downloadAfterAsyncAction(ui, 'tabby-download-wif');
+  const original = parseWholeWif(sampleWif);
+  const expanded = parseWholeWif(expandedWif);
+  const colors = readWifColors(expandedWif);
+  const plan = createTabbyPlan(sampleWif, {every: 2, firstAction: [1], secondAction: [2], order: 'first-second', limit: 2});
+  assert.equal(savedProject.source, sampleWif);
+  assert.equal(ui.get('source-name').textContent, 'weavedraft-diamond-liftplan.wif');
+  assert.equal(expanded.mode, 'liftplan');
+  assert.equal(expanded.rows, 46);
+  assert.equal(expanded.columns, original.columns);
+  assert.equal(expanded.risingShed, original.risingShed);
+  assert.deepEqual(expanded.threading, original.threading);
+  assert.deepEqual(expanded.cells, plan.cells);
+  for (const [expandedIndex, row] of plan.rows.entries()) {
+    if (row.kind !== 'pattern') continue;
+    assert.deepEqual(expanded.liftplan[expandedIndex], original.liftplan[row.sourceRow]);
+  }
+  assert.deepEqual(colors.weft[2], [255, 255, 255]);
+  assert.deepEqual(colors.weft[3], [150, 20, 20]);
+  assert.match(expandedWif, /LIFTPLAN=yes/u);
+  const downloadCount = ui.downloads.length;
+  ui.get('tabby-color-a').value = '999';
+  ui.get('tabby-color-b').value = '1000';
+  await ui.click('tabby-download-wif');
+  assert.equal(ui.downloads.length, downloadCount);
+  assert.match(ui.get('task-status').textContent, /调色板/u);
   assert.equal(parseWholeWif(sampleWif).rows, 24);
 });
 

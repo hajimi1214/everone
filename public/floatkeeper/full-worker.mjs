@@ -24,6 +24,7 @@ import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 import {applyHandoffPickPatch} from './handoff-patch.mjs';
 import {createTreadlePlanRecord, inspectTreadlePlan, verifyTreadlePlanSource} from './treadle-record.mjs';
 import {createTabbyPlan} from './tabby-sequence.mjs';
+import {exportTabbyWif} from './tabby-export.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -187,6 +188,13 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'tabby-plan') {
       self.postMessage({id: data.id, tabby: createTabbyPlan(data.source, {...data.options, limit: data.limit ?? 3})});
+      return;
+    }
+    if (data.type === 'tabby-export') {
+      const tabbyWif = exportTabbyWif(data.source, {...data.options, limit: data.limit ?? 3});
+      self.postMessage({id: data.id, tabbyWif: {source: tabbyWif.source, totalRows: tabbyWif.totalRows,
+        insertedRows: tabbyWif.insertedRows, columns: tabbyWif.columns, mode: tabbyWif.mode,
+        cells: tabbyWif.plan.cells, sourceRows: tabbyWif.sourceRows}});
       return;
     }
     if (data.type === 'review') {

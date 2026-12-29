@@ -4,7 +4,7 @@
 
 真实 overshot 工作流中，图样可能只列花梭，把平纹 tabby 梭留给织者按自己的踏板或综片补写；一份织者求助明确提到 “Tabby is noted but not written in”，而 Handwoven 的答疑也记录了漏看 tabby 后出现巨大浮线的风险。iWeaveIt 6 手册已有指定两条 tabby 动作、插入位置和花梭间隔的功能先例：[织者求助](https://www.reddit.com/r/weaving/comments/1t87c6b/) · [Handwoven 答疑](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/) · [iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)。这些来源证明工作流存在，不证明每份 WIF 都需要补写。
 
-全稿工作台的「补入未写出的 tabby 梭」要求操作者明确填写 Tabby A/B 动作、每隔几个原稿梭插入以及 A→B 或 B→A 顺序。原生 LIFTPLAN 输入填写受动综片；TIEUP/TREADLING 或一致双表示输入填写踏板，工具按原系综推导 tabby 受动综片。它按原稿梭序插入两条 tabby（末梭后不追加），对扩展后的完整二值矩阵重新扫描当前 F，并导出不含 WIF 文本的计划 JSON 或可打印 HTML 阅读单。当前 WIF、工程历史和颜色不变；这是用户给定动作的离线阅读／复核计划，不是自动猜测、WIF 改写、材料判断、机台指令或实织证明。
+全稿工作台的「补入未写出的 tabby 梭」要求操作者明确填写 Tabby A/B 动作、每隔几个原稿梭插入以及 A→B 或 B→A 顺序。原生 LIFTPLAN 输入填写受动综片；TIEUP/TREADLING 或一致双表示输入填写踏板，工具按原系综推导 tabby 受动综片。它按原稿梭序插入两条 tabby（末梭后不追加），对扩展后的完整二值矩阵重新扫描当前 F。除 JSON 计划与可打印 HTML 阅读单外，还可另存一个更新 WEFT 行数与原动作表示的扩展 WIF：原稿动作和原纬色按扩展行号保留；新纬色可显式填写当前调色板已有的颜色 ID，或留空继承来源 WIF 的 WEFT 默认色。它是独立文件，原稿和工程不变；来源注释／元数据保留但不会解释其 CAD 专属语义。应在目标 CAD 复读并核对动作、颜色与方向；这不是自动猜测、材料判断、物理机台指令或实织证明。
 
 ## 用公开 WIF 走完一次修补
 

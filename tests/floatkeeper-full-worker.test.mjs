@@ -535,3 +535,18 @@ test('worker exports a user-ordered WIF copy without changing drawdown or pick n
   assert.deepEqual(mapped.treadling, before.treadling);
   assert.deepEqual(result.shaftOrderExport.sourceShaftOrder, [2, 1]);
 });
+
+test('tabby export worker returns a complete separate extended WIF without changing the source', () => {
+  const current = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const original = parseWholeWif(current);
+  const result = send({type: 'tabby-export', source: current, limit: 2,
+    options: {every: 2, firstAction: [1], secondAction: [2], order: 'first-second', tabbyColorA: 1, tabbyColorB: 2}});
+  assert.equal(result.error, undefined);
+  const expanded = parseWholeWif(result.tabbyWif.source);
+  assert.equal(result.tabbyWif.sourceRows, 24);
+  assert.equal(result.tabbyWif.totalRows, 46);
+  assert.equal(expanded.rows, 46);
+  assert.deepEqual(expanded.cells, result.tabbyWif.cells);
+  assert.deepEqual(parseWholeWif(current).cells, original.cells);
+  assert.notEqual(result.tabbyWif.source, current);
+});

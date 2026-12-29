@@ -252,19 +252,22 @@
       <section id="tabby-panel" class="tabby-panel" hidden aria-labelledby="tabby-title">
         <div class="panel-heading"><div><p class="eyebrow">EXPLICIT PICK PLAN / TABBY</p><h3 id="tabby-title">补入未写出的 tabby 梭</h3></div><span class="delivery-tag">只读扩展 · 不改 WIF</span></div>
         <p class="muted">有些 overshot 图样只写花梭，不把平纹 tabby 梭列进逐梭稿。这里要求你明确给出两条动作和插入间隔，再按扩展梭序复扫浮长；不会猜测动作，也不会自动采用。当前稿保持不变。</p>
+        <p class="muted">另存 WIF 会更新独立副本的 [WEFT] 行数与对应动作行；原梭顺序、动作和有效颜色按扩展位置保留。颜色框填写已在 [COLOR TABLE] 存在的调色板 ID（不是 RGB）；留空则新梭继承 [WEFT].Color。整稿导出前仍应在目标 CAD 回读核对。</p>
         <div class="tabby-controls">
           <label for="tabby-every">每隔多少个原稿梭插入<input id="tabby-every" type="number" min="1" max="64" step="1" value="1" /></label>
           <label for="tabby-order">插入顺序<select id="tabby-order"><option value="first-second">Tabby A → B</option><option value="second-first">Tabby B → A</option></select></label>
           <label for="tabby-action-first">Tabby A <span id="tabby-action-kind">动作</span><input id="tabby-action-first" type="text" inputmode="numeric" placeholder="例如 1" autocomplete="off" /></label>
           <label for="tabby-action-second">Tabby B <span id="tabby-action-kind-secondary">动作</span><input id="tabby-action-second" type="text" inputmode="numeric" placeholder="例如 2" autocomplete="off" /></label>
+          <label for="tabby-color-a">Tabby A 纬纱颜色 ID<input id="tabby-color-a" type="number" min="1" step="1" placeholder="可选 · 沿用 [WEFT].Color" /></label>
+          <label for="tabby-color-b">Tabby B 纬纱颜色 ID<input id="tabby-color-b" type="number" min="1" step="1" placeholder="可选 · 沿用 [WEFT].Color" /></label>
           <button id="tabby-build" class="button secondary" type="button">生成扩展梭序</button>
           <button id="tabby-clear" class="button ghost" type="button" disabled>清除计划</button>
         </div>
         <div id="tabby-result" class="tabby-result" hidden>
           <p id="tabby-summary" role="status"></p>
-          <div class="file-actions"><button id="tabby-download-html" class="button primary" type="button" disabled>下载 tabby 阅读单 HTML</button><button id="tabby-download-json" class="button secondary" type="button" disabled>下载 tabby 计划 JSON</button></div>
+          <div class="file-actions"><button id="tabby-download-wif" class="button primary" type="button" disabled>另存扩展梭序 WIF</button><button id="tabby-download-html" class="button secondary" type="button" disabled>下载 tabby 阅读单 HTML</button><button id="tabby-download-json" class="button secondary" type="button" disabled>下载 tabby 计划 JSON</button></div>
           <details><summary>查看扩展梭序与受动综片</summary><div class="change-table" role="region" aria-label="tabby 扩展梭序，可滚动"><table><thead><tr><th>扩展梭</th><th>来源</th><th>用户动作</th><th>受动综片</th></tr></thead><tbody id="tabby-preview-rows"></tbody></table></div></details>
-          <p class="muted">扩展计划只表示用户给出的二值动作和本工具的连续浮长扫描；它不更新原 WIF 的 WEFT 行数、颜色或工程历史，不证明图样、材料、机台或实织适用。</p>
+          <p class="muted">导出的 WIF 是独立扩展稿，不更改原稿或工程历史；原梭动作和颜色按输入保留，新增颜色只按你填写的现有调色板 ID 设置。仍须在目标 CAD 核对坐标、颜色、动作和方向；不证明图样、材料、机台或实织适用。</p>
         </div>
       </section>
       <details class="sheet-order-options"><summary>综位顺序与目标 CAD 适配 · 可选</summary><p class="muted" id="sheet-order-help">先声明站在织者侧、向后梁数的每个物理综位对应哪个源 WIF 综号。例如 4 综机输入 4,3,2,1 表示近侧位置 1 对应源 WIF 综 4。这个顺序会用于阅读单；也可另存一份按该位置重编号的 WIF，使新综 1 对应织者侧位置 1。仅适用于已知目标 CAD 将综 1 解释为前方／织者侧最近位置的流程。它不检测织机、CAD 导入行为或真实综位；若方向定义不确定，勿导出重编号副本。原稿、当前工程与踏序不被改写。</p><label for="sheet-shaft-order">从织者侧到后梁，各位置对应的源 WIF 综号</label><input id="sheet-shaft-order" type="text" maxlength="2560" autocomplete="off" placeholder="留空不映射；例如 4,3,2,1" aria-describedby="sheet-order-help sheet-order-readout" disabled><div class="sheet-order-actions"><button id="sheet-order-forward" class="button ghost" type="button" disabled>填入正序 1 → N</button><button id="sheet-order-reverse" class="button ghost" type="button" disabled>填入倒序 N → 1</button><button id="sheet-order-clear" class="button ghost" type="button" disabled>清除声明</button></div><button id="export-shaft-order-wif" class="button secondary" type="button" disabled>按已声明综位另存 WIF</button><p id="sheet-order-readout" class="muted" role="status"></p></details>

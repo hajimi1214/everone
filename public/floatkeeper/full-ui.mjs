@@ -145,6 +145,8 @@ function commit(result, source, name, settings) {
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   byId('sample-provenance-weavedraft').hidden = !/^1=Original WIF sample: weaveDraft R package 0\.1\.0\.$/mu.test(source);
+  byId('tabby-color-a').value = '';
+  byId('tabby-color-b').value = '';
   state.motifs = null;
   byId('motif-match-colors').checked = false;
   byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
@@ -1991,10 +1993,11 @@ function renderTabbyPlanner() {
   byId('tabby-action-second').setAttribute('aria-label', 'Tabby B ' + label + '编号');
   byId('tabby-action-first').placeholder = kind === 'shafts' ? '例如 1,3' : '例如 1';
   byId('tabby-action-second').placeholder = kind === 'shafts' ? '例如 2,4' : '例如 2';
-  for (const id of ['tabby-every', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) byId(id).disabled = !idle;
+  for (const id of ['tabby-every', 'tabby-order', 'tabby-action-first', 'tabby-action-second', 'tabby-color-a', 'tabby-color-b']) byId(id).disabled = !idle;
   byId('tabby-build').disabled = !idle;
   const plan = tabbyPlanCurrent();
   byId('tabby-result').hidden = !plan;
+  byId('tabby-download-wif').disabled = !idle || !plan;
   byId('tabby-download-json').disabled = !idle || !plan;
   byId('tabby-download-html').disabled = !idle || !plan;
   byId('tabby-clear').disabled = !idle || !plan;
@@ -2028,11 +2031,49 @@ async function buildTabbyPlan() {
         options: {every, firstAction, secondAction, order: byId('tabby-order').value}}, operation);
       if (operation !== state.operation) return;
       if (!response.tabby || response.tabby.sourceRows !== state.model.rows) throw new Error('tabby 扩展结果与当前稿尺寸不一致。');
-      state.tabby = {...response.tabby, source, revision}; render();
+      state.tabby = {...response.tabby, source, revision,
+        options: {every, firstAction: [...firstAction], secondAction: [...secondAction], order: byId('tabby-order').value}}; render();
       say('tabby 扩展梭序已生成；当前 WIF 未改，可下载阅读单 JSON 或 HTML。');
     } catch (error) { finish(operation, error); return; }
     finish(operation);
   } catch (error) { say(error.message + ' 当前稿与已有结果保留。', true); }
+}
+
+function readTabbyColorId(id) {
+  const raw = byId(id).value.trim();
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) throw new RangeError('tabby 颜色须是有效的正数 WIF 调色板 ID。');
+  return value;
+}
+
+async function exportTabby() {
+  const plan = tabbyPlanCurrent();
+  if (!plan || state.busy || state.pending) return;
+  let colorA; let colorB;
+  try { colorA = readTabbyColorId('tabby-color-a'); colorB = readTabbyColorId('tabby-color-b'); }
+  catch (error) { say(error.message + ' 当前稿和计划保留。', true); return; }
+  if ((colorA === null) !== (colorB === null)) {
+    say('要指定 tabby 纬纱颜色时，请同时填写 A 与 B 的 WIF 调色板 ID。', true);
+    return;
+  }
+  const source = plan.source;
+  const revision = plan.revision;
+  const operation = begin('正在生成并完整重读扩展 WIF；原稿不改…');
+  try {
+    const response = await request({type: 'tabby-export', source, limit: plan.limit,
+      options: {...plan.options, tabbyColorA: colorA, tabbyColorB: colorB}}, operation);
+    if (operation !== state.operation) return;
+    if (state.tabby !== plan || state.source !== source || state.editRevision !== revision) {
+      throw new Error('扩展期间当前稿或 tabby 计划改变；丢弃旧导出。');
+    }
+    if (typeof response.tabbyWif?.source !== 'string' || !response.tabbyWif.source
+      || response.tabbyWif.totalRows !== plan.totalRows) throw new Error('扩展 WIF 未通过完整交点和梭数复核。');
+    sourceSize(response.tabbyWif.source);
+    download(response.tabbyWif.source, 'text/plain;charset=utf-8', '-tabby-expanded.wif');
+    say('已另存扩展稿 WIF · ' + plan.sourceRows + ' → ' + plan.totalRows + ' 梭；当前稿和工程不变。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
 }
 
 function tabbyPlanRecord(plan) {
@@ -3724,6 +3765,7 @@ byId('download-project-package').addEventListener('click', () => { void download
 byId('download-pick-sheet').addEventListener('click', () => { void downloadPickSheet(); });
 byId('download-handoff-package').addEventListener('click', () => { void downloadPickSheet(true); });
 byId('tabby-build').addEventListener('click', () => { void buildTabbyPlan(); });
+byId('tabby-download-wif').addEventListener('click', () => { void exportTabby(); });
 byId('tabby-clear').addEventListener('click', () => { state.tabby = null; render(); say('已清除 tabby 扩展计划；当前 WIF 未改。'); });
 byId('tabby-download-json').addEventListener('click', () => {
   const plan = tabbyPlanCurrent();
@@ -3733,6 +3775,13 @@ byId('tabby-download-html').addEventListener('click', () => {
   const plan = tabbyPlanCurrent();
   if (plan && !state.busy && !state.pending) download(tabbyHtml(plan), 'text/html;charset=utf-8', '-tabby-pick-sheet.html');
 });
+for (const id of ['tabby-every', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) {
+  byId(id).addEventListener('input', () => {
+    if (!state.tabby || state.busy || state.pending) return;
+    state.tabby = null; render();
+    say('tabby 参数已改变，旧扩展结果已清除；当前 WIF 未改，请重新生成。');
+  });
+}
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });
