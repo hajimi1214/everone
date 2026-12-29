@@ -125,6 +125,7 @@ function readWhole(text) {
   if (value(wif, 'VERSION') !== '1.1') invalid('完整 WIF 仅支持 [WIF] Version=1.1。');
   const contents = requireSection(sections, 'CONTENTS');
   const enabled = new Set();
+  const warnings = [];
   for (const [name, entry] of contents.entries) {
     if (!standardSections.has(name) && !isPrivateWifSectionName(name)) {
       invalid('[CONTENTS] 含未知节 ' + name + '；不支持自定义编织结构。');
@@ -137,6 +138,15 @@ function readWhole(text) {
   for (const name of ['WEAVING', 'WARP', 'WEFT', 'THREADING']) {
     if (!enabled.has(name)) invalid('[CONTENTS] 未启用 [' + name + ']。');
   }
+  const actionSections = ['TIEUP', 'TREADLING', 'LIFTPLAN'];
+  if (!actionSections.some(name => contents.entries.has(name))) {
+    const inferred = actionSections.filter(name => sections.has(name));
+    if (inferred.length) {
+      inferred.forEach(name => enabled.add(name));
+      warnings.push('[CONTENTS] 未声明动作节；按实际存在的 [' + inferred.join(']、[')
+        + '] 兼容读取。来源程序可能省略了可选目录标记，导出前请在目标 CAD 复核。');
+    }
+  }
   const weaving = sections.get('WEAVING');
   for (const [key, entry] of weaving.entries) {
     if (key === 'PROFILE' && !boolean(entry.value, '[WEAVING].Profile')) continue;
@@ -148,7 +158,6 @@ function readWhole(text) {
   const risingShed = boolean(value(weaving, 'RISING SHED'), '[WEAVING].Rising Shed');
   const columns = integer(value(sections.get('WARP'), 'THREADS'), 1, maximum, '[WARP].Threads');
   const rows = integer(value(sections.get('WEFT'), 'THREADS'), 1, maximum, '[WEFT].Threads');
-  const warnings = [];
   const privateSections = [...sections.values()].filter(section => isPrivateWifSectionName(section.name));
   if (privateSections.length) {
     warnings.push('检测到 WIF 1.1 私有节：' + privateSections.map(section => '[' + section.name + ']').join('、')

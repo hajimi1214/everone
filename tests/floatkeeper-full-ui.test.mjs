@@ -1768,6 +1768,15 @@ test('full-WIF private CAD sections remain byte-preserved with a visible opaque-
   assert.match(ui.get('source-private-status').textContent, /目标 CAD 检查/u);
 });
 
+test('shows a compatibility warning for real-style WIFs that omit all action CONTENTS flags', async () => {
+  const ui = createUI();
+  const source = makeWif('Omitted action directory', 6).replace('TIEUP=yes\nTREADLING=yes\n', '');
+  await ui.open('omitted-action-directory.wif', source);
+  assert.match(ui.get('source-parse-status').textContent, /未声明动作节.*兼容读取/u);
+  assert.equal(ui.get('source-parse-status').hidden, false);
+  assert.match(ui.get('source-meta').textContent, /2 踏板/u);
+});
+
 test('cumulative review excludes pending candidates, survives project reopening and expires on settings or undo', async () => {
   const ui = createUI();
   await ui.open('cumulative.wif', makeWif('Cumulative', 6));

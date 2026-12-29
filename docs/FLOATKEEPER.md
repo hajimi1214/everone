@@ -264,6 +264,8 @@ The `12×10`, `F=2` starter contains 61 offending circular windows, 10 hard-lock
 
 **WIF 1.1 private sections.** A header must follow the format [PRIVATE SourceID SectionName]. These sections are retained byte-for-byte for inspection, project save and ordinary action edits; the interface warns that their source-program meaning is not interpreted or updated and may no longer match changed weave actions. Shaft re-numbering, rethreading and treadle/shaft mapping exports reject files with any private section because it may encode an unrecognized physical mapping. Handoff reports compare the exact private-section bytes without embedding their contents. This accepts the format's opaque extension data, not its CAD semantics.
 
+**省略动作目录的真实 WIF。** 少数来源会在 [CONTENTS] 写出基础节，却省略 TIEUP、TREADLING、LIFTPLAN 的布尔目录项，同时保留完整动作节。若三种动作目录项全部缺失，读取器只按实际存在的标准动作节兼容推断，并在工作台显示警告；若只缺其中一部分，则继续严格拒绝，避免把故意禁用的表示误当成输入。CRAN weaveDraft 0.1.0 的 MIT 许可 twill_2_2.wif（24×24，4 综／4 踏板）、diamond_liftplan.wif（30×24，4 综，LIFTPLAN）和 gingham_plain.wif（40×40，2 综／2 踏板，双表示）均通过该路径读取；兼容推断只解决目录遗漏，不证明目标 CAD 往返或实织兼容。
+
 ## Fixed threading, fewer treadles
 
 ### Declared physical order adapter

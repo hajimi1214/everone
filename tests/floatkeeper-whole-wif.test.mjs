@@ -354,6 +354,14 @@ test('preserves valid WIF 1.1 private sections opaquely and never claims to sync
   assert.throws(() => parseWholeWif(makeWif({sectionsExtra: '[PRIVATE WEAVER_X]\nKey=value\n'})), /未知 WIF 节/u);
 });
 
+test('compatibly infers omitted action flags only when every action flag is absent', () => {
+  const source = makeWif().replace('TIEUP=yes\nTREADLING=yes\n', '');
+  const parsed = parseWholeWif(source);
+  assert.equal(parsed.mode, 'tieup');
+  assert.match(parsed.warnings.join(' '), /未声明动作节.*兼容读取/u);
+  assert.throws(() => parseWholeWif(makeWif().replace('TREADLING=yes\n', '')), /LIFTPLAN|启用/u);
+});
+
 test('replays ignored local Bronson WIF files when available without embedding them', t => {
   const originalPath = new URL('../artifacts/local/bronson-original.wif', import.meta.url);
   const revisedPath = new URL('../artifacts/local/bronson-revised.wif', import.meta.url);
