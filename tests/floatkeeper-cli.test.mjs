@@ -161,6 +161,30 @@ test('CLI applies an explicit source-shaft order without changing pick order or 
   }
 });
 
+test('CLI writes a single-warp threading impact card and detached JSON report', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const output = path.join(directory, 'threading-impact.html');
+    const report = path.join(directory, 'threading-impact.json');
+    const sourceBefore = await readFile(sample);
+    const result = await runCli(['threading-impact', sample, '--column', '1', '--observed-shafts', '2',
+      '--output', output, '--report', report, '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const html = await readFile(output, 'utf8');
+    assert.match(html, /单根经线影响核对卡/u);
+    assert.doesNotMatch(html, /Version=1.1|THREADING/u);
+    const record = JSON.parse(await readFile(report, 'utf8'));
+    assert.equal(record.command, 'threading-impact');
+    assert.equal(record.column, 1);
+    assert.deepEqual(record.observedShafts, [2]);
+    assert.equal(record.totalPicks, 24);
+    assert.match(result.stdout, /threading-impact-cli-result/u);
+    assert.deepEqual(await readFile(sample), sourceBefore);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI order-shafts requires a complete permutation and does not write rejected output', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {
@@ -250,6 +274,7 @@ test('CLI help prints the supported local workflow without starting a search', a
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /--max-treadles/u);
   assert.match(result.stdout, /order-shafts/u);
+  assert.match(result.stdout, /threading-impact/u);
   assert.match(result.stdout, /不会覆盖输入稿/u);
 });
 

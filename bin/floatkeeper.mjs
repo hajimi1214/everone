@@ -10,6 +10,7 @@ import {exportOrderedShaftWif, exportTreadleReductionWif} from '../public/floatk
 import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs';
 import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {inspectCandidateReview} from '../public/floatkeeper/candidate-review.mjs';
+import {compareThreadingImpact, createThreadingImpactHtml} from '../public/floatkeeper/threading-impact.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
@@ -22,6 +23,10 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  --max-states N          最少踏数搜索状态预算，默认 50000\n'
   + '  review-candidate 只读校验候选 ZIP，不采用、不改写 WIF；报告不嵌入 WIF 文本。\n'
   + 'WIF 文件大小上限为 512 KiB；输入稿只读，不覆盖已有输出。';
+
+const THREADING_IMPACT_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper.mjs threading-impact INPUT.wif --column N --observed-shafts 1,4 --output CARD.html [报告选项]' + String.fromCharCode(10)
+  + '  --column N              WIF 1-based 经线号' + String.fromCharCode(10)
+  + '  --observed-shafts LIST  现场观测综片编号' + String.fromCharCode(10);
 
 function fail(message) {
   throw new Error(message + '\n\n' + usage);
@@ -50,6 +55,27 @@ function parseArgs(argv) {
       }
       fail('未知选项：' + flag);
     }
+    return options;
+  }
+  if (argv[0] === 'threading-impact') {
+    if (!argv[1]) fail('threading-impact 必须提供输入文件。');
+    const options = {command: argv[0], input: argv[1], output: null, report: null, json: false, column: null, observedShafts: null};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+      if (flag === '--output') options.output = value;
+      else if (flag === '--report') options.report = value;
+      else if (flag === '--column') options.column = integer(value, flag, 1, 512);
+      else if (flag === '--observed-shafts') {
+        const tokens = value.split(',').map(token => token.trim());
+        if (tokens.some(token => !Number.isSafeInteger(Number(token)) || Number(token) < 1)) fail('--observed-shafts 须为逗号分隔的正整数。');
+        options.observedShafts = tokens.map(Number);
+      } else fail('未知选项：' + flag);
+    }
+    if (!options.output) fail('threading-impact 必须用 --output 指定静态 HTML；不会覆盖已有文件。');
+    if (options.column === null || !options.observedShafts?.length) fail('threading-impact 须同时提供 --column 和 --observed-shafts。');
     return options;
   }
   if (!['reduce-treadles', 'order-shafts'].includes(argv[0]) || !argv[1]) {
@@ -154,6 +180,15 @@ function reportForShaftOrder(options, source, model, converted) {
   };
 }
 
+function reportForThreadingImpact(options, source, model, result) {
+  return {format: 'everday-floatkeeper-threading-impact-cli-result', formatVersion: 1,
+    command: options.command, input: path.basename(options.input), output: path.basename(options.output),
+    sourceWifSha256: hash(source), columns: model.columns, rows: model.rows, shafts: model.shafts,
+    risingShed: model.risingShed, column: result.column, expectedShafts: result.expectedShafts,
+    observedShafts: result.observedShafts, changedPicks: result.changedPicks,
+    changedCrossings: result.changedCrossings, totalPicks: result.totalPicks};
+}
+
 function reportForCandidateReview(options, packageData, result, packageBytes) {
   const currentModel = result.model; const candidate = result.candidate;
   return {format: 'everday-floatkeeper-candidate-review-cli-result', formatVersion: 1,
@@ -183,6 +218,7 @@ function printResult(result, crossings) {
 export async function run(argv, {stdout = process.stdout} = {}) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
     stdout.write(usage + '\n');
+    stdout.write(THREADING_IMPACT_USAGE);
     return {help: true};
   }
   const options = parseArgs(argv);
@@ -201,6 +237,28 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     if (options.json) stdout.write(JSON.stringify(report) + '\n');
     else stdout.write('有效：候选审阅 v' + report.reviewVersion + '；' + report.columns + '×' + report.rows
       + '；改动 ' + report.changedPicks + ' 梭／' + report.changedCells + ' 格；未采用。\n');
+    return report;
+  }
+  if (options.command === 'threading-impact') {
+    const inputKey = pathKey(options.input);
+    const outputKey = pathKey(options.output);
+    const reportKey = options.report ? pathKey(options.report) : null;
+    if (reportKey && (reportKey === inputKey || reportKey === outputKey)) fail('--report 必须与输入和输出文件使用不同路径。');
+    if (inputKey === outputKey) fail('--output 必须与输入路径不同。');
+    await ensureVacant(options.output, '--output');
+    if (options.report) await ensureVacant(options.report, '--report');
+    const bytes = await readFile(options.input);
+    if (bytes.byteLength > 512 * 1024) fail('输入 WIF 超过 512 KiB 上限。');
+    const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    const model = parseWholeWif(source);
+    const result = compareThreadingImpact({threading: model.threading, effectiveLiftplan: model.effectiveLiftplan,
+      risingShed: model.risingShed, column: options.column - 1, observedShafts: options.observedShafts});
+    const html = createThreadingImpactHtml({sourceSha256: hash(source), columns: model.columns, rows: model.rows, result});
+    await writeFile(options.output, html, {encoding: 'utf8', flag: 'wx'});
+    const report = reportForThreadingImpact(options, source, model, result);
+    if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + String.fromCharCode(10), {encoding: 'utf8', flag: 'wx'});
+    if (options.json) stdout.write(JSON.stringify(report) + String.fromCharCode(10));
+    else stdout.write('已生成单根经线影响卡：第 ' + result.column + ' 根；影响 ' + result.changedPicks + ' / ' + result.totalPicks + ' 梭；未改写 WIF。' + String.fromCharCode(10));
     return report;
   }
   const inputKey = pathKey(options.input);

@@ -23,6 +23,8 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 同一 CLI 支持 `node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif`，可在明确声明“织者侧到后梁”的源 WIF 综号完整置换后，另存按位置重编号的 WIF 副本。须先知道目标 CAD 将 WIF 综 1 放在哪个物理位置；此映射令其对应织者侧位置 1，不自动探测方向，也不证明 CAD 或织机兼容。命令不覆盖输入原稿，并会复核踏序／提综与全部交点。网页也提供同一显式适配器；阅读单按声明显示位置号与原编号，只有另行选择“按已声明综位另存 WIF”才生成重编号副本。
 
+CLI 还支持 node bin/floatkeeper.mjs threading-impact INPUT.wif --column 1 --observed-shafts 2 --output impact.html，把单根经线影响卡用于本机批处理或留档；可选 --report FILE.json --json 输出不含 WIF 文本的 SHA-256 记录。它只比较用户声明的现场综片集合和当前逐梭动作，不判断哪根实体纱线已错穿，也不生成物理修复指令。
+
 协作者现在可直接打开 **候选审阅 ZIP**：本机重新解析两份 WIF 并复算逐梭动作或 v2 明列的 TIEUP 改动、改格、浮长、保护与结构指纹，校验成功才进入未采用的同步对照；也可运行 node bin/floatkeeper.mjs review-candidate REVIEW.zip --report review-result.json --json 无界面复核。可先另存候选、继续交接或明确采用，采用后仍能撤销一次。未保存工程的替换保护继续生效；包不恢复发送者的旧历史或求解器最优性结论，也不证明 CAD／织机兼容。
 
 续作修补可下载 **完整工程 ZIP**：固定包含 `project.json`、`pick-sheet.html` 与 `manifest.json`。工程 v8 在原／当前 WIF、设置与最近一次采用前 WIF 之外，可另存 1–8 份明确定名的 WIF 快照；不会自动记时间或无限积累。结构差异、同坐标交点范围和已解析颜色均在本机重算，范围表最多 200 梭并显示省略数；恢复前完整重解析、检查已有保护，且保留恢复前稿作为一次撤销。真实 Pankratz 48×24 流程保存“baseline”、改动一梭、对照到 24 格差异、下载完整工程 ZIP 并从本机重开；快照仍在，重算差异一致。WeavePoint 9 已有 16 步撤销／重做、回到最近保存版本和多窗口对照，iWeaveIt 已有“Make Copy”；此工作不称首创或竞品缺失，只把明确命名的 WIF 历史与 Floatkeeper 修补工程、保护及可复核交点范围打包在同一本机文件中。源码备注随完整快照保留；WIF 不上传。
