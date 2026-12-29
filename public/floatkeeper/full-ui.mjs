@@ -1037,7 +1037,10 @@ function renderMegadoStock() {
   rows.replaceChildren(...builtRows);
   byId('megado-stock-compare').disabled = result.status === 'needs-physical-order'
     || result.status === 'over-capacity' || state.busy || Boolean(state.pending);
-  byId('megado-stock-print').disabled = !currentMegadoResult() || !stock.result
+  const stockMatchesCurrent = Boolean(stock && stock.source === state.source
+    && stock.filename === byId('megado-filename').value
+    && stock.capacity === Number(byId('megado-capacity').value));
+  byId('megado-stock-print').disabled = !stockMatchesCurrent || !stock?.result
     || state.busy || Boolean(state.pending);
   byId('megado-heddle-stock').dataset.status = result.status === 'sufficient' ? 'sufficient'
     : result.status === 'shortage' ? 'shortage' : 'unknown';
