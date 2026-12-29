@@ -15,6 +15,7 @@ import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
@@ -321,6 +322,41 @@ test('open licensed sample uses the real file workflow and supports explicit edi
   assert.match(adopted.source, /Design parameters by Elizabeth Pankratz/u);
   await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
+test('weaveDraft diamond sample repairs at F=2 and exports the preview, adopted and undone drafts', async () => {
+  const sampleUrl = new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url);
+  const sampleWif = readFileSync(sampleUrl, 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async url => {
+    assert.equal(url.href, sampleUrl.href);
+    return new Response(sampleWif);
+  }});
+  await ui.click('open-weavedraft-sample');
+  assert.equal(ui.get('source-name').textContent, 'weavedraft-diamond-liftplan.wif', ui.get('task-status').textContent);
+  assert.equal(ui.get('sample-provenance-weavedraft').hidden, false);
+  assert.equal(ui.get('float-limit').value, '2');
+  assert.equal(ui.get('violation-count').textContent, '213');
+
+  await ui.click('repair');
+  assert.match(ui.get('candidate-summary').textContent, /已改 8 梭、改 45 格、剩余 137 段/u);
+  const candidateWif = await ui.download('download-candidate');
+  const before = parseWholeWif(sampleWif);
+  const candidate = parseWholeWif(candidateWif);
+  assert.equal(candidate.mode, 'liftplan');
+  const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
+  const comparison = compareWholeDraft(drawdown(before), drawdown(candidate), 2);
+  assert.equal(comparison.before.violationCount, 213);
+  assert.equal(comparison.after.violationCount, 137);
+  assert.equal(comparison.changedCellCount, 45);
+  assert.equal(comparison.changedRowCount, 8);
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
+
+  await ui.click('accept-candidate');
+  assert.equal(ui.get('violation-count').textContent, '137');
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, candidate.cells);
+  await ui.click('undo-adoption');
+  assert.equal(ui.get('violation-count').textContent, '213');
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
 });
 
 test('WeavePoint preflight distinguishes dual WIF mode selection from single-representation files', async () => {

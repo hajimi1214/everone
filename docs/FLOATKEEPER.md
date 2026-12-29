@@ -1,5 +1,9 @@
 # 补纬 / Floatkeeper
 
+## 用公开 WIF 走完一次修补
+
+在[全稿工作台](../public/floatkeeper/full.html)选「打开菱形修补样稿」，以 F=2 读入 weaveDraft 0.1.0 的 30 经 × 24 梭、4 综原生提综稿。到「全稿修补」预览逐步修补；八次有限贪心调整使全稿罚分从 213 降到 137，净改 45 格、8 梭。对照后可采用、撤销、另存 WIF 或保存工程；样稿保持不变。F=2 是演练设定，不表示原稿有缺陷；此结果不是全局最优、外部 CAD 往返或实织验证。[原稿与 MIT 许可说明](../public/floatkeeper/samples/README.md#diamond-liftplan)。
+
 ## 重新穿综：少综不是修补
 
 真实公开织造求助中，有织者尝试把八综图样改成四综；因为使用粗 8/4 纱线，明确担心长浮线，同时希望保留更多方格。讨论也显示，较细纱线、织物密度和用途会改变对同样浮线长度的判断。这是一个实际图样取舍案例，不是开放 WIF 源稿，也不是普遍需求或行业缺口：[r/weaving · Weaving Draft - HELP!!!](https://www.reddit.com/r/weaving/comments/1r4jehp/)。
@@ -264,7 +268,7 @@ The `12×10`, `F=2` starter contains 61 offending circular windows, 10 hard-lock
 
 **WIF 1.1 private sections.** A header must follow the format [PRIVATE SourceID SectionName]. These sections are retained byte-for-byte for inspection, project save and ordinary action edits; the interface warns that their source-program meaning is not interpreted or updated and may no longer match changed weave actions. Shaft re-numbering, rethreading and treadle/shaft mapping exports reject files with any private section because it may encode an unrecognized physical mapping. Handoff reports compare the exact private-section bytes without embedding their contents. This accepts the format's opaque extension data, not its CAD semantics.
 
-**省略动作目录的真实 WIF。** 少数来源会在 [CONTENTS] 写出基础节，却省略 TIEUP、TREADLING、LIFTPLAN 的布尔目录项，同时保留完整动作节。若三种动作目录项全部缺失，读取器只按实际存在的标准动作节兼容推断，并在工作台显示警告；若只缺其中一部分，则继续严格拒绝，避免把故意禁用的表示误当成输入。CRAN [weaveDraft 0.1.0](https://cran.r-project.org/src/contrib/weaveDraft_0.1.0.tar.gz) 按 MIT + LICENSE 发布的 twill_2_2.wif（24×24，4 综／4 踏板）、diamond_liftplan.wif（30×24，4 综，LIFTPLAN）和 gingham_plain.wif（40×40，2 综／2 踏板，双表示）均通过该路径读取；兼容推断只解决目录遗漏，不证明目标 CAD 往返或实织兼容。文件只作本机读取测试，未复制进仓库。
+**省略动作目录的真实 WIF。** 少数来源会在 [CONTENTS] 写出基础节，却省略 TIEUP、TREADLING、LIFTPLAN 的布尔目录项，同时保留完整动作节。若三种动作目录项全部缺失，读取器只按实际存在的标准动作节兼容推断，并在工作台显示警告；若只缺其中一部分，则继续严格拒绝，避免把故意禁用的表示误当成输入。CRAN [weaveDraft 0.1.0](https://cran.r-project.org/src/contrib/weaveDraft_0.1.0.tar.gz) 按 MIT + LICENSE 发布的 twill_2_2.wif（24×24，4 综／4 踏板）、diamond_liftplan.wif（30×24，4 综，LIFTPLAN）和 gingham_plain.wif（40×40，2 综／2 踏板，双表示）均通过该路径读取；工作台附菱形 WIF 署名副本，其余两个文件只作本机测试。兼容推断只解决目录遗漏，不证明目标 CAD 往返或实织兼容。
 
 ## Fixed threading, fewer treadles
 

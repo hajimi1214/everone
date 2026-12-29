@@ -144,6 +144,7 @@ function commit(result, source, name, settings) {
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
+  byId('sample-provenance-weavedraft').hidden = !/^1=Original WIF sample: weaveDraft R package 0\.1\.0\.$/mu.test(source);
   state.motifs = null;
   byId('motif-match-colors').checked = false;
   byId('sheet-shaft-order').value = settings.shaftOrder?.join(', ') ?? ''; state.sheetSource = source;
@@ -179,7 +180,7 @@ function restoreImportedHandoffReview(settings) {
   renderHandoff(); controls();
 }
 
-async function openFile(file) {
+async function openFile(file, defaultFloatLimit = 3) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
@@ -234,7 +235,7 @@ async function openFile(file) {
       const isProject = /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
       const project = isProject ? readFullProject(JSON.parse(clean)) : null;
       settings = project ? {...project, start: project.startPick, end: project.endPick}
-        : {source: sourceText, limit: 3, start: 0, end: null, maxChanges: 8};
+        : {source: sourceText, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8};
     }
     const result = checkedCandidate ?? await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
@@ -260,18 +261,26 @@ async function openFile(file) {
   finish(operation);
 }
 
-async function openSample() {
+async function openBundledSample(path, name, defaultFloatLimit = 3) {
   if (state.busy || state.pending) return;
   const operation = begin('正在读取本站开放样稿；当前稿暂不替换…');
   try {
-    const response = await fetch(new URL('./samples/pankratz-herringbone.wif', import.meta.url));
-    if (!response.ok) throw new Error('开放样稿暂不可用；可联网后重试，或打开已下载的 WIF。');
+    const response = await fetch(new URL(path, import.meta.url));
+    if (!response.ok) throw new Error('本站 WIF 样稿暂不可用；可联网后重试，或从本机打开下载的 WIF。');
     const bytes = await response.arrayBuffer();
     if (operation !== state.operation) return;
     if (bytes.byteLength > MAX_BYTES) throw new RangeError('样稿文件超过 WIF 大小限制；未载入。');
-    await openFile({name: 'pankratz-herringbone.wif', size: bytes.byteLength, arrayBuffer: async () => bytes});
+    await openFile({name, size: bytes.byteLength, arrayBuffer: async () => bytes}, defaultFloatLimit);
   } catch (error) { finish(operation, error); return; }
   finish(operation);
+}
+
+async function openSample() {
+  await openBundledSample('./samples/pankratz-herringbone.wif', 'pankratz-herringbone.wif');
+}
+
+async function openWeaveDraftSample() {
+  await openBundledSample('./samples/weavedraft-diamond-liftplan.wif', 'weavedraft-diamond-liftplan.wif', 2);
 }
 
 function packageImportNote(settings) {
@@ -556,6 +565,7 @@ function controls() {
   }
   byId('source-file').disabled = Boolean(state.pending);
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
+  byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   for (const [id] of profileFields) byId(id).disabled = !idle;
   byId('analyze-profile').disabled = !idle;
@@ -3163,6 +3173,7 @@ byId('source-file').addEventListener('change', (event) => { const file = event.t
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
 byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
+byId('open-weavedraft-sample').addEventListener('click', () => { void openWeaveDraftSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
 byId('checkpoint-save').addEventListener('click', saveCheckpoint);

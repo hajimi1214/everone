@@ -1,4 +1,4 @@
-# Open draft / 开放样稿
+# Open drafts / 开放样稿
 
 `pankratz-herringbone.wif` transcribes the complete 48-end × 24-pick
 2×2 twill herringbone example by **Elizabeth Pankratz (2022)** from
@@ -29,3 +29,21 @@ the WIF or derived copies, and indicate any additional changes. WIF edits
 and liftplan conversion preserve the original NOTES. The known sample's
 reading-sheet export also retains a fixed public attribution notice;
 unrelated private WIF metadata is not added to sheets.
+
+## Diamond liftplan
+
+[weavedraft-diamond-liftplan.wif](weavedraft-diamond-liftplan.wif) is the
+30-end × 24-pick, four-shaft native liftplan from **weaveDraft 0.1.0**,
+copyright (c) 2026 Mark Joshua R. Secretario. See the pinned [upstream
+draft](https://github.com/cran/weaveDraft/blob/3d377a2fe21ac499fc6b17cb768b0dd8755d7202/inst/extdata/diamond_liftplan.wif),
+[package metadata](https://github.com/cran/weaveDraft/blob/3d377a2fe21ac499fc6b17cb768b0dd8755d7202/DESCRIPTION)
+and [copyright record](https://github.com/cran/weaveDraft/blob/3d377a2fe21ac499fc6b17cb768b0dd8755d7202/LICENSE).
+The full MIT notice is included in the downloaded WIF's NOTES. The sole
+adaptation is adding NOTES and its CONTENTS flag; threading, actions and
+colors are unchanged, and the upstream omission of action flags is retained.
+
+Use the workbench's **打开菱形修补样稿** button to set F=2, then open
+**全稿修补** for the bounded stepwise liftplan preview. Eight greedy steps
+lower the whole-draft penalty from 213 to 137 with 45 crossing edits over
+eight picks. The limit is an exercise setting, not evidence of a faulty
+upstream draft, a global optimum, a CAD round trip or a weaving trial.
