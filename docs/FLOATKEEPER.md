@@ -4,6 +4,14 @@
 
 完整稿工作台原本只提供离开提醒，不会自动持久化未导出项目。当前工程打开后，可**明确启用本机恢复**：页面把完整工程 JSON（当前／原稿、保护和设置）压成单一浏览器本地副本；更改以 400 ms 合并写入，切换到后台时立即尝试刷新。它不上传、不替代工程 JSON／ZIP，也不恢复尚未采用的候选、临时比较或撤销之后的无限历史；浏览器清理站点数据、存储被拒绝或写入失败仍可能丢失，页面不会标成已写入。副本在同一浏览器的下次访问可显式恢复，恢复结果仍按未导出工程处理。站点只有一份恢复槽；其他标签版本变更会触发冲突保护，不静默覆盖。关闭前显示名称与更新时间；删除需二次确认。共享设备请留意本地浏览器配置中的织稿内容，并在适当时删除副本。
 
+## Louët Megado 上机前交接
+
+完整稿工作台的「Megado 上机前 WIF 预检」面向明确目标机型，不是通用 CAD 诊断或实体织机认证。[Louët 官方规格](https://www.louetdobby.com/dobby-looms/megado-1)列出 16／32 综 Megado；[Dobby 2.0 支持说明](https://louet.zendesk.com/hc/en-us/articles/360059549013)要求 WIF 和 Liftplan 格式、提示不要用空格或特殊字符作文件名，并建议文件名短于 30 字符。界面要求操作者选实际 16／32 综机型；本地工具采用保守 ASCII 字母／数字 wif 文件名规则：最多 25 位不含扩展名（完整文件名不超过 29 字符）。它不会缩减或重编号综数：WIF 声明综数超出所选机型即阻止导出。
+
+检查当前已采用完整 WIF；原生 LIFTPLAN 可原样另存，踏板稿经既有转换器生成同穿综、同逐梭受动综片和同二值交织的独立 WIF 1.1 LIFTPLAN。转换器重解析完整 WIF 并检查综集合与每个交点；原稿不动。独立 JSON 清单记录来源和导出 SHA-256、声明机型、表示和尺寸、可选颜色／间距／厚度／符号节存在、匿名私有数据提示、阻断项与方向／空梭警告；不含 WIF 文本、本机路径、私有节名或用户身份。私有节会阻断踏板稿转换，因为未知私有动作映射可能失配；原生提综稿可原样输出，但私有数据仍不透明。沉综方向不自动翻转，空梭不猜测动作。
+
+预检只核对本地 WIF 显式结构、所选综数和官方列出的文件名约束。它不测试 USB、Dobby 软件/固件、实体综序、控制器实际加载结果或织造流程；SHA-256 是文件字节标识，不认证来源。通过预检不能推出 Megado 会成功读取，也不证明元数据被 CAD 保留或稿件适合实际材料和织机。证据范围：[Louët Megado 机型](https://www.louetdobby.com/dobby-looms/megado-1)、[Dobby 2.0 WIF 读取排查（2025-01-21）](https://louet.zendesk.com/hc/en-us/articles/360059549013)。
+
 ## 补入未写出的 tabby 梭
 
 真实 overshot 图样可能只列花梭，把平纹 tabby 留给织者补写。[Handwoven 的读者案例](https://handwovenmagazine.com/tabby-and-pattern/)明确要求花梭 → A → 花梭 → B 的交替，而非连插 A/B；另有[漏写 tabby 后出现长浮线的案例](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/)。[iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)已有指定 tabby 动作和插入位置的功能先例。这些来源证明工作流存在，不证明每份 WIF 都需要补写。

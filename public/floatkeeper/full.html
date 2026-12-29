@@ -283,6 +283,23 @@
         </div>
       </section>
       <details class="sheet-order-options"><summary>综位顺序与目标 CAD 适配 · 可选</summary><p class="muted" id="sheet-order-help">先声明站在织者侧、向后梁数的每个物理综位对应哪个源 WIF 综号。例如 4 综机输入 4,3,2,1 表示近侧位置 1 对应源 WIF 综 4。这个顺序会用于阅读单；也可另存一份按该位置重编号的 WIF，使新综 1 对应织者侧位置 1。仅适用于已知目标 CAD 将综 1 解释为前方／织者侧最近位置的流程。它不检测织机、CAD 导入行为或真实综位；若方向定义不确定，勿导出重编号副本。原稿、当前工程与踏序不被改写。</p><label for="sheet-shaft-order">从织者侧到后梁，各位置对应的源 WIF 综号</label><input id="sheet-shaft-order" type="text" maxlength="2560" autocomplete="off" placeholder="留空不映射；例如 4,3,2,1" aria-describedby="sheet-order-help sheet-order-readout" disabled><div class="sheet-order-actions"><button id="sheet-order-forward" class="button ghost" type="button" disabled>填入正序 1 → N</button><button id="sheet-order-reverse" class="button ghost" type="button" disabled>填入倒序 N → 1</button><button id="sheet-order-clear" class="button ghost" type="button" disabled>清除声明</button></div><button id="export-shaft-order-wif" class="button secondary" type="button" disabled>按已声明综位另存 WIF</button><p id="sheet-order-readout" class="muted" role="status"></p></details>
+      <section id="megado-handoff" class="handoff-panel megado-handoff" aria-labelledby="megado-handoff-title" hidden>
+        <div><p class="eyebrow">TARGET WORKFLOW / LOUËT MEGADO DOBBY 2.0</p><h3 id="megado-handoff-title">Megado 上机前 WIF 预检</h3></div>
+        <p id="megado-handoff-intro" class="muted">读取当前完整 WIF，检查 Megado 16／32 综配置、提综表示和文件名；文件名采用保守 ASCII 字母／数字配置。需要时另存同组织的纯 LIFTPLAN WIF。只在本机处理，原稿和工程不改。</p>
+        <div class="megado-fields">
+          <label for="megado-capacity">按实体织机选择综数<select id="megado-capacity"><option value="">先选择 16 综或 32 综 Megado</option><option value="16">16 综 Megado</option><option value="32">32 综 Megado</option></select></label>
+          <label for="megado-filename">上机文件名（≤29 字符）<input id="megado-filename" type="text" maxlength="29" inputmode="latin" autocomplete="off" spellcheck="false" placeholder="如 Pankratz01.wif" /></label>
+          <button id="megado-check" class="button secondary" type="button" disabled>检查当前 WIF</button>
+        </div>
+        <div id="megado-results" hidden>
+          <p id="megado-summary" role="status" aria-live="polite"></p>
+          <div><h4>可能影响交接的可选数据</h4><ul id="megado-inventory"></ul></div>
+          <div><h4>须在机台核实</h4><ul id="megado-warnings"></ul></div>
+          <div id="megado-blocker-group" hidden><h4>暂不能生成</h4><ul id="megado-blockers"></ul></div>
+          <div class="file-actions"><button id="megado-download-wif" class="button primary" type="button" disabled>另存 Megado WIF</button><button id="megado-download-report" class="button secondary" type="button" disabled>下载交接清单 JSON</button></div>
+        </div>
+        <p class="muted"><a id="megado-support-link" target="_blank" rel="noopener noreferrer">Louët Megado / Dobby 2.0 官方规格 ↗</a> · <a id="megado-help-link" target="_blank" rel="noopener noreferrer">Louët WIF 读取排查 ↗</a>。本预检不连接控制器；不证明 USB、文件系统、真实综序或现场可织性。</p>
+      </section>
       <section id="adacad-handoff" class="handoff-panel" aria-labelledby="adacad-handoff-title" hidden>
         <div><p class="eyebrow">EXTERNAL HANDOFF / VERSION-BOUND PREFLIGHT</p><h3 id="adacad-handoff-title">给 AdaCAD 5.1.9 的当前稿预检</h3></div>
         <p id="adacad-handoff-summary" role="status"></p>

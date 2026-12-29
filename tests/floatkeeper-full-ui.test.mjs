@@ -15,6 +15,7 @@ import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import * as projectRecovery from '../public/floatkeeper/project-recovery.mjs';
+import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
@@ -261,10 +262,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n')
     .replace(/^import \{([^}]+)\} from '\.\/project-recovery\.mjs';\r?\n/mu, 'const {$1} = projectRecovery;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/megado-handoff\.mjs';\r?\n/mu, 'const {$1} = megadoHandoff;\n')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -3310,4 +3312,51 @@ test('opt-in local recovery restores the complete draft and refuses a stale cros
   assert.equal(finalRecord.version, replacement.version);
   assert.equal(finalRecord.name, '另一标签的新版本');
   assert.match(restored.get('recovery-status').textContent, /副本已变更/u);
+});
+
+test('Megado 16-shaft preflight converts the real WIF, exports its safe filename and binds a JSON report', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('megado-capacity').value = '16';
+  await ui.dispatch('megado-capacity', 'input');
+  ui.get('megado-filename').value = 'Pankratz01.wif';
+  await ui.dispatch('megado-filename', 'input');
+  await ui.click('megado-check');
+  assert.match(ui.get('megado-summary').textContent, /可另存独立 LIFTPLAN WIF/u);
+  assert.equal(ui.get('megado-download-wif').disabled, false);
+  const wif = await ui.downloadUnconfirmed('megado-download-wif');
+  const converted = parseWholeWif(wif);
+  assert.equal(converted.mode, 'liftplan');
+  assert.equal(converted.columns, 48);
+  assert.equal(converted.rows, 24);
+  assert.deepEqual(converted.cells, parseWholeWif(openSampleWif).cells);
+  assert.equal(ui.downloads.at(-1).name, 'Pankratz01.wif');
+  const reportText = await downloadAfterAsyncAction(ui, 'megado-download-report');
+  const report = JSON.parse(reportText);
+  assert.equal(report.schema, 'everday-floatkeeper-megado-handoff');
+  assert.equal(report.target.shaftCapacity, 16);
+  assert.equal(report.source.mode, 'tieup');
+  assert.equal(report.output.filename, 'Pankratz01.wif');
+  assert.equal(report.output.format, 'WIF 1.1 / LIFTPLAN');
+  assert.equal(report.output.sha256.length, 64);
+  assert.equal(report.source.sha256, await (async () => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(openSampleWif))),
+    byte => byte.toString(16).padStart(2, '0')).join(''))());
+  assert.equal(reportText.includes(openSampleWif), false);
+  assert.equal(ui.downloads.at(-1).name, 'Pankratz01_handoff.json');
+  assert.equal(JSON.parse(await ui.downloadUnconfirmed('download-project')).source, openSampleWif,
+    'Megado exports must not mutate the source project');
+});
+
+test('Megado preflight blocks undocumented filenames without making a compatibility claim', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('megado-capacity').value = '32';
+  await ui.dispatch('megado-capacity', 'input');
+  ui.get('megado-filename').value = 'Pankratz-01.wif';
+  await ui.dispatch('megado-filename', 'input');
+  await ui.click('megado-check');
+  assert.match(ui.get('megado-summary').textContent, /预检未通过/u);
+  assert.equal(ui.get('megado-download-wif').disabled, true);
+  assert.match(ui.get('megado-blockers').textContent, /ASCII/u);
+  assert.match(ui.get('megado-warnings').textContent, /兼容性或机台验证/u);
 });

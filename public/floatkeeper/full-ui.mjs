@@ -12,6 +12,7 @@ import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
 import {createRevisionRecord, verifyRevisionRecord} from './full-review.mjs';
 import {createProjectRecoveryStore} from './project-recovery.mjs';
+import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './megado-handoff.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -33,6 +34,8 @@ let treadleSourceOperation = null;
 const recovery = {record: null, version: null, enabled: false, ready: false, busy: false,
   generation: 0, timer: null, savedRevision: null, confirmDelete: false, error: ''};
 let recoveryStore;
+let megadoResult = null;
+let megadoSource = '';
 const sequenceTradeoff = {evidence: null, index: 0};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
@@ -644,6 +647,7 @@ function controls() {
   byId('download-project-package').disabled = !idle;
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
+  byId('megado-check').disabled = !idle;
   byId('download-pick-sheet').disabled = !idle;
   byId('open-pick-reader').disabled = !idle;
   byId('download-handoff-package').disabled = !idle;
@@ -889,6 +893,77 @@ function renderWeavePointHandoff() {
     byId('weavepoint-manual').href = weavePointResult.profile.manual;
   }
   renderWeavePointMode();
+}
+
+function renderMegadoHandoff() {
+  const panel = byId('megado-handoff');
+  panel.hidden = !state.model;
+  byId('megado-support-link').href = 'https://www.louetdobby.com/dobby-looms/megado-1';
+  byId('megado-help-link').href = MEGADO_WIF_HELP;
+  if (!state.model) {
+    megadoResult = null;
+    megadoSource = '';
+    return;
+  }
+  if (megadoSource !== state.source) {
+    megadoSource = state.source;
+    megadoResult = null;
+    byId('megado-filename').value = suggestMegadoFilename(state.name);
+    byId('megado-capacity').value = '';
+  }
+  byId('megado-check').disabled = state.busy || Boolean(state.pending);
+  const current = megadoResult?.source === state.source
+    && megadoResult.filename === byId('megado-filename').value
+    && megadoResult.shaftCapacity === Number(byId('megado-capacity').value);
+  byId('megado-results').hidden = !megadoResult;
+  byId('megado-download-wif').disabled = !current || megadoResult.status !== 'ready'
+    || state.busy || Boolean(state.pending);
+  byId('megado-download-report').disabled = !current || state.busy || Boolean(state.pending);
+  if (!megadoResult) return;
+  const result = megadoResult;
+  const ready = result.status === 'ready';
+  byId('megado-summary').dataset.tone = ready ? 'normal' : 'blocked';
+  byId('megado-summary').textContent = (ready ? '可另存独立 LIFTPLAN WIF：' : '预检未通过：')
+    + result.filename + ' · ' + result.original.columns + ' 经 × ' + result.original.rows
+    + ' 梭 · 源稿 ' + result.original.shafts + ' 综 / ' + (result.original.mode === 'liftplan' ? '原生 LIFTPLAN'
+      : result.original.mode === 'both' ? '一致双表示' : 'TIEUP + TREADLING')
+    + (result.output ? ' · 导出保留 ' + result.output.emptyPicks + ' 梭空动作' : '');
+  const populate = (id, entries, fallback) => {
+    const list = byId(id);
+    list.replaceChildren(...(entries.length ? entries.map(entry => {
+      const item = document.createElement('li');
+      item.textContent = typeof entry === 'string' ? entry : '[' + entry.section + '] ' + entry.description;
+      return item;
+    }) : [Object.assign(document.createElement('li'), {textContent: fallback})]));
+  };
+  populate('megado-inventory', result.inventory, '未发现本预检列出的颜色、间距、厚度、符号或私有数据节。');
+  populate('megado-warnings', result.warnings, '未发现需额外提示的 WIF 条件；仍须在目标机台确认。');
+  populate('megado-blockers', result.blockers, '');
+  byId('megado-blocker-group').hidden = result.blockers.length === 0;
+}
+
+function runMegadoPreflight() {
+  if (!state.model || state.busy || state.pending) return;
+  try {
+    megadoResult = {...createMegadoHandoff(state.source, {filename: byId('megado-filename').value,
+      shafts: Number(byId('megado-capacity').value)}), source: state.source};
+    megadoSource = state.source;
+    renderMegadoHandoff();
+    say(megadoResult.status === 'ready'
+      ? 'Megado 预检完成；WIF 和交接清单只会下载，不更改当前稿。'
+      : 'Megado 预检列出未通过项；未生成可上机 WIF。');
+  } catch (error) {
+    megadoResult = null;
+    byId('megado-results').hidden = true;
+    say('Megado WIF 预检失败：' + error.message + ' 当前稿未改。', true);
+  }
+}
+
+function currentMegadoResult() {
+  const result = megadoResult;
+  if (!result || result.source !== state.source || result.filename !== byId('megado-filename').value
+    || result.shaftCapacity !== Number(byId('megado-capacity').value)) return null;
+  return result;
 }
 
 let renderedHandoff = null;
@@ -3233,6 +3308,7 @@ function render() {
   renderSourceColors();
   renderAdaCadHandoff();
   renderWeavePointHandoff();
+  renderMegadoHandoff();
   renderHandoff();
   renderReview();
   renderTargetSearch();
@@ -3485,10 +3561,10 @@ async function adoptHandoffPicks() {
   finish(operation);
 }
 
-function download(contents, type, suffix) {
+function download(contents, type, suffix, exactFilename = null) {
   const stem = (state.name || 'floatkeeper').replace(/[.](wif|json|zip)$/i, '').replace(/-(project-package|handoff)$/iu, '');
   const blob = new Blob([typeof contents === 'string' ? encoder.encode(contents) : contents], {type}); const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = stem + suffix; document.body.append(anchor); anchor.click(); anchor.remove();
+  const anchor = document.createElement('a'); anchor.href = url; anchor.download = exactFilename ?? stem + suffix; document.body.append(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
 
@@ -3803,6 +3879,43 @@ byId('download-liftplan').addEventListener('click', async () => {
       + '，' + converted.emptyPicks + ' 梭为空动作。原稿、当前稿与未采用候选均未改变；请在目标软件核对。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
+});
+for (const id of ['megado-filename', 'megado-capacity']) {
+  byId(id).addEventListener('input', () => {
+    megadoResult = null;
+    byId('megado-results').hidden = true;
+    byId('megado-download-wif').disabled = true;
+    byId('megado-download-report').disabled = true;
+  });
+}
+byId('megado-check').addEventListener('click', runMegadoPreflight);
+byId('megado-download-wif').addEventListener('click', () => {
+  const result = currentMegadoResult();
+  if (!result || result.status !== 'ready' || state.busy || state.pending) return;
+  download(result.output.source, 'text/plain;charset=utf-8', '', result.filename);
+  say('已另存 ' + result.filename + '；组织逐梭重解析通过，原稿与工程未改变。请按警告在 Megado 和织机上核对。');
+});
+byId('megado-download-report').addEventListener('click', async () => {
+  const result = currentMegadoResult();
+  if (!result || state.busy || state.pending) return;
+  try {
+    const fingerprint = async source => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(source))),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const report = {schema: 'everday-floatkeeper-megado-handoff', version: 1,
+      generatedAt: new Date().toISOString(), target: {manufacturer: 'Louët', loom: 'Megado', interface: 'Dobby 2.0', shaftCapacity: result.shaftCapacity},
+      source: {...result.original, sha256: await fingerprint(state.source)},
+      requestedFilename: result.filename, status: result.status,
+      output: result.output ? {filename: result.filename, format: 'WIF 1.1 / LIFTPLAN', columns: result.output.columns,
+        rows: result.output.rows, shafts: result.output.shafts, risingShed: result.output.risingShed,
+        emptyPicks: result.output.emptyPicks, sha256: await fingerprint(result.output.source)} : null,
+      optionalData: result.inventory, blockers: result.blockers, warnings: result.warnings,
+      limits: ['Hash values identify these byte strings but do not certify provenance or machine compatibility.',
+        'Readings are WIF data only; verify format, shaft order, shed direction and actual hardware manually.']};
+    if (currentMegadoResult() !== result) throw new Error('WIF 或预检选项已改变；清单未下载。');
+    download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '',
+      result.filename.slice(0, -4) + '_handoff.json');
+    say('已另存带 WIF SHA-256 对照的 Megado 交接清单 JSON；不含 WIF 文本、路径或用户身份。');
+  } catch (error) { say('交接清单下载失败：' + error.message + ' 当前稿未改。', true); }
 });
 byId('review').addEventListener('click', reviewChanges);
 function readSheetOrder() {
