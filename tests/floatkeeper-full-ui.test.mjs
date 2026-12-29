@@ -776,6 +776,41 @@ test('reading desk shows adopted full-draft actions, declared positions and a bo
   assert.equal(ui.beforeUnload().defaultPrevented, dirty);
 });
 
+test('reading desk keeps explicit field progress separate from the reading cursor', async () => {
+  const ui = createUI();
+  const sourceWif = makeWif('Explicit field progress', 4);
+  await ui.open('progress.wif', sourceWif);
+  await ui.read();
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  assert.equal(ui.get('reader-progress-register').disabled, false);
+  await ui.click('reader-progress-register');
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
+  assert.equal(ui.get('reader-progress-register').disabled, true);
+  await ui.click('reader-next');
+  assert.match(ui.get('reader-progress-summary').textContent, /下一梭为第 2 梭/u);
+  assert.equal(ui.get('reader-progress-register').disabled, false);
+  const progress = await ui.download('reader-progress-download');
+  const record = JSON.parse(progress);
+  assert.equal(record.format, 'everone-floatkeeper-reading-progress');
+  assert.equal(record.completedThrough, 1);
+  assert.equal(record.nextPick, 1);
+  assert.equal(record.adopted, undefined);
+  await ui.open('progress.json', progress, 'reader-progress-file');
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  assert.match(ui.get('reader-status').textContent, /未自动跳转待读梭/u);
+  await ui.click('reader-progress-undo');
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  const otherWif = makeWif('Other progress identity', 4);
+  const other = createUI();
+  await other.open('other.wif', otherWif);
+  await other.read();
+  await other.click('reader-progress-register');
+  const mismatched = await other.download('reader-progress-download');
+  await ui.open('wrong.json', mismatched, 'reader-progress-file');
+  assert.match(ui.get('reader-status').textContent, /未载入现场进度/u);
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+});
+
 test('optional original treadle reading preserves actions, shaft context and bookmarks across both WIF representations', async () => {
   for (const mode of ['tieup', 'both']) {
     for (const risingShed of [true, false]) {

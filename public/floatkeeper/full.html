@@ -417,6 +417,13 @@
         <p class="muted">默认不保存。勾选后仅在本机按完整 WIF 与综位声明分别记住各工程待读梭，不覆盖其他稿的位置；浏览器可能清除此记录。跨设备请下载书签 JSON，另带对应的 WIF 或交接 ZIP。书签只认完全相同的 WIF 字节与综位声明，不含织稿或工程，也不是实际织造完成记录。</p>
         <div class="file-actions"><button id="reader-download" class="button secondary" type="button">下载书签 JSON</button><label for="reader-file" class="button ghost">载入书签 JSON</label><input id="reader-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入逐梭阅读书签 JSON"></div>
       </section>
+      <section class="reader-progress" aria-label="现场织造进度记录">
+        <div class="reader-bookmark-heading"><h3>登记现场进度</h3><span class="eyebrow">EXPLICIT SIDECAR</span></div>
+        <p id="reader-progress-summary" class="reader-status"></p>
+        <p class="muted">只有点击“登记此梭已织”才会改变记录；翻页、定位、切换读法都不会自动登记。进度绑定当前 WIF 原文、尺寸、升沉综方向和综位声明，不含人员、时间线或 WIF 文本。</p>
+        <div class="file-actions"><button id="reader-progress-register" class="button primary" type="button">登记此梭已织</button><button id="reader-progress-undo" class="button secondary" type="button">退回上一登记</button><button id="reader-progress-download" class="button secondary" type="button">下载现场进度 JSON</button><label for="reader-progress-file" class="button ghost">载入现场进度 JSON</label><input id="reader-progress-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入现场织造进度 JSON"></div>
+        <p class="muted">这是织者主动填写的交接记录，不证明实际织过、没有漏梭或重复织，也不证明织机状态、人员身份、完成全稿或现场安全。</p>
+      </section>
       <p id="reader-status" class="reader-status" role="status" aria-live="polite" aria-atomic="true"></p>
       <details class="reader-details"><summary>编号与阅读边界</summary><p id="reader-mapping"></p><p>只读取进入阅读模式时已采用的完整当前稿，不含预览候选或搜索选区裁切。受动综片按升综列抬起、沉综列沉下；原稿踏板按原 TREADLING 编号，“+”表示同梭同时选择，空系综踏板仍照原稿显示。仅有提综计划时不猜测踏法。综位声明只映射综号，不改变踏板号或物理脚序。空动作仍是一梭。请核对原梭号、编号方向、系综和自己织机的对应关系；本页不证明多踏可同时压下或机台兼容。切换读法不改变待读梭，显示方式不保存。阅读光标不修改稿件，不改变工程保存提醒，不会自动重复组织或判定实际织到了哪里。</p></details>
     </div>

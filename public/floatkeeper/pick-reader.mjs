@@ -1,4 +1,5 @@
 import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES} from './reading-bookmark.mjs';
+import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress} from './reading-progress.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
@@ -22,6 +23,10 @@ export function createPickReader({document, storage, download}) {
 
   function bookmarkText() {
     return JSON.stringify(createReadingBookmark(session.identity, session.pick), null, 2) + '\n';
+  }
+
+  function progressText() {
+    return serializeReadingProgress(session.progress) + '\n';
   }
 
   function savePosition() {
@@ -117,6 +122,15 @@ export function createPickReader({document, storage, download}) {
     byId('reader-swatch').style.backgroundColor = color === '未知' ? '' : color;
     byId('reader-previous').disabled = pick === 1;
     byId('reader-next').disabled = pick === sheet.rows;
+    const nextPick = session.progress.nextPick + 1;
+    byId('reader-progress-summary').textContent = session.progress.completedThrough === 0
+      ? '尚未登记任何已织梭；下一梭为第 1 梭。'
+      : session.progress.completedThrough === sheet.rows
+        ? '已登记连续完成第 1–' + sheet.rows + ' 梭；这是织者主动填写的记录。'
+        : '已登记连续完成 ' + session.progress.completedThrough + ' 梭；下一梭为第 ' + nextPick + ' 梭。';
+    byId('reader-progress-register').disabled = session.progress.completedThrough >= sheet.rows
+      || pick - 1 !== session.progress.nextPick;
+    byId('reader-progress-undo').disabled = session.progress.completedThrough === 0;
     byId('reader-boundary').textContent = pick === sheet.rows ? '已到文件末梭；不会自动循环。'
       : '按文件原梭号递增，不跳过空动作。';
     for (const [id, offset] of [['reader-before', -1], ['reader-after', 1]]) {
@@ -184,6 +198,46 @@ export function createPickReader({document, storage, download}) {
     download(bookmarkText(), '-reading-bookmark.json');
     say('已下载第 ' + session.pick + ' 梭书签；它不含 WIF，也不是工程或实际织造完成记录。');
   });
+  byId('reader-progress-register').addEventListener('click', () => {
+    if (!session) return;
+    try {
+      session.progress = registerNextPick(session.progress, session.pick - 1);
+      render();
+      say('已明确登记第 ' + session.pick + ' 梭为已织；翻页不会自动改变这份记录。');
+    } catch (error) { say(error.message + ' 进度未改变。', true); }
+  });
+  byId('reader-progress-undo').addEventListener('click', () => {
+    if (!session) return;
+    try {
+      session.progress = returnPreviousPick(session.progress);
+      render();
+      say('已退回上一登记梭；当前进度文件未自动下载。');
+    } catch (error) { say(error.message + ' 进度未改变。', true); }
+  });
+  byId('reader-progress-download').addEventListener('click', () => {
+    if (!session) return;
+    download(progressText(), '-reading-progress.json');
+    say('已下载现场进度 JSON；它只记录织者主动登记的连续梭前缀，不证明实际织造状态。');
+  });
+  byId('reader-progress-file').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !session) return;
+    const current = session;
+    const operation = ++importOperation;
+    try {
+      if (file.size > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度文件超过 32 KiB。');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (session !== current || operation !== importOperation) return;
+      if (bytes.byteLength > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度文件超过 32 KiB。');
+      const data = parseReadingProgress(new TextDecoder('utf-8', {fatal: true}).decode(bytes), session.progress.identity);
+      session.progress = data;
+      render();
+      say('已载入与当前 WIF、综位声明一致的现场进度；未自动跳转待读梭。');
+    } catch (error) {
+      if (session === current && operation === importOperation) say('未载入现场进度：' + error.message + ' 当前进度未变。', true);
+    }
+  });
   byId('reader-file').addEventListener('change', async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -204,10 +258,13 @@ export function createPickReader({document, storage, download}) {
 
   return {
     async open(sheet, source, isCurrent = () => true) {
-      const identity = await createReadingIdentity(source, sheet);
+      const readingIdentity = await createReadingIdentity(source, sheet);
       if (!isCurrent()) return;
-      const bookmarkKey = bookmarkStorageKey(identity);
-      session = {sheet, identity, pick: 1, mode: 'shafts', remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
+      const progressIdentity = {wifSha256: readingIdentity.wifSha256, columns: readingIdentity.columns,
+        rows: readingIdentity.rows, risingShed: readingIdentity.risingShed, shaftOrder: readingIdentity.shaftOrder};
+      const bookmarkKey = bookmarkStorageKey(readingIdentity);
+      session = {sheet, identity: readingIdentity, progress: createReadingProgress(progressIdentity), pick: 1,
+        mode: 'shafts', remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
       byId('reader-remember').checked = false;
       byId('reader-resume').hidden = true;
       let message = '从第 1 梭开始。未启用本机记忆；阅读光标不代表实际织造进度。';
@@ -216,14 +273,14 @@ export function createPickReader({document, storage, download}) {
         if (session.stored === null) {
           const legacy = storage().getItem(storageKey);
           if (legacy !== null) {
-            readReadingBookmark(JSON.parse(legacy), identity);
+            readReadingBookmark(JSON.parse(legacy), session.identity);
             session.storageKey = storageKey;
             session.stored = legacy;
           }
         }
         if (session.stored !== null) {
           if (session.stored.length > MAX_READING_BOOKMARK_BYTES) throw new Error('oversized');
-          const pick = readReadingBookmark(JSON.parse(session.stored), identity);
+          const pick = readReadingBookmark(JSON.parse(session.stored), session.identity);
           byId('reader-resume').textContent = '继续本机书签 · 第 ' + pick + ' 梭';
           byId('reader-resume').hidden = false;
           message = '找到此 WIF 与综位声明各自保存的第 ' + pick + ' 梭书签。尚未恢复；核对后点击继续。';
@@ -233,7 +290,7 @@ export function createPickReader({document, storage, download}) {
           : '本机书签不匹配此稿或综位声明，未套用。从第 1 梭开始，可另存本次书签。';
       }
       byId('reader-identity').textContent = sheet.columns + ' 经 × ' + sheet.rows + ' 梭 · '
-        + sheet.shafts + ' 综 · WIF SHA-256 ' + identity.wifSha256.slice(0, 12) + '…';
+        + sheet.shafts + ' 综 · WIF SHA-256 ' + readingIdentity.wifSha256.slice(0, 12) + '…';
       byId('reader-mapping').textContent = sheet.machineOrder
         ? '用户声明：从织者侧至后梁，' + sheet.machineOrder.map((shaft, index) => '位置 ' + (index + 1) + '＝WIF ' + shaft).join('；')
         : '未声明机台位置；按原 WIF 综号读取，不推断前后方向或杠杆位置。';
