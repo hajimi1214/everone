@@ -70,7 +70,8 @@ function parseArgs(argv) {
       else if (flag === '--column') options.column = integer(value, flag, 1, 512);
       else if (flag === '--observed-shafts') {
         const tokens = value.split(',').map(token => token.trim());
-        if (tokens.some(token => !Number.isSafeInteger(Number(token)) || Number(token) < 1)) fail('--observed-shafts 须为逗号分隔的正整数。');
+        if (tokens.some(token => !token.length || [...token].some(character => character < '0' || character > '9')
+          || !Number.isSafeInteger(Number(token)) || Number(token) < 1)) fail('--observed-shafts 须为逗号分隔的正整数。');
         options.observedShafts = tokens.map(Number);
       } else fail('未知选项：' + flag);
     }

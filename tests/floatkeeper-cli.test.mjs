@@ -185,6 +185,22 @@ test('CLI writes a single-warp threading impact card and detached JSON report', 
   }
 });
 
+test('CLI rejects non-decimal observed shaft syntax before reading output paths', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const output = path.join(directory, 'must-not-exist.html');
+    for (const observed of ['+2', '2e0', '2,']) {
+      const result = await runCli(['threading-impact', sample, '--column', '1', '--observed-shafts', observed,
+        '--output', output]);
+      assert.notEqual(result.code, 0);
+      assert.match(result.stderr, /observed-shafts/u);
+    }
+    await assert.rejects(readFile(output));
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI order-shafts requires a complete permutation and does not write rejected output', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {
