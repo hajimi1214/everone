@@ -16,6 +16,7 @@ import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import * as projectRecovery from '../public/floatkeeper/project-recovery.mjs';
 import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
+import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
@@ -263,10 +264,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n')
     .replace(/^import \{([^}]+)\} from '\.\/project-recovery\.mjs';\r?\n/mu, 'const {$1} = projectRecovery;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-handoff\.mjs';\r?\n/mu, 'const {$1} = megadoHandoff;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/megado-heddles\.mjs';\r?\n/mu, 'const {$1} = megadoHeddles;\n')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -3359,4 +3361,55 @@ test('Megado preflight blocks undocumented filenames without making a compatibil
   assert.equal(ui.get('megado-download-wif').disabled, true);
   assert.match(ui.get('megado-blockers').textContent, /ASCII/u);
   assert.match(ui.get('megado-warnings').textContent, /兼容性或机台验证/u);
+});
+
+test('Megado stock preflight needs an explicit physical shaft order and reports heddle-by-heddle shortfalls', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('megado-capacity').value = '16';
+  await ui.dispatch('megado-capacity', 'input');
+  ui.get('megado-filename').value = 'Pankratz01.wif';
+  await ui.dispatch('megado-filename', 'input');
+  await ui.click('megado-check');
+  await ui.click('megado-stock-build');
+  assert.match(ui.get('megado-stock-summary').textContent, /在上方声明/u, ui.get('task-status').textContent
+    + ' / ' + ui.get('megado-stock-summary').textContent + ' / ' + ui.get('megado-stock-results').hidden);
+  assert.equal(ui.get('megado-stock-compare').disabled, true);
+
+  ui.get('megado-stock-positions').value = '2,4,8,16';
+  await ui.dispatch('megado-stock-positions', 'input');
+  await ui.click('megado-stock-build');
+  const rows = ui.get('megado-stock-rows').children;
+  assert.equal(rows.length, 16);
+  assert.deepEqual(rows.slice(0, 4).map(row => [row.children[0].textContent, row.children[1].textContent,
+    row.children[2].textContent]), [['1', '本稿不使用', '0 根'], ['2', 'WIF 1', '12 根'],
+    ['3', '本稿不使用', '0 根'], ['4', 'WIF 2', '12 根']]);
+  assert.equal(rows[7].children[1].textContent, 'WIF 3');
+  assert.equal(rows[15].children[1].textContent, 'WIF 4');
+
+  ui.get('megado-stock-reserve').value = '1';
+  await ui.dispatch('megado-stock-reserve', 'input');
+  await ui.click('megado-stock-build');
+  const currentRows = ui.get('megado-stock-rows').children;
+  for (const [position, amount] of [[2, 12], [4, 10], [8, 15], [16, 12]]) {
+    const input = currentRows[position - 1].children[3].children[0];
+    input.value = String(amount);
+    input.dispatch('input');
+  }
+  await ui.click('megado-stock-compare');
+  assert.match(ui.get('megado-stock-summary').textContent, /短缺 5 根/u);
+  assert.deepEqual(ui.get('megado-stock-rows').children.slice(0, 4).map(row => row.children[5].textContent),
+    ['0 根', '1 根', '0 根', '3 根']);
+
+  const reportText = await downloadAfterAsyncAction(ui, 'megado-download-report');
+  const report = JSON.parse(reportText);
+  assert.equal(report.heddleInventory.result.status, 'shortage');
+  assert.equal(report.heddleInventory.result.totalShortfall, 5);
+  assert.deepEqual(report.heddleInventory.shaftPositions, [2, 4, 8, 16]);
+  assert.equal(report.heddleInventory.reservePerShaft, 1);
+  assert.equal(report.heddleInventory.result.records[0].required, 0);
+  assert.equal(report.heddleInventory.result.records[0].installed, null);
+  assert.equal(report.source.sha256.length, 64);
+  assert.equal(reportText.includes(openSampleWif), false);
+  assert.equal(Object.hasOwn(report.heddleInventory, 'source'), false);
 });

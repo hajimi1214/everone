@@ -13,6 +13,7 @@ import {knownDraftAttribution} from './sample-attribution.mjs';
 import {createRevisionRecord, verifyRevisionRecord} from './full-review.mjs';
 import {createProjectRecoveryStore} from './project-recovery.mjs';
 import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './megado-handoff.mjs';
+import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -36,6 +37,7 @@ const recovery = {record: null, version: null, enabled: false, ready: false, bus
 let recoveryStore;
 let megadoResult = null;
 let megadoSource = '';
+let megadoStock = null;
 const sequenceTradeoff = {evidence: null, index: 0};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
@@ -903,11 +905,14 @@ function renderMegadoHandoff() {
   if (!state.model) {
     megadoResult = null;
     megadoSource = '';
+    megadoStock = null;
     return;
   }
   if (megadoSource !== state.source) {
     megadoSource = state.source;
     megadoResult = null;
+    megadoStock = null;
+    byId('megado-stock-positions').value = '';
     byId('megado-filename').value = suggestMegadoFilename(state.name);
     byId('megado-capacity').value = '';
   }
@@ -919,7 +924,13 @@ function renderMegadoHandoff() {
   byId('megado-download-wif').disabled = !current || megadoResult.status !== 'ready'
     || state.busy || Boolean(state.pending);
   byId('megado-download-report').disabled = !current || state.busy || Boolean(state.pending);
-  if (!megadoResult) return;
+  byId('megado-stock-build').disabled = !current || megadoResult?.status !== 'ready'
+    || state.busy || Boolean(state.pending);
+  byId('megado-stock-reserve').disabled = !current || state.busy || Boolean(state.pending);
+  if (!megadoResult) {
+    byId('megado-stock-results').hidden = true;
+    return;
+  }
   const result = megadoResult;
   const ready = result.status === 'ready';
   byId('megado-summary').dataset.tone = ready ? 'normal' : 'blocked';
@@ -940,6 +951,7 @@ function renderMegadoHandoff() {
   populate('megado-warnings', result.warnings, '未发现需额外提示的 WIF 条件；仍须在目标机台确认。');
   populate('megado-blockers', result.blockers, '');
   byId('megado-blocker-group').hidden = result.blockers.length === 0;
+  renderMegadoStock();
 }
 
 function runMegadoPreflight() {
@@ -948,6 +960,7 @@ function runMegadoPreflight() {
     megadoResult = {...createMegadoHandoff(state.source, {filename: byId('megado-filename').value,
       shafts: Number(byId('megado-capacity').value)}), source: state.source};
     megadoSource = state.source;
+    megadoStock = null;
     renderMegadoHandoff();
     say(megadoResult.status === 'ready'
       ? 'Megado 预检完成；WIF 和交接清单只会下载，不更改当前稿。'
@@ -964,6 +977,160 @@ function currentMegadoResult() {
   if (!result || result.source !== state.source || result.filename !== byId('megado-filename').value
     || result.shaftCapacity !== Number(byId('megado-capacity').value)) return null;
   return result;
+}
+
+function megadoStockSnapshot() {
+  if (!megadoStock) return null;
+  return JSON.stringify({filename: megadoStock.filename, capacity: megadoStock.capacity,
+    shaftPositions: megadoStock.shaftPositions, reservePerShaft: megadoStock.reservePerShaft,
+    installedCounts: megadoStock.installedCounts, inputTexts: megadoStock.inputTexts, result: megadoStock.result});
+}
+
+function renderMegadoStock() {
+  const panel = byId('megado-stock-results');
+  const stock = megadoStock;
+  panel.hidden = !stock;
+  if (!stock || stock.source !== state.source || !stock.result) return;
+  const {result} = stock;
+  const rows = byId('megado-stock-rows');
+  const builtRows = result.records.map(record => {
+    const row = document.createElement('tr');
+    const entries = [
+      record.position === null ? '未声明机台位置' : String(record.position),
+      record.sourceShaft === null ? '本稿不使用' : 'WIF ' + record.sourceShaft,
+      String(record.required) + ' 根'
+    ];
+    for (const value of entries) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.append(cell);
+    }
+    const available = document.createElement('td');
+    if (record.position !== null && record.required > 0) {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.step = '1';
+      input.inputMode = 'numeric';
+      input.setAttribute('aria-label', '机台物理综位 ' + record.position + ' 已装综丝数量');
+      input.setAttribute('data-inventory-position', String(record.position));
+      input.value = stock.inputTexts[record.position - 1] ?? '';
+      input.addEventListener('input', event => {
+        if (megadoStock?.source !== state.source) return;
+        megadoStock.inputTexts[record.position - 1] = event.currentTarget.value;
+        byId('megado-stock-result').textContent = '数量输入有变化；点击“核对输入的实有数”后才更新逐框差额。';
+      });
+      available.append(input);
+    } else available.textContent = record.position === null ? '先声明实体位置' : '不需核对';
+    row.append(available);
+    const minimum = document.createElement('td');
+    minimum.textContent = String(record.minimum) + ' 根' + (record.reserve ? '（含预留 ' + record.reserve + '）' : '');
+    row.append(minimum);
+    const shortage = document.createElement('td');
+    shortage.textContent = record.shortfall === null ? '未知' : String(record.shortfall) + ' 根';
+    row.append(shortage);
+    return row;
+  });
+  rows.replaceChildren(...builtRows);
+  byId('megado-stock-compare').disabled = result.status === 'needs-physical-order'
+    || result.status === 'over-capacity' || state.busy || Boolean(state.pending);
+  byId('megado-heddle-stock').dataset.status = result.status === 'sufficient' ? 'sufficient'
+    : result.status === 'shortage' ? 'shortage' : 'unknown';
+  const summary = { 'needs-physical-order': 'WIF 每综需求已计数；在上方声明从织者侧到后梁的完整实体位置映射后，才能把编号对应到本机综框。',
+    'needs-inventory': 'WIF 每综需求已列出；数量栏为空或未完整输入，暂不能判定库存够用或短缺。',
+    shortage: '按你输入的逐框实有数与预留目标，至少短缺 ' + result.totalShortfall + ' 根。盈余只属于各自综框，不会自动抵消其它综框短缺。',
+    sufficient: '按你输入的逐框实有数与预留目标，没有数量短缺。此结果只比较数字，未检验综丝实物状态、布局或可用性。',
+    'over-capacity': 'WIF 声明的综片数量超过所选机型；没有截短综片，也没有计算实体库存。' };
+  byId('megado-stock-summary').textContent = result.status === 'over-capacity' ? summary[result.status]
+    : (result.columns + ' 经 · WIF 逐综需求总计 ' + result.requiredTotal + ' 根' + summary[result.status]);
+  byId('megado-stock-result').textContent = result.status === 'needs-inventory'
+    ? '填入每个使用综框上实际已有的综丝数量，再点击“核对输入的实有数”。未填不会按零处理。'
+    : result.status === 'shortage' || result.status === 'sufficient' ? summary[result.status] : '';
+}
+
+function readMegadoShaftPositions(capacity) {
+  const raw = byId('megado-stock-positions').value.trim();
+  if (!raw) return null;
+  const parts = raw.split(/[，,]/u).map(value => value.trim());
+  if (parts.length !== state.model.shafts) {
+    throw new RangeError('须按源 WIF 综号 1–' + state.model.shafts
+      + ' 的顺序为每片综填写一个实际 Megado 位置，未用源综可留空。');
+  }
+  const usedShafts = new Set(state.model.threading.flatMap(entry => Array.isArray(entry) ? entry : [entry]));
+  const assigned = new Set();
+  return parts.map((part, index) => {
+    if (!part || part === '—' || part === '-') {
+      if (usedShafts.has(index + 1)) throw new RangeError('源 WIF 综 ' + (index + 1)
+        + ' 已有经线穿入，须明确映射到一个实际 Megado 位置。');
+      return null;
+    }
+    if (!/^[0-9]+$/u.test(part)) throw new TypeError('实体综位只能填写 1–' + capacity + ' 的位置整数；未用源综可留空。');
+    const position = Number(part);
+    if (!Number.isSafeInteger(position) || position < 1 || position > capacity) {
+      throw new RangeError('实体综位须在 1–' + capacity + ' 之间；WIF 和库存输入未改变。');
+    }
+    if (assigned.has(position)) throw new TypeError('每个源 WIF 综须映射到不同实体综位；重复位置会产生错框库存结论。');
+    assigned.add(position);
+    return position;
+  });
+}
+
+function buildMegadoStockList() {
+  const preflight = currentMegadoResult();
+  if (!preflight || preflight.status !== 'ready' || state.busy || state.pending) return;
+  try {
+    const shaftPositions = readMegadoShaftPositions(preflight.shaftCapacity);
+    const reservePerShaft = Number(byId('megado-stock-reserve').value);
+    const installedCounts = Array(preflight.shaftCapacity).fill(null);
+    const result = analyzeMegadoHeddleStock(state.source, {capacity: preflight.shaftCapacity,
+      shaftPositions, installedCounts, reservePerShaft});
+    megadoStock = {source: state.source, filename: preflight.filename, capacity: preflight.shaftCapacity,
+      shaftPositions: shaftPositions ? [...shaftPositions] : null, reservePerShaft, installedCounts: [...installedCounts],
+      inputTexts: Array(preflight.shaftCapacity).fill(''), result};
+    renderMegadoStock();
+    say(result.status === 'needs-physical-order'
+      ? '已从完整 WIF 穿综表统计每综用量。必须由你声明本机物理综位，才能核对实体综框库存。'
+      : '已从完整 WIF 穿综表统计每综用量；请按你声明的实体位置填写实际库存。没有自动猜测综号方向。');
+  } catch (error) {
+    megadoStock = null;
+    byId('megado-stock-results').hidden = true;
+    say('综丝库存预检未生成：' + error.message + ' 当前 WIF 未改变。', true);
+  }
+}
+
+function compareMegadoStock(announce = true) {
+  const preflight = currentMegadoResult();
+  if (!preflight || !megadoStock || megadoStock.source !== state.source || state.busy || state.pending) return false;
+  try {
+    const shaftPositions = readMegadoShaftPositions(preflight.shaftCapacity);
+    const reservePerShaft = Number(byId('megado-stock-reserve').value);
+    if (JSON.stringify(shaftPositions) !== JSON.stringify(megadoStock.shaftPositions)
+      || reservePerShaft !== megadoStock.reservePerShaft) {
+      throw new Error('WIF→实体综位映射或预留数已变化；请重新生成清点表，避免按旧编号计算。');
+    }
+    const installedCounts = [...megadoStock.installedCounts];
+    for (const record of megadoStock.result.records) {
+      if (record.position === null || record.required === 0) continue;
+      const text = megadoStock.inputTexts[record.position - 1].trim();
+      if (!text) { installedCounts[record.position - 1] = null; continue; }
+      if (!/^(?:0|[1-9][0-9]*)$/u.test(text) || !Number.isSafeInteger(Number(text))) {
+        throw new Error('实体位置 ' + record.position + ' 的实有综丝数须为非负安全整数。');
+      }
+      installedCounts[record.position - 1] = Number(text);
+    }
+    const result = analyzeMegadoHeddleStock(state.source, {capacity: preflight.shaftCapacity,
+      shaftPositions, installedCounts, reservePerShaft});
+    megadoStock.installedCounts = installedCounts;
+    megadoStock.result = result;
+    renderMegadoStock();
+    if (announce) say(result.status === 'shortage' ? '已核对你输入的库存；至少短缺 ' + result.totalShortfall + ' 根，逐框差额已列出。'
+      : result.status === 'sufficient' ? '按你的输入和自行声明的预留数，目前未见数量短缺；没有检查综丝的实体状态。'
+        : '库存对照不完整；未知数量仍为未知，没有按零处理。');
+    return true;
+  } catch (error) {
+    if (announce) say(error.message + ' 当前 WIF、综位声明和库存输入仍保留。', true);
+    return false;
+  }
 }
 
 let renderedHandoff = null;
@@ -3883,12 +4050,24 @@ byId('download-liftplan').addEventListener('click', async () => {
 for (const id of ['megado-filename', 'megado-capacity']) {
   byId(id).addEventListener('input', () => {
     megadoResult = null;
+    megadoStock = null;
     byId('megado-results').hidden = true;
     byId('megado-download-wif').disabled = true;
     byId('megado-download-report').disabled = true;
   });
 }
+byId('megado-stock-positions').addEventListener('input', () => {
+  megadoStock = null;
+  byId('megado-stock-results').hidden = true;
+});
 byId('megado-check').addEventListener('click', runMegadoPreflight);
+byId('megado-stock-build').addEventListener('click', buildMegadoStockList);
+byId('megado-stock-compare').addEventListener('click', () => { compareMegadoStock(true); });
+byId('megado-stock-reserve').addEventListener('input', () => {
+  megadoStock = null;
+  byId('megado-stock-results').hidden = true;
+  byId('megado-stock-build').disabled = !currentMegadoResult() || state.busy || Boolean(state.pending);
+});
 byId('megado-download-wif').addEventListener('click', () => {
   const result = currentMegadoResult();
   if (!result || result.status !== 'ready' || state.busy || state.pending) return;
@@ -3899,6 +4078,10 @@ byId('megado-download-report').addEventListener('click', async () => {
   const result = currentMegadoResult();
   if (!result || state.busy || state.pending) return;
   try {
+    if (megadoStock && !compareMegadoStock(false)) {
+      throw new Error('综丝清点输入已改变或未通过检查；请重新生成并核对清点表。');
+    }
+    const stockSnapshot = megadoStockSnapshot();
     const fingerprint = async source => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(source))),
       byte => byte.toString(16).padStart(2, '0')).join('');
     const report = {schema: 'everday-floatkeeper-megado-handoff', version: 1,
@@ -3909,9 +4092,12 @@ byId('megado-download-report').addEventListener('click', async () => {
         rows: result.output.rows, shafts: result.output.shafts, risingShed: result.output.risingShed,
         emptyPicks: result.output.emptyPicks, sha256: await fingerprint(result.output.source)} : null,
       optionalData: result.inventory, blockers: result.blockers, warnings: result.warnings,
+      heddleInventory: stockSnapshot ? JSON.parse(stockSnapshot) : null,
       limits: ['Hash values identify these byte strings but do not certify provenance or machine compatibility.',
         'Readings are WIF data only; verify format, shaft order, shed direction and actual hardware manually.']};
-    if (currentMegadoResult() !== result) throw new Error('WIF 或预检选项已改变；清单未下载。');
+    if (currentMegadoResult() !== result || megadoStockSnapshot() !== stockSnapshot) {
+      throw new Error('WIF、库存输入或映射声明已改变；清单未下载。');
+    }
     download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '',
       result.filename.slice(0, -4) + '_handoff.json');
     say('已另存带 WIF SHA-256 对照的 Megado 交接清单 JSON；不含 WIF 文本、路径或用户身份。');
@@ -3984,7 +4170,11 @@ async function exportShaftOrderWif() {
   finish(operation);
 }
 
-byId('sheet-shaft-order').addEventListener('input', renderSheetOrder);
+byId('sheet-shaft-order').addEventListener('input', () => {
+  megadoStock = null;
+  byId('megado-stock-results').hidden = true;
+  renderSheetOrder();
+});
 byId('export-shaft-order-wif').addEventListener('click', () => { void exportShaftOrderWif(); });
 byId('weavepoint-mode').addEventListener('change', renderWeavePointMode);
 byId('weavepoint-preservation').addEventListener('change', renderWeavePointMode);
@@ -3993,12 +4183,13 @@ for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reve
     if (!state.model || state.busy || state.pending) return;
     const order = Array.from({length: state.model.shafts}, (_unused, index) => index + 1);
     byId('sheet-shaft-order').value = (reversed ? order.reverse() : order).join(', ');
+    megadoStock = null; byId('megado-stock-results').hidden = true;
     renderSheetOrder();
   });
 }
 byId('sheet-order-clear').addEventListener('click', () => {
   if (state.busy || state.pending) return;
-  byId('sheet-shaft-order').value = ''; renderSheetOrder();
+  byId('sheet-shaft-order').value = ''; megadoStock = null; byId('megado-stock-results').hidden = true; renderSheetOrder();
 });
 function validatePickSheet(sheet, shaftOrder) {
   if (typeof sheet?.html !== 'string' || sheet.columns !== state.model.columns || sheet.rows !== state.model.rows

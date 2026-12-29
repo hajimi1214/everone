@@ -1,4 +1,4 @@
-const VERSION = '92402e58d13f';
+const VERSION = '16a08dd93969';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -60,6 +60,7 @@ const ASSETS = [
   './floatkeeper/candidate-review.mjs',
   './floatkeeper/liftplan-export.mjs',
   './floatkeeper/megado-handoff.mjs',
+  './floatkeeper/megado-heddles.mjs',
   './floatkeeper/shaft-reduction.mjs',
   './floatkeeper/shaft-reduction-export.mjs',
   './floatkeeper/shaft-reduction-float.mjs',

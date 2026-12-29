@@ -12,6 +12,14 @@
 
 预检只核对本地 WIF 显式结构、所选综数和官方列出的文件名约束。它不测试 USB、Dobby 软件/固件、实体综序、控制器实际加载结果或织造流程；SHA-256 是文件字节标识，不认证来源。通过预检不能推出 Megado 会成功读取，也不证明元数据被 CAD 保留或稿件适合实际材料和织机。证据范围：[Louët Megado 机型](https://www.louetdobby.com/dobby-looms/megado-1)、[Dobby 2.0 WIF 读取排查（2025-01-21）](https://louet.zendesk.com/hc/en-us/articles/360059549013)。
 
+**Megado 综丝库存现场对照。** WIF 只声明哪些经线穿进哪些 WIF 综号，既不描述实体综框上的库存，也不声明哪个编号在织者侧。Megado《Instruction Manual》V10 的装综指导提醒，按左到右穿经时要确保每片综有足够综丝，若穿到右侧才短缺会更难补入（[官方手册，PDF 页 51](https://louet.zendesk.com/hc/en-us/article_attachments/39466884168087#page=51)）。织者也报告过开始给整经上机后才发现若干综框缺综丝（[2023 首次整经求助](https://www.reddit.com/r/weaving/comments/116k8ql/)、[2025 综框短缺求助](https://www.reddit.com/r/weaving/comments/1k2jgnz)）。
+
+Megado 面板只从**当前已采用 WIF 的 THREADING**计数：多综穿入的同一经线在每一片受动综各记一根。对照实物前，在该面板逐个填写**来源 WIF 综 → 实体 Megado 位置**；不能只填前 N 综的内部顺序。4 综设计完全可以在 16 综 Megado 的非连续位置，例如 2、4、8、16。映射不允许重复位置；经线穿入的来源综不得留空，未用来源综可留空。缺映射时清单会停留在“需要物理综位”，不会比较库存。映射完整后才按实体位置填写已装综丝数，只有提交实数后才报短缺。额外预留量是用户自己声明的每轴数（默认 0），不是官方推荐。JSON 报告绑定 WIF SHA-256 和该次数值／综位声明，不代替 WIF 或工程备份。
+
+这不是自动验证：每根框的实际编号位置必须由使用者确认；计数不校正已断、扭曲、不可用或穿线困难的综丝，也不保证安装布局、边部余量、综丝类型、实织或结构兼容性。iWeaveIt 6 官方指南 §28 列图样所需的每综综丝数，[WeavePoint 9](https://www.weavepoint.com/wpoman/WeavePoint%209%20Manual.pdf#page=77) 也有该项报告。[Project Fibre: Weave](https://weave.projectfibre.com/) 公开宣传无账号的浏览器式 draft editor、WIF／PNG、经线色序记忆、reed-sley/yardage 计算与项目记录。**这些是强近邻，不将浮线检查、色卡或打印表说成独有。**此次更窄的前提，是将使用者数出的每框可用综丝与已声明实体位置上的 WIF 推导需求直接相减；未知位置或未输入数量不产生“够用”结论。对竞品侧的库存短缺对照只按未找到公开证据来描述，不宣称其它软件没有该功能。
+
+综丝清点针对的真实工作步骤有两类一手痕迹。Louët V10 手册明确要求各综框有足够综丝并提醒左至右穿经时右端发现短缺更难补（[官方手册，PDF 页 51](https://louet.zendesk.com/hc/en-us/article_attachments/39466884168087#page=51)）；织者也分别报告过首轮整经及开始上机后才发现不够（[2023 新手求助](https://www.reddit.com/r/weaving/comments/116k8ql/)、[2025 短缺经历](https://www.reddit.com/r/weaving/comments/1k2jgnz)）。这证明问题曾发生，不证明 Megado 采用率、短缺频率或此工具的普遍需求。
+
 ## 补入未写出的 tabby 梭
 
 真实 overshot 图样可能只列花梭，把平纹 tabby 留给织者补写。[Handwoven 的读者案例](https://handwovenmagazine.com/tabby-and-pattern/)明确要求花梭 → A → 花梭 → B 的交替，而非连插 A/B；另有[漏写 tabby 后出现长浮线的案例](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/)。[iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)已有指定 tabby 动作和插入位置的功能先例。这些来源证明工作流存在，不证明每份 WIF 都需要补写。

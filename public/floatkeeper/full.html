@@ -297,6 +297,23 @@
           <div><h4>须在机台核实</h4><ul id="megado-warnings"></ul></div>
           <div id="megado-blocker-group" hidden><h4>暂不能生成</h4><ul id="megado-blockers"></ul></div>
           <div class="file-actions"><button id="megado-download-wif" class="button primary" type="button" disabled>另存 Megado WIF</button><button id="megado-download-report" class="button secondary" type="button" disabled>下载交接清单 JSON</button></div>
+          <section id="megado-heddle-stock" class="megado-stock" aria-labelledby="megado-stock-title">
+            <h4 id="megado-stock-title">整经前 · 对照每片综的实有综丝</h4>
+            <p class="muted">系统按当前完整 WIF 的 THREADING 逐片计数；一经若穿入多片综，会在每片各计一根。实体综号必须由你映射：按 WIF 综号 1、2…N 的顺序填入实际 Megado 位置号（从织者侧开始，1…16 或 1…32）；可不连续，例如 2,4,8,16。当前 WIF 没有经线穿入的源综可留空。没有映射不会比较库存；空白库存不按零处理。额外预留默认为 0 根／使用综框，是你的计划数，不代表厂商建议。此项只检查数量，不检查综丝状况、实物位置、边部或机台适配。</p>
+            <div class="megado-fields megado-stock-controls">
+              <label for="megado-stock-positions">源 WIF 综号 1…N 对应的实体位置<input id="megado-stock-positions" type="text" maxlength="2560" autocomplete="off" spellcheck="false" placeholder="例如 2,4,8,16；未用源综可留空" /></label>
+              <label for="megado-stock-reserve">你要额外预留的综丝数／使用综框<input id="megado-stock-reserve" type="number" min="0" max="1000" step="1" value="0" /></label>
+              <button id="megado-stock-build" class="button secondary" type="button" disabled>列出当前 WIF 每片需求</button>
+            </div>
+            <div id="megado-stock-results" hidden>
+              <p id="megado-stock-summary" role="status" aria-live="polite"></p>
+              <div id="megado-stock-table-wrap" class="change-table" role="region" aria-label="Megado 综丝库存清点，可横向滚动" tabindex="0">
+                <table><thead><tr><th scope="col">实体位置（织者侧起）</th><th scope="col">对应 WIF 综号</th><th scope="col">本稿需求</th><th scope="col">你输入的实有数</th><th scope="col">你声明的最低需求</th><th scope="col">短缺</th></tr></thead><tbody id="megado-stock-rows"></tbody></table>
+              </div>
+              <div class="file-actions"><button id="megado-stock-compare" class="button primary" type="button" disabled>核对输入的实有数</button></div>
+              <p id="megado-stock-result" class="muted" role="status" aria-live="polite"></p>
+            </div>
+          </section>
         </div>
         <p class="muted"><a id="megado-support-link" target="_blank" rel="noopener noreferrer">Louët Megado / Dobby 2.0 官方规格 ↗</a> · <a id="megado-help-link" target="_blank" rel="noopener noreferrer">Louët WIF 读取排查 ↗</a>。本预检不连接控制器；不证明 USB、文件系统、真实综序或现场可织性。</p>
       </section>
