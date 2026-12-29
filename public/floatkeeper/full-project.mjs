@@ -1,4 +1,4 @@
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, replaceThreading} from './whole-wif.mjs';
 import {validateProtectedRegions} from './protected-regions.mjs';
 import {readTreadlePlan} from './handoff-package.mjs';
 
@@ -131,6 +131,32 @@ function sameThreading(left, right) {
   });
 }
 
+function validatedThreadingUndo(value, currentSource, current) {
+  const undo = fields(value, ['previousSource', 'prefixRows']);
+  const {previousSource} = undo;
+  if (typeof previousSource !== 'string' || previousSource === currentSource) {
+    throw new RangeError('单经穿综撤销须引用一份不同的修前 WIF。');
+  }
+  const previous = sourceModel(previousSource, 'previousSource');
+  integer(undo.prefixRows, 1, current.rows - 1, 'threadingUndo.prefixRows');
+  const changedColumns = [];
+  for (let column = 0; column < current.columns; column += 1) {
+    if (!sameThreading([previous.threading[column]], [current.threading[column]])) changedColumns.push(column);
+  }
+  if (changedColumns.length !== 1) throw new RangeError('单经撤销只接受一根经线的 THREADING 变化。');
+  const column = changedColumns[0];
+  if (replaceThreading(previousSource, column + 1, [].concat(current.threading[column])) !== currentSource) {
+    throw new RangeError('单经撤销 WIF 必须只在一项 THREADING 赋值上与修前稿不同。');
+  }
+  for (let index = 0; index < undo.prefixRows * current.columns; index += 1) {
+    if (previous.cells[index] !== current.cells[index]) {
+      throw new RangeError('单经撤销的已登记前缀在第 ' + (Math.floor(index / current.columns) + 1)
+        + ' 梭、第 ' + (index % current.columns + 1) + ' 根经线交点发生变化。');
+    }
+  }
+  return {previousSource, prefixRows: undo.prefixRows};
+}
+
 function samePicks(left, right) {
   return left.length === right.length && left.every((pick, index) => {
     const other = right[index];
@@ -159,7 +185,14 @@ function validateState(state, storedVersion) {
   if (structureKey(current) !== structureKey(original)) {
     throw new RangeError('当前稿与原稿的尺寸、穿综、系综、升沉综方向和表示模式须一致。');
   }
-  const previousSource = Object.hasOwn(state, 'previousSource') ? state.previousSource : null;
+  const hasPreviousSource = Object.hasOwn(state, 'previousSource');
+  const hasThreadingUndo = Object.hasOwn(state, 'threadingUndo');
+  if (hasPreviousSource && hasThreadingUndo) throw new TypeError('普通 previousSource 撤销与 threadingUndo 不能同时存在。');
+  if (hasThreadingUndo && state.originalSource !== state.source) {
+    throw new RangeError('单经修正工程须以当前修正 WIF 为基准。');
+  }
+  const threadingUndo = hasThreadingUndo ? validatedThreadingUndo(state.threadingUndo, state.source, current) : null;
+  const previousSource = hasPreviousSource ? state.previousSource : null;
   if (previousSource !== null) {
     const previous = sourceModel(previousSource, 'previousSource');
     if (previousSource === state.source || structureKey(current) !== structureKey(previous)) {
@@ -212,6 +245,11 @@ function validateState(state, storedVersion) {
     record.version = 8;
     record.checkpoints = checkpoints;
   }
+  if (storedVersion === 9 || hasThreadingUndo) {
+    record.version = 9;
+    record.threadingUndo = threadingUndo;
+    record.checkpoints = checkpoints ?? [];
+  }
   projectSize(JSON.stringify(record));
   return record;
 }
@@ -242,20 +280,24 @@ function version8ProjectFields(input) {
     ...(Object.hasOwn(input, 'treadleSourceWif') ? ['treadleSourceWif'] : []), 'checkpoints'];
 }
 
+function version9ProjectFields(input) {
+  return [...version8ProjectFields(input), 'threadingUndo'];
+}
+
 export function readFullProject(raw) {
   if (typeof raw === 'string') {
     projectSize(raw);
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const selectedFields = version === 8 ? version8ProjectFields(raw) : version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
+  const selectedFields = version === 9 ? version9ProjectFields(raw) : version === 8 ? version8ProjectFields(raw) : version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
     : version === 3 ? regionProjectFields : version === 4 ? budgetProjectFields : version === 5
       ? Object.hasOwn(raw, 'maxChangedCells') ? Object.hasOwn(raw, 'protectedRegions')
         ? undoBudgetRegionProjectFields : undoBudgetProjectFields
         : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields;
   const selectedInput = fields(raw, selectedFields);
-  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(selectedInput.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5、v6、v7 或 v8 完整工程。');
+  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(selectedInput.version)) {
+    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5、v6、v7、v8 或 v9 完整工程。');
   }
   return validateState(selectedInput.version === 1
     ? {...selectedInput, originalSource: selectedInput.source, lockedPicks: []} : selectedInput, selectedInput.version);
@@ -265,14 +307,16 @@ export function createFullProject(state) {
   const hasRegions = state && typeof state === 'object' && Object.hasOwn(state, 'protectedRegions');
   const hasCellBudget = state && typeof state === 'object' && Object.hasOwn(state, 'maxChangedCells');
   const hasPrevious = state && typeof state === 'object' && Object.hasOwn(state, 'previousSource');
+  const hasThreadingUndo = state && typeof state === 'object' && Object.hasOwn(state, 'threadingUndo');
   const hasTreadlePlan = state && typeof state === 'object' && Object.hasOwn(state, 'treadlePlan');
   const hasTreadleSourceWif = state && typeof state === 'object' && Object.hasOwn(state, 'treadleSourceWif');
   const hasCheckpoints = state && typeof state === 'object' && Object.hasOwn(state, 'checkpoints')
     && Array.isArray(state.checkpoints) && state.checkpoints.length > 0;
-  const required = hasPrevious ? hasCellBudget ? hasRegions ? undoBudgetRegionStateFields : undoBudgetStateFields
+  const baseRequired = hasPrevious ? hasCellBudget ? hasRegions ? undoBudgetRegionStateFields : undoBudgetStateFields
     : hasRegions ? undoRegionStateFields : undoStateFields
     : hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
     : hasRegions ? regionStateFields : stateFields;
+  const required = hasThreadingUndo ? [...baseRequired, 'threadingUndo'] : baseRequired;
   const treadleFields = hasTreadlePlan ? ['treadlePlan', ...(hasTreadleSourceWif ? ['treadleSourceWif'] : [])]
     : hasTreadleSourceWif ? ['treadleSourceWif'] : [];
   return validateState(fields(state, [...required, ...treadleFields, ...(hasCheckpoints ? ['checkpoints'] : [])]));

@@ -19,7 +19,7 @@ import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {normalizeExplicitEmptyActions, parseWholeWif, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
@@ -1186,7 +1186,7 @@ test('one-end correction starts from the live Pankratz registration and reopens 
   assert.match(receiver.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
 });
 
-test('a verified single-end copy opens as an independent project only after the keep-work choice', async () => {
+test('a verified single-end copy keeps one-step undo through project save and reopen', async () => {
   const ui = createUI();
   await ui.open('pankratz.wif', openSampleWif);
   await ui.click('lock-pick');
@@ -1202,7 +1202,7 @@ test('a verified single-end copy opens as an independent project only after the 
     assert.equal(ui.get('pick-reader').open, false);
   };
   await prepare();
-  assert.match(ui.get('replace-details').textContent, /不合并旧穿综、命名快照/u);
+  assert.match(ui.get('replace-details').textContent, /一步撤销/u);
   await ui.click('replace-cancel');
   assert.equal(await ui.download('download-current'), openSampleWif);
   await prepare();
@@ -1213,11 +1213,41 @@ test('a verified single-end copy opens as an independent project only after the 
   assert.equal(ui.get('replace-panel').hidden, false);
   await ui.click('confirm-project-export');
   assert.equal(ui.get('sheet-shaft-order').value, '4, 3, 2, 1');
-  assert.equal(ui.get('undo-adoption').disabled, true);
+  assert.equal(ui.get('undo-adoption').disabled, false);
   const newExport = JSON.parse(await ui.download('download-project'));
+  assert.equal(newExport.version, 9);
   assert.notEqual(newExport.source, openSampleWif);
   assert.equal(newExport.source, newExport.originalSource);
+  assert.equal(Object.hasOwn(newExport, 'previousSource'), false);
+  assert.deepEqual(newExport.threadingUndo, {previousSource: openSampleWif, prefixRows: 1});
   assert.deepEqual(newExport.lockedPicks, [0]);
+
+  const projectArchive = await fullPackage.createFullProjectPackage({projectText: JSON.stringify(newExport),
+    sheetHtml: '<!doctype html><html><meta charset="utf-8"><title>repair project</title></html>'});
+  const reopenedArchive = await fullPackage.readFullProjectPackage(projectArchive);
+  assert.equal(JSON.parse(reopenedArchive.projectText).version, 9);
+  const reopened = createUI();
+  await reopened.open('repair-project.zip', projectArchive);
+  await waitForUI(reopened, () => !reopened.get('open-pick-reader').disabled);
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  reopened.get('checkpoint-name').value = '保留修正稿';
+  await reopened.click('checkpoint-save');
+  await reopened.click('undo-adoption');
+  assert.match(reopened.get('replace-details').textContent, /命名快照.*请先下载当前工程/u);
+  await reopened.click('replace-cancel');
+  await reopened.click('undo-adoption');
+  const backup = JSON.parse(await reopened.downloadUnconfirmed('replace-save'));
+  assert.equal(backup.version, 9);
+  assert.deepEqual(backup.checkpoints, [{name: '保留修正稿', source: newExport.source}]);
+  await reopened.click('confirm-project-export');
+  assert.equal(await reopened.download('download-current'), openSampleWif);
+  const undoneExport = JSON.parse(await reopened.download('download-project'));
+  assert.equal(undoneExport.source, openSampleWif);
+  assert.equal(undoneExport.originalSource, openSampleWif);
+  assert.equal(undoneExport.previousSource, null);
+  assert.equal(Object.hasOwn(undoneExport, 'threadingUndo'), false);
+  assert.equal(Object.hasOwn(undoneExport, 'checkpoints'), false);
+  assert.deepEqual(undoneExport.lockedPicks, [0]);
 
   await ui.read();
   await waitForUI(ui, () => !ui.get('reader-progress-threading-repair').hidden);
@@ -1252,6 +1282,36 @@ test('a single-end copy cannot open in the workbench across a protected crossing
   assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
   await ui.click('reader-close');
   assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
+test('an unresolved threading package decision blocks a second one-end correction', async () => {
+  const previousWif = openSampleWif;
+  const currentWif = replaceThreading(previousWif, 1, [2]);
+  const identity = await createReadingIdentity(previousWif, createPickSheet(previousWif));
+  const progressText = serializeReadingProgress(createReadingProgress({wifSha256: identity.wifSha256,
+    columns: identity.columns, rows: identity.rows, risingShed: identity.risingShed, shaftOrder: identity.shaftOrder}, 1));
+  const archive = await handoffPackage.createThreadingRepairPackage({previousWif, currentWif, progressText});
+  const localIdentity = await createReadingIdentity(currentWif, createPickSheet(currentWif));
+  const localProgress = serializeReadingProgress(createReadingProgress({wifSha256: localIdentity.wifSha256,
+    columns: localIdentity.columns, rows: localIdentity.rows, risingShed: localIdentity.risingShed,
+    shaftOrder: localIdentity.shaftOrder}, 1));
+  const storageKey = 'everday.floatkeeper.reading-progress.v1:' + localIdentity.wifSha256 + ':'
+    + localIdentity.columns + ':' + localIdentity.rows + ':' + localIdentity.shafts + ':'
+    + (localIdentity.risingShed ? 'rising' : 'sinking') + ':' + (localIdentity.shaftOrder?.join(',') ?? 'source');
+  const localEntries = new Map([[storageKey, localProgress]]);
+  const ui = createUI(localEntries);
+  await ui.open('repair.zip', archive);
+  await waitForUI(ui, () => !ui.get('open-pick-reader').disabled);
+  await ui.read();
+  await waitForUI(ui, () => !ui.get('reader-progress-threading-repair').hidden);
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
+  assert.equal(ui.get('reader-threading-draft-check').disabled, true);
+  assert.equal(ui.get('reader-threading-draft-open').disabled, true);
+  assert.match(ui.get('reader-threading-draft-prefix').textContent, /请先明确处理现有修前／后登记续接/u);
+  await ui.click('reader-progress-keep-current-threading');
+  assert.equal(ui.get('reader-threading-draft-check').disabled, false);
+  await ui.click('reader-close');
+  assert.equal(ui.localEntries.get(storageKey), localProgress);
 });
 
 test('Pankratz draft can return to workbench, edit a later pick and continue in the same tab without importing a file', async () => {

@@ -39,7 +39,8 @@ export function createPickReader({document, storage, download, downloadBinary}) 
 
   function renderThreadingDraft() {
     const {completedThrough} = session.progress;
-    const eligible = !session.pendingPackage && completedThrough > 0 && completedThrough < session.sheet.rows;
+    const continuationPending = Boolean(session.pendingPackage || session.continuation || session.threadingContinuation);
+    const eligible = !continuationPending && completedThrough > 0 && completedThrough < session.sheet.rows;
     if (session.threadingDraft && session.threadingDraft.originalProgress !== session.progress) {
       session.threadingDraft = null;
       draftNotice('登记已改变，请重新核验。');
@@ -50,7 +51,8 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     }
     byId('reader-threading-draft-prefix').textContent = eligible
       ? '核验当前已登记的前 ' + completedThrough + ' 梭。此操作不采用新稿，也不登记梭位。'
-      : '需先选定现场登记，且已登记至少一梭、全稿尚未登记完。';
+      : continuationPending ? '请先明确处理现有修前／后登记续接，再建立另一份单经修正副本。'
+        : '需先选定现场登记，且已登记至少一梭、全稿尚未登记完。';
     byId('reader-threading-draft-result').hidden = !draft;
     byId('reader-threading-draft-summary').textContent = draft
       ? '第 ' + draft.column + ' 根经线：WIF 综片 ' + draft.previousShafts.join(' + ') + ' → '

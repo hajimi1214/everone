@@ -514,6 +514,41 @@ test('v8 persists named WIF checkpoints only when they share the current structu
     source: makeWif({mode: 'liftplan'})}]}));
 });
 
+test('v9 persists one-step undo for a byte-exact single-threading repair across reopen', async () => {
+  const {replaceThreading} = await import('../public/floatkeeper/whole-wif.mjs');
+  const previousSource = makeWif({pickRows: ['1,2', '2', '1,2', '0', '1']});
+  const source = replaceThreading(previousSource, 1, [2]);
+  const state = {...makeState(source), originalSource: source,
+    threadingUndo: {previousSource, prefixRows: 1}};
+  const saved = createFullProject(state);
+  assert.equal(saved.version, 9);
+  assert.equal(Object.hasOwn(saved, 'previousSource'), false);
+  assert.deepEqual(saved.threadingUndo, {previousSource, prefixRows: 1});
+  assert.deepEqual(saved.checkpoints, []);
+  assert.deepEqual(readFullProject(saved), saved);
+  assert.deepEqual(readFullProject(JSON.stringify(saved)), saved);
+
+  const oneMoreEnd = replaceThreading(source, 2, [1]);
+  const changedAction = replaceTreadling(source, parseWholeWif(source).treadling.map((pick, row) =>
+    row === 1 ? [pick[0] === 1 ? 2 : 1] : [...pick]));
+  for (const invalid of [
+    {...state, source: oneMoreEnd, originalSource: oneMoreEnd},
+    {...state, source: changedAction, originalSource: changedAction},
+    {...state, originalSource: changedAction},
+    {...state, threadingUndo: {previousSource: previousSource.replace('Source Program=Full Project Fixture', 'Source Program=Different bytes'), prefixRows: 1}},
+    {...state, threadingUndo: {previousSource, prefixRows: 2}},
+    {...state, threadingUndo: {previousSource, prefixRows: 1.5}},
+    {...state, threadingUndo: {previousSource, prefixRows: 0}},
+    {...state, threadingUndo: {previousSource, prefixRows: 5}},
+    {...state, threadingUndo: {previousSource, prefixRows: 1, extra: true}},
+    {...state, previousSource, threadingUndo: {previousSource, prefixRows: 1}},
+  ]) assert.throws(() => createFullProject(invalid));
+  const missingUndo = {...saved};
+  delete missingUndo.threadingUndo;
+  assert.throws(() => readFullProject(missingUndo));
+  assert.throws(() => readFullProject({...saved, threadingUndo: {previousSource, prefixRows: 0}}));
+});
+
 test('ignored local real WIF sources reopen without embedding them or replacing the original with a candidate', context => {
   const paths = ['bronson-original.wif', 'bronson-revised.wif'].map(name => new URL('../artifacts/local/' + name, import.meta.url));
   const available = paths.filter(path => existsSync(path));

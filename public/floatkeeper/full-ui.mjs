@@ -26,7 +26,7 @@ const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
-const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
+const state = {source: '', original: '', previous: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null, threadingRepairPackage: null,
   review: null, handoff: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
@@ -162,7 +162,9 @@ function commit(result, source, name, settings) {
     notice: '', error: false} : null;
   state.progressPackage = settings.importedProgressPackage ?? null;
   state.threadingRepairPackage = settings.importedThreadingRepairPackage ?? null;
-  state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
+  state.threadingUndo = settings.threadingUndo ?? null;
+  state.previous = state.threadingUndo?.previousSource
+    ?? (settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''); state.name = name;
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
@@ -732,8 +734,10 @@ function controls() {
   byId('verify-review-record-file').disabled = !idle || !state.review;
   byId('verify-review-record-label').setAttribute('aria-disabled', String(!idle || !state.review));
   byId('undo-adoption').disabled = !idle || !state.previous;
+  byId('undo-adoption').textContent = state.threadingUndo ? '撤销单经穿综修正' : '撤销上次采用';
   byId('workspace-save').disabled = !idle;
   byId('workspace-undo').disabled = !idle || !state.previous;
+  byId('workspace-undo').textContent = state.threadingUndo ? '撤销单经穿综修正' : '撤销采用';
   byId('download-project').disabled = !idle || Boolean(state.pendingProjectExport);
   byId('download-project-package').disabled = !idle || Boolean(state.pendingProjectExport || state.pending);
   byId('replace-save').disabled = state.busy || !state.pending || Boolean(state.pendingProjectExport);
@@ -805,8 +809,14 @@ function renderReplacement() {
   byId('replace-panel').hidden = !state.pending;
   if (!state.pending) return;
   const unexported = hasUnexportedWork();
+  if (state.pending.settings.revertThreading) {
+    byId('replace-details').textContent = '撤销将恢复修前 WIF，并将它作为工程基准。保护范围不变；修正稿的命名快照、踏板交付及未采用候选不会带入，需保留时请先下载当前工程。'
+      + '这不会撤回实织或迁移现场登记；若已经按修正稿继续织，请先核对实物与独立的进度文件。';
+    byId('replace-confirm').textContent = unexported ? '放弃未导出更改，撤销穿综修正' : '确认撤销穿综修正';
+    return;
+  }
   if (state.pending.settings.threadingDraft) {
-    byId('replace-details').textContent = '修正稿通过已登记梭与当前工程保护的核验。新工程保留浮长设置、可改范围与保护，不合并旧穿综、命名快照、未采用候选或撤销历史。'
+    byId('replace-details').textContent = '修正稿通过已登记梭与当前工程保护的核验。打开后保留这份修前 WIF 的一步撤销；不合并旧穿综、命名快照、未采用候选或更早的撤销历史。'
       + '要保留这些内容，请先下载旧工程。进入新工程后，打开逐梭阅读台重新核验并确认旧登记。';
     byId('replace-confirm').textContent = unexported ? '放弃未导出更改，打开修正工程' : '确认打开独立修正工程';
     return;
@@ -826,6 +836,13 @@ function applyPendingSource() {
   if (!state.pending || state.busy) return;
   const {result, source, name, settings, handoffAdoption} = state.pending;
   commit(result, source, name, settings);
+  if (settings.revertThreading) {
+    markProjectEdited();
+    render();
+    byId('open-pick-reader').focus();
+    say('已恢复修前 WIF 和基准；当前保护不变，现场登记没有迁移。' + assessment(state.analysis));
+    return;
+  }
   if (settings.threadingDraft) {
     state.column = settings.threadingDraft.column - 1;
     state.row = (settings.threadingDraft.changedPicks[0] ?? (settings.threadingDraft.progress.nextPick + 1)) - 1;
@@ -3511,7 +3528,8 @@ function saveCheckpoint() {
     const checkpoints = [...state.checkpoints, {name, source: state.source}];
     createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-      protectedRegions: state.protectedRegions, previousSource: state.previous || null,
+      protectedRegions: state.protectedRegions,
+      ...(state.threadingUndo ? {threadingUndo: state.threadingUndo} : {previousSource: state.previous || null}),
       checkpoints, ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
         ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
       ...sequenceBudgetState()});
@@ -3573,7 +3591,8 @@ async function restoreCheckpoint() {
     ensureProtected(result.model, '恢复版本');
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
-    state.previous = previous; state.source = checkpoint.source; state.model = result.model; state.analysis = result.analysis;
+    state.previous = previous; state.threadingUndo = null; state.source = checkpoint.source;
+    state.model = result.model; state.analysis = result.analysis;
     state.colors = result.colors ?? null; markProjectEdited(); state.review = null; state.handoff = null;
     state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null; state.candidate = null; state.preview = false;
     if (state.treadleDelivery?.source !== checkpoint.source) state.treadleDelivery = null;
@@ -3586,7 +3605,8 @@ async function restoreCheckpoint() {
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-    protectedRegions: state.protectedRegions, previousSource: state.previous || null,
+    protectedRegions: state.protectedRegions,
+    ...(state.threadingUndo ? {threadingUndo: state.threadingUndo} : {previousSource: state.previous || null}),
     ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
     ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
       ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
@@ -3905,7 +3925,8 @@ async function acceptCandidate() {
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用候选');
     resetReductionChoice();
-    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null;
+    state.previous = state.source; state.threadingUndo = null; state.source = candidate.source;
+    state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -3915,16 +3936,29 @@ async function acceptCandidate() {
 }
 
 async function undoAdoption() {
-  if (state.busy || !state.previous) return;
+  if (state.busy || state.pending || !state.previous) return;
+  const threadingUndo = state.threadingUndo;
   const source = state.previous;
   const operation = begin('正在重读上一版完整 WIF…');
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
     if (operation !== state.operation) return;
     ensureProtected(result.model, '撤销');
+    if (threadingUndo) {
+      const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
+        lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+        shaftOrder: readSheetOrder(), ...sequenceBudgetState(), revertThreading: true};
+      state.pending = {result, source, name: state.name, settings};
+      renderReplacement();
+      say('修前 WIF 已通过当前保护范围的检查；请确认是否恢复。');
+      finish(operation);
+      byId('replace-cancel').focus();
+      return;
+    }
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
+    state.source = source; state.previous = '';
+    state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -4522,6 +4556,7 @@ async function stageThreadingDraft(previousWif, shaftOrder, draft, isCurrent) {
   try {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions.map(region => ({...region})), shaftOrder,
+      threadingUndo: {previousSource: previousWif, prefixRows: progress.completedThrough},
       ...sequenceBudgetState(), threadingDraft: {column, changedPicks, progress},
       importedThreadingRepairPackage: {previousWif, currentWif, progressText}};
     const result = await loadSource(currentWif, settings, operation);
