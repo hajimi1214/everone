@@ -2,6 +2,7 @@ import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_R
 import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress,
   verifyReadingProgressContinuation} from './reading-progress.mjs';
 import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
+import {createReadingProgressPackage} from './handoff-package.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
@@ -18,7 +19,7 @@ function progressStorageKey(identity) {
   return progressStoragePrefix + bookmarkStorageKey(identity).slice(storagePrefix.length);
 }
 
-export function createPickReader({document, storage, download}) {
+export function createPickReader({document, storage, download, downloadBinary}) {
   const byId = id => document.getElementById(id);
   const dialog = byId('pick-reader');
   const recentProgress = new Map();
@@ -188,6 +189,7 @@ export function createPickReader({document, storage, download}) {
     byId('reader-progress-undo').disabled = session.progress.completedThrough === 0;
     byId('reader-progress-download-sheet').disabled = !!session.progressSheetBusy;
     byId('reader-progress-download-remaining').disabled = !!session.progressSheetBusy || session.progress.completedThrough === sheet.rows;
+    byId('reader-progress-download-package').disabled = !!session.progressSheetBusy;
     byId('reader-progress-sheet-mode').textContent = '清单沿用当前读法：' + (treadles ? '原稿踏板' : '受动综片') + '。';
     byId('reader-progress-next').disabled = session.progress.completedThrough === sheet.rows || pick === nextPick;
     byId('reader-progress-protect').disabled = session.progress.completedThrough === 0 || !session.onProtect;
@@ -342,6 +344,34 @@ export function createPickReader({document, storage, download}) {
   }
   byId('reader-progress-download-sheet').addEventListener('click', () => downloadProgressSheet('all'));
   byId('reader-progress-download-remaining').addEventListener('click', () => downloadProgressSheet('remaining'));
+  byId('reader-progress-download-package').addEventListener('click', async () => {
+    if (!session || session.progressSheetBusy || typeof downloadBinary !== 'function') return;
+    const current = session;
+    const progressText = serializeReadingProgress(current.progress) + String.fromCharCode(10);
+    const mode = current.mode;
+    current.progressSheetBusy = true;
+    render();
+    try {
+      const [remainingHtml, fullHtml] = await Promise.all([
+        createReadingProgressSheet({sheet: current.sheet, progress: current.progress, source: current.source, mode, scope: 'remaining'}),
+        createReadingProgressSheet({sheet: current.sheet, progress: current.progress, source: current.source, mode, scope: 'all'})
+      ]);
+      if (session !== current || serializeReadingProgress(current.progress) + String.fromCharCode(10) !== progressText || current.mode !== mode) {
+        say('生成期间现场进度或读法已改变；未下载过期续织包，请重新生成。', true);
+        return;
+      }
+      const archive = await createReadingProgressPackage({currentWif: current.source, progressText,
+        remainingHtml, fullHtml, shaftOrder: current.sheet.machineOrder ?? null,
+        risingShed: current.sheet.risingShed, mode});
+      if (session !== current) return;
+      downloadBinary(archive, 'application/zip', '-reading-progress.zip');
+      say('已打包当前 WIF、现场进度 JSON、待织梭清单和完整续织清单；不证明实际织造或设备兼容。');
+    } catch (error) { if (session === current) say('未生成现场续织包：' + error.message + ' 当前进度未变。', true); }
+    finally {
+      current.progressSheetBusy = false;
+      if (session === current) render();
+    }
+  });
   byId('reader-progress-next').addEventListener('click', () => {
     if (session && session.progress.completedThrough < session.sheet.rows) move(session.progress.nextPick + 1);
   });
@@ -421,7 +451,8 @@ export function createPickReader({document, storage, download}) {
   });
 
   return {
-    async open(sheet, source, isCurrent = () => true, {previousSource = '', onProtect = null} = {}) {
+    async open(sheet, source, isCurrent = () => true, {previousSource = '', onProtect = null,
+      progressText = null, initialMode = 'shafts'} = {}) {
       const readingIdentity = await createReadingIdentity(source, sheet);
       const bookmarkKey = bookmarkStorageKey(readingIdentity);
       const storedCurrent = readStoredProgress(readingIdentity);
@@ -431,13 +462,17 @@ export function createPickReader({document, storage, download}) {
       if (!isCurrent()) return;
       const progressIdentity = {wifSha256: readingIdentity.wifSha256, columns: readingIdentity.columns,
         rows: readingIdentity.rows, risingShed: readingIdentity.risingShed, shaftOrder: readingIdentity.shaftOrder};
+      const importedProgress = progressText === null ? null : parseReadingProgress(progressText, progressIdentity);
       const previousKey = previousIdentity ? bookmarkStorageKey(previousIdentity) : '';
       const storedPrevious = previousIdentity ? readStoredProgress(previousIdentity).progress : null;
       const recentPrevious = previousKey ? recentProgress.get(previousKey) ?? storedPrevious : null;
       session = {sheet, source, previousSource, onProtect, continuation: null, identity: readingIdentity,
         recentPrevious: recentPrevious?.completedThrough < sheet.rows ? recentPrevious : null,
-        progress: restored ?? createReadingProgress(progressIdentity), pick: restored ? Math.min(restored.nextPick + 1, sheet.rows) : 1,
-        mode: 'shafts', remember: false, persistProgress: storedCurrent.found, storedProgress: storedCurrent.text,
+        progress: importedProgress ?? restored ?? createReadingProgress(progressIdentity),
+        pick: importedProgress ? Math.min(importedProgress.nextPick + 1, sheet.rows)
+          : restored ? Math.min(restored.nextPick + 1, sheet.rows) : 1,
+        mode: initialMode === 'treadles' && sheet.treadling !== null ? 'treadles' : 'shafts',
+        remember: false, persistProgress: storedCurrent.found, storedProgress: storedCurrent.text,
         stored: null, bookmarkKey, storageKey: bookmarkKey};
       if (restored) rememberProgress();
       byId('reader-remember').checked = false;
@@ -468,6 +503,7 @@ export function createPickReader({document, storage, download}) {
       if (restored) message = '已恢复同一工作台中这份 WIF 的登记进度。离开或刷新页面前，请下载进度 JSON。';
       if (storedCurrent.found) message = '已从此浏览器恢复这份 WIF 与综位声明对应的现场进度；可继续登记或关闭本机保存。';
       else if (storedCurrent.invalid) message = '本机现场进度不可读取（记录损坏或存储不可用），未套用；当前稿仍可阅读，请载入有效 JSON 或下载当前进度。';
+      if (importedProgress) message = '已从现场续织包载入与当前 WIF 身份一致的登记前缀；未自动改写稿件。';
       byId('reader-identity').textContent = sheet.columns + ' 经 × ' + sheet.rows + ' 梭 · '
         + sheet.shafts + ' 综 · WIF SHA-256 ' + readingIdentity.wifSha256.slice(0, 12) + '…';
       byId('reader-mapping').textContent = sheet.machineOrder

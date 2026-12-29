@@ -1,6 +1,7 @@
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 import {isMegadoFilename} from './megado-handoff.mjs';
+import {parseReadingProgress} from './reading-progress.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
@@ -10,6 +11,7 @@ const handoffNames = ['current.wif', 'pick-sheet.html', 'manifest.json'];
 const megadoNames = ['pick-sheet.html', 'heddle-stock.html', 'manifest.json'];
 const megadoExtraName = name => isMegadoFilename(name) || name === 'threading-check.html';
 const reviewPackageNames = ['current.wif', 'returned.wif', 'review.html', 'review.json', 'manifest.json'];
+const readingProgressPackageNames = ['current.wif', 'reading-progress.json', 'reading-remaining.html', 'reading-continuation.html', 'manifest.json'];
 
 export const MAX_HANDOFF_BYTES = 32 * 1024 * 1024;
 
@@ -358,6 +360,82 @@ export async function readHandoffPackage(input) {
   if (entries.has('threading-check.html')) result.threadingHtml = decoder.decode(entries.get('threading-check.html'));
   if (treadlePlan !== undefined) result.treadlePlan = treadlePlan;
   return result;
+}
+
+export async function createReadingProgressPackage({currentWif, progressText, remainingHtml, fullHtml,
+  shaftOrder = null, risingShed, mode}) {
+  if (typeof currentWif !== 'string' || typeof progressText !== 'string'
+    || typeof remainingHtml !== 'string' || typeof fullHtml !== 'string') {
+    throw new TypeError('currentWif、progressText、remainingHtml 与 fullHtml 都必须是字符串。');
+  }
+  parseReadingProgress(progressText);
+  if (typeof risingShed !== 'boolean') throw new TypeError('risingShed 必须是布尔值。');
+  if (!['shafts', 'treadles'].includes(mode)) throw new TypeError('mode 必须是 shafts 或 treadles。');
+  const order = readShaftOrder(shaftOrder);
+  const payloads = [
+    ['current.wif', encoder.encode(currentWif)],
+    ['reading-progress.json', encoder.encode(progressText)],
+    ['reading-remaining.html', encoder.encode(remainingHtml)],
+    ['reading-continuation.html', encoder.encode(fullHtml)]
+  ];
+  const files = {};
+  await Promise.all(payloads.map(async ([name, bytes]) => {
+    files[name] = {bytes: bytes.length, sha256: await sha256(bytes)};
+  }));
+  const manifest = {
+    format: 'everone-floatkeeper-reading-progress-package', version: 1, files,
+    shaftOrder: order, risingShed, mode,
+    claims: [
+      'The package carries a self-reported sequential progress prefix bound to one exact WIF byte string.',
+      'HTML sheets are read-only aids; they do not prove physical weaving, identity, machine state, or safety.',
+      'Hashes detect byte disagreement; they do not authenticate authorship or certify CAD or loom compatibility.'
+    ]
+  };
+  const archive = zipStored([...payloads, ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + String.fromCharCode(10))]]);
+  checkHandoffSize(archive.length);
+  return archive;
+}
+
+export async function readReadingProgressPackage(input) {
+  const entries = readStoredEntries(await readHandoffBytes(input), readingProgressPackageNames);
+  let manifest;
+  try { manifest = JSON.parse(decoder.decode(entries.get('manifest.json'))); }
+  catch { throw new TypeError('现场续织包 manifest 不是有效 JSON。'); }
+  const manifestKeys = ['format', 'version', 'files', 'shaftOrder', 'risingShed', 'mode', 'claims'];
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+    || Reflect.ownKeys(manifest).length !== manifestKeys.length
+    || manifestKeys.some(key => !Object.hasOwn(manifest, key))
+    || manifest.format !== 'everone-floatkeeper-reading-progress-package' || manifest.version !== 1) {
+    throw new TypeError('现场续织包 manifest 格式或版本无效。');
+  }
+  const order = readShaftOrder(manifest.shaftOrder);
+  if (typeof manifest.risingShed !== 'boolean' || !['shafts', 'treadles'].includes(manifest.mode)
+    || !Array.isArray(manifest.claims) || manifest.claims.some(claim => typeof claim !== 'string')) {
+    throw new TypeError('现场续织包 manifest 的方向、读法或声明无效。');
+  }
+  const files = manifest.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files)
+    || Reflect.ownKeys(files).length !== readingProgressPackageNames.length - 1
+    || readingProgressPackageNames.slice(0, -1).some(name => !Object.hasOwn(files, name))) {
+    throw new TypeError('现场续织包 manifest.files 条目不符。');
+  }
+  await Promise.all(readingProgressPackageNames.slice(0, -1).map(async name => {
+    const metadata = files[name];
+    const bytes = entries.get(name);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || Reflect.ownKeys(metadata).length !== 2 || !Number.isSafeInteger(metadata.bytes)
+      || metadata.bytes !== bytes.length || typeof metadata.sha256 !== 'string'
+      || !/^[0-9a-f]{64}$/u.test(metadata.sha256) || metadata.sha256 !== await sha256(bytes)) {
+      throw new TypeError('现场续织包 manifest 中 ' + name + ' 的字节校验失败。');
+    }
+  }));
+  return {
+    currentWif: decoder.decode(entries.get('current.wif')),
+    progressText: decoder.decode(entries.get('reading-progress.json')),
+    remainingHtml: decoder.decode(entries.get('reading-remaining.html')),
+    fullHtml: decoder.decode(entries.get('reading-continuation.html')),
+    shaftOrder: order, risingShed: manifest.risingShed, mode: manifest.mode, manifest
+  };
 }
 
 export async function createHandoffReviewPackage({currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder = null}) {

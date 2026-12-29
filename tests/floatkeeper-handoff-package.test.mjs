@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createHandoffPackage, readHandoffPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
+import {createHandoffPackage, readHandoffPackage, createReadingProgressPackage, readReadingProgressPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
 
 const currentWif = '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n';
 const sheetHtml = '<!doctype html>\n<html lang="zh-CN"><meta charset="utf-8"><title>逐梭单</title>\n<p>✓ — 🧵 e\u0301</p></html>\n';
@@ -120,6 +120,30 @@ test('stores exactly three UTF-8 entries with complete ZIP headers, offsets and 
   assert.equal(reopened.currentWif, currentWif);
   assert.equal(reopened.sheetHtml, sheetHtml);
   assert.equal(reopened.heddleStockHtml, undefined);
+});
+
+test('reading progress package binds the WIF, progress record and both continuation sheets', async () => {
+  const progressText = JSON.stringify({format: 'everone-floatkeeper-reading-progress', version: 1,
+    identity: {wifSha256: 'a'.repeat(64), columns: 3, rows: 8, risingShed: true, shaftOrder: [3, 1, 2]},
+    completedThrough: 3, nextPick: 3}) + String.fromCharCode(10);
+  const remainingHtml = '<!doctype html><title>待织</title><p>第 4 梭</p>';
+  const fullHtml = '<!doctype html><title>续织</title><p>第 1–8 梭</p>';
+  const archive = await createReadingProgressPackage({currentWif, progressText, remainingHtml, fullHtml,
+    shaftOrder: [3, 1, 2], risingShed: true, mode: 'treadles'});
+  const files = parseArchive(archive);
+  assert.deepEqual([...files.keys()], ['current.wif', 'reading-progress.json', 'reading-remaining.html', 'reading-continuation.html', 'manifest.json']);
+  const reopened = await readReadingProgressPackage(archive);
+  assert.equal(reopened.currentWif, currentWif);
+  assert.equal(reopened.progressText, progressText);
+  assert.equal(reopened.remainingHtml, remainingHtml);
+  assert.equal(reopened.fullHtml, fullHtml);
+  assert.deepEqual(reopened.shaftOrder, [3, 1, 2]);
+  assert.equal(reopened.mode, 'treadles');
+  await assert.rejects(createReadingProgressPackage({currentWif, progressText, remainingHtml, fullHtml,
+    shaftOrder: [1, 1, 2], risingShed: true, mode: 'treadles'}), /置换/u);
+  const forged = await createReadingProgressPackage({currentWif, progressText, remainingHtml, fullHtml,
+    shaftOrder: [3, 1, 2], risingShed: true, mode: 'treadles'});
+  assert.equal((await readReadingProgressPackage(forged)).manifest.mode, 'treadles');
 });
 
 test('Megado handoff stores the requested WIF basename and binds both worksheets', async () => {

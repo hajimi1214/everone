@@ -820,6 +820,19 @@ test('reading desk keeps explicit field progress separate from the reading curso
   assert.equal(record.completedThrough, 1);
   assert.equal(record.nextPick, 1);
   assert.equal(record.adopted, undefined);
+  const progressPackageBytes = await downloadAfterAsyncAction(ui, 'reader-progress-download-package', true);
+  const progressPackage = await handoffPackage.readReadingProgressPackage(progressPackageBytes);
+  assert.equal(progressPackage.currentWif, sourceWif);
+  assert.equal(JSON.parse(progressPackage.progressText).completedThrough, 1);
+  assert.match(progressPackage.remainingHtml, /data-pick="2" data-state="next"/u);
+  const receiver = createUI();
+  await receiver.open('progress-package.zip', progressPackageBytes);
+  await waitForUI(receiver, () => !receiver.get('task-status').textContent.startsWith('正在本机读取'));
+  assert.match(receiver.get('task-status').textContent, /现场续织包/u,
+    receiver.get('task-status').textContent + ' · ' + receiver.get('source-name').textContent);
+  await receiver.read();
+  assert.equal(receiver.get('reader-pick').textContent, '2');
+  assert.match(receiver.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
   const sheetDownloadCount = ui.downloads.length;
   ui.get('reader-progress-download-sheet').click();
   await waitForUI(ui, () => ui.downloads.length === sheetDownloadCount + 1);

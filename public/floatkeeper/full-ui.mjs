@@ -3,7 +3,8 @@ import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {inspectWeavePointHandoff} from './weavepoint-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
-import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, readHandoffReviewPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
+import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, readHandoffReviewPackage,
+  readReadingProgressPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
@@ -24,7 +25,7 @@ const MAX_BYTES = 512 * 1024;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', name: '', model: null, analysis: null, candidate: null,
-  colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null,
+  colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null,
   review: null, handoff: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
@@ -48,7 +49,8 @@ const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
 }});
 const pickReader = createPickReader({document, storage: () => window.localStorage,
-  download: (text, suffix) => download(text, 'application/json;charset=utf-8', suffix)});
+  download: (text, suffix) => download(text, 'application/json;charset=utf-8', suffix),
+  downloadBinary: (bytes, mime, suffix) => download(bytes, mime, suffix)});
 
 function say(message, error = false) {
   byId('task-status').textContent = message;
@@ -155,6 +157,7 @@ function commit(result, source, name, settings) {
     record: result.treadleDelivery.record, baselineVerified: Boolean(settings.originalSource),
     sourceWif: settings.treadleSourceWif ?? null, verification: result.treadleDelivery?.verification ?? null,
     notice: '', error: false} : null;
+  state.progressPackage = settings.importedProgressPackage ?? null;
   state.previous = settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''; state.name = name;
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
   state.checkpointReview = null;
@@ -241,6 +244,14 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
           if (operation !== state.operation) return;
           settings = {...checkedCandidate.settings, source: reviewPackage.currentWif, candidatePackage: true};
         } else {
+          let progressPackage;
+          try { progressPackage = await readReadingProgressPackage(bytes); } catch { progressPackage = null; }
+          if (operation !== state.operation) return;
+          if (progressPackage) {
+            settings = {source: progressPackage.currentWif, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8,
+              shaftOrder: progressPackage.shaftOrder, risingShed: progressPackage.risingShed,
+              importedPackage: true, importedProgressPackage: progressPackage};
+          } else {
           let reviewHandoff;
           try { reviewHandoff = await readHandoffReviewPackage(bytes); } catch { reviewHandoff = null; }
           if (operation !== state.operation) return;
@@ -255,6 +266,7 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
               shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
               treadlePlan: bundle.treadlePlan, megadoFilename: bundle.manifest.megadoFilename,
               defaultPackageLimit: bundle.floatLimit === undefined};
+          }
           }
         }
       }
@@ -322,6 +334,7 @@ async function openAtwaterSample() {
 }
 
 function packageImportNote(settings) {
+  if (settings.importedProgressPackage) return '现场续织包中的 WIF 已通过字节校验；待织清单、完整清单和现场进度 JSON 只在你打开逐梭阅读台后按当前稿身份核对，不执行包内 HTML，也不修改工程。';
   if (settings.megadoFilename) return 'Megado 预检包字节校验一致；已载入 ' + settings.megadoFilename
     + ' 作为新稿。阅读单和清点单请解压查看，未执行包内 HTML，也未恢复库存或实体综位输入。';
   if (settings.treadlePlan && settings.originalSource) return '完整工程已恢复踏板配置来源记录；正在对随工程保存的基准 WIF 重新核对摘要、系综、逐梭动作上限与全部交点。'
@@ -4467,6 +4480,8 @@ async function openPickReader() {
     validatePickSheet(sheet, shaftOrder);
     await pickReader.open(sheet, currentWif, () => operation === state.operation, {
       previousSource: state.previous,
+      progressText: state.progressPackage?.progressText ?? null,
+      initialMode: state.progressPackage?.mode ?? 'shafts',
       onProtect: completedThrough => {
         if (state.source !== currentWif || state.busy || state.pending) throw new Error('工作台稿件已变化；请关闭阅读台并重新打开当前稿。');
         const lockedPicks = [...state.lockedPicks];
@@ -4480,6 +4495,7 @@ async function openPickReader() {
         say('已把第 1–' + completedThrough + ' 梭加入当前工程保护；尚未修改 WIF。继续改稿前先保存工程，保护记录不随 WIF 导出。');
       }
     });
+    state.progressPackage = null;
     if (operation === state.operation) say('逐梭阅读只读已采用当前稿；梭位书签独立于修补工程。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
