@@ -93,8 +93,15 @@ function requireSection(sections, name) {
 
 function lists(section, count, maximum, warnings) {
   const result = Array.from({ length: count }, () => []);
+  let emptyActionRows = 0;
   for (const [key, entry] of section.entries) {
     const index = integer(key, 1, count, '[' + section.name + '] 序号');
+    if (entry.value === '') {
+      if (section.name === 'THREADING') invalid('[THREADING] ' + key + ' 未声明经线穿综；不猜测空穿。');
+      emptyActionRows += 1;
+      result[index - 1] = [];
+      continue;
+    }
     const entries = entry.value.split(',').map(item => integer(item.trim(), 0, maximum, '[' + section.name + '] ' + key));
     if (new Set(entries).size !== entries.length) invalid('[' + section.name + '] ' + key + ' 含重复编号。');
     if (entries.includes(0) && entries.length !== 1) invalid('[' + section.name + '] 的 0 不能与其他编号并存。');
@@ -103,6 +110,8 @@ function lists(section, count, maximum, warnings) {
   if (section.entries.size < count && section.name !== 'THREADING') {
     warnings.push('[' + section.name + '] 缺失项按 WIF 零默认值保留为空动作，不删除行。');
   }
+  if (emptyActionRows) warnings.push('[' + section.name + '] ' + emptyActionRows
+    + ' 个显式空行按零动作读取；可能来自未完成的织稿。');
   return result;
 }
 

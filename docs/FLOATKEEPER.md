@@ -106,6 +106,8 @@ F 优先 DP 默认排除将非棋盘交错输入精确压成完整棋盘交错�
 
 ## Full WIF workbench
 
+**Partially completed action rows.** In numeric TIEUP, TREADLING, and LIFTPLAN rows, the parser accepts an explicitly blank right-hand side such as `5= as an empty action and displays an import warning that the file may be unfinished. It preserves the exact source bytes when no edit is made. A blank THREADING value is still rejected because its drawn-in shaft cannot be inferred. This is a narrow compatibility response to [WeaveDreamer issue #1](https://github.com/pdhammond42/weavedreamer/issues/1): a user reported import failure on empty TIEUP entries, and a contributor said the same pattern occurred for empty picks while saving a partially completed draft. That is a concrete report about one implementation, not prevalence or a universal format mandate. An edit that rewrites the row may normalize it to explicit zero while preserving the same no-action drawdown.
+
 **一致双表示 WIF 直接修补。** 同时含 `[TIEUP]`、`[TREADLING]` 与 `[LIFTPLAN]` 的完整稿，不再要求先转换再重开。输入必须逐梭受动综片完全一致（包括没有经线穿入的综片），不一致仍在替换前拒绝。本工具明确沿用原踏板动作域，保留原穿综、系综、踏板编号与升沉综方向；每次手工、局部、定向、整段或多轮修补同时写入踏法和按原系综推导的提综，再完整重解析核对。不会把双表示当成任意提综域、反求新系综或删除其中一份表示。原稿、预览／明确采用、保护交点、撤销、工程保存与累计报告沿用同一工作流。
 
 这项输入衔接有官方文件依据：[WeavePoint 9 手册](https://www.weavepoint.com/wpoman/WeavePoint%209%20Manual.pdf#page=25)在 WIF 导出中列出可选的“Save in both Tie-up and Liftplan format”，导入双表示时则按当前工作模式选提综或踏法。它证明双表示有正式的软件交换用途，不证明该选项默认打开、普遍出现或有人已使用 Floatkeeper。[WIF 1.1 规范](http://www.tantradharma.com/maplehill/wif/wif1-1.txt)没有给冲突双表示规定一个通用权威分支；本工具继续拒绝冲突，不自动修正来源。当前支持和验证限于本工具的解析／重写与本机代表任务，尚未取得 WeavePoint 原生双表示导出文件或做该 CAD 的实际往返。

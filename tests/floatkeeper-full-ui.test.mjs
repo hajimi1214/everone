@@ -2027,6 +2027,24 @@ test('multi-shaft source context survives manual adoption, protection and projec
   assert.equal(reopened.beforeUnload().defaultPrevented, false);
 });
 
+test('opens and round-trips partially completed WIF action rows without mistaking them for completed weaving', async () => {
+  const ui = createUI();
+  const zeroActions = makeWif('Partial draft', 6)
+    .replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=1\n2=0')
+    .replace('[TREADLING]\n1=1', '[TREADLING]\n1=0');
+  const source = withConsistentLiftplan(zeroActions)
+    .replace('[TIEUP]\n1=1\n2=0', '[TIEUP]\n1=1\n2=')
+    .replace('[TREADLING]\n1=0', '[TREADLING]\n1=')
+    .replace('[LIFTPLAN]\n1=0', '[LIFTPLAN]\n1=');
+  await ui.open('partial-draft.wif', source);
+  assert.equal(ui.get('source-parse-status').hidden, false);
+  assert.match(ui.get('source-parse-status').textContent, /可能来自未完成的织稿/u);
+  assert.match(ui.get('source-parse-status').textContent, /\[TIEUP\] 1 个显式空行/u);
+  assert.match(ui.get('source-parse-status').textContent, /\[TREADLING\] 1 个显式空行/u);
+  assert.match(ui.get('source-parse-status').textContent, /\[LIFTPLAN\] 1 个显式空行/u);
+  assert.equal(await ui.download('download-current'), source);
+});
+
 test('full-WIF private CAD sections remain byte-preserved with a visible opaque-data warning', async () => {
   const ui = createUI();
   const privateRaw = '[PRIVATE WEAVER_X CAD CACHE]\nDraftState=source-only\n';

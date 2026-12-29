@@ -280,6 +280,21 @@ test('preserves pick count, rejects invalid treadle assignments and handles empt
   }
 });
 
+test('imports explicitly blank action values from incomplete drafts as zero actions with a warning', () => {
+  const source = makeWif({mode: 'both'}).replace('[TIEUP]\n1=1,3\n2=2,4\n3=0',
+    '[TIEUP]\n1=1,3\n2=2,4\n3=').replace('[TREADLING]\n1=1\n2=2 ; keep this note\n3=1,2\n4=0',
+    '[TREADLING]\n1=1\n2=2 ; keep this note\n3=1,2\n4=').replace('[LIFTPLAN]\n1=1,3\n2=2,4\n3=1,2,3,4\n4=0\n',
+    '[LIFTPLAN]\n1=1,3\n2=2,4\n3=1,2,3,4\n4=\n');
+  const parsed = parseWholeWif(source);
+  assert.deepEqual(parsed.tieup[2], []);
+  assert.deepEqual(parsed.treadling[3], []);
+  assert.deepEqual(parsed.liftplan[3], []);
+  assert.equal(parsed.mode, 'both');
+  assert.deepEqual(parsed.cells, parseWholeWif(makeWif({mode: 'both'})).cells);
+  assert.match(parsed.warnings.join(' '), /\[TIEUP\] 1 个显式空行.*\[TREADLING\] 1 个显式空行.*\[LIFTPLAN\] 1 个显式空行/u);
+  assert.equal(replaceTreadling(source, parsed.treadling), source);
+});
+
 test('inserts missing sparse TREADLING rows but leaves unrelated sparse data intact', () => {
   const source = makeWif().replace('3=1,2\n4=0\n5=3', '3=1,2\n5=3');
   const picks = treadling.map(row => [...row]);
