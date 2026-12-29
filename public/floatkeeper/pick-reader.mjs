@@ -59,6 +59,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     byId('reader-threading-draft-picks').textContent = draft ? draft.changedPicks.join('、') || '无' : '';
     byId('reader-threading-draft-wif').disabled = !draft || !eligible || typeof downloadBinary !== 'function';
     byId('reader-threading-draft-zip').disabled = !draft || !eligible || !!session.progressSheetBusy || typeof downloadBinary !== 'function';
+    byId('reader-threading-draft-open').disabled = !draft || !eligible || session.threadingDraftOpening || !session.onOpenThreadingDraft;
   }
 
   function say(message, error = false) {
@@ -113,6 +114,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
   }
 
   async function stageContinuation(current, text, operation) {
+    current.resolveThreadingPackage = null;
     try {
       const continuation = await verifyReadingProgressContinuation(text, current.previousSource, current.source, current.progress.identity);
       if (session !== current || operation !== importOperation) return;
@@ -509,6 +511,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     importOperation += 1;
     session.pick = session.progress.nextPick + 1;
     const persistenceNote = rememberProgress();
+    session.resolveThreadingPackage?.();
     render();
     byId('reader-stage').focus();
     say('已明确将原 WIF 已登记前缀绑定到单根经线修正后的当前 WIF；登记梭数未增加。'
@@ -518,6 +521,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     if (!session?.threadingContinuation) return;
     session.threadingContinuation = null;
     session.threadingContinuationText = '';
+    session.resolveThreadingPackage?.();
     render();
     say('已保留此设备当前登记；交接包前缀未套用，WIF 与现场进度均未改变。');
   });
@@ -570,6 +574,25 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     if (!draft || draft.originalProgress !== session.progress || typeof downloadBinary !== 'function') return;
     downloadBinary(encoder.encode(draft.currentWif), 'text/plain;charset=utf-8', '-threading-revised.wif');
     draftNotice('已另存修正 WIF；登记不会随裸 WIF 保存。');
+  });
+  byId('reader-threading-draft-open').addEventListener('click', async () => {
+    const current = session;
+    const draft = current?.threadingDraft;
+    if (!draft || byId('reader-threading-draft-open').disabled) return;
+    const isCurrent = () => session === current && dialog.open && current.threadingDraft === draft
+      && current.progress === draft.originalProgress;
+    current.threadingDraftOpening = true;
+    renderThreadingDraft();
+    draftNotice('正在重读修正副本并核对工程保护…');
+    try { await current.onOpenThreadingDraft(draft, isCurrent); }
+    catch (error) { if (isCurrent()) draftNotice(error.message + ' 当前稿与登记未改变。', true); }
+    finally {
+      current.threadingDraftOpening = false;
+      if (session === current && dialog.open) {
+        if (!isCurrent()) draftNotice('登记或输入已改变，请重新核验。');
+        renderThreadingDraft();
+      }
+    }
   });
   byId('reader-threading-draft-zip').addEventListener('click', async () => {
     const current = session;
@@ -644,6 +667,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     const operation = ++importOperation;
     current.continuation = null;
     current.threadingContinuation = null;
+    current.resolveThreadingPackage = null;
     render();
     try {
       if (file.size > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度文件超过 32 KiB。');
@@ -698,7 +722,8 @@ export function createPickReader({document, storage, download, downloadBinary}) 
 
   return {
     async open(sheet, source, isCurrent = () => true, {previousSource = '', onProtect = null,
-      progressText = null, initialMode = 'shafts', threadingRepairPackage = null} = {}) {
+      progressText = null, initialMode = 'shafts', threadingRepairPackage = null,
+      onOpenThreadingDraft = null, onResolveThreadingPackage = null} = {}) {
       const readingIdentity = await createReadingIdentity(source, sheet);
       const bookmarkKey = bookmarkStorageKey(readingIdentity);
       const storedCurrent = readStoredProgress(readingIdentity);
@@ -715,7 +740,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       const previousKey = previousIdentity ? bookmarkStorageKey(previousIdentity) : '';
       const storedPrevious = previousIdentity ? readStoredProgress(previousIdentity).progress : null;
       const recentPrevious = previousKey ? recentProgress.get(previousKey) ?? storedPrevious : null;
-      session = {sheet, source, previousSource, onProtect, continuation: null, identity: readingIdentity,
+      session = {sheet, source, previousSource, onProtect, onOpenThreadingDraft, continuation: null, identity: readingIdentity,
       recentPrevious: recentPrevious?.completedThrough < sheet.rows ? recentPrevious : null,
         threadingContinuation: null, threadingContinuationText: '',
         threadingRepairSource: threadingRepairPackage?.previousWif ?? '',
@@ -774,9 +799,19 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       if (threadingRepairPackage && session?.source === source) {
         const current = session;
         const operation = ++importOperation;
-        try { await stageContinuation(current, threadingRepairPackage.progressText, operation); }
+        try {
+          const text = threadingRepairPackage.progressText;
+          const verification = await verifyReadingProgressThreadingRepair(text, threadingRepairPackage.previousWif,
+            source, current.progress.identity);
+          if (session !== current || operation !== importOperation || !dialog.open) return;
+          current.threadingContinuation = verification;
+          current.threadingContinuationText = text;
+          current.resolveThreadingPackage = onResolveThreadingPackage;
+          render();
+          say('已核对单根经线穿综修正；已登记前缀交点相同，尚未套用进度。');
+        }
         catch (error) {
-          if (session === current && operation === importOperation) say('单经修复交接包已装入，但前缀核验拒绝：'
+          if (session === current && operation === importOperation) say('单经修复登记尚未载入：'
             + error.message + ' 当前稿与进度未改变。', true);
         }
       }

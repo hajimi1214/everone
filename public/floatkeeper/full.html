@@ -459,7 +459,8 @@
           <div id="reader-threading-draft-result" hidden>
             <p id="reader-threading-draft-summary" class="reader-warning"></p>
             <details class="reader-details"><summary>查看全部受影响的待织梭</summary><p id="reader-threading-draft-picks"></p></details>
-            <div class="file-actions"><button id="reader-threading-draft-wif" class="button secondary" type="button" disabled>另存修正 WIF</button><button id="reader-threading-draft-zip" class="button primary" type="button" disabled>下载单经修复交接 ZIP</button></div>
+            <div class="file-actions"><button id="reader-threading-draft-open" class="button primary" type="button" disabled>在工作台打开修正副本</button><button id="reader-threading-draft-wif" class="button secondary" type="button" disabled>另存修正 WIF</button><button id="reader-threading-draft-zip" class="button secondary" type="button" disabled>下载单经修复交接 ZIP</button></div>
+            <p class="muted">打开修正副本会先确认是否保留旧工程，再以新穿综开始独立工程；不会自动采用旧登记。</p>
           </div>
         </details>
         <div class="file-actions" id="reader-threading-repair-source"><label for="reader-threading-repair-file" class="button ghost">选择修正前 WIF（单根经线校验）</label><input id="reader-threading-repair-file" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择单根经线修正前的完整 WIF" /><span id="reader-threading-repair-source-status" class="muted" role="status">若工程没有保存修正前 WIF，请先选它，再载入对应现场进度 JSON。</span></div>

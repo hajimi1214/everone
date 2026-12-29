@@ -805,6 +805,12 @@ function renderReplacement() {
   byId('replace-panel').hidden = !state.pending;
   if (!state.pending) return;
   const unexported = hasUnexportedWork();
+  if (state.pending.settings.threadingDraft) {
+    byId('replace-details').textContent = '修正稿通过已登记梭与当前工程保护的核验。新工程保留浮长设置、可改范围与保护，不合并旧穿综、命名快照、未采用候选或撤销历史。'
+      + '要保留这些内容，请先下载旧工程。进入新工程后，打开逐梭阅读台重新核验并确认旧登记。';
+    byId('replace-confirm').textContent = unexported ? '放弃未导出更改，打开修正工程' : '确认打开独立修正工程';
+    return;
+  }
   if (state.pending.settings.rethreaded) {
     byId('replace-details').textContent = '将少综稿作为独立新工程打开，需要重新穿综。当前工程、原稿和未采用候选不会合并进去；要保留当前工程，请先保存到本机。新稿以新的穿综和提综为起点，保留当前保护范围，清空旧修补预算与撤销记录。选择前不替换任何稿件。';
     byId('replace-confirm').textContent = unexported ? '放弃未导出更改，打开少综新工程' : '确认打开少综独立工程';
@@ -820,6 +826,16 @@ function applyPendingSource() {
   if (!state.pending || state.busy) return;
   const {result, source, name, settings, handoffAdoption} = state.pending;
   commit(result, source, name, settings);
+  if (settings.threadingDraft) {
+    state.column = settings.threadingDraft.column - 1;
+    state.row = (settings.threadingDraft.changedPicks[0] ?? (settings.threadingDraft.progress.nextPick + 1)) - 1;
+    state.axis = 'warp';
+    markProjectEdited();
+    render();
+    byId('open-pick-reader').focus();
+    say('已打开独立修正工程，并定位到修正的经线。旧登记尚未套用；在逐梭阅读台核验后再确认续接。' + assessment(state.analysis));
+    return;
+  }
   if (handoffAdoption || settings.rethreaded) markProjectEdited();
   controls();
   say((settings.recoveryVersion ? '已按你的选择恢复本机副本。' : '已按你的选择打开新文件。')
@@ -4497,12 +4513,43 @@ function validatePickSheet(sheet, shaftOrder) {
   }
 }
 
+async function stageThreadingDraft(previousWif, shaftOrder, draft, isCurrent) {
+  if (state.source !== previousWif || state.busy || state.pending || !isCurrent()) {
+    throw new Error('稿件或登记已变化，请重新核验。');
+  }
+  const {currentWif, progressText, column, changedPicks, progress} = draft;
+  const operation = begin('正在重读单经修正稿，当前工程尚未替换…');
+  try {
+    const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions.map(region => ({...region})), shaftOrder,
+      ...sequenceBudgetState(), threadingDraft: {column, changedPicks, progress},
+      importedThreadingRepairPackage: {previousWif, currentWif, progressText}};
+    const result = await loadSource(currentWif, settings, operation);
+    if (operation !== state.operation || !isCurrent()) {
+      if (operation === state.operation) say('已取消打开单经修正稿；当前工程与登记未改变。');
+      return;
+    }
+    ensureProtected(result.model, '打开单经修正稿');
+    const stem = state.name.replace(/[.](wif|json|zip)$/i, '');
+    state.pending = {result, source: currentWif, name: stem + '-threading-revised.wif', settings};
+    renderReplacement();
+    byId('pick-reader').close();
+    say('修正副本已就绪；请先选择是否保存旧工程，再打开独立修正工程。');
+    byId('replace-cancel').focus();
+  } catch (error) {
+    if (operation !== state.operation) return;
+    say('未打开修正副本；当前工程仍保留。', true);
+    throw error;
+  } finally { finish(operation); }
+}
+
 async function openPickReader() {
   if (!state.source || state.busy || state.pending) return;
   let shaftOrder;
   try { shaftOrder = readSheetOrder(); }
   catch (error) { say(error.message + ' 未进入逐梭阅读。', true); return; }
   const currentWif = state.source;
+  const threadingPackage = state.threadingRepairPackage;
   const operation = begin('正在读取已采用当前稿的全部逐梭动作；不含预览候选…');
   try {
     const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: state.limit,
@@ -4512,8 +4559,12 @@ async function openPickReader() {
     await pickReader.open(sheet, currentWif, () => operation === state.operation, {
       previousSource: state.previous,
       progressText: state.progressPackage?.progressText ?? null,
-      threadingRepairPackage: state.threadingRepairPackage,
+      threadingRepairPackage: threadingPackage?.currentWif === currentWif ? threadingPackage : null,
+      onResolveThreadingPackage: () => {
+        if (state.threadingRepairPackage === threadingPackage) state.threadingRepairPackage = null;
+      },
       initialMode: state.progressPackage?.mode ?? 'shafts',
+      onOpenThreadingDraft: (draft, isCurrent) => stageThreadingDraft(currentWif, shaftOrder, draft, isCurrent),
       onProtect: completedThrough => {
         if (state.source !== currentWif || state.busy || state.pending) throw new Error('工作台稿件已变化；请关闭阅读台并重新打开当前稿。');
         const lockedPicks = [...state.lockedPicks];
@@ -4528,7 +4579,6 @@ async function openPickReader() {
       }
     });
     state.progressPackage = null;
-    state.threadingRepairPackage = null;
     if (operation === state.operation) say('逐梭阅读只读已采用当前稿；梭位书签独立于修补工程。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);

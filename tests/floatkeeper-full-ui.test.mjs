@@ -1186,6 +1186,74 @@ test('one-end correction starts from the live Pankratz registration and reopens 
   assert.match(receiver.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
 });
 
+test('a verified single-end copy opens as an independent project only after the keep-work choice', async () => {
+  const ui = createUI();
+  await ui.open('pankratz.wif', openSampleWif);
+  await ui.click('lock-pick');
+  await ui.click('sheet-order-reverse');
+  const prepare = async () => {
+    await ui.read();
+    if (ui.get('reader-pick').textContent === '1') await ui.click('reader-progress-register');
+    ui.get('reader-threading-draft-shafts').value = '2';
+    await ui.click('reader-threading-draft-check');
+    await waitForUI(ui, () => !ui.get('reader-threading-draft-open').disabled);
+    await ui.click('reader-threading-draft-open');
+    await waitForUI(ui, () => !ui.get('replace-panel').hidden);
+    assert.equal(ui.get('pick-reader').open, false);
+  };
+  await prepare();
+  assert.match(ui.get('replace-details').textContent, /不合并旧穿综、命名快照/u);
+  await ui.click('replace-cancel');
+  assert.equal(await ui.download('download-current'), openSampleWif);
+  await prepare();
+  const oldExport = JSON.parse(await ui.downloadUnconfirmed('replace-save'));
+  assert.equal(oldExport.source, openSampleWif);
+  assert.deepEqual(oldExport.lockedPicks, [0]);
+  assert.equal(ui.get('source-name').textContent, 'pankratz.wif');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  await ui.click('confirm-project-export');
+  assert.equal(ui.get('sheet-shaft-order').value, '4, 3, 2, 1');
+  assert.equal(ui.get('undo-adoption').disabled, true);
+  const newExport = JSON.parse(await ui.download('download-project'));
+  assert.notEqual(newExport.source, openSampleWif);
+  assert.equal(newExport.source, newExport.originalSource);
+  assert.deepEqual(newExport.lockedPicks, [0]);
+
+  await ui.read();
+  await waitForUI(ui, () => !ui.get('reader-progress-threading-repair').hidden);
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  await ui.click('reader-close');
+  await ui.read();
+  await waitForUI(ui, () => !ui.get('reader-progress-threading-repair').hidden);
+  await ui.click('reader-progress-apply-threading-repair');
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  await ui.click('reader-close');
+  await ui.read();
+  assert.equal(ui.get('reader-progress-threading-repair').hidden, true);
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
+});
+
+test('a single-end copy cannot open in the workbench across a protected crossing', async () => {
+  const ui = createUI();
+  await ui.open('pankratz.wif', openSampleWif);
+  ui.get('line-number').value = '2';
+  await ui.dispatch('line-number', 'input');
+  await ui.click('lock-pick');
+  await ui.read();
+  await ui.click('reader-progress-register');
+  ui.get('reader-threading-draft-shafts').value = '2';
+  await ui.click('reader-threading-draft-check');
+  await waitForUI(ui, () => !ui.get('reader-threading-draft-open').disabled);
+  await ui.click('reader-threading-draft-open');
+  await waitForUI(ui, () => ui.get('reader-threading-draft-status').dataset.tone === 'error');
+  assert.match(ui.get('reader-threading-draft-status').textContent, /保护梭/u);
+  assert.equal(ui.get('replace-panel').hidden, true);
+  assert.equal(ui.get('pick-reader').open, true);
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
+  await ui.click('reader-close');
+  assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
 test('Pankratz draft can return to workbench, edit a later pick and continue in the same tab without importing a file', async () => {
   const ui = createUI();
   await ui.open('pankratz.wif', openSampleWif);
