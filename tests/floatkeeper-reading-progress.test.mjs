@@ -214,3 +214,21 @@ test('creates a printable continuation sheet bound to the current WIF and explic
   assert.doesNotMatch(html, new RegExp('https?://', 'iu'));
   await assert.rejects(createReadingProgressSheet({sheet, progress, source: pankratzSource.replace('1=1', '1=2')}), /不一致/u);
 });
+
+test('creates a remaining original-treadle sheet without renumbering picks', async () => {
+  const sheet = createPickSheet(pankratzSource);
+  const identity = await progressIdentityFor(pankratzSource);
+  const progress = createReadingProgress(identity, 2);
+  const html = await createReadingProgressSheet({sheet, progress, source: pankratzSource, mode: 'treadles', scope: 'remaining'});
+
+  assert.match(html, /范围：仅列剩余梭/u);
+  assert.match(html, /逐梭动作 · 原稿踏板/u);
+  assert.doesNotMatch(html, /data-pick="1"|data-pick="2"/u);
+  assert.match(html, /data-pick="3" data-state="next"/u);
+  assert.match(html, /踩 3/u);
+  assert.match(html, /抬起综片（原 WIF 综号）/u);
+  assert.doesNotMatch(html, /javascript:|https?:\/\//iu);
+
+  await assert.rejects(createReadingProgressSheet({sheet, progress: createReadingProgress(identity, sheet.rows),
+    source: pankratzSource, scope: 'remaining'}), /没有剩余梭/u);
+});

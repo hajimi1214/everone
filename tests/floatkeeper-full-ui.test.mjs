@@ -852,6 +852,47 @@ test('field progress protects woven picks and continues only across a verified d
   assert.notEqual(resumed.identity.wifSha256, JSON.parse(savedProgress).identity.wifSha256);
 });
 
+test('Pankratz draft can return to workbench, edit a later pick and continue in the same tab without importing a file', async () => {
+  const ui = createUI();
+  await ui.open('pankratz.wif', openSampleWif);
+  await ui.read();
+  await ui.click('reader-progress-register');
+  await ui.click('reader-next');
+  await ui.click('reader-progress-register');
+  await ui.click('reader-close');
+  await ui.click('sheet-order-reverse');
+  await ui.read();
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  await ui.click('reader-close');
+  await ui.click('sheet-order-clear');
+  await ui.read();
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+  assert.equal(ui.get('reader-pick').textContent, '3');
+  assert.equal(ui.localEntries.size, 0);
+  await ui.click('reader-progress-protect');
+  ui.get('pick-treadles').value = '1,2';
+  await ui.click('preview-pick');
+  await ui.click('accept-candidate');
+  const adopted = await ui.download('download-current');
+  const before = parseWholeWif(openSampleWif).treadling;
+  const after = parseWholeWif(adopted).treadling;
+  assert.deepEqual(after, before.map((pick, row) => row === 2 ? [1, 2] : pick));
+  await ui.read();
+  assert.equal(ui.get('reader-progress-check-previous').hidden, false);
+  await ui.click('reader-progress-check-previous');
+  await waitForUI(ui, () => !ui.get('reader-progress-apply-continuation').disabled);
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  await ui.click('reader-progress-apply-continuation');
+  assert.equal(ui.get('reader-pick').textContent, '3');
+  await ui.click('reader-mode-treadles');
+  const sheet = await downloadAfterAsyncAction(ui, 'reader-progress-download-remaining');
+  assert.match(sheet, /data-pick="3" data-state="next"/u);
+  assert.doesNotMatch(sheet, /data-pick="[12]"/u);
+  assert.match(sheet, /1 \+ 2/u);
+  await ui.click('reader-close');
+  assert.equal(await ui.download('download-current'), adopted);
+});
+
 test('optional original treadle reading preserves actions, shaft context and bookmarks across both WIF representations', async () => {
   for (const mode of ['tieup', 'both']) {
     for (const risingShed of [true, false]) {
