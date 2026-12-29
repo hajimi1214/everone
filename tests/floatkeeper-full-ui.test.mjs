@@ -30,7 +30,7 @@ import {createTabbyPlan} from '../public/floatkeeper/tabby-sequence.mjs';
 import * as candidateChangePages from '../public/floatkeeper/candidate-change-pages.mjs';
 import * as threadingImpact from '../public/floatkeeper/threading-impact.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
-import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
+import {createReadingProgress, parseReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -227,6 +227,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.devicePixelRatio = 1;
   window.candidateChangePages = candidateChangePages;
   window.threadingImpact = threadingImpact;
+  window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
   let nextTimer = 0;
@@ -267,6 +268,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/candidate-package\.mjs';\r?\n/mu, 'const {$1} = candidatePackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
+    .replace("import {parseReadingProgress} from './reading-progress.mjs';", 'const {parseReadingProgress} = window.readingProgress;')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n')
@@ -1141,6 +1143,47 @@ test('field progress continues after one rethread only when the registered prefi
     wifSha256: invalidIdentity.wifSha256, columns: invalidIdentity.columns, rows: invalidIdentity.rows,
     risingShed: invalidIdentity.risingShed, shaftOrder: invalidIdentity.shaftOrder
   }), /已登记前/u);
+});
+
+test('one-end correction starts from the live Pankratz registration and reopens with its declared shaft order', async () => {
+  const ui = createUI();
+  await ui.open('pankratz.wif', openSampleWif);
+  await ui.click('sheet-order-reverse');
+  await ui.read();
+  assert.equal(ui.get('reader-threading-draft-check').disabled, true);
+  await ui.click('reader-progress-register');
+  ui.get('reader-threading-draft-shafts').value = '2';
+  await ui.click('reader-threading-draft-check');
+  await waitForUI(ui, () => !ui.get('reader-threading-draft-result').hidden);
+  assert.match(ui.get('reader-threading-draft-summary').textContent, /前 1 梭的全部交点不变。后续 12 梭/u);
+  assert.equal(ui.get('reader-threading-draft-picks').textContent, '2、4、6、8、10、12、14、16、18、20、22、24');
+  const revised = await ui.download('reader-threading-draft-wif');
+  assert.equal(revised, openSampleWif.replace(/(\[THREADING\]\r?\n)1=1/u, (_match, header) => header + '1=2'));
+  const archive = await downloadAfterAsyncAction(ui, 'reader-threading-draft-zip', true);
+  const handoff = await handoffPackage.readThreadingRepairPackage(archive);
+  assert.equal(handoff.previousWif, openSampleWif);
+  assert.equal(handoff.currentWif, revised);
+  assert.deepEqual(JSON.parse(handoff.progressText).identity.shaftOrder, [4, 3, 2, 1]);
+
+  await ui.click('reader-progress-register');
+  assert.equal(ui.get('reader-threading-draft-zip').disabled, true);
+  await ui.click('reader-threading-draft-check');
+  await waitForUI(ui, () => ui.get('reader-threading-draft-status').dataset.tone === 'error');
+  assert.match(ui.get('reader-threading-draft-status').textContent, /第 2 梭、第 1 根经线交点发生变化/u);
+  assert.equal(ui.get('reader-threading-draft-wif').disabled, true);
+  await ui.click('reader-close');
+  assert.equal(await ui.download('download-current'), openSampleWif);
+
+  const receiver = createUI();
+  await receiver.open('repair.zip', archive);
+  await waitForUI(receiver, () => !receiver.get('open-pick-reader').disabled);
+  assert.equal(receiver.get('sheet-shaft-order').value, '4, 3, 2, 1');
+  await receiver.read();
+  await waitForUI(receiver, () => !receiver.get('reader-progress-threading-repair').hidden);
+  assert.match(receiver.get('reader-progress-summary').textContent, /尚未登记/u);
+  await receiver.click('reader-progress-apply-threading-repair');
+  assert.equal(receiver.get('reader-pick').textContent, '2');
+  assert.match(receiver.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
 });
 
 test('Pankratz draft can return to workbench, edit a later pick and continue in the same tab without importing a file', async () => {

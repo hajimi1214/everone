@@ -3,12 +3,14 @@ import {createReadingProgress, parseReadingProgress, registerNextPick, returnPre
   verifyReadingProgressContinuation, verifyReadingProgressThreadingRepair} from './reading-progress.mjs';
 import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
 import {createReadingProgressPackage, createThreadingRepairPackage} from './handoff-package.mjs';
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, replaceThreading} from './whole-wif.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
 const progressStoragePrefix = 'everday.floatkeeper.reading-progress.v1:';
 const maxRecentProgress = 8;
+const maxWifBytes = 512 * 1024;
+const encoder = new TextEncoder();
 
 function bookmarkStorageKey(identity) {
   const mapping = identity.shaftOrder?.join(',') ?? 'source';
@@ -26,6 +28,38 @@ export function createPickReader({document, storage, download, downloadBinary}) 
   const recentProgress = new Map();
   let session = null;
   let importOperation = 0;
+  const draftColumn = byId('reader-threading-draft-column');
+  const draftShafts = byId('reader-threading-draft-shafts');
+  const draftStatus = byId('reader-threading-draft-status');
+
+  function draftNotice(message, error = false) {
+    draftStatus.textContent = message;
+    draftStatus.dataset.tone = error ? 'error' : 'normal';
+  }
+
+  function renderThreadingDraft() {
+    const {completedThrough} = session.progress;
+    const eligible = !session.pendingPackage && completedThrough > 0 && completedThrough < session.sheet.rows;
+    if (session.threadingDraft && session.threadingDraft.originalProgress !== session.progress) {
+      session.threadingDraft = null;
+      draftNotice('登记已改变，请重新核验。');
+    }
+    const draft = session.threadingDraft;
+    for (const id of ['reader-threading-draft-column', 'reader-threading-draft-shafts', 'reader-threading-draft-check']) {
+      byId(id).disabled = !eligible || !!session.threadingDraftBusy;
+    }
+    byId('reader-threading-draft-prefix').textContent = eligible
+      ? '核验当前已登记的前 ' + completedThrough + ' 梭。此操作不采用新稿，也不登记梭位。'
+      : '需先选定现场登记，且已登记至少一梭、全稿尚未登记完。';
+    byId('reader-threading-draft-result').hidden = !draft;
+    byId('reader-threading-draft-summary').textContent = draft
+      ? '第 ' + draft.column + ' 根经线：WIF 综片 ' + draft.previousShafts.join(' + ') + ' → '
+        + draft.repairedShafts.join(' + ') + '。前 ' + completedThrough + ' 梭的全部交点不变。后续 '
+        + draft.changedPicks.length + ' 梭的该经线交点改变。' : '';
+    byId('reader-threading-draft-picks').textContent = draft ? draft.changedPicks.join('、') || '无' : '';
+    byId('reader-threading-draft-wif').disabled = !draft || !eligible || typeof downloadBinary !== 'function';
+    byId('reader-threading-draft-zip').disabled = !draft || !eligible || !!session.progressSheetBusy || typeof downloadBinary !== 'function';
+  }
 
   function say(message, error = false) {
     byId('reader-status').textContent = message;
@@ -245,6 +279,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
         + (threadingContinuation.changedPicks.length ? threadingContinuation.changedPicks.slice(0, 12).join('、')
           + (threadingContinuation.changedPicks.length > 12 ? ' 等共 ' + threadingContinuation.changedPicks.length + ' 梭' : '') : '无')
         + '。尚未绑定或增加进度。' : '';
+    renderThreadingDraft();
     byId('reader-boundary').textContent = pick === sheet.rows ? '已到文件末梭；不会自动循环。'
       : '按文件原梭号递增，不跳过空动作。';
     for (const [id, offset] of [['reader-before', -1], ['reader-after', 1]]) {
@@ -486,6 +521,79 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     render();
     say('已保留此设备当前登记；交接包前缀未套用，WIF 与现场进度均未改变。');
   });
+  for (const input of [draftColumn, draftShafts]) input.addEventListener('input', () => {
+    if (!session) return;
+    session.threadingDraft = null;
+    draftNotice('');
+    renderThreadingDraft();
+  });
+  byId('reader-threading-draft-check').addEventListener('click', async () => {
+    if (!session || byId('reader-threading-draft-check').disabled) return;
+    const current = session;
+    const originalProgress = current.progress;
+    const columnText = draftColumn.value.trim();
+    const shaftsText = draftShafts.value.trim();
+    const shaftTokens = shaftsText.split(/[，,]/u).map(token => token.trim());
+    const stillCurrent = () => session === current && current.progress === originalProgress
+      && draftColumn.value.trim() === columnText && draftShafts.value.trim() === shaftsText;
+    current.threadingDraft = null;
+    current.threadingDraftBusy = true;
+    renderThreadingDraft();
+    draftNotice('正在核验当前登记与修正副本…');
+    try {
+      if (!/^[0-9]+$/u.test(columnText) || shaftTokens.some(token => !/^[0-9]+$/u.test(token))) {
+        throw new TypeError('请填写 WIF 经线号与原 WIF 综号；多片综用逗号分隔。');
+      }
+      const currentWif = replaceThreading(current.source, Number(columnText), shaftTokens.map(Number));
+      if (currentWif === current.source) throw new RangeError('该经线的综片集合与当前 WIF 相同，没有可导出的修正。');
+      if (encoder.encode(currentWif).byteLength > maxWifBytes) throw new RangeError('修正副本超过 512 KiB。');
+      const progressText = serializeReadingProgress(originalProgress);
+      const identity = await createReadingIdentity(currentWif, current.sheet);
+      const verified = await verifyReadingProgressThreadingRepair(progressText, current.source, currentWif, {
+        ...originalProgress.identity, wifSha256: identity.wifSha256
+      });
+      if (!stillCurrent()) return;
+      current.threadingDraft = {...verified, currentWif, progressText, originalProgress};
+      draftNotice('核验通过；原 WIF 和当前登记均未改变。');
+    } catch (error) {
+      if (stillCurrent()) draftNotice(error.message + ' 未生成修正副本，原稿与登记未改变。', true);
+    } finally {
+      current.threadingDraftBusy = false;
+      if (session === current) {
+        if (!stillCurrent()) draftNotice('登记或输入已改变，请重新核验。');
+        renderThreadingDraft();
+      }
+    }
+  });
+  byId('reader-threading-draft-wif').addEventListener('click', () => {
+    const draft = session?.threadingDraft;
+    if (!draft || draft.originalProgress !== session.progress || typeof downloadBinary !== 'function') return;
+    downloadBinary(encoder.encode(draft.currentWif), 'text/plain;charset=utf-8', '-threading-revised.wif');
+    draftNotice('已另存修正 WIF；登记不会随裸 WIF 保存。');
+  });
+  byId('reader-threading-draft-zip').addEventListener('click', async () => {
+    const current = session;
+    const draft = current?.threadingDraft;
+    if (!draft || draft.originalProgress !== current.progress || current.progressSheetBusy || typeof downloadBinary !== 'function') return;
+    current.progressSheetBusy = true;
+    render();
+    try {
+      const archive = await createThreadingRepairPackage({previousWif: current.source,
+        currentWif: draft.currentWif, progressText: draft.progressText});
+      if (session !== current) return;
+      if (draft !== current.threadingDraft || draft.originalProgress !== current.progress) {
+        draftNotice('登记或输入已改变，未下载过期交接包。', true);
+        return;
+      }
+      downloadBinary(archive, 'application/zip', '-threading-repair-handoff.zip');
+      draftNotice('已下载交接 ZIP。从工作台顶部重开，即可重新核验并确认是否续接。');
+    } catch (error) {
+      if (session === current) draftNotice('未生成修正交接 ZIP：' + error.message, true);
+    } finally {
+      current.progressSheetBusy = false;
+      if (session === current) render();
+    }
+  });
   byId('reader-progress-download-threading-package').addEventListener('click', async () => {
     if (!session?.threadingContinuation || session.progressSheetBusy || typeof downloadBinary !== 'function') return;
     const current = session;
@@ -654,6 +762,11 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       byId('reader-warning').textContent = sheet.analysis.violationCount
         ? '当前稿仍有 ' + sheet.analysis.violationCount + ' 段超过 F=' + sheet.analysis.limit + '。阅读模式不修补组织。'
         : '当前稿在非周期 F=' + sheet.analysis.limit + ' 扫描下未见超长段；不是织造保证。';
+      draftColumn.value = '1';
+      draftColumn.max = sheet.columns;
+      draftShafts.value = '';
+      byId('reader-threading-draft').open = false;
+      draftNotice('');
       render();
       say(message);
       dialog.showModal();

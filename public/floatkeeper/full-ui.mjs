@@ -10,6 +10,7 @@ import {createFullProjectPackage, readFullProjectPackage} from './full-package.m
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';
 import {createPickReader} from './pick-reader.mjs';
+import {parseReadingProgress} from './reading-progress.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
 import {createRevisionRecord, verifyRevisionRecord} from './full-review.mjs';
@@ -259,8 +260,9 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
             try { threadingRepairPackage = await readThreadingRepairPackage(bytes); } catch { threadingRepairPackage = null; }
             if (operation !== state.operation) return;
             if (threadingRepairPackage) {
+              const {shaftOrder, risingShed} = parseReadingProgress(threadingRepairPackage.progressText).identity;
               settings = {source: threadingRepairPackage.currentWif, limit: defaultFloatLimit, start: 0, end: null,
-                maxChanges: 8, importedThreadingRepairPackage: threadingRepairPackage};
+                maxChanges: 8, shaftOrder, risingShed, importedPackage: true, importedThreadingRepairPackage: threadingRepairPackage};
             } else {
               let reviewHandoff;
               try { reviewHandoff = await readHandoffReviewPackage(bytes); } catch { reviewHandoff = null; }
@@ -345,7 +347,9 @@ async function openAtwaterSample() {
 }
 
 function packageImportNote(settings) {
-  if (settings.importedThreadingRepairPackage) return '单根经线修复交接包逐项字节校验通过；前后两份 WIF 与旧现场进度已在本机装入，只在打开逐梭阅读台后重算前缀与修后待织影响，并需单独确认。工程不携带这份修前／后关系；转交设备或协作者时请另外保留并保护原 ZIP。未恢复实际织造或机台状态。';
+  if (settings.importedThreadingRepairPackage) return '已核对单经修复交接包的文件字节；请在逐梭阅读台重算前缀并确认是否采用登记。'
+    + (settings.shaftOrder ? '已带入包内声明的综位顺序，实际位置仍须自核。' : '未声明机台综位。')
+    + '工程不携带修前／后关系，请另外保存原 ZIP。';
   if (settings.importedProgressPackage) return '现场续织包中的 WIF 已通过字节校验；待织清单、完整清单和现场进度 JSON 只在你打开逐梭阅读台后按当前稿身份核对，不执行包内 HTML，也不修改工程。';
   if (settings.megadoFilename) return 'Megado 预检包字节校验一致；已载入 ' + settings.megadoFilename
     + ' 作为新稿。阅读单和清点单请解压查看，未执行包内 HTML，也未恢复库存或实体综位输入。';
