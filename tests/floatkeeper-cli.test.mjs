@@ -5,6 +5,9 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import test from 'node:test';
+import {createHash} from 'node:crypto';
+import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
+import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -21,6 +24,41 @@ function runCli(args) {
     child.once('error', reject);
     child.once('close', code => resolve({code, stdout, stderr}));
   });
+}
+
+function draft(model) {
+  return {columns: model.columns, rows: model.rows, cells: [...model.cells]};
+}
+
+function hash(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function reviewForUnchanged(source) {
+  const model = parseWholeWif(source); const comparison = compareFloatChanges(draft(model), draft(model), 3, {includeChangedRows: true});
+  const profile = scan => ({limit: scan.limit, periodic: scan.periodic, violationCount: scan.violationCount,
+    violatingCellCount: scan.violatingCellCount, longestWarp: scan.longestWarp, longestWeft: scan.longestWeft,
+    penalty: scan.violations.reduce((sum, span) => sum + span.length - scan.limit, 0)});
+  const floatChanges = {counts: {...comparison.floatChanges.counts}, entries: comparison.floatChanges.entries.map(entry => ({
+    kind: entry.kind, axis: entry.axis, line: entry.line, value: entry.value,
+    before: entry.before.map(span => ({...span})), after: entry.after.map(span => ({...span})),
+    beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
+    beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))};
+  const patterns = {rows: new Set(model.cells.reduce((rows, value, index) => {
+    const row = Math.floor(index / model.columns);
+    (rows[row] ??= []).push(value); return rows;
+  }, []).map(row => row.join(''))).size,
+  columns: new Set(Array.from({length: model.columns}, (_unused, column) =>
+    Array.from({length: model.rows}, (_unused, row) => model.cells[row * model.columns + column]).join(''))).size};
+  return {format: 'everone-floatkeeper-candidate-review', version: 1,
+    identity: {currentWifSha256: hash(source), candidateWifSha256: hash(source), columns: model.columns,
+      picks: model.rows, mode: model.mode, risingShed: model.risingShed},
+    scope: {floatLimit: 3, editablePicks: {start: 0, end: model.rows - 1, zeroBasedInclusive: true},
+      lockedPicks: [], protectedRegions: []},
+    comparison: {before: profile(comparison.before), after: profile(comparison.after),
+      changedRowCount: 0, changedCellCount: 0, changedPicks: 0}, actions: [], floatChanges,
+    patternFingerprint: {before: patterns, after: patterns, unchangedRows: model.rows, unchangedColumns: model.columns},
+    claims: ['test unchanged review']};
 }
 
 test('CLI exports a separately named minimum-treadle WIF and JSON provenance', async () => {
@@ -174,6 +212,28 @@ test('CLI rejects inputs above the whole-workbench WIF byte limit before solving
     assert.notEqual(result.code, 0);
     assert.match(result.stderr, /512 KiB/u);
     await assert.rejects(readFile(output));
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI replays a candidate review ZIP without adopting either WIF', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const current = await readFile(sample, 'utf8');
+    const reviewText = JSON.stringify(reviewForUnchanged(current), null, 2) + '\n';
+    const archive = await createCandidatePackage({currentWif: current, candidateWif: current, reviewText});
+    const packagePath = path.join(directory, 'review.zip'); const reportPath = path.join(directory, 'review.json');
+    await writeFile(packagePath, archive);
+    const result = await runCli(['review-candidate', packagePath, '--report', reportPath, '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const record = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(record.status, 'valid');
+    assert.equal(record.reviewVersion, 1);
+    assert.equal(record.changedPicks, 0);
+    assert.equal(record.changedCells, 0);
+    assert.deepEqual(record.tieupChanges, []);
+    assert.match(result.stdout, /"status":"valid"/u);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

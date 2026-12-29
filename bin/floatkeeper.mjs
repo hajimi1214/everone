@@ -8,15 +8,19 @@ import {fileURLToPath} from 'node:url';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 import {exportOrderedShaftWif, exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs';
+import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
+import {inspectCandidateReview} from '../public/floatkeeper/candidate-review.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
+  + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
   + '  --json                  将机器可读结果输出到标准输出\n'
   + '  --shaft-order LIST     order-shafts 专用：织者侧到后梁依次填写源 WIF 综号\n'
   + '  --max-treadles N        reduce-treadles 踏板上限，默认 8\n  --max-pressed N         每梭最多同时踩 1 或 2 踏，默认 2\n'
   + '  --max-states N          最少踏数搜索状态预算，默认 50000\n'
+  + '  review-candidate 只读校验候选 ZIP，不采用、不改写 WIF；报告不嵌入 WIF 文本。\n'
   + 'WIF 文件大小上限为 512 KiB；输入稿只读，不覆盖已有输出。';
 
 function fail(message) {
@@ -33,8 +37,23 @@ function integer(value, name, minimum, maximum) {
 }
 
 function parseArgs(argv) {
+  if (argv[0] === 'review-candidate') {
+    if (!argv[1]) fail('review-candidate 必须提供候选审阅 ZIP。');
+    const options = {command: argv[0], input: argv[1], output: null, report: null, json: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag === '--report') {
+        const value = argv[++index];
+        if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+        options.report = value; continue;
+      }
+      fail('未知选项：' + flag);
+    }
+    return options;
+  }
   if (!['reduce-treadles', 'order-shafts'].includes(argv[0]) || !argv[1]) {
-    fail('必须提供 reduce-treadles 或 order-shafts 和输入 WIF。');
+    fail('必须提供 reduce-treadles、order-shafts 或 review-candidate 和输入文件。');
   }
   const options = {command: argv[0], input: argv[1], output: null, report: null, json: false,
     maxTreadles: 8, maxPressed: 2, maxStates: 50000, shaftOrder: null};
@@ -131,6 +150,20 @@ function reportForShaftOrder(options, source, model, converted) {
   };
 }
 
+function reportForCandidateReview(options, packageData, result) {
+  const currentModel = result.model; const candidate = result.candidate;
+  return {format: 'everday-floatkeeper-candidate-review-cli-result', formatVersion: 1,
+    command: options.command, input: path.basename(options.input), status: 'valid',
+    reviewVersion: JSON.parse(packageData.reviewText).version,
+    currentWifSha256: hash(packageData.currentWif), candidateWifSha256: hash(packageData.candidateWif),
+    columns: currentModel.columns, rows: currentModel.rows, shafts: currentModel.shafts,
+    treadles: currentModel.treadles, mode: currentModel.mode, risingShed: currentModel.risingShed,
+    changedPicks: candidate.changes.length, changedCells: candidate.comparison.changedCellCount,
+    beforePenalty: candidate.beforePenalty, afterPenalty: candidate.afterPenalty,
+    tieupChanges: candidate.tieupChanges?.map(change => ({treadle: change.treadle,
+      before: [...change.before], after: [...change.after]})) ?? []};
+}
+
 function printResult(result, crossings) {
   if (result.status === 'feasible') {
     return '可行：' + result.actualTreadles + ' 踏；'
@@ -148,6 +181,23 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     return {help: true};
   }
   const options = parseArgs(argv);
+  if (options.command === 'review-candidate') {
+    const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;
+    if (reportKey === inputKey) fail('--report 必须与候选审阅 ZIP 使用不同路径。');
+    if (options.report) await ensureVacant(options.report, '--report');
+    const bytes = await readFile(options.input);
+    if (bytes.byteLength > 32 * 1024 * 1024) fail('候选审阅 ZIP 超过 32 MiB 上限。');
+    const packageData = await readCandidatePackage(new Uint8Array(bytes));
+    const result = inspectCandidateReview({currentWif: packageData.currentWif,
+      candidateWif: packageData.candidateWif, reviewText: packageData.reviewText,
+      currentSha256: hash(packageData.currentWif), candidateSha256: hash(packageData.candidateWif)});
+    const report = reportForCandidateReview(options, packageData, result);
+    if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
+    if (options.json) stdout.write(JSON.stringify(report) + '\n');
+    else stdout.write('有效：候选审阅 v' + report.reviewVersion + '；' + report.columns + '×' + report.rows
+      + '；改动 ' + report.changedPicks + ' 梭／' + report.changedCells + ' 格；未采用。\n');
+    return report;
+  }
   const inputKey = pathKey(options.input);
   const outputKey = pathKey(options.output);
   const reportKey = options.report ? pathKey(options.report) : null;
