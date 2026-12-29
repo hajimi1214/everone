@@ -292,6 +292,8 @@ test('imports explicitly blank action values from incomplete drafts as zero acti
   assert.equal(parsed.mode, 'both');
   assert.deepEqual(parsed.cells, parseWholeWif(makeWif({mode: 'both'})).cells);
   assert.match(parsed.warnings.join(' '), /\[TIEUP\] 1 个显式空行.*\[TREADLING\] 1 个显式空行.*\[LIFTPLAN\] 1 个显式空行/u);
+  assert.match(parsed.warnings.join(' '), /\[TIEUP\].*编号 3/u);
+  assert.match(parsed.warnings.join(' '), /空系综踏板 3 被第 5 梭引用；这些梭的受动综片为空/u);
   assert.equal(replaceTreadling(source, parsed.treadling), source);
 });
 
@@ -352,6 +354,7 @@ test('native liftplan edits preserve source numbering, comments, line endings an
 
 test('liftplan replacement inserts sparse empty-action rows without altering source metadata', () => {
   const source = makeWif({mode: 'liftplan'}).replace('4=0\n5=0\n', '5=0\n');
+  assert.match(parseWholeWif(source).warnings.join(' '), /\[LIFTPLAN\].*编号 4/u);
   const picks = parseWholeWif(source).liftplan; picks[3] = [4];
   const output = replaceLiftplan(source, picks);
   assert.deepEqual(parseWholeWif(output).liftplan, picks);

@@ -2042,6 +2042,8 @@ test('opens and round-trips partially completed WIF action rows without mistakin
   assert.equal(ui.get('normalize-empty-actions').disabled, false);
   assert.match(ui.get('source-parse-status').textContent, /可能来自未完成的织稿/u);
   assert.match(ui.get('source-parse-status').textContent, /\[TIEUP\] 1 个显式空行/u);
+  assert.match(ui.get('source-parse-status').textContent, /\[TIEUP\].*编号 2/u);
+  assert.match(ui.get('source-parse-status').textContent, /空系综踏板 2 被第 2 梭、第 4 梭、第 6 梭引用/u);
   assert.match(ui.get('source-parse-status').textContent, /\[TREADLING\] 1 个显式空行/u);
   assert.match(ui.get('source-parse-status').textContent, /\[LIFTPLAN\] 1 个显式空行/u);
   assert.equal(await ui.download('download-current'), source);

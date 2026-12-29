@@ -91,14 +91,20 @@ function requireSection(sections, name) {
   return section;
 }
 
+function formatActionIndices(indices) {
+  const displayed = indices.slice(0, 12).join('、');
+  const remainder = indices.length - Math.min(indices.length, 12);
+  return '编号 ' + displayed + (remainder > 0 ? '，另有 ' + remainder + ' 项' : '');
+}
+
 function lists(section, count, maximum, warnings) {
   const result = Array.from({ length: count }, () => []);
-  let emptyActionRows = 0;
+  const emptyActionRows = [];
   for (const [key, entry] of section.entries) {
     const index = integer(key, 1, count, '[' + section.name + '] 序号');
     if (entry.value === '') {
       if (section.name === 'THREADING') invalid('[THREADING] ' + key + ' 未声明经线穿综；不猜测空穿。');
-      emptyActionRows += 1;
+      emptyActionRows.push(index);
       result[index - 1] = [];
       continue;
     }
@@ -108,10 +114,13 @@ function lists(section, count, maximum, warnings) {
     result[index - 1] = entries[0] === 0 ? [] : entries;
   }
   if (section.entries.size < count && section.name !== 'THREADING') {
-    warnings.push('[' + section.name + '] 缺失项按 WIF 零默认值保留为空动作，不删除行。');
+    const missingRows = Array.from({length: count}, (_unused, index) => String(index + 1))
+      .filter(key => !section.entries.has(key));
+    warnings.push('[' + section.name + '] 缺失项按 WIF 零默认值保留为空动作，不删除行（'
+      + formatActionIndices(missingRows) + '）。');
   }
-  if (emptyActionRows) warnings.push('[' + section.name + '] ' + emptyActionRows
-    + ' 个显式空行按零动作读取；可能来自未完成的织稿。');
+  if (emptyActionRows.length) warnings.push('[' + section.name + '] ' + emptyActionRows.length
+    + ' 个显式空行（' + formatActionIndices(emptyActionRows) + '）按零动作读取；可能来自未完成的织稿。');
   return result;
 }
 
@@ -181,9 +190,24 @@ function readWhole(text) {
   const hasLiftplan = enabled.has('LIFTPLAN');
   if (hasTreadling && (!hasTieup || treadles === 0)) invalid('[TREADLING] 需要启用的 [TIEUP] 和正数 Treadles。');
   if (!hasTreadling && !hasLiftplan) invalid('WIF 须启用 [LIFTPLAN] 或 [TIEUP]+[TREADLING]。');
-  const tieup = hasTieup ? lists(sections.get('TIEUP'), treadles, shafts, warnings) : null;
+  const tieupSection = hasTieup ? sections.get('TIEUP') : null;
+  const tieup = hasTieup ? lists(tieupSection, treadles, shafts, warnings) : null;
   const treadling = hasTreadling ? lists(sections.get('TREADLING'), rows, treadles, warnings) : null;
   const liftplan = hasLiftplan ? lists(sections.get('LIFTPLAN'), rows, shafts, warnings) : null;
+  if (tieupSection && treadling) {
+    for (const [key, entry] of tieupSection.entries) {
+      if (entry.value !== '') continue;
+      const treadle = Number(key);
+      const dependentPicks = treadling.flatMap((pick, index) => pick.includes(treadle) ? [index + 1] : []);
+      if (dependentPicks.length) {
+        const displayedPicks = dependentPicks.slice(0, 12).map(pickNumber => '第 ' + pickNumber + ' 梭').join('、');
+        const remainingPicks = dependentPicks.length - Math.min(dependentPicks.length, 12);
+        warnings.push('空系综踏板 ' + treadle + ' 被' + displayedPicks
+        + (remainingPicks ? '等另外 ' + remainingPicks + ' 梭' : '') + '引用；这些梭的受动综片为空。'
+        + '可能来自未完成的织稿，也可能是有意空梭，请人工判断。');
+      }
+    }
+  }
   const treadledShafts = treadling?.map(pick => [...new Set(pick.flatMap(treadle => tieup[treadle - 1]))].sort((left, right) => left - right)) ?? null;
   if (liftplan !== null && treadledShafts !== null && liftplan.some((pick, index) => {
     const ordered = [...pick].sort((left, right) => left - right);
