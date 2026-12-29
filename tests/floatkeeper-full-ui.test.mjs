@@ -332,7 +332,7 @@ async function downloadAfterAsyncAction(ui, id, asBytes = false, confirmProjectE
   for (let attempt = 0; attempt < 100 && ui.downloads.length === count; attempt += 1) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
-  assert.equal(ui.downloads.length, count + 1);
+  assert.equal(ui.downloads.length, count + 1, ui.get('task-status').textContent);
   const result = asBytes ? Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer()) : await ui.downloads.at(-1).blob.text();
   if (id === 'download-project-package' && confirmProjectExport) await ui.click('confirm-project-export');
   return result;
@@ -3423,6 +3423,14 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   assert.match(worksheet, new RegExp(report.source.sha256, 'u'));
   assert.match(worksheet, new RegExp(report.output.sha256, 'u'));
   assert.match(worksheet, /短缺合计 5 根/u);
+  assert.match(worksheet, /仅用于清点，不改写 WIF 综号或控制器设置/u);
+  const packageBytes = await downloadAfterAsyncAction(ui, 'megado-download-package', true);
+  const bundle = await handoffPackage.readHandoffPackage(packageBytes);
+  assert.deepEqual(Object.keys(bundle.manifest.files), ['Pankratz01.wif', 'pick-sheet.html', 'heddle-stock.html']);
+  assert.match(bundle.currentWif, /\[LIFTPLAN\]/u);
+  assert.match(bundle.heddleStockHtml, /短缺合计 5 根/u);
+  assert.match(bundle.heddleStockHtml, /未知/u);
+  assert.equal(bundle.manifest.floatLimit, 3);
   assert.doesNotMatch(worksheet, /<script/u);
   assert.doesNotMatch(worksheet, new RegExp(openSampleWif.slice(0, 48), 'u'));
 });

@@ -24,6 +24,7 @@ test('offline Megado worksheet binds exact WIF bytes and preserves sparse physic
   assert.equal((worksheet.html.match(/<tr>/gu) ?? []).length, 17);
   assert.match(worksheet.html, /default-src 'none'/u);
   assert.doesNotMatch(worksheet.html, /<script\b|https?:\/\//iu);
+  assert.match(worksheet.html, /仅用于清点，不改写 WIF 综号或控制器设置/u);
   assert.equal(worksheet.html.includes(source), false);
   assert.equal(await digest(source), inputHash);
 });

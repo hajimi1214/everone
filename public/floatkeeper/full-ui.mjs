@@ -249,7 +249,7 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
             if (operation !== state.operation) return;
             settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
               shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
-              treadlePlan: bundle.treadlePlan,
+              treadlePlan: bundle.treadlePlan, megadoFilename: bundle.manifest.megadoFilename,
               defaultPackageLimit: bundle.floatLimit === undefined};
           }
         }
@@ -270,18 +270,21 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
       || settings.shaftOrder && settings.shaftOrder.length !== result.model.shafts)) {
       throw new RangeError('交接包声明的综位数量或升沉综方向与 WIF 不一致；未载入。');
     }
+    if (settings.megadoFilename && result.model.mode !== 'liftplan') {
+      throw new Error('Megado 预检包应包含纯 LIFTPLAN WIF；未载入。');
+    }
     if (settings.treadlePlan && !result.treadleDelivery?.record) {
       throw new Error('踏板配置交付记录未通过完整 WIF 复核；未载入。');
     }
     if (hasUnexportedWork()) {
-      state.pending = {result, source: settings.source, name: file.name, settings};
+      state.pending = {result, source: settings.source, name: settings.megadoFilename ?? file.name, settings};
       renderReplacement();
       say('新文件已验证，但尚未替换。请先保留当前工程，或明确放弃。');
       finish(operation);
       byId('replace-cancel').focus();
       return;
     }
-    commit(result, settings.source, file.name, settings);
+    commit(result, settings.source, settings.megadoFilename ?? file.name, settings);
     say((recoveryVersion ? '已从本机副本恢复 ' : '已完整载入 ') + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。'
       + packageImportNote(settings) + assessment(result.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -315,6 +318,8 @@ async function openAtwaterSample() {
 }
 
 function packageImportNote(settings) {
+  if (settings.megadoFilename) return 'Megado 预检包字节校验一致；已载入 ' + settings.megadoFilename
+    + ' 作为新稿。阅读单和清点单请解压查看，未执行包内 HTML，也未恢复库存或实体综位输入。';
   if (settings.treadlePlan && settings.originalSource) return '完整工程已恢复踏板配置来源记录；正在对随工程保存的基准 WIF 重新核对摘要、系综、逐梭动作上限与全部交点。'
     + '当前稿与该基准不同时会标记为已修改并停用配置交付，不重新求解。';
   if (settings.treadlePlan) return '这是踏板配置交付包：已校验生成 WIF 的字节、实际踏板数与每梭同时踩踏上限。'
@@ -651,6 +656,7 @@ function controls() {
   byId('download-current').disabled = !idle;
   byId('download-liftplan').disabled = !idle;
   byId('megado-check').disabled = !idle;
+  renderMegadoExportControls();
   byId('download-pick-sheet').disabled = !idle;
   byId('open-pick-reader').disabled = !idle;
   byId('download-handoff-package').disabled = !idle;
@@ -907,7 +913,7 @@ function renderMegadoHandoff() {
     megadoResult = null;
     megadoSource = '';
     megadoStock = null;
-    byId('megado-stock-print').disabled = true;
+    renderMegadoExportControls();
     return;
   }
   if (megadoSource !== state.source) {
@@ -931,6 +937,7 @@ function renderMegadoHandoff() {
   byId('megado-stock-reserve').disabled = !current || state.busy || Boolean(state.pending);
   if (!megadoResult) {
     byId('megado-stock-results').hidden = true;
+    renderMegadoExportControls();
     return;
   }
   const result = megadoResult;
@@ -988,11 +995,20 @@ function megadoStockSnapshot() {
     installedCounts: megadoStock.installedCounts, inputTexts: megadoStock.inputTexts, result: megadoStock.result});
 }
 
+function renderMegadoExportControls() {
+  const preflight = currentMegadoResult();
+  const ready = preflight?.status === 'ready' && !state.busy && !state.pending
+    && megadoStock?.source === state.source && megadoStock.filename === preflight.filename
+    && megadoStock.capacity === preflight.shaftCapacity && Boolean(megadoStock.result);
+  byId('megado-stock-print').disabled = !ready;
+  byId('megado-download-package').disabled = !ready || !megadoStock.shaftPositions;
+}
+
 function renderMegadoStock() {
   const panel = byId('megado-stock-results');
   const stock = megadoStock;
   panel.hidden = !stock;
-  byId('megado-stock-print').disabled = !stock || state.busy || Boolean(state.pending);
+  renderMegadoExportControls();
   if (!stock || stock.source !== state.source || !stock.result) return;
   const {result} = stock;
   const rows = byId('megado-stock-rows');
@@ -1037,11 +1053,6 @@ function renderMegadoStock() {
   rows.replaceChildren(...builtRows);
   byId('megado-stock-compare').disabled = result.status === 'needs-physical-order'
     || result.status === 'over-capacity' || state.busy || Boolean(state.pending);
-  const stockMatchesCurrent = Boolean(stock && stock.source === state.source
-    && stock.filename === byId('megado-filename').value
-    && stock.capacity === Number(byId('megado-capacity').value));
-  byId('megado-stock-print').disabled = !stockMatchesCurrent || !stock?.result
-    || state.busy || Boolean(state.pending);
   byId('megado-heddle-stock').dataset.status = result.status === 'sufficient' ? 'sufficient'
     : result.status === 'shortage' ? 'shortage' : 'unknown';
   const summary = { 'needs-physical-order': 'WIF 每综需求已计数；在上方声明从织者侧到后梁的完整实体位置映射后，才能把编号对应到本机综框。',
@@ -1139,6 +1150,54 @@ function compareMegadoStock(announce = true) {
     if (announce) say(error.message + ' 当前 WIF、综位声明和库存输入仍保留。', true);
     return false;
   }
+}
+
+async function createMegadoWorksheet(preflight, stock) {
+  const fingerprint = async source => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(source))),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  const [sourceWifSha256, targetWifSha256] = await Promise.all([
+    fingerprint(preflight.source), fingerprint(preflight.output.source)
+  ]);
+  return createMegadoHeddleWorksheet({filename: preflight.filename, sourceWifSha256, targetWifSha256,
+    capacity: preflight.shaftCapacity, reservePerShaft: stock.reservePerShaft, comparison: stock.result});
+}
+
+async function downloadMegadoMaterials(packaged) {
+  const preflight = currentMegadoResult();
+  if (preflight?.status !== 'ready' || !megadoStock || state.busy || state.pending) return;
+  if (!compareMegadoStock(false) || packaged && !megadoStock.shaftPositions) {
+    say('库存输入或源综映射尚未通过复核，未导出。', true);
+    return;
+  }
+  const stockSnapshot = megadoStockSnapshot();
+  const floatLimit = state.limit;
+  const operation = begin(packaged ? '正在从同一目标 WIF 整理逐梭单与综丝清点单…' : '正在生成离线综丝清点单…');
+  const checkCurrent = () => {
+    if (currentMegadoResult() !== preflight || megadoStockSnapshot() !== stockSnapshot || state.limit !== floatLimit) {
+      throw new Error('WIF、浮长上限或库存输入已变化，未下载。');
+    }
+  };
+  try {
+    const worksheet = await createMegadoWorksheet(preflight, JSON.parse(stockSnapshot));
+    if (operation !== state.operation) return;
+    checkCurrent();
+    if (packaged) {
+      const currentWif = preflight.output.source;
+      const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: floatLimit}, operation);
+      if (operation !== state.operation) return;
+      validatePickSheet(sheet, null);
+      const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html, heddleStockHtml: worksheet.html,
+        megadoFilename: preflight.filename, risingShed: sheet.risingShed, floatLimit});
+      if (operation !== state.operation) return;
+      checkCurrent();
+      download(archive, 'application/zip', '', preflight.filename.slice(0, -4) + '-megado.zip');
+      say('已下载 Megado 预检包：目标 WIF、逐梭阅读单、综丝清点单和文件校验清单。WIF 综号未重排，机台映射仍须核对。');
+    } else {
+      download(worksheet.html, 'text/html;charset=utf-8', '', worksheet.filename);
+      say('已下载离线 Megado 综丝清点单。清单绑定源稿与目标 WIF 指纹；纸面记录不写回工程。');
+    }
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
 }
 
 let renderedHandoff = null;
@@ -4071,27 +4130,8 @@ byId('megado-stock-positions').addEventListener('input', () => {
 byId('megado-check').addEventListener('click', runMegadoPreflight);
 byId('megado-stock-build').addEventListener('click', buildMegadoStockList);
 byId('megado-stock-compare').addEventListener('click', () => { compareMegadoStock(true); });
-byId('megado-stock-print').addEventListener('click', async () => {
-  const preflight = currentMegadoResult();
-  if (!preflight || !megadoStock || megadoStock.source !== state.source || state.busy || state.pending) return;
-  try {
-    if (!compareMegadoStock(false)) throw new Error('库存输入或源综映射尚未通过复核。');
-    const stockSnapshot = megadoStockSnapshot();
-    const fingerprint = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))),
-      byte => byte.toString(16).padStart(2, '0')).join('');
-    const [sourceWifSha256, targetWifSha256] = await Promise.all([
-      fingerprint(state.source), fingerprint(preflight.output.source)
-    ]);
-    if (currentMegadoResult() !== preflight || megadoStockSnapshot() !== stockSnapshot) {
-      throw new Error('WIF、库存数量或实体综位映射已变化；打印单未下载。');
-    }
-    const sheet = createMegadoHeddleWorksheet({filename: preflight.filename, sourceWifSha256,
-      targetWifSha256, capacity: preflight.shaftCapacity,
-      reservePerShaft: megadoStock.reservePerShaft, comparison: megadoStock.result});
-    download(sheet.html, 'text/html;charset=utf-8', '', sheet.filename);
-    say('已下载离线 Megado 综丝清点单。清单绑定源稿与目标 WIF 指纹；纸面记录不写回工程。');
-  } catch (error) { say('现场打印清点单未生成：' + error.message + ' WIF 与已录库存未变。', true); }
-});
+byId('megado-stock-print').addEventListener('click', () => { void downloadMegadoMaterials(false); });
+byId('megado-download-package').addEventListener('click', () => { void downloadMegadoMaterials(true); });
 byId('megado-stock-reserve').addEventListener('input', () => {
   megadoStock = null;
   byId('megado-stock-results').hidden = true;

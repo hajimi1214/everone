@@ -1,3 +1,5 @@
+import {isMegadoFilename} from './megado-handoff.mjs';
+
 const encoder = new TextEncoder();
 const hashPattern = /^[a-f0-9]{64}$/u;
 const statuses = new Set(['needs-physical-order', 'needs-inventory', 'shortage', 'sufficient']);
@@ -20,7 +22,7 @@ function summary(status, totalShortfall) {
 }
 
 export function createMegadoHeddleWorksheet({filename, sourceWifSha256, targetWifSha256, capacity, reservePerShaft, comparison}) {
-  if (typeof filename !== 'string' || !/^[A-Za-z0-9]{1,25}.wif$/u.test(filename)) {
+  if (!isMegadoFilename(filename)) {
     throw new TypeError('worksheet filename 必须为有效 Megado WIF 文件名。');
   }
   for (const [label, hash] of [['source WIF SHA-256', sourceWifSha256], ['target WIF SHA-256', targetWifSha256]]) {
@@ -71,6 +73,7 @@ export function createMegadoHeddleWorksheet({filename, sourceWifSha256, targetWi
     + sourceWifSha256 + '</code><br>目标 WIF SHA-256：<code>' + targetWifSha256 + '</code><br>清单生成时间：'
     + generated + '</p><p class="summary"><strong>' + escapeHtml(message) + '</strong></p>'
     + '<p class="note">WIF 综位必须由织者明确映射到从织者侧开始的实体位置；同一经穿入多片综时，每片各计一根。'
+    + '本表映射仅用于清点，不改写 WIF 综号或控制器设置；上机前须核对控制器实际驱动的综框与本表一致。'
     + '每一行只比较所属实体综框，盈余不抵别框短缺。纸面改写只属于纸面，不会回存或改写 WIF、原工程或本机输入。</p>'
     + '<h2>逐框清点</h2><table><thead><tr><th>实体位置</th><th>对应源综</th><th>WIF 需求</th>'
     + '<th>实有综丝</th><th>含预留最低数</th><th>短缺</th></tr></thead><tbody>' + rows + '</tbody></table>'

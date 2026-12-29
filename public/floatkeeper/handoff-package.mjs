@@ -1,11 +1,13 @@
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
+import {isMegadoFilename} from './megado-handoff.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const utf8Flag = 0x0800;
 const dosDate = 0x0021;
 const handoffNames = ['current.wif', 'pick-sheet.html', 'manifest.json'];
+const megadoNames = ['pick-sheet.html', 'heddle-stock.html', 'manifest.json'];
 const reviewPackageNames = ['current.wif', 'returned.wif', 'review.html', 'review.json', 'manifest.json'];
 
 export const MAX_HANDOFF_BYTES = 32 * 1024 * 1024;
@@ -124,13 +126,14 @@ async function readHandoffBytes(input) {
   return new Uint8Array(input instanceof Uint8Array ? input : new Uint8Array(input));
 }
 
-function readStoredEntries(bytes, expectedNames = handoffNames) {
+function readStoredEntries(bytes, expectedNames = handoffNames, extraNameAllowed = null) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const endOffset = bytes.length - 22;
+  const expectedCount = expectedNames.length + Number(extraNameAllowed !== null);
   if (endOffset < 0 || view.getUint32(endOffset, true) !== 0x06054b50
     || view.getUint16(endOffset + 4, true) !== 0 || view.getUint16(endOffset + 6, true) !== 0
-    || view.getUint16(endOffset + 8, true) !== expectedNames.length
-    || view.getUint16(endOffset + 10, true) !== expectedNames.length
+    || view.getUint16(endOffset + 8, true) !== expectedCount
+    || view.getUint16(endOffset + 10, true) !== expectedCount
     || view.getUint16(endOffset + 20, true) !== 0) {
     throw new TypeError('交接包 ZIP EOCD 无效：条目数、注释或磁盘数不符。');
   }
@@ -143,7 +146,7 @@ function readStoredEntries(bytes, expectedNames = handoffNames) {
   const requireRange = (offset, length, end) => {
     if (offset < 0 || offset + length > end) throw new RangeError('交接包 ZIP 条目截断或范围重叠。');
   };
-  for (let index = 0; index < expectedNames.length; index += 1) {
+  for (let index = 0; index < expectedCount; index += 1) {
     requireRange(centralOffset, 46, endOffset);
     if (view.getUint32(centralOffset, true) !== 0x02014b50
       || view.getUint16(centralOffset + 4, true) !== 20
@@ -163,8 +166,8 @@ function readStoredEntries(bytes, expectedNames = handoffNames) {
     requireRange(centralOffset, 46 + nameLength, endOffset);
     const nameBytes = bytes.subarray(centralOffset + 46, centralOffset + 46 + nameLength);
     const name = decoder.decode(nameBytes);
-    if (!expectedNames.includes(name) || entries.has(name)) {
-      throw new TypeError('交接包 ZIP 文件名不符或重复；只接受该包版本声明的固定条目。');
+    if ((!expectedNames.includes(name) && !extraNameAllowed?.(name)) || entries.has(name)) {
+      throw new TypeError('交接包 ZIP 文件名不符或重复。');
     }
     const checksum = view.getUint32(centralOffset + 16, true);
     const size = view.getUint32(centralOffset + 24, true);
@@ -253,38 +256,56 @@ function zipStored(payloads) {
   return output;
 }
 
-export async function createHandoffPackage({currentWif, sheetHtml, shaftOrder = null, risingShed, floatLimit, treadlePlan}) {
+export async function createHandoffPackage({currentWif, sheetHtml, heddleStockHtml = null, megadoFilename = null,
+  shaftOrder = null, risingShed, floatLimit, treadlePlan}) {
   if (typeof currentWif !== 'string' || typeof sheetHtml !== 'string') {
     throw new TypeError('currentWif 与 sheetHtml 必须是字符串。');
   }
+  if (heddleStockHtml !== null && typeof heddleStockHtml !== 'string') {
+    throw new TypeError('heddleStockHtml 必须为字符串或 null。');
+  }
+  const megado = heddleStockHtml !== null;
+  if (megado ? !isMegadoFilename(megadoFilename) || shaftOrder !== null || treadlePlan !== undefined : megadoFilename !== null) {
+    throw new TypeError('Megado 交接包须同时提供清点单和有效目标文件名，不混用通用综序或踏板配置。');
+  }
+  const wifName = megado ? megadoFilename : 'current.wif';
   if (typeof risingShed !== 'boolean') throw new TypeError('risingShed 必须是布尔值。');
   const order = readShaftOrder(shaftOrder);
   if (floatLimit !== undefined) readFloatLimit(floatLimit);
   const treadlePlanSnapshot = treadlePlan === undefined ? undefined : copyTreadlePlan(treadlePlan);
   const wifBytes = encoder.encode(currentWif);
   const sheetBytes = encoder.encode(sheetHtml);
-  const [wifHash, sheetHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes)]);
+  const stockBytes = heddleStockHtml === null ? null : encoder.encode(heddleStockHtml);
+  const [wifHash, sheetHash, stockHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes),
+    stockBytes === null ? null : sha256(stockBytes)]);
+  const files = {[wifName]: {bytes: wifBytes.length, sha256: wifHash},
+    'pick-sheet.html': {bytes: sheetBytes.length, sha256: sheetHash}};
+  if (stockBytes !== null) files['heddle-stock.html'] = {bytes: stockBytes.length, sha256: stockHash};
   const manifest = {
     format: 'everone-floatkeeper-handoff', version: 1,
-    files: {'current.wif': {bytes: wifBytes.length, sha256: wifHash},
-      'pick-sheet.html': {bytes: sheetBytes.length, sha256: sheetHash}},
+    files,
     shaftOrder: order, risingShed,
     semantics: {
       shaftOrder: 'user-declared WIF shaft IDs from weaver side to back beam; null means undeclared',
       risingShed: 'true: listed shafts rise; false: listed shafts sink'
     }
   };
+  if (megado) manifest.megadoFilename = wifName;
   if (floatLimit !== undefined) manifest.floatLimit = floatLimit;
   if (treadlePlanSnapshot !== undefined) manifest.treadlePlan = readTreadlePlan(treadlePlanSnapshot, wifHash);
   return zipStored([
-    ['current.wif', wifBytes],
+    [wifName, wifBytes],
     ['pick-sheet.html', sheetBytes],
+    ...(stockBytes === null ? [] : [['heddle-stock.html', stockBytes]]),
     ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + '\n')]
   ]);
 }
 
 export async function readHandoffPackage(input) {
-  const entries = readStoredEntries(await readHandoffBytes(input));
+  const bytes = await readHandoffBytes(input);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const megado = bytes.length >= 22 && view.getUint16(bytes.length - 12, true) === 4;
+  const entries = megado ? readStoredEntries(bytes, megadoNames, isMegadoFilename) : readStoredEntries(bytes);
   const manifest = JSON.parse(decoder.decode(entries.get('manifest.json')));
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
     || manifest.format !== 'everone-floatkeeper-handoff' || manifest.version !== 1) {
@@ -292,13 +313,19 @@ export async function readHandoffPackage(input) {
   }
   if (typeof manifest.risingShed !== 'boolean') throw new TypeError('manifest.risingShed 必须是布尔值。');
   const shaftOrder = readShaftOrder(manifest.shaftOrder);
+  const wifName = megado ? manifest.megadoFilename : 'current.wif';
+  if (megado ? !isMegadoFilename(wifName) || !entries.has(wifName) || shaftOrder !== null || Object.hasOwn(manifest, 'treadlePlan')
+    : Object.hasOwn(manifest, 'megadoFilename')) {
+    throw new TypeError('Megado 交接包目标文件名不符或含不适用的通用综序或踏板配置。');
+  }
   const floatLimit = Object.hasOwn(manifest, 'floatLimit') ? readFloatLimit(manifest.floatLimit) : undefined;
   const files = manifest.files;
-  if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length !== 2
-    || !Object.hasOwn(files, 'current.wif') || !Object.hasOwn(files, 'pick-sheet.html')) {
-    throw new TypeError('manifest.files 须恰好声明 current.wif 与 pick-sheet.html。');
+  const names = [wifName, 'pick-sheet.html', ...(megado ? ['heddle-stock.html'] : [])];
+  if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length !== names.length
+    || names.some(name => !Object.hasOwn(files, name))) {
+    throw new TypeError('manifest.files 与交接包条目不一致。');
   }
-  await Promise.all(handoffNames.slice(0, 2).map(async name => {
+  await Promise.all(names.map(async name => {
     const metadata = files[name];
     const bytes = entries.get(name);
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
@@ -311,9 +338,10 @@ export async function readHandoffPackage(input) {
     }
   }));
   const treadlePlan = Object.hasOwn(manifest, 'treadlePlan')
-    ? readTreadlePlan(manifest.treadlePlan, files['current.wif'].sha256) : undefined;
-  const result = {currentWif: decoder.decode(entries.get('current.wif')), sheetHtml: decoder.decode(entries.get('pick-sheet.html')),
+    ? readTreadlePlan(manifest.treadlePlan, files[wifName].sha256) : undefined;
+  const result = {currentWif: decoder.decode(entries.get(wifName)), sheetHtml: decoder.decode(entries.get('pick-sheet.html')),
     shaftOrder, risingShed: manifest.risingShed, floatLimit, manifest};
+  if (entries.has('heddle-stock.html')) result.heddleStockHtml = decoder.decode(entries.get('heddle-stock.html'));
   if (treadlePlan !== undefined) result.treadlePlan = treadlePlan;
   return result;
 }

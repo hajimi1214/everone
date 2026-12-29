@@ -54,6 +54,10 @@ export function suggestMegadoFilename(name) {
   return stem + '.wif';
 }
 
+export function isMegadoFilename(name) {
+  return typeof name === 'string' && filenamePattern.test(name);
+}
+
 export function createMegadoHandoff(source, options = {}) {
   const parsed = parseWholeWif(source);
   const {filename: requestedFilename, shafts: requestedCapacity} = options ?? {};
@@ -66,7 +70,7 @@ export function createMegadoHandoff(source, options = {}) {
   const blockers = [];
   const warnings = parsed.warnings.filter(warning => !warning.startsWith('检测到 WIF 1.1 私有节：'));
 
-  if (!filenamePattern.test(filename)) {
+  if (!isMegadoFilename(filename)) {
     blockers.push('文件名必须为 1–25 位 ASCII 字母或数字加小写 .wif 扩展名（完整文件名不超过 29 位）。');
   }
   if (shaftCapacity === null) blockers.push('必须明确选择 16 或 32 片综的容量。');

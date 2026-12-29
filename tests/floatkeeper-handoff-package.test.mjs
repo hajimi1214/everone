@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createHandoffPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
+import {createHandoffPackage, readHandoffPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
 
 const currentWif = '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n';
 const sheetHtml = '<!doctype html>\n<html lang="zh-CN"><meta charset="utf-8"><title>逐梭单</title>\n<p>✓ — 🧵 e\u0301</p></html>\n';
@@ -27,7 +27,7 @@ function parseArchive(archive) {
   assert.equal(bytes.readUInt16LE(endOffset + 6), 0);
   assert.equal(bytes.readUInt16LE(endOffset + 20), 0);
   const count = bytes.readUInt16LE(endOffset + 10);
-  assert.equal(count, 3);
+  assert.ok(count === 3 || count === 4);
   assert.equal(bytes.readUInt16LE(endOffset + 8), count);
   const centralSize = bytes.readUInt32LE(endOffset + 12);
   const centralStart = bytes.readUInt32LE(endOffset + 16);
@@ -81,7 +81,6 @@ function parseArchive(archive) {
   }
   assert.equal(nextLocalOffset, centralStart);
   assert.equal(centralOffset, endOffset);
-  assert.deepEqual([...files.keys()], ['current.wif', 'pick-sheet.html', 'manifest.json']);
   return files;
 }
 
@@ -96,6 +95,7 @@ function sha256(bytes) {
 test('stores exactly three UTF-8 entries with complete ZIP headers, offsets and independent CRC32 checks', async () => {
   const archive = await createHandoffPackage(options);
   const files = parseArchive(archive);
+  assert.deepEqual([...files.keys()], ['current.wif', 'pick-sheet.html', 'manifest.json']);
   assert.deepEqual(files.get('current.wif').data, Buffer.from(currentWif, 'utf8'));
   assert.deepEqual(files.get('pick-sheet.html').data, Buffer.from(sheetHtml, 'utf8'));
   const manifest = readManifest(files);
@@ -116,6 +116,34 @@ test('stores exactly three UTF-8 entries with complete ZIP headers, offsets and 
     assert.equal(metadata.sha256, sha256(files.get(name).data));
   }
   assert.deepEqual(await createHandoffPackage(options), archive);
+  const reopened = await readHandoffPackage(archive);
+  assert.equal(reopened.currentWif, currentWif);
+  assert.equal(reopened.sheetHtml, sheetHtml);
+  assert.equal(reopened.heddleStockHtml, undefined);
+});
+
+test('Megado handoff stores the requested WIF basename and binds both worksheets', async () => {
+  const stockHtml = '<!doctype html><title>现场清点</title><p>明确警告：非机台认证。</p>';
+  const megadoFilename = 'Pankratz01.wif';
+  const megadoOptions = {...options, heddleStockHtml: stockHtml, megadoFilename};
+  const archive = await createHandoffPackage(megadoOptions);
+  const files = parseArchive(archive);
+  assert.deepEqual([...files.keys()], [megadoFilename, 'pick-sheet.html', 'heddle-stock.html', 'manifest.json']);
+  assert.deepEqual(files.get(megadoFilename).data, Buffer.from(currentWif));
+  assert.equal(files.get('heddle-stock.html').data.toString('utf8'), stockHtml);
+  const manifest = readManifest(files);
+  assert.equal(manifest.megadoFilename, megadoFilename);
+  assert.deepEqual(manifest.files['heddle-stock.html'], {
+    bytes: Buffer.byteLength(stockHtml), sha256: sha256(Buffer.from(stockHtml, 'utf8'))
+  });
+  const reopened = await readHandoffPackage(archive);
+  assert.equal(reopened.currentWif, currentWif);
+  assert.equal(reopened.sheetHtml, sheetHtml);
+  assert.equal(reopened.heddleStockHtml, stockHtml);
+  assert.deepEqual(reopened.manifest, manifest);
+  await assert.rejects(createHandoffPackage({...megadoOptions, megadoFilename: '../Pankratz01.wif'}), /Megado/u);
+  await assert.rejects(createHandoffPackage({...megadoOptions, shaftOrder: [1, 2, 3]}), /Megado/u);
+  await assert.rejects(createHandoffPackage({...megadoOptions, heddleStockHtml: null}), /Megado/u);
 });
 
 test('retains a detached user-declared permutation and sinking-shed semantics', async () => {
