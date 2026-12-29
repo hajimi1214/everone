@@ -22,6 +22,8 @@ Megado 面板只从**当前已采用 WIF 的 THREADING**计数：多综穿入的
 
 这不是自动验证：每根框的实际编号位置必须由使用者确认；计数不校正已断、扭曲、不可用或穿线困难的综丝，也不保证安装布局、边部余量、综丝类型、实织或结构兼容性。iWeaveIt 6 官方指南 §28 列图样所需的每综综丝数，[WeavePoint 9](https://www.weavepoint.com/wpoman/WeavePoint%209%20Manual.pdf#page=77) 也有该项报告。[Project Fibre: Weave](https://weave.projectfibre.com/) 公开宣传无账号的浏览器式 draft editor、WIF／PNG、经线色序记忆、reed-sley/yardage 计算与项目记录。**这些是强近邻，不将浮线检查、色卡或打印表说成独有。**此次更窄的前提，是将使用者数出的每框可用综丝与已声明实体位置上的 WIF 推导需求直接相减；未知位置或未输入数量不产生“够用”结论。对竞品侧的库存短缺对照只按未找到公开证据来描述，不宣称其它软件没有该功能。
 
+**多综穿入的互操作警告。** Floatkeeper 会保留并显示一根经线穿入多片综的 THREADING，但在载入这种稿件时主动提醒：跨软件回导必须重新核对穿综和全部交点，不应默认目标编辑器会保留多综关系。公开的 [Weave Generator](https://github.com/TrumanFung/Weave-Generator) 文档明确说明其 WIF 处理只允许每根经线一片综，遇到多综会只保留最低片并警告；这是一个具体工具的边界，不代表所有 WIF 软件都如此。Floatkeeper 的提示不是兼容认证，仍须以目标软件实际回读为准。
+
 综丝清点针对的真实工作步骤有两类一手痕迹。Louët V10 手册明确要求各综框有足够综丝并提醒左至右穿经时右端发现短缺更难补（[官方手册，PDF 页 51](https://louet.zendesk.com/hc/en-us/article_attachments/39466884168087#page=51)）；织者也分别报告过首轮整经及开始上机后才发现不够（[2023 新手求助](https://www.reddit.com/r/weaving/comments/116k8ql/)、[2025 短缺经历](https://www.reddit.com/r/weaving/comments/1k2jgnz)）。这证明问题曾发生，不证明 Megado 采用率、短缺频率或此工具的普遍需求。
 
 ## 补入未写出的 tabby 梭

@@ -808,10 +808,15 @@ function renderSourceColors() {
   byId('source-private-status').textContent = privateSections.length
     ? 'WIF 1.1 私有节（' + privateSections.map(section => '[' + section.name + ']').join('、')
       + '）已随源文件原始字节保留；本工具不解释或同步其专属数据。修改组织后这些数据可能不再匹配，请在目标 CAD 检查。' : '';
+  const multiShaftEnds = state.model?.threading?.filter(entry => Array.isArray(entry) && entry.length > 1).length ?? 0;
   const parseWarnings = state.model?.warnings ?? [];
-  byId('source-parse-status').hidden = parseWarnings.length === 0;
-  byId('source-parse-status').textContent = parseWarnings.length
-    ? 'WIF 兼容提示：' + parseWarnings.join(' ') : '';
+  const interchangeWarnings = multiShaftEnds
+    ? ['当前有 ' + multiShaftEnds + ' 根经线穿入多片综；跨软件回导时请重新核对 THREADING 和全部交点，某些 WIF 编辑器可能只保留一片综。']
+    : [];
+  const allWarnings = [...parseWarnings, ...interchangeWarnings];
+  byId('source-parse-status').hidden = allWarnings.length === 0;
+  byId('source-parse-status').textContent = allWarnings.length
+    ? 'WIF 兼容提示：' + allWarnings.join(' ') : '';
   if (!state.model) return;
   const colors = state.colors;
   let message = !colors?.available ? '未读到可用原稿色，使用结构蓝白；没有补造纱线色。'

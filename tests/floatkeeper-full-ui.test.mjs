@@ -2007,6 +2007,8 @@ test('multi-shaft source context survives manual adoption, protection and projec
   const original = makeWif('Multi-shaft source', 6).replace('[THREADING]\n1=1', '[THREADING]\n1=2,1');
   const edited = original.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2');
   await ui.open('multi.wif', original);
+  assert.match(ui.get('source-parse-status').textContent, /穿入多片综/u);
+  assert.equal(ui.get('source-parse-status').hidden, false);
   assert.match(ui.get('selection-readout').textContent, /来源综号 2 \+ 1/u);
   ui.get('pick-treadles').value = '2';
   await ui.click('preview-pick');
