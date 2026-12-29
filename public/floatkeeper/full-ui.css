@@ -114,6 +114,11 @@ input[type="range"]{width:100%;margin:.35rem 0;accent-color:var(--accent)}
 .repair-actions p{flex:1 0 15rem}
 .candidate-panel{margin-top:1rem;border-top:1px solid var(--line);padding-top:.9rem}
 .candidate-panel .panel-heading{margin-bottom:.45rem}
+.candidate-changes-pagination{display:grid;gap:.45rem;margin:.65rem 0;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.candidate-changes-pager,.candidate-changes-pager>div,.candidate-changes-pagination form,.candidate-changes-pagination label{display:flex;align-items:center;gap:.45rem}
+.candidate-changes-pager,.candidate-changes-pagination form{flex-wrap:wrap}.candidate-changes-pager{justify-content:space-between}
+.candidate-changes-pagination .button,.candidate-changes-pagination input{min-height:2.75rem;padding:.35rem .65rem}
+.candidate-changes-pagination input{width:5.25rem;border:1px solid #bac6b9;border-radius:4px;background:var(--panel);color:var(--ink)}
 .change-table{overflow:auto;margin-top:.45rem}
 table{border-collapse:collapse;width:100%;font-size:.84rem;font-variant-numeric:tabular-nums}
 th,td{padding:.34rem .55rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}

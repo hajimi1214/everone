@@ -27,6 +27,7 @@ import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs'
 import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
 import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
 import {createTabbyPlan} from '../public/floatkeeper/tabby-sequence.mjs';
+import * as candidateChangePages from '../public/floatkeeper/candidate-change-pages.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -221,6 +222,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     removeItem(key) { localEntries.delete(key); }
   };
   window.devicePixelRatio = 1;
+  window.candidateChangePages = candidateChangePages;
   window.indexedDB = indexedDB;
   const timers = new Map();
   let nextTimer = 0;
@@ -270,6 +272,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoWorksheet;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = wholeWif;\n')
+    .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',

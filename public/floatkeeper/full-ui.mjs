@@ -7,6 +7,7 @@ import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, re
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
+import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';
 import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
@@ -42,6 +43,7 @@ let megadoResult = null;
 let megadoSource = '';
 let megadoStock = null;
 const sequenceTradeoff = {evidence: null, index: 0};
+const changeNavigation = {candidate: null, page: 0, pageCount: 0};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
 }});
@@ -585,6 +587,7 @@ function downloadCandidate() {
 function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
+  candidateChangeControls(idle);
   if (state.sheetSource !== state.source) {
     state.sheetSource = state.source;
     byId('sheet-shaft-order').value = '';
@@ -2818,7 +2821,8 @@ function candidateUI() {
   byId('candidate-plain-warning').hidden = true;
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
-  byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model; byId('candidate-changes').replaceChildren();
+  byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model;
+  renderCandidateChanges(candidate?.model && typeof candidate.source === 'string' && candidate.status !== 'liftplan-only' ? candidate : null);
   if (!candidate) return;
   if (candidate.status === 'liftplan-only' || !candidate.model || typeof candidate.source !== 'string') {
     byId('candidate-summary').textContent = '仅 LIFTPLAN：只读诊断，不生成可采用的踏法候选。';
@@ -2901,7 +2905,37 @@ function candidateUI() {
       ? '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
       : '动作域只含当前 WIF 各单踏板与已用踏板组合，不包含所有踏板子集、新系综或穿综改变。同一二值行可用多个动作表达时，未改行保持原动作，改行使用确定的原编号表达。不是织机或材料证明。';
   }
-  for (const change of candidate.changes) {
+}
+
+function candidateChangeControls(idle) {
+  const {page, pageCount} = changeNavigation;
+  byId('candidate-changes-previous').disabled = !idle || page === 0;
+  byId('candidate-changes-next').disabled = !idle || page + 1 >= pageCount;
+  byId('candidate-changes-pick').disabled = !idle || pageCount < 2;
+  byId('candidate-changes-go').disabled = !idle || pageCount < 2;
+}
+
+function renderCandidateChanges(candidate, focusRow = null) {
+  const body = byId('candidate-changes');
+  const pick = byId('candidate-changes-pick');
+  if (changeNavigation.candidate !== candidate) {
+    changeNavigation.candidate = candidate;
+    changeNavigation.page = 0;
+    pick.value = '';
+    byId('candidate-changes-lookup-status').textContent = '';
+  }
+  const page = paginateCandidateChanges(candidate?.changes ?? [], changeNavigation.page);
+  changeNavigation.page = page.page;
+  changeNavigation.pageCount = page.pageCount;
+  byId('candidate-changes-pagination').hidden = page.pageCount < 2;
+  const status = byId('candidate-changes-page-status');
+  const summary = page.pageCount > 1 ? '第 ' + (page.page + 1) + ' / ' + page.pageCount
+    + ' 组 · 变更 ' + page.start + '–' + page.end + ' / ' + page.total : '';
+  if (status.textContent !== summary) status.textContent = summary;
+  pick.max = candidate?.model.rows ?? 1;
+  candidateChangeControls(Boolean(state.model) && !state.busy && !state.pending);
+  body.replaceChildren();
+  for (const change of page.items) {
     const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
     button.addEventListener('click', () => {
       if (state.busy || state.pending) return;
@@ -2914,7 +2948,8 @@ function candidateUI() {
       render(); byId('detail-current').focus();
     }); cell.append(button); row.append(cell);
     for (const value of [change.before.length ? change.before.join(' + ') : '无', change.after.length ? change.after.join(' + ') : '无', change.changedCells]) { const entry = document.createElement('td'); entry.textContent = String(value); row.append(entry); }
-    byId('candidate-changes').append(row);
+    body.append(row);
+    if (change.row === focusRow) button.focus();
   }
 }
 
@@ -4560,6 +4595,37 @@ async function verifyHandoffRecordFile(file) {
   }
   finish(operation);
 }
+for (const [direction, offset] of [['previous', -1], ['next', 1]]) {
+  const button = byId('candidate-changes-' + direction);
+  button.addEventListener('click', () => {
+    if (state.busy || state.pending || !changeNavigation.candidate) return;
+    const page = changeNavigation.page + offset;
+    if (page < 0 || page >= changeNavigation.pageCount) return;
+    changeNavigation.page = page;
+    byId('candidate-changes-lookup-status').textContent = '';
+    renderCandidateChanges(changeNavigation.candidate);
+    if (button.disabled) byId('candidate-changes-page-status').focus();
+  });
+}
+byId('candidate-changes-locate').addEventListener('submit', event => {
+  event.preventDefault();
+  const candidate = changeNavigation.candidate;
+  if (state.busy || state.pending || !candidate || changeNavigation.pageCount < 2) return;
+  const pick = Number(byId('candidate-changes-pick').value);
+  const status = byId('candidate-changes-lookup-status');
+  if (!Number.isSafeInteger(pick) || pick < 1 || pick > candidate.model.rows) {
+    status.textContent = '请输入 1–' + candidate.model.rows + ' 之间的整数梭号。';
+    return;
+  }
+  const index = candidate.changes.findIndex(change => change.row === pick - 1);
+  if (index < 0) {
+    status.textContent = '第 ' + pick + ' 梭没有动作变更。';
+    return;
+  }
+  status.textContent = '';
+  changeNavigation.page = Math.floor(index / CANDIDATE_CHANGE_PAGE_SIZE);
+  renderCandidateChanges(candidate, pick - 1);
+});
 for (const prefix of ['candidate', 'review']) {
   byId(prefix + '-float-filter').addEventListener('change', event => {
     if (state.busy || state.pending) return;
