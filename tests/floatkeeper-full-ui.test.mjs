@@ -1106,6 +1106,23 @@ test('field progress continues after one rethread only when the registered prefi
   assert.match(ui.get('reader-progress-threading-repair-summary').textContent, /待织梭：3、4/u);
   assert.match(ui.get('reader-progress-summary').textContent, /尚未登记任何已织梭/u);
   assert.equal(ui.get('reader-progress-apply-threading-repair').disabled, false);
+  const handoffBytes = await downloadAfterAsyncAction(ui, 'reader-progress-download-threading-package', true);
+  const handoff = await handoffPackage.readThreadingRepairPackage(handoffBytes);
+  assert.equal(handoff.previousWif, previousSource);
+  assert.equal(handoff.currentWif, repairedSource);
+  assert.equal(JSON.parse(handoff.progressText).completedThrough, 2);
+
+  const receiver = createUI();
+  await receiver.open('threading-repair-handoff.zip', handoffBytes);
+  await waitForUI(receiver, () => !receiver.get('task-status').textContent.startsWith('正在本机读取'));
+  await receiver.read();
+  await waitForUI(receiver, () => !receiver.get('reader-progress-threading-repair').hidden);
+  assert.match(receiver.get('reader-progress-threading-repair-summary').textContent, /此设备当前登记 0 梭/u);
+  assert.equal(receiver.get('reader-progress-summary').textContent, '尚未登记任何已织梭；下一梭为第 1 梭。');
+  await receiver.click('reader-progress-apply-threading-repair');
+  assert.equal(receiver.get('reader-pick').textContent, '3');
+  assert.match(receiver.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+
   await ui.click('reader-progress-apply-threading-repair');
   assert.equal(ui.get('reader-progress-threading-repair').hidden, true);
   assert.equal(ui.get('reader-pick').textContent, '3');

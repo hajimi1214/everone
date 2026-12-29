@@ -1,11 +1,62 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createHandoffPackage, readHandoffPackage, createReadingProgressPackage, readReadingProgressPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
+import {createHandoffPackage, readHandoffPackage, createReadingProgressPackage, readReadingProgressPackage,
+  createThreadingRepairPackage, readThreadingRepairPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
+import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
+import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
+import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const currentWif = '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n';
 const sheetHtml = '<!doctype html>\n<html lang="zh-CN"><meta charset="utf-8"><title>逐梭单</title>\n<p>✓ — 🧵 e\u0301</p></html>\n';
 const options = {currentWif, sheetHtml, risingShed: true};
+
+const previousThreadingWif = [
+  '\ufeff[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+  'TIEUP=yes', 'TREADLING=yes', 'LIFTPLAN=yes', '[WEAVING]', 'Shafts=4', 'Treadles=4', 'Rising Shed=yes',
+  '[WARP]', 'Threads=3', '[WEFT]', 'Threads=6', '[THREADING]', '1=1', '2=3,1', '3=3',
+  '[TIEUP]', '1=1', '2=2', '3=3', '4=1', '[TREADLING]', '1=3', '2=0', '3=1', '4=3,1,2', '5=2', '6=3',
+  '[LIFTPLAN]', '1=3', '2=0', '3=1', '4=3,1,2', '5=2', '6=3', '[NOTES]', '1=原稿备注'
+].join('\r\n');
+const currentThreadingWif = previousThreadingWif.replace('2=3,1', '2=3,2');
+
+async function threadingRepairProgress(source, completedThrough = 2, shaftOrder = [3, 1, 4, 2]) {
+  const parsed = parseWholeWif(source);
+  const identity = await createReadingIdentity(source, {
+    columns: parsed.columns, rows: parsed.rows, shafts: parsed.shafts,
+    risingShed: parsed.risingShed, machineOrder: shaftOrder
+  });
+  return serializeReadingProgress(createReadingProgress({wifSha256: identity.wifSha256,
+    columns: identity.columns, rows: identity.rows, risingShed: identity.risingShed,
+    shaftOrder: identity.shaftOrder}, completedThrough)) + '\n';
+}
+
+function replaceStoredEntryByte(archive, name, mutate) {
+  const bytes = Buffer.from(archive);
+  const endOffset = bytes.length - 22;
+  const centralStart = bytes.readUInt32LE(endOffset + 16);
+  const count = bytes.readUInt16LE(endOffset + 10);
+  let centralOffset = centralStart;
+  for (let index = 0; index < count; index += 1) {
+    const nameLength = bytes.readUInt16LE(centralOffset + 28);
+    const entryName = bytes.toString('utf8', centralOffset + 46, centralOffset + 46 + nameLength);
+    const localOffset = bytes.readUInt32LE(centralOffset + 42);
+    const size = bytes.readUInt32LE(centralOffset + 24);
+    if (entryName === name) {
+      const dataStart = localOffset + 30 + nameLength;
+      const data = Buffer.from(bytes.subarray(dataStart, dataStart + size));
+      mutate(data);
+      assert.equal(data.length, size);
+      const checksum = independentCrc32(data);
+      bytes.writeUInt32LE(checksum, centralOffset + 16);
+      bytes.writeUInt32LE(checksum, localOffset + 14);
+      data.copy(bytes, dataStart);
+      return bytes;
+    }
+    centralOffset += 46 + nameLength;
+  }
+  throw new Error('missing entry ' + name);
+}
 
 function independentCrc32(bytes) {
   let checksum = 0xffffffff;
@@ -144,6 +195,45 @@ test('reading progress package binds the WIF, progress record and both continuat
   const forged = await createReadingProgressPackage({currentWif, progressText, remainingHtml, fullHtml,
     shaftOrder: [3, 1, 2], risingShed: true, mode: 'treadles'});
   assert.equal((await readReadingProgressPackage(forged)).manifest.mode, 'treadles');
+});
+
+test('threading repair package round trips its exact four entries and detached claims', async () => {
+  const progressText = await threadingRepairProgress(previousThreadingWif);
+  const archive = await createThreadingRepairPackage({previousWif: previousThreadingWif,
+    currentWif: currentThreadingWif, progressText});
+  const files = parseArchive(archive);
+  assert.deepEqual([...files.keys()], ['previous.wif', 'current.wif', 'reading-progress.json', 'manifest.json']);
+  const manifest = readManifest(files);
+  assert.equal(manifest.format, 'everone-floatkeeper-threading-repair-package');
+  assert.equal(manifest.version, 1);
+  assert.deepEqual(Object.keys(manifest.files), ['previous.wif', 'current.wif', 'reading-progress.json']);
+  for (const [name, metadata] of Object.entries(manifest.files)) {
+    assert.deepEqual(metadata, {bytes: files.get(name).data.length, sha256: sha256(files.get(name).data)});
+  }
+  assert.ok(manifest.claims.every(claim => typeof claim === 'string'));
+  assert.match(manifest.claims.join(' '), /does not prove physical repair/u);
+  const reopened = await readThreadingRepairPackage(archive);
+  assert.deepEqual(reopened, {previousWif: previousThreadingWif, currentWif: currentThreadingWif,
+    progressText, manifest});
+});
+
+test('threading repair package rejects payload hash damage, malformed manifest and a changed completed prefix', async () => {
+  const progressText = await threadingRepairProgress(previousThreadingWif);
+  const archive = await createThreadingRepairPackage({previousWif: previousThreadingWif,
+    currentWif: currentThreadingWif, progressText});
+  const damaged = replaceStoredEntryByte(archive, 'current.wif', data => { data[0] ^= 1; });
+  await assert.rejects(readThreadingRepairPackage(damaged), /字节校验/u);
+
+  const malformedManifest = replaceStoredEntryByte(archive, 'manifest.json', data => {
+    const changed = data.toString('utf8').replace('"version": 1', '"version": 2');
+    assert.notEqual(changed, data.toString('utf8'));
+    data.set(Buffer.from(changed));
+  });
+  await assert.rejects(readThreadingRepairPackage(malformedManifest), /manifest.*格式或版本/u);
+
+  const wrongPrefix = await threadingRepairProgress(previousThreadingWif, 3);
+  await assert.rejects(createThreadingRepairPackage({previousWif: previousThreadingWif,
+    currentWif: currentThreadingWif, progressText: wrongPrefix}), /第 3 梭.*第 2 根经线交点发生变化/u);
 });
 
 test('Megado handoff stores the requested WIF basename and binds both worksheets', async () => {

@@ -2,7 +2,7 @@ import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_R
 import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress,
   verifyReadingProgressContinuation, verifyReadingProgressThreadingRepair} from './reading-progress.mjs';
 import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
-import {createReadingProgressPackage} from './handoff-package.mjs';
+import {createReadingProgressPackage, createThreadingRepairPackage} from './handoff-package.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
@@ -96,6 +96,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
         if (session !== current || operation !== importOperation) return;
         current.continuation = null;
         current.threadingContinuation = threadingContinuation;
+        current.threadingContinuationText = text;
         render();
         say('已核对单根经线穿综修正；已登记前缀交点相同，尚未套用进度。');
       } catch {
@@ -235,11 +236,12 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     const threadingContinuation = session.threadingContinuation;
     byId('reader-progress-threading-repair').hidden = !threadingContinuation;
     byId('reader-progress-apply-threading-repair').disabled = !threadingContinuation;
+    byId('reader-progress-download-threading-package').disabled = !threadingContinuation || !!session.progressSheetBusy;
     byId('reader-progress-threading-repair-summary').textContent = threadingContinuation
       ? '第 ' + threadingContinuation.column + ' 根经线：原 WIF 综片 '
         + threadingContinuation.previousShafts.join(' + ') + ' → 修正 WIF 综片 '
         + threadingContinuation.repairedShafts.join(' + ') + '。已登记前 ' + threadingContinuation.progress.completedThrough
-        + ' 梭的该交点逐格相同；修正后该经线交点不同的待织梭：'
+        + ' 梭；此设备当前登记 ' + session.progress.completedThrough + ' 梭。已登记梭该交点逐格相同；修正后该经线交点不同的待织梭：'
         + (threadingContinuation.changedPicks.length ? threadingContinuation.changedPicks.slice(0, 12).join('、')
           + (threadingContinuation.changedPicks.length > 12 ? ' 等共 ' + threadingContinuation.changedPicks.length + ' 梭' : '') : '无')
         + '。尚未绑定或增加进度。' : '';
@@ -477,6 +479,36 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     say('已明确将原 WIF 已登记前缀绑定到单根经线修正后的当前 WIF；登记梭数未增加。'
       + persistenceNote + '请以修正后的穿综记录继续核对待织梭。', !!persistenceNote);
   });
+  byId('reader-progress-keep-current-threading').addEventListener('click', () => {
+    if (!session?.threadingContinuation) return;
+    session.threadingContinuation = null;
+    session.threadingContinuationText = '';
+    render();
+    say('已保留此设备当前登记；交接包前缀未套用，WIF 与现场进度均未改变。');
+  });
+  byId('reader-progress-download-threading-package').addEventListener('click', async () => {
+    if (!session?.threadingContinuation || session.progressSheetBusy || typeof downloadBinary !== 'function') return;
+    const current = session;
+    const previousWif = current.threadingRepairSource || current.previousSource;
+    const currentWif = current.source;
+    const progressText = current.threadingContinuationText;
+    current.progressSheetBusy = true;
+    render();
+    try {
+      const archive = await createThreadingRepairPackage({previousWif, currentWif, progressText});
+      if (session !== current || current.source !== currentWif || current.threadingContinuationText !== progressText) {
+        say('修复稿或原登记已改变；未下载过期交接包，请重新核验。', true);
+        return;
+      }
+      downloadBinary(archive, 'application/zip', '-threading-repair-handoff.zip');
+      say('已下载单经修复交接 ZIP，包含修正前／后 WIF、原现场登记和 SHA-256 清单；接收方仍须重新核验并单独确认。');
+    } catch (error) {
+      if (session === current) say('未生成单经修复交接 ZIP：' + error.message + ' 两份 WIF 与现场登记未改变。', true);
+    } finally {
+      current.progressSheetBusy = false;
+      if (session === current) render();
+    }
+  });
   byId('reader-threading-repair-file').addEventListener('change', async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -558,7 +590,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
 
   return {
     async open(sheet, source, isCurrent = () => true, {previousSource = '', onProtect = null,
-      progressText = null, initialMode = 'shafts'} = {}) {
+      progressText = null, initialMode = 'shafts', threadingRepairPackage = null} = {}) {
       const readingIdentity = await createReadingIdentity(source, sheet);
       const bookmarkKey = bookmarkStorageKey(readingIdentity);
       const storedCurrent = readStoredProgress(readingIdentity);
@@ -577,7 +609,8 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       const recentPrevious = previousKey ? recentProgress.get(previousKey) ?? storedPrevious : null;
       session = {sheet, source, previousSource, onProtect, continuation: null, identity: readingIdentity,
       recentPrevious: recentPrevious?.completedThrough < sheet.rows ? recentPrevious : null,
-        threadingContinuation: null, threadingRepairSource: '',
+        threadingContinuation: null, threadingContinuationText: '',
+        threadingRepairSource: threadingRepairPackage?.previousWif ?? '',
         progress, pendingPackage, pick: Math.min(progress.nextPick + 1, sheet.rows),
         mode: initialMode === 'treadles' && sheet.treadling !== null ? 'treadles' : 'shafts',
         remember: false, persistProgress: storedCurrent.found, storedProgress: storedCurrent.text,
@@ -625,6 +658,15 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       say(message);
       dialog.showModal();
       byId(pendingPackage ? 'reader-progress-keep-local' : 'reader-stage').focus();
+      if (threadingRepairPackage && session?.source === source) {
+        const current = session;
+        const operation = ++importOperation;
+        try { await stageContinuation(current, threadingRepairPackage.progressText, operation); }
+        catch (error) {
+          if (session === current && operation === importOperation) say('单经修复交接包已装入，但前缀核验拒绝：'
+            + error.message + ' 当前稿与进度未改变。', true);
+        }
+      }
     }
   };
 }

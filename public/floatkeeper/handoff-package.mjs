@@ -1,7 +1,9 @@
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 import {isMegadoFilename} from './megado-handoff.mjs';
-import {parseReadingProgress} from './reading-progress.mjs';
+import {createReadingIdentity} from './reading-bookmark.mjs';
+import {parseReadingProgress, verifyReadingProgressThreadingRepair} from './reading-progress.mjs';
+import {parseWholeWif} from './whole-wif.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
@@ -12,6 +14,7 @@ const megadoNames = ['pick-sheet.html', 'heddle-stock.html', 'manifest.json'];
 const megadoExtraName = name => isMegadoFilename(name) || name === 'threading-check.html';
 const reviewPackageNames = ['current.wif', 'returned.wif', 'review.html', 'review.json', 'manifest.json'];
 const readingProgressPackageNames = ['current.wif', 'reading-progress.json', 'reading-remaining.html', 'reading-continuation.html', 'manifest.json'];
+const threadingRepairPackageNames = ['previous.wif', 'current.wif', 'reading-progress.json', 'manifest.json'];
 
 export const MAX_HANDOFF_BYTES = 32 * 1024 * 1024;
 
@@ -436,6 +439,88 @@ export async function readReadingProgressPackage(input) {
     fullHtml: decoder.decode(entries.get('reading-continuation.html')),
     shaftOrder: order, risingShed: manifest.risingShed, mode: manifest.mode, manifest
   };
+}
+
+async function readingIdentityForWif(source, shaftOrder) {
+  const parsed = parseWholeWif(source);
+  const identity = await createReadingIdentity(source, {
+    columns: parsed.columns, rows: parsed.rows, shafts: parsed.shafts,
+    risingShed: parsed.risingShed, machineOrder: shaftOrder
+  });
+  return {wifSha256: identity.wifSha256, columns: identity.columns, rows: identity.rows,
+    risingShed: identity.risingShed, shaftOrder: identity.shaftOrder};
+}
+
+export async function createThreadingRepairPackage({previousWif, currentWif, progressText}) {
+  if (typeof previousWif !== 'string' || typeof currentWif !== 'string' || typeof progressText !== 'string') {
+    throw new TypeError('previousWif、currentWif 与 progressText 都必须是字符串。');
+  }
+  const progress = parseReadingProgress(progressText);
+  const currentIdentity = await readingIdentityForWif(currentWif, progress.identity.shaftOrder);
+  await verifyReadingProgressThreadingRepair(progressText, previousWif, currentWif, currentIdentity);
+
+  const payloads = [
+    ['previous.wif', encoder.encode(previousWif)],
+    ['current.wif', encoder.encode(currentWif)],
+    ['reading-progress.json', encoder.encode(progressText)]
+  ];
+  const hashes = await Promise.all(payloads.map(([_name, bytes]) => sha256(bytes)));
+  const files = Object.fromEntries(payloads.map(([name, bytes], index) => [name,
+    {bytes: bytes.length, sha256: hashes[index]}]));
+  const manifest = {
+    format: 'everone-floatkeeper-threading-repair-package', version: 1, files,
+    claims: [
+      'The package contains two complete WIF files and a reading-progress record verified for one allowed THREADING change.',
+      'The verification covers the finite WIF prefix and interlacement comparison only; it does not prove physical repair, weaving, machine state, or safety.',
+      'Hashes detect byte disagreement; they do not authenticate authorship or certify CAD or loom compatibility.'
+    ]
+  };
+  const archive = zipStored([...payloads,
+    ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + String.fromCharCode(10))]]);
+  checkHandoffSize(archive.length);
+  return archive;
+}
+
+export async function readThreadingRepairPackage(input) {
+  const entries = readStoredEntries(await readHandoffBytes(input), threadingRepairPackageNames);
+  let manifest;
+  try { manifest = JSON.parse(decoder.decode(entries.get('manifest.json'))); }
+  catch { throw new TypeError('单根经线修复交接包 manifest 不是有效 JSON。'); }
+  const manifestKeys = ['format', 'version', 'files', 'claims'];
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+    || Reflect.ownKeys(manifest).length !== manifestKeys.length
+    || manifestKeys.some(key => !Object.hasOwn(manifest, key))
+    || manifest.format !== 'everone-floatkeeper-threading-repair-package' || manifest.version !== 1) {
+    throw new TypeError('单根经线修复交接包 manifest 格式或版本无效。');
+  }
+  if (!Array.isArray(manifest.claims) || manifest.claims.length === 0
+    || manifest.claims.some(claim => typeof claim !== 'string')) {
+    throw new TypeError('单根经线修复交接包 manifest.claims 须为非空字符串数组。');
+  }
+  const payloadNames = threadingRepairPackageNames.slice(0, -1);
+  const files = manifest.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files)
+    || Reflect.ownKeys(files).length !== payloadNames.length
+    || payloadNames.some(name => !Object.hasOwn(files, name))) {
+    throw new TypeError('单根经线修复交接包 manifest.files 条目不符。');
+  }
+  await Promise.all(payloadNames.map(async name => {
+    const metadata = files[name];
+    const bytes = entries.get(name);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || Reflect.ownKeys(metadata).length !== 2 || !Number.isSafeInteger(metadata.bytes)
+      || metadata.bytes !== bytes.length || typeof metadata.sha256 !== 'string'
+      || !/^[0-9a-f]{64}$/u.test(metadata.sha256) || metadata.sha256 !== await sha256(bytes)) {
+      throw new TypeError('单根经线修复交接包 manifest 中 ' + name + ' 的字节校验失败。');
+    }
+  }));
+  const previousWif = decoder.decode(entries.get('previous.wif'));
+  const currentWif = decoder.decode(entries.get('current.wif'));
+  const progressText = decoder.decode(entries.get('reading-progress.json'));
+  parseWholeWif(previousWif);
+  parseWholeWif(currentWif);
+  parseReadingProgress(progressText);
+  return {previousWif, currentWif, progressText, manifest};
 }
 
 export async function createHandoffReviewPackage({currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder = null}) {
