@@ -32,3 +32,10 @@ test('rejects malformed observed threading', () => {
   assert.throws(() => compareThreadingImpact({threading: [1], effectiveLiftplan: [[1]], risingShed: true,
     column: 2, observedShafts: [1]}), /column/u);
 });
+
+test('accepts an unused but declared high-numbered shaft from the WIF domain', () => {
+  const result = compareThreadingImpact({threading: [1], effectiveLiftplan: [[1]], risingShed: true,
+    column: 0, observedShafts: [4], shaftCount: 4});
+  assert.deepEqual(result.observedShafts, [4]);
+  assert.equal(result.changedPicks, 1);
+});

@@ -4551,7 +4551,7 @@ async function previewThreadingImpact() {
   const source = state.source;
   try {
     const result = compareThreadingImpact({threading: state.model.threading, effectiveLiftplan: state.model.effectiveLiftplan,
-      risingShed: state.model.risingShed, column, observedShafts: tokens.map(Number)});
+      risingShed: state.model.risingShed, column, observedShafts: tokens.map(Number), shaftCount: state.model.shafts});
     const digest = await crypto.subtle.digest('SHA-256', encoder.encode(source));
     if (state.source !== source) return;
     threadingImpact.result = result;

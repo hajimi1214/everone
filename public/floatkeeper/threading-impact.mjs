@@ -27,11 +27,13 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/gu, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
 }
 
-export function compareThreadingImpact({threading, effectiveLiftplan, risingShed, column, observedShafts}) {
+export function compareThreadingImpact({threading, effectiveLiftplan, risingShed, column, observedShafts, shaftCount = null}) {
   if (typeof risingShed !== 'boolean') throw new TypeError('risingShed 必须是布尔值。');
   if (!Array.isArray(effectiveLiftplan) || effectiveLiftplan.length < 1) throw new TypeError('effectiveLiftplan 必须是非空数组。');
-  const maximum = Math.max(1, ...threading.flatMap(entry => Array.isArray(entry) ? entry : [entry]),
+  const derivedMaximum = Math.max(1, ...threading.flatMap(entry => Array.isArray(entry) ? entry : [entry]),
     ...effectiveLiftplan.flatMap(entry => Array.isArray(entry) ? entry : []));
+  const maximum = shaftCount === null ? derivedMaximum : shaftCount;
+  if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum < derivedMaximum) throw new RangeError('shaftCount 不能小于稿件已使用的综片编号。');
   if (!Number.isSafeInteger(column) || column < 0 || column >= threading.length) throw new RangeError('column 超出穿综范围。');
   const normalizedThreading = copyThreading(threading, maximum);
   const expected = normalizedThreading[column];

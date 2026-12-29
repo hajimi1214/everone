@@ -252,7 +252,8 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     const model = parseWholeWif(source);
     const result = compareThreadingImpact({threading: model.threading, effectiveLiftplan: model.effectiveLiftplan,
-      risingShed: model.risingShed, column: options.column - 1, observedShafts: options.observedShafts});
+      risingShed: model.risingShed, column: options.column - 1, observedShafts: options.observedShafts,
+      shaftCount: model.shafts});
     const html = createThreadingImpactHtml({sourceSha256: hash(source), columns: model.columns, rows: model.rows, result});
     await writeFile(options.output, html, {encoding: 'utf8', flag: 'wx'});
     const report = reportForThreadingImpact(options, source, model, result);
