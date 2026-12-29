@@ -11,6 +11,7 @@ import {createPickReader} from './pick-reader.mjs';
 import {createWorkspace} from './workspace.mjs';
 import {knownDraftAttribution} from './sample-attribution.mjs';
 import {createRevisionRecord, verifyRevisionRecord} from './full-review.mjs';
+import {createProjectRecoveryStore} from './project-recovery.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -29,6 +30,9 @@ let requestId = 0;
 let drawFrame = null;
 let handoffOperation = null;
 let treadleSourceOperation = null;
+const recovery = {record: null, version: null, enabled: false, ready: false, busy: false,
+  generation: 0, timer: null, savedRevision: null, confirmDelete: false, error: ''};
+let recoveryStore;
 const sequenceTradeoff = {evidence: null, index: 0};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
@@ -133,6 +137,7 @@ function resetReductionChoice() {
 }
 
 function commit(result, source, name, settings) {
+  stopRecoveryForProject(settings.recoveryVersion ?? null);
   resetReductionChoice();
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source;
@@ -165,7 +170,9 @@ function commit(result, source, name, settings) {
   state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
   for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) byId(id).value = 1;
   state.detailWindow = null; state.detailFits.clear();
-  state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.pendingProjectExport = null; state.profile = null; state.tabby = null;
+  state.editRevision = settings.recoveryVersion ? 1 : 0; state.exportedRevision = 0;
+  if (settings.recoveryVersion) recovery.savedRevision = state.editRevision;
+  state.pending = null; state.pendingProjectExport = null; state.profile = null; state.tabby = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis;
   state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
@@ -193,11 +200,11 @@ function restoreImportedHandoffReview(settings) {
   renderHandoff(); controls();
 }
 
-async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false} = {}) {
+async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, recoveryVersion = null} = {}) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
-    const zipName = /[.]zip$/i.test(file.name);
+    const zipName = !recoveryVersion && /[.]zip$/i.test(file.name);
     if (file.size > (zipName ? MAX_HANDOFF_BYTES : MAX_PROJECT_BYTES)) {
       throw new RangeError(zipName ? '交接包超过 32 MiB；没有载入或截断。' : '工程超过 3 MiB；没有载入或截断。');
     }
@@ -245,9 +252,10 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false} = {
       if (bytes.byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
       const sourceText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
       const clean = sourceText.startsWith(String.fromCharCode(0xfeff)) ? sourceText.slice(1) : sourceText;
-      const isProject = /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
+      const isProject = recoveryVersion || /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
       const project = isProject ? readFullProject(JSON.parse(clean)) : null;
-      settings = project ? {...project, start: project.startPick, end: project.endPick}
+      if (recoveryVersion && !project) throw new Error('本机恢复副本不是完整工程。');
+      settings = project ? {...project, start: project.startPick, end: project.endPick, recoveryVersion}
         : {source: sourceText, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8, atwaterSample};
     }
     const result = checkedCandidate ?? await loadSource(settings.source, settings, operation);
@@ -268,7 +276,7 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false} = {
       return;
     }
     commit(result, settings.source, file.name, settings);
-    say('已完整载入 ' + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。'
+    say((recoveryVersion ? '已从本机副本恢复 ' : '已完整载入 ') + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。'
       + packageImportNote(settings) + assessment(result.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
@@ -677,6 +685,7 @@ function controls() {
   byId('confirm-project-export').disabled = state.busy || !state.pendingProjectExport;
   byId('dismiss-project-export').disabled = state.busy || !state.pendingProjectExport;
   renderProjectExportConfirmation();
+  renderRecovery();
   document.body.dataset.loaded = String(loaded);
   workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
   const sessionState = byId('workspace-state');
@@ -752,9 +761,10 @@ function applyPendingSource() {
   if (!state.pending || state.busy) return;
   const {result, source, name, settings, handoffAdoption} = state.pending;
   commit(result, source, name, settings);
-  if (handoffAdoption || settings.rethreaded) state.editRevision += 1;
+  if (handoffAdoption || settings.rethreaded) markProjectEdited();
   controls();
-  say('已按你的选择打开新文件。' + packageImportNote(settings) + assessment(state.analysis));
+  say((settings.recoveryVersion ? '已按你的选择恢复本机副本。' : '已按你的选择打开新文件。')
+    + packageImportNote(settings) + assessment(state.analysis));
 }
 
 function settingsUI() {
@@ -2299,7 +2309,9 @@ async function verifyTreadleSourceFile(file) {
     if (state.treadleDelivery !== delivery || state.source !== delivery.source || !verification?.verified) {
       throw new Error('当前稿或配置记录已改变，本次原稿核对无效。');
     }
+    const changed = delivery.sourceWif !== sourceWif;
     delivery.verification = verification; delivery.sourceWif = sourceWif; delivery.baselineVerified = true; delivery.notice = '';
+    if (changed) markProjectEdited();
     say('配置前原稿与生成稿指纹和完整组织核对通过。保存完整工程 JSON / ZIP 会一并保存这份原稿以便离线重核；它不验证作者身份、织机或实织。');
   } catch (error) {
     if (operation === state.operation) {
@@ -2774,7 +2786,7 @@ async function findMotifs() {
 function updateProtection(regions) {
   state.protectedRegions = validateProtectedRegions(regions, state.model.columns, state.model.rows);
   state.protectedMask = protectedCellMask(state.protectedRegions, state.model.columns, state.model.rows);
-  state.editRevision += 1; state.review = null; state.targetSearch = null; state.traceTarget = null;
+  markProjectEdited(); state.review = null; state.targetSearch = null; state.traceTarget = null;
   state.candidate = null; state.preview = false; invalidateRaster(); render();
 }
 
@@ -2983,7 +2995,7 @@ function saveCheckpoint() {
       ...sequenceBudgetState()});
     state.checkpoints = checkpoints;
     byId('checkpoint-name').value = '';
-    state.checkpointReview = null; state.editRevision += 1;
+    state.checkpointReview = null; markProjectEdited();
     render();
     say('已保存版本“' + name + '”；当前稿未替换。保存工程或完整工程 ZIP 才会把快照带走。');
   } catch (error) { say(error.message, true); }
@@ -2994,7 +3006,7 @@ function deleteCheckpoint() {
   const checkpoint = selectedCheckpoint();
   if (!checkpoint) return;
   state.checkpoints = state.checkpoints.filter(item => item !== checkpoint);
-  state.checkpointReview = null; state.editRevision += 1; render();
+  state.checkpointReview = null; markProjectEdited(); render();
   say('已删除版本“' + checkpoint.name + '”；当前稿未改变。保存工程后才会更新工程文件。');
 }
 
@@ -3040,7 +3052,7 @@ async function restoreCheckpoint() {
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
     state.previous = previous; state.source = checkpoint.source; state.model = result.model; state.analysis = result.analysis;
-    state.colors = result.colors ?? null; state.editRevision += 1; state.review = null; state.handoff = null;
+    state.colors = result.colors ?? null; markProjectEdited(); state.review = null; state.handoff = null;
     state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null; state.candidate = null; state.preview = false;
     if (state.treadleDelivery?.source !== checkpoint.source) state.treadleDelivery = null;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -3058,6 +3070,146 @@ function projectRecord() {
       ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
     ...sequenceBudgetState()});
 }
+
+function renderRecovery() {
+  const blocked = recovery.busy || state.busy || Boolean(state.pending);
+  const owned = !recovery.record || recovery.record.version === recovery.version;
+  byId('project-recovery').hidden = !state.model && !recovery.record;
+  const toggle = byId('recovery-toggle');
+  toggle.hidden = !state.model || !owned || recovery.confirmDelete;
+  toggle.disabled = blocked || !recovery.ready;
+  toggle.textContent = recovery.enabled ? '暂停本机恢复' : '启用本机恢复';
+  for (const [id, confirm] of [['recovery-open', false], ['recovery-delete', false],
+    ['recovery-delete-confirm', true], ['recovery-delete-cancel', true]]) {
+    const button = byId(id);
+    button.hidden = !recovery.record || recovery.confirmDelete !== confirm;
+    button.disabled = blocked;
+  }
+  const status = byId('recovery-status');
+  status.dataset.tone = recovery.error ? 'error' : 'normal';
+  const stored = recovery.record ? '已保留「' + recovery.record.name + '」· '
+    + new Date(recovery.record.savedAt).toLocaleString('zh-CN') + '。' : '暂无副本。';
+  status.textContent = recovery.error ? recovery.error + ' ' + stored
+    : recovery.confirmDelete ? '只删除浏览器中的副本，不改变当前稿，也不删除已导出的文件。' + stored
+      : !recovery.ready ? '正在检查本机存储…'
+        : recovery.busy ? '正在处理本机副本…'
+          : recovery.enabled && recovery.savedRevision !== state.editRevision ? '有新改动，等待本机写入。' + stored
+            : recovery.enabled ? '自动更新已开启。' + stored
+              : !owned && state.model ? stored + '先恢复或删除这份副本，才能为当前稿启用恢复。'
+                : '自动更新未开启。' + stored;
+}
+
+async function readRecoverySlot() {
+  try {
+    recoveryStore ??= createProjectRecoveryStore(window.indexedDB);
+    recovery.record = await recoveryStore.read();
+    recovery.ready = true;
+  } catch (error) {
+    recovery.error = error.message || '无法读取本机恢复副本。';
+  }
+  renderRecovery();
+}
+
+function clearRecoveryTimer() {
+  if (recovery.timer !== null) clearTimeout(recovery.timer);
+  recovery.timer = null;
+}
+
+function stopRecoveryForProject(version) {
+  clearRecoveryTimer();
+  recovery.generation += 1;
+  recovery.version = version;
+  recovery.enabled = false;
+  recovery.savedRevision = null;
+  recovery.confirmDelete = false;
+}
+
+function scheduleRecoveryWrite() {
+  if (!recovery.enabled) return;
+  clearRecoveryTimer();
+  recovery.timer = setTimeout(() => { recovery.timer = null; void writeRecovery(); }, 400);
+}
+
+function markProjectEdited() {
+  state.editRevision += 1;
+  scheduleRecoveryWrite();
+  renderRecovery();
+}
+
+async function writeRecovery() {
+  if (!state.model || !recovery.enabled || recovery.busy || recovery.savedRevision === state.editRevision) return;
+  const {generation, version} = recovery;
+  const revision = state.editRevision;
+  recovery.busy = true;
+  renderRecovery();
+  try {
+    const projectText = JSON.stringify(projectRecord()) + '\n';
+    recovery.record = await recoveryStore.write(version, {name: state.name.trim().slice(0, 160) || '未命名织稿', projectText});
+    if (generation === recovery.generation) {
+      recovery.version = recovery.record.version;
+      recovery.savedRevision = revision;
+    }
+  } catch (error) {
+    recovery.error = '自动更新已暂停：' + error.message;
+    if (error.code === 'RECOVERY_CONFLICT') {
+      recovery.version = null;
+      recovery.savedRevision = null;
+      await readRecoverySlot();
+    }
+    recovery.enabled = false;
+    clearRecoveryTimer();
+  } finally {
+    recovery.busy = false;
+    if (recovery.savedRevision !== state.editRevision) scheduleRecoveryWrite();
+    renderRecovery();
+  }
+}
+
+byId('recovery-toggle').addEventListener('click', () => {
+  if (!state.model || !recovery.ready || recovery.busy || state.busy || state.pending
+    || recovery.record && recovery.record.version !== recovery.version) return;
+  recovery.error = '';
+  recovery.enabled = !recovery.enabled;
+  if (recovery.enabled) void writeRecovery();
+  else clearRecoveryTimer();
+  renderRecovery();
+});
+byId('recovery-open').addEventListener('click', () => {
+  if (!recovery.record || recovery.busy || state.busy || state.pending) return;
+  const {version, name, projectText} = recovery.record;
+  const bytes = encoder.encode(projectText);
+  recovery.error = '';
+  void openFile({name, size: bytes.byteLength, arrayBuffer: async () => bytes.buffer}, 3, {recoveryVersion: version});
+});
+byId('recovery-delete').addEventListener('click', () => {
+  recovery.confirmDelete = true;
+  renderRecovery();
+  byId('recovery-delete-cancel').focus();
+});
+byId('recovery-delete-cancel').addEventListener('click', () => {
+  recovery.confirmDelete = false;
+  renderRecovery();
+  byId('recovery-delete').focus();
+});
+byId('recovery-delete-confirm').addEventListener('click', async () => {
+  if (!recovery.confirmDelete || !recovery.record || recovery.busy || state.busy || state.pending) return;
+  const {version} = recovery.record;
+  stopRecoveryForProject(null);
+  recovery.error = '';
+  recovery.busy = true;
+  renderRecovery();
+  try {
+    await recoveryStore.remove(version);
+    recovery.record = null;
+    say('已删除本机恢复副本，当前稿和导出的文件未改变。');
+  } catch (error) {
+    recovery.error = error.message;
+    if (error.code === 'RECOVERY_CONFLICT') await readRecoverySlot();
+  } finally {
+    recovery.busy = false;
+    renderRecovery();
+  }
+});
 
 async function reviewChanges() {
   if (!state.model || state.busy || state.pending) return;
@@ -3229,7 +3381,7 @@ async function acceptCandidate() {
     if (operation !== state.operation) return;
     ensureProtected(result.model, '采用候选');
     resetReductionChoice();
-    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null;
+    state.previous = state.source; state.source = candidate.source; state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -3248,7 +3400,7 @@ async function undoAdoption() {
     ensureProtected(result.model, '撤销');
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
-    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; state.editRevision += 1; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
+    state.source = source; state.previous = ''; state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -3284,7 +3436,7 @@ async function adoptHandoff() {
     const previous = state.source;
     commit(result, handoff.returnedSource, state.name, settings);
     state.previous = previous;
-    if (previous !== handoff.returnedSource) state.editRevision += 1;
+    if (previous !== handoff.returnedSource) markProjectEdited();
     render();
     say('已采用回导稿为当前稿；原稿仍保留，可继续修补或撤销。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -3326,7 +3478,7 @@ async function adoptHandoffPicks() {
       finish(operation); byId('replace-cancel').focus(); return;
     }
     commit(result, source, name, settings);
-    state.editRevision += 1;
+    markProjectEdited();
     state.review = null; state.handoff = null;
     render(); say('已选择性采用 ' + rows.length + ' 梭；其余梭保持当前版，保护区与结构已复核。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -3505,7 +3657,7 @@ byId('open-reduction').addEventListener('click', () => {
 byId('sequence-budget').addEventListener('input', () => {
   if (state.busy || state.pending || state.model?.mode !== 'liftplan') return;
   try { state.maxChangedCells = readSequenceBudget(); } catch {}
-  state.editRevision += 1; state.review = null; state.candidate = null; state.preview = false;
+  markProjectEdited(); state.review = null; state.candidate = null; state.preview = false;
   state.traceTarget = null; invalidateRaster(); render();
   say(renderSequenceBudget() ? '整段提综的交点改动上限已更新；只在下一次整段求解使用，当前 WIF 未改。'
     : '改格上限尚未有效；不能整段求解或另存工程，当前 WIF 保持不变。');
@@ -3531,7 +3683,7 @@ byId('sequence-tradeoff-use').addEventListener('click', () => {
   if (state.busy || state.pending || !sequenceTradeoff.evidence) return;
   state.maxChangedCells = sequenceTradeoff.evidence.tradeoffs[sequenceTradeoff.index].changedCells;
   byId('sequence-budget').value = state.maxChangedCells;
-  state.editRevision += 1; state.review = null; state.candidate = null; state.preview = false;
+  markProjectEdited(); state.review = null; state.candidate = null; state.preview = false;
   state.traceTarget = null; invalidateRaster(); render(); workspace.show('repair', {focus: true});
   say('已填入 ' + state.maxChangedCells + ' 格上限，本次未采用候选已清除，当前 WIF 未改。点击整段求解重建此上限的候选后再预览。');
 });
@@ -3629,7 +3781,7 @@ byId('lock-pick').addEventListener('click', () => {
   if (state.busy || !repairable()) return;
   if (state.lockedPicks.has(state.row)) state.lockedPicks.delete(state.row);
   else state.lockedPicks.add(state.row);
-  state.editRevision += 1; state.review = null; state.targetSearch = null;
+  markProjectEdited(); state.review = null; state.targetSearch = null;
   state.candidate = null; state.preview = false; invalidateRaster(); render();
   say('保护梭已更新；旧候选已清除，当前 WIF 未改。');
 });
@@ -4057,8 +4209,7 @@ for (const id of ['float-limit', 'start-pick', 'end-pick', 'max-changes']) byId(
   if (state.busy || !state.model) return;
   state.profile = null; state.limit = Number(byId('float-limit').value); state.start = Number(byId('start-pick').value) - 1; state.end = Number(byId('end-pick').value) - 1;
   if (state.start > state.end) { if (id === 'start-pick') state.end = state.start; else state.start = state.end; }
-  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null; state.traceTarget = null; invalidateRaster(); render();
-  state.editRevision += 1;
+  state.maxChanges = Number(byId('max-changes').value); state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null; state.traceTarget = null; invalidateRaster(); markProjectEdited(); render();
   say(state.analysis.limit !== state.limit ? '上限已更改；图上仍为上次 F=' + state.analysis.limit + ' 的诊断，请点击“分析全稿”更新。' : '修补范围或预算已更新，旧候选已清除。当前 WIF 未改。');
 });
 byId('canvas-scale').addEventListener('change', scheduleDraw);
@@ -4142,6 +4293,13 @@ for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate'
 });
 if (typeof ResizeObserver === 'function') { const observer = new ResizeObserver(scheduleDraw); for (const id of ['full-grid', 'line-grid', 'detail-current', 'detail-candidate']) observer.observe(byId(id)); }
 window.addEventListener('resize', scheduleDraw);
+document.addEventListener?.('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && recovery.enabled) {
+    clearRecoveryTimer();
+    void writeRecovery();
+  }
+});
 window.addEventListener('beforeunload', event => { if (hasUnexportedWork()) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('pagehide', () => { state.operation += 1; stopWorker(); if (drawFrame !== null) cancelAnimationFrame(drawFrame); });
 render();
+void readRecoverySlot();

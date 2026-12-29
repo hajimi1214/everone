@@ -1,5 +1,9 @@
 # 补纬 / Floatkeeper
 
+## 本机恢复副本
+
+完整稿工作台原本只提供离开提醒，不会自动持久化未导出项目。当前工程打开后，可**明确启用本机恢复**：页面把完整工程 JSON（当前／原稿、保护和设置）压成单一浏览器本地副本；更改以 400 ms 合并写入，切换到后台时立即尝试刷新。它不上传、不替代工程 JSON／ZIP，也不恢复尚未采用的候选、临时比较或撤销之后的无限历史；浏览器清理站点数据、存储被拒绝或写入失败仍可能丢失，页面不会标成已写入。副本在同一浏览器的下次访问可显式恢复，恢复结果仍按未导出工程处理。站点只有一份恢复槽；其他标签版本变更会触发冲突保护，不静默覆盖。关闭前显示名称与更新时间；删除需二次确认。共享设备请留意本地浏览器配置中的织稿内容，并在适当时删除副本。
+
 ## 补入未写出的 tabby 梭
 
 真实 overshot 图样可能只列花梭，把平纹 tabby 留给织者补写。[Handwoven 的读者案例](https://handwovenmagazine.com/tabby-and-pattern/)明确要求花梭 → A → 花梭 → B 的交替，而非连插 A/B；另有[漏写 tabby 后出现长浮线的案例](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/)。[iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)已有指定 tabby 动作和插入位置的功能先例。这些来源证明工作流存在，不证明每份 WIF 都需要补写。

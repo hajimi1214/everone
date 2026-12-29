@@ -14,6 +14,7 @@ import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
+import * as projectRecovery from '../public/floatkeeper/project-recovery.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
@@ -152,14 +153,42 @@ function attributes(text) {
   return new Map([...text.matchAll(/([\w:-]+)(?:="([^"]*)")?/gu)].map(match => [match[1], match[2] ?? '']));
 }
 
-function createUI(localEntries = new Map(), {fetchSample = async () => { throw new Error('unexpected sample request'); }} = {}) {
+function fakeIndexedDb() {
+  let record = null;
+  return {open() {
+    const request = {};
+    queueMicrotask(() => {
+      const database = {close() {}, createObjectStore() {}, transaction(_storeName, mode) {
+        const transaction = {error: null, objectStore() {
+          return {
+            get() {
+              const result = {onsuccess: null};
+              queueMicrotask(() => { result.result = record; result.onsuccess?.(); queueMicrotask(() => transaction.oncomplete?.()); });
+              return result;
+            },
+            put(value) { assert.equal(mode, 'readwrite'); record = structuredClone(value); },
+            delete() { assert.equal(mode, 'readwrite'); record = null; }
+          };
+        }};
+        return transaction;
+      }};
+      request.result = database;
+      request.onupgradeneeded?.();
+      request.onsuccess?.();
+    });
+    return request;
+  }};
+}
+
+function createUI(localEntries = new Map(), {fetchSample = async () => { throw new Error('unexpected sample request'); }, indexedDB = fakeIndexedDb()} = {}) {
   const elements = new Map();
   const frames = new Map();
   let nextFrame = 0;
   const document = {
     downloads: [], blobs: new Map(), rasters: [],
     getElementById(id) { return elements.get(id) ?? null; },
-    createElement(tagName) { return new Element(tagName, document); }
+    createElement(tagName) { return new Element(tagName, document); },
+    addEventListener() {}
   };
   document.body = document.createElement('body');
   for (const match of html.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gu)) {
@@ -188,6 +217,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     removeItem(key) { localEntries.delete(key); }
   };
   window.devicePixelRatio = 1;
+  window.indexedDB = indexedDB;
+  const timers = new Map();
+  let nextTimer = 0;
+  const schedule = (callback, delay) => { const id = ++nextTimer; timers.set(id, {callback, delay}); return id; };
+  const cancel = id => timers.delete(id);
   class LocalWorker {
     postMessage(payload) {
       const previous = Object.getOwnPropertyDescriptor(globalThis, 'self');
@@ -225,14 +259,16 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sample-attribution\.mjs';\r?\n/mu, 'const {$1} = sampleAttribution;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n').replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'document', 'window', 'Worker', 'Option', 'URL',
-    'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, document, window, LocalWorker,
+    .replace(/^import \{([^}]+)\} from '\.\/full-review\.mjs';\r?\n/mu, 'const {$1} = fullReview;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/project-recovery\.mjs';\r?\n/mu, 'const {$1} = projectRecovery;\n')
+    .replaceAll('import.meta.url', 'moduleUrl');
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'document', 'window', 'Worker', 'Option', 'URL',
+    'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
-    id => frames.delete(id), () => 0, undefined, moduleUrl.href, fetchSample);
+    id => frames.delete(id), schedule, cancel, undefined, moduleUrl.href, fetchSample);
 
   const get = id => { const element = elements.get(id); assert.ok(element, 'missing HTML element #' + id); return element; };
   async function settle() {
@@ -248,6 +284,10 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   }
   return {
     get, click, downloads: document.downloads, rasters: document.rasters, localEntries,
+    async flushRecovery() {
+      for (const [id, timer] of [...timers]) if (timer.delay === 400) { timers.delete(id); timer.callback(); }
+      for (let attempt = 0; attempt < 12; attempt += 1) await new Promise(resolve => setImmediate(resolve));
+    },
     async read() {
       await click('open-pick-reader');
       for (let attempt = 0; attempt < 100 && !get('pick-reader').open; attempt += 1) {
@@ -3230,4 +3270,44 @@ test('exporting a named checkpoint writes its exact independent WIF without chan
   assert.equal(ui.get('checkpoint-select').children.length, 1);
   assert.equal(ui.beforeUnload().defaultPrevented, true);
   assert.match(ui.get('task-status').textContent, /当前稿、快照、工程保存状态与撤销均未改变/u);
+});
+
+test('opt-in local recovery restores the complete draft and refuses a stale cross-tab deletion', async () => {
+  const indexedDB = fakeIndexedDb();
+  const store = projectRecovery.createProjectRecoveryStore(indexedDB);
+  const ui = createUI(new Map(), {indexedDB});
+  await waitForUI(ui, () => ui.get('recovery-toggle').disabled === false);
+  assert.equal(ui.get('recovery-toggle').textContent, '启用本机恢复');
+  await ui.open('recovery-source.wif', openSampleWif);
+  await ui.click('recovery-toggle');
+  let record;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    record = await store.read();
+    if (record) break;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.ok(record);
+  assert.equal(project.readFullProject(JSON.parse(record.projectText)).source, openSampleWif);
+  assert.equal(record.name, 'recovery-source.wif');
+
+  ui.get('float-limit').value = '5';
+  await ui.dispatch('float-limit', 'input');
+  await ui.flushRecovery();
+  record = await store.read();
+  assert.equal(project.readFullProject(JSON.parse(record.projectText)).limit, 5);
+
+  const restored = createUI(new Map(), {indexedDB});
+  await waitForUI(restored, () => restored.get('recovery-open').hidden === false);
+  await restored.click('recovery-open');
+  assert.equal(restored.get('source-name').textContent, 'recovery-source.wif');
+  assert.match(restored.get('source-meta').textContent, /48 根经线 × 24 梭/u);
+  assert.equal(restored.beforeUnload().defaultPrevented, true, 'restored work remains explicitly unsaved');
+
+  const replacement = await store.write(record.version, {name: '另一标签的新版本', projectText: record.projectText});
+  await restored.click('recovery-delete');
+  await restored.click('recovery-delete-confirm');
+  const finalRecord = await store.read();
+  assert.equal(finalRecord.version, replacement.version);
+  assert.equal(finalRecord.name, '另一标签的新版本');
+  assert.match(restored.get('recovery-status').textContent, /副本已变更/u);
 });
