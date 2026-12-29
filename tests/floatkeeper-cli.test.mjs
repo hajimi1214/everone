@@ -175,6 +175,7 @@ test('CLI writes a single-warp threading impact card and detached JSON report', 
     assert.doesNotMatch(html, /Version=1.1|THREADING/u);
     const record = JSON.parse(await readFile(report, 'utf8'));
     assert.equal(record.command, 'threading-impact');
+    assert.equal(record.containsWifText, false);
     assert.equal(record.column, 1);
     assert.deepEqual(record.observedShafts, [2]);
     assert.equal(record.totalPicks, 24);

@@ -183,7 +183,7 @@ function reportForShaftOrder(options, source, model, converted) {
 
 function reportForThreadingImpact(options, source, model, result) {
   return {format: 'everday-floatkeeper-threading-impact-cli-result', formatVersion: 1,
-    command: options.command, input: path.basename(options.input), output: path.basename(options.output),
+    command: options.command, input: path.basename(options.input), output: path.basename(options.output), containsWifText: false,
     sourceWifSha256: hash(source), columns: model.columns, rows: model.rows, shafts: model.shafts,
     risingShed: model.risingShed, column: result.column, expectedShafts: result.expectedShafts,
     observedShafts: result.observedShafts, changedPicks: result.changedPicks,
