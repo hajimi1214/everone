@@ -16,6 +16,13 @@ test('Lab root advertises the full local-first portal and preserved Commonshade 
   assert.ok(html.includes('./lab/lab-mark.svg'));
 });
 
+test('portal keeps a working WebGL canvas visible while the real sample loads asynchronously', async () => {
+  const source = await readFile(new URL('lab/portal.mjs', root), 'utf8');
+  assert.ok(source.includes('if (scene && current) scene.setDraft(current);'));
+  assert.ok(source.includes('else if (!scene) showFallback();'));
+  assert.equal(source.includes('else showFallback();'), false);
+});
+
 test('the searchable archive contains every unique working page without hiding old routes', async () => {
   assert.equal(experiments.length, 66);
   assert.equal(new Set(experiments.map(item => item.slug)).size, experiments.length);

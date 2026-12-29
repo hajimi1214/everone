@@ -161,7 +161,7 @@ view.addEventListener('click', () => {
 try {
   scene = createWeaveScene(canvas, {onUnavailable: showFallback});
   if (scene && current) scene.setDraft(current);
-  else showFallback();
+  else if (!scene) showFallback();
 } catch {
   showFallback();
 }
