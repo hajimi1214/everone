@@ -142,6 +142,9 @@ test('replays version 2 tie-up changes and affected effective liftplan rows', ()
   const tampered = structuredClone(input.report);
   tampered.tieupChanges[0].after = [2];
   assert.throws(() => inspectCandidateReview({...input, reviewText: JSON.stringify(tampered)}), /重放|不一致/u);
+  const redundant = structuredClone(input.report);
+  redundant.tieupChanges.unshift({treadle: 1, before: [1], after: [1]});
+  assert.throws(() => inspectCandidateReview({...input, reviewText: JSON.stringify(redundant)}), /实际发生变化/u);
 });
 
 test('recomputes a real CC BY sample candidate and returns full-ui compatible state', () => {

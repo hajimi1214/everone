@@ -94,6 +94,7 @@ function readTieupChanges(value, shafts, treadles) {
     integer(change.treadle, 1, treadles, label + '.treadle');
     change.before = readAction(change.before, shafts, label + '.before');
     change.after = readAction(change.after, shafts, label + '.after');
+    if (same(change.before, change.after)) invalid(label + ' 必须记录实际发生变化的系综。');
     return change;
   });
 }
