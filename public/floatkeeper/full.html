@@ -251,11 +251,12 @@
       <div class="pick-sheet-export"><div><h3>把逐梭动作带到织机旁</h3><p id="pick-sheet-note" class="muted">独立 HTML 按 24 梭分组排版，列出完整当前稿的综片数字、原纬色，以及全部穿综和经色。不用另外打开 CAD；浏览器可离线阅读、打印或另存 PDF，密集数字可自然续页。只读当前已采用稿，不截取搜索选区，也不包含预览候选。升综列抬起，沉综列沉下；原编号未翻转，实际综片与杠杆位置须自行核对。</p><p id="handoff-package-note" class="muted">要一起带走？ZIP 包含同次生成的完整当前 WIF、阅读单和 SHA-256 文件校验清单，解压后使用。不含原稿或工程，不能代替工程备份。WIF 仍保留源备注，分享前请检查；校验码不是织造或身份认证。</p></div><button id="download-handoff-package" class="button primary" type="button" aria-describedby="pick-sheet-note handoff-package-note" disabled>打包当前稿与阅读单 ZIP</button><button id="download-pick-sheet" class="button secondary" type="button" aria-describedby="pick-sheet-note" disabled>只下载阅读单 HTML</button></div>
       <section id="tabby-panel" class="tabby-panel" hidden aria-labelledby="tabby-title">
         <div class="panel-heading"><div><p class="eyebrow">EXPLICIT PICK PLAN / TABBY</p><h3 id="tabby-title">补入未写出的 tabby 梭</h3></div><span class="delivery-tag">只读扩展 · 不改 WIF</span></div>
-        <p class="muted">有些 overshot 图样只写花梭，不把平纹 tabby 梭列进逐梭稿。这里要求你明确给出两条动作和插入间隔，再按扩展梭序复扫浮长；不会猜测动作，也不会自动采用。当前稿保持不变。</p>
+        <p class="muted">有些 overshot 图样只写花梭，不把平纹 tabby 梭列进逐梭稿。交替单梭每组补一条，A/B 逐组轮换；每组一对则连补两条。只在完整组后补入，末梭后不插。请明确填写 A/B 动作；复扫浮长不会改动当前稿。</p>
         <p class="muted">另存 WIF 会更新独立副本的 [WEFT] 行数与对应动作行；原梭顺序、动作和有效颜色按扩展位置保留。颜色框填写已在 [COLOR TABLE] 存在的调色板 ID（不是 RGB）；留空则新梭继承 [WEFT].Color。整稿导出前仍应在目标 CAD 回读核对。</p>
         <div class="tabby-controls">
-          <label for="tabby-every">每隔多少个原稿梭插入<input id="tabby-every" type="number" min="1" max="64" step="1" value="1" /></label>
-          <label for="tabby-order">插入顺序<select id="tabby-order"><option value="first-second">Tabby A → B</option><option value="second-first">Tabby B → A</option></select></label>
+          <label for="tabby-every">每组原稿梭数<input id="tabby-every" type="number" min="1" max="64" step="1" value="1" /></label>
+          <label for="tabby-cadence">补入节奏<select id="tabby-cadence"><option value="alternating" selected>交替单梭（A/B 轮换）</option><option value="pair">每组一对（A 和 B）</option></select></label>
+          <label for="tabby-order">交替起始／组内顺序<select id="tabby-order"><option value="first-second">Tabby A → B</option><option value="second-first">Tabby B → A</option></select></label>
           <label for="tabby-action-first">Tabby A <span id="tabby-action-kind">动作</span><input id="tabby-action-first" type="text" inputmode="numeric" placeholder="例如 1" autocomplete="off" /></label>
           <label for="tabby-action-second">Tabby B <span id="tabby-action-kind-secondary">动作</span><input id="tabby-action-second" type="text" inputmode="numeric" placeholder="例如 2" autocomplete="off" /></label>
           <label for="tabby-color-a">Tabby A 纬纱颜色 ID<input id="tabby-color-a" type="number" min="1" step="1" placeholder="可选 · 沿用 [WEFT].Color" /></label>

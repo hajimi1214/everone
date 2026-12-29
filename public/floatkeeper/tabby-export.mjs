@@ -1,15 +1,17 @@
-import {parseWholeWif, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+import {parseWholeWif} from './whole-wif.mjs';
 import {createTabbyPlan} from './tabby-sequence.mjs';
-import {readWifColors} from './source-colors.mjs';
 
 const optionKeys = ['every', 'firstAction', 'secondAction', 'order', 'limit', 'tabbyColorA', 'tabbyColorB'];
+const pickIndexedSections = new Set(['WEFT COLORS', 'WEFT SYMBOLS', 'WEFT SPACING',
+  'WEFT SPACING ZOOM', 'WEFT THICKNESS', 'WEFT THICKNESS ZOOM']);
 
 function validateOptions(options) {
   if (!options || typeof options !== 'object' || Object.getPrototypeOf(options) !== Object.prototype) {
     throw new TypeError('tabby WIF 导出选项必须是普通对象。');
   }
   const keys = Reflect.ownKeys(options);
-  if (keys.length !== optionKeys.length || keys.some(key => !optionKeys.includes(key))) {
+  if (optionKeys.some(key => !Object.hasOwn(options, key))
+    || keys.some(key => key !== 'cadence' && !optionKeys.includes(key))) {
     throw new TypeError('tabby WIF 导出选项字段不完整或包含额外字段。');
   }
   for (const key of keys) {
@@ -59,20 +61,19 @@ function scanLayout(source) {
   return {lines, sections};
 }
 
-function replaceValue(source, entry, value) {
+function replaceValue(entry, value) {
   const {line, divider} = entry;
   const afterDivider = line.text.slice(divider + 1);
   const comment = afterDivider.indexOf(';');
   const data = comment < 0 ? afterDivider : afterDivider.slice(0, comment);
   const leading = /^\s*/u.exec(data)[0];
-  const trailing = /\s*$/u.exec(data)[0];
+  const trailing = /\s*$/u.exec(data.slice(leading.length))[0];
   const start = line.start + divider + 1;
   const end = start + data.length;
-  return {start, end, replacement: leading + value + (trailing.length ? trailing : '')
-    + (comment < 0 ? '' : afterDivider.slice(comment))};
+  return {start, end, replacement: leading + value + trailing};
 }
 
-function replaceNumberedLine(entry, key, value) {
+function replaceNumberedKey(entry, key) {
   const {line, divider} = entry;
   const text = line.text;
   const left = text.slice(0, divider);
@@ -80,22 +81,7 @@ function replaceNumberedLine(entry, key, value) {
   const trailing = /\s*$/u.exec(left)[0];
   const keyStart = line.start + leading.length;
   const keyEnd = line.start + left.length - trailing.length;
-  const after = text.slice(divider + 1);
-  const comment = after.indexOf(';');
-  const data = comment < 0 ? after : after.slice(0, comment);
-  const valueLeading = /^\s*/u.exec(data)[0];
-  const valueTrailing = /\s*$/u.exec(data)[0];
-  const valueStart = line.start + divider + 1;
-  return [
-    {start: keyStart, end: keyEnd, replacement: String(key)},
-    {start: valueStart, end: valueStart + data.length,
-      replacement: valueLeading + value + (valueTrailing.length ? valueTrailing : '')
-        + (comment < 0 ? '' : after.slice(comment))}
-  ];
-}
-
-function removeLine(line) {
-  return {start: line.start, end: line.end, replacement: ''};
+  return {start: keyStart, end: keyEnd, replacement: String(key)};
 }
 
 function entryValue(entry) {
@@ -111,11 +97,12 @@ function appendEntries(source, section, entries, layout) {
   return [{start: position, end: position, replacement: prefix + entries.join(newline) + newline}];
 }
 
-function contentsValue(source, layout, key) {
-  const line = layout.sections.get('CONTENTS')?.entries.get(key);
-  if (!line) return null;
-  const equals = line.line.text.indexOf('=');
-  return line.line.text.slice(equals + 1).split(';', 1)[0].trim().toLowerCase();
+function contentsValue(layout, key) {
+  return entryValue(layout.sections.get('CONTENTS')?.entries.get(key));
+}
+
+function enabledValue(value) {
+  return ['true', 'yes', 'on', '1'].includes(value?.toLowerCase());
 }
 
 function ensureContents(source, layout, entries, edits) {
@@ -125,14 +112,13 @@ function ensureContents(source, layout, entries, edits) {
   for (const key of entries) {
     const current = section.entries.get(key);
     if (!current) missing.push(key + '=yes');
-    else if (contentsValue(source, layout, key) !== 'yes') edits.push(replaceValue(source, current, 'yes'));
+    else if (!enabledValue(entryValue(current))) edits.push(replaceValue(current, 'yes'));
   }
   edits.push(...appendEntries(source, section, missing, layout));
 }
 
-function paletteEntries(source, layout) {
-  const contents = layout.sections.get('CONTENTS');
-  const enabled = name => contentsValue(source, layout, name) === 'yes';
+function paletteEntries(layout) {
+  const enabled = name => enabledValue(contentsValue(layout, name));
   if (!enabled('COLOR PALETTE') || !enabled('COLOR TABLE')) {
     throw new TypeError('指定 Tabby 颜色需要已启用的 [COLOR PALETTE] 与 [COLOR TABLE]。');
   }
@@ -158,20 +144,26 @@ function paletteEntries(source, layout) {
   return {declared, entries};
 }
 
-function appendColorSection(source, layout, rows, edits) {
-  if (!rows.length) return;
-  const section = layout.sections.get('WEFT COLORS');
-  if (section) {
-    edits.push(...appendEntries(source, section, rows.map(row => row.index + '=' + row.color), layout));
-    return;
-  }
-  const newline = layout.lines.find(line => line.newline)?.newline || '\n';
-  const prefix = source.length && !/[\r\n]$/u.test(source) ? newline : '';
-  edits.push({start: source.length, end: source.length, replacement: prefix + '[WEFT COLORS]' + newline
-    + rows.map(row => row.index + '=' + row.color).join(newline) + newline});
+function effectiveWeftColors(layout, rows) {
+  const overrides = enabledValue(contentsValue(layout, 'WEFT COLORS')) ? layout.sections.get('WEFT COLORS') : null;
+  const base = entryValue(layout.sections.get('WEFT')?.entries.get('COLOR'));
+  return Array.from({length: rows}, (_unused, row) => {
+    const override = entryValue(overrides?.entries.get(String(row + 1)));
+    return override ?? base;
+  });
 }
 
-function editActionSection(source, layout, name, planRows, sourceRows, edits) {
+function appendSection(source, layout, name, entries, edits, newSections) {
+  if (!entries.length) return;
+  const section = layout.sections.get(name);
+  if (section) {
+    edits.push(...appendEntries(source, section, entries, layout));
+    return;
+  }
+  newSections.push('[' + name + ']', ...entries);
+}
+
+function editActionSection(source, layout, name, planRows, edits) {
   const section = layout.sections.get(name);
   if (!section) throw new TypeError('原 WIF 缺少 [' + name + ']，不能构造扩展稿。');
   const missing = [];
@@ -180,11 +172,68 @@ function editActionSection(source, layout, name, planRows, sourceRows, edits) {
     const literal = value.length ? value.join(',') : '0';
     if (row.kind === 'pattern') {
       const entry = section.entries.get(String(row.sourceRow + 1));
-      if (entry) edits.push(...replaceNumberedLine(entry, index + 1, literal));
+      if (entry) {
+        if (index !== row.sourceRow) edits.push(replaceNumberedKey(entry, index + 1));
+      }
       else missing.push((index + 1) + '=' + literal);
     } else missing.push((index + 1) + '=' + literal);
   }
   edits.push(...appendEntries(source, section, missing, layout));
+}
+
+function appendTabbyNotes(source, layout, plan, options, explicitColors, edits, newSections) {
+  const notes = layout.sections.get('NOTES');
+  const existing = [...(notes?.entries.keys() ?? [])].filter(key => /^\d+$/u.test(key)).map(Number);
+  const maximum = existing.length ? Math.max(...existing) : 0;
+  const actionLabel = plan.actionKind === 'shafts' ? 'shaft' : 'treadle';
+  const generated = [
+    'Generated by EVERDAY Lab Floatkeeper as a separate tabby-expanded WIF derived from the source WIF opened in the local session.',
+    'Original pattern picks retain their relative order. ' + (plan.cadence === 'alternating'
+      ? 'One alternating A/B tabby pick is inserted' : 'One pair of tabby picks is inserted')
+      + ' every ' + plan.every + ' original pattern picks, except after the final pattern pick.',
+    'User-declared tabby order: ' + (plan.order === 'first-second' ? 'A then B.' : 'B then A.'),
+    'User-declared source ' + actionLabel + ' IDs: A=' + options.firstAction.join(',') + ' and B=' + options.secondAction.join(',') + '.',
+    explicitColors ? 'User-declared tabby weft COLOR TABLE IDs: A=' + options.tabbyColorA + ' and B=' + options.tabbyColorB + '.'
+      : 'No tabby color override was selected. Source per-pick weft colors follow their original picks and inserted picks inherit WEFT.Color when available.',
+    'Floatkeeper used F=' + plan.limit + ' for its binary-grid diagnostic. Verify action and color mappings in the target CAD. This file is not a loom instruction or a weaving claim.'
+  ];
+  if (!Number.isSafeInteger(maximum) || maximum + generated.length > Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('现有 [NOTES] 编号无法安全追加扩展来源记录。');
+  }
+  const entries = generated.map((note, index) => (maximum + index + 1) + '=' + note);
+  appendSection(source, layout, 'NOTES', entries, edits, newSections);
+}
+
+function reindexPickSections(layout, planRows, originalRows, edits) {
+  const sourceToOutput = [];
+  for (const [index, row] of planRows.entries()) {
+    if (row.kind === 'pattern') sourceToOutput[row.sourceRow] = index;
+  }
+  for (const [name, section] of layout.sections) {
+    if (!pickIndexedSections.has(name)) continue;
+    for (const [key, entry] of section.entries) {
+      if (!/^\d+$/u.test(key)) continue;
+      const index = Number(key);
+      if (!Number.isSafeInteger(index) || index < 1 || index > originalRows) {
+        throw new RangeError('[' + name + '] 行 ' + key + ' 不在源稿梭序内；未猜测或丢弃逐梭属性。');
+      }
+      const target = sourceToOutput[index - 1];
+      if (target === undefined) throw new Error('无法为 [' + name + '] 行 ' + key + ' 找到扩展梭位置。');
+      if (target !== index - 1) edits.push(replaceNumberedKey(entry, target + 1));
+    }
+  }
+}
+
+function applyEdits(source, edits) {
+  const output = [];
+  let cursor = 0;
+  for (const edit of edits.sort((left, right) => left.start - right.start || left.end - right.end)) {
+    if (edit.start < cursor) throw new Error('扩展 WIF 的写入位置意外重叠。');
+    output.push(source.slice(cursor, edit.start), edit.replacement);
+    cursor = edit.end;
+  }
+  output.push(source.slice(cursor));
+  return output.join('');
 }
 
 export function exportTabbyWif(source, options) {
@@ -192,18 +241,18 @@ export function exportTabbyWif(source, options) {
   const original = parseWholeWif(source);
   const planOptions = {every: options.every, firstAction: options.firstAction,
     secondAction: options.secondAction, order: options.order, limit: options.limit};
+  if (Object.hasOwn(options, 'cadence')) planOptions.cadence = options.cadence;
   const plan = createTabbyPlan(source, planOptions);
-  if (plan.totalRows > WHOLE_WIF_LIMITS.dimension) {
-    throw new RangeError('扩展后为 ' + plan.totalRows + ' 梭，超过 WIF 单轴 ' + WHOLE_WIF_LIMITS.dimension + ' 梭上限。');
-  }
   const layout = scanLayout(source);
   const explicitColors = options.tabbyColorA !== null;
-  const oldWeftColorsEnabled = contentsValue(source, layout, 'WEFT COLORS') === 'yes';
+  const notesDeclaration = contentsValue(layout, 'NOTES');
+  const mayAppendNotes = notesDeclaration === null || enabledValue(notesDeclaration);
+  const oldWeftColorsEnabled = enabledValue(contentsValue(layout, 'WEFT COLORS'));
   const oldWeftColors = layout.sections.get('WEFT COLORS');
   if (explicitColors && !oldWeftColorsEnabled && [...(oldWeftColors?.entries.keys() ?? [])].some(key => /^\d+$/u.test(key))) {
     throw new TypeError('源 WIF 含未启用的 [WEFT COLORS] 记录；另存前须先明确处理这些隐藏的原稿颜色。');
   }
-  const palette = explicitColors ? paletteEntries(source, layout) : null;
+  const palette = explicitColors ? paletteEntries(layout) : null;
   if (explicitColors && [options.tabbyColorA, options.tabbyColorB].some(color => !palette.entries.has(color))) {
     throw new RangeError('Tabby 颜色 ID 必须存在于 WIF 已启用的 [COLOR TABLE]，且不超过 [COLOR PALETTE].Entries。');
   }
@@ -212,38 +261,28 @@ export function exportTabbyWif(source, options) {
   const weft = layout.sections.get('WEFT');
   const threads = weft?.entries.get('THREADS');
   if (!threads) throw new TypeError('WIF 缺少 [WEFT].Threads。');
-  const edits = [replaceValue(source, threads, String(plan.totalRows))];
+  const edits = [replaceValue(threads, String(plan.totalRows))];
+  const newSections = [];
   const actionContents = original.mode === 'liftplan' ? ['LIFTPLAN']
     : original.mode === 'tieup' ? ['TIEUP', 'TREADLING'] : ['TIEUP', 'TREADLING', 'LIFTPLAN'];
-  ensureContents(source, layout, [...actionContents, ...(explicitColors ? ['WEFT COLORS'] : [])], edits);
-  if (original.mode !== 'liftplan') editActionSection(source, layout, 'TREADLING', plan.rows, original.rows, edits);
-  if (original.mode !== 'tieup') editActionSection(source, layout, 'LIFTPLAN', plan.rows, original.rows, edits);
+  ensureContents(source, layout, [...actionContents, ...(mayAppendNotes ? ['NOTES'] : []),
+    ...(explicitColors && plan.insertedRows > 0 ? ['WEFT COLORS'] : [])], edits);
+  if (original.mode !== 'liftplan') editActionSection(source, layout, 'TREADLING', plan.rows, edits);
+  if (original.mode !== 'tieup') editActionSection(source, layout, 'LIFTPLAN', plan.rows, edits);
+  reindexPickSections(layout, plan.rows, original.rows, edits);
+  if (mayAppendNotes) appendTabbyNotes(source, layout, plan, options, explicitColors, edits, newSections);
 
-  if (oldWeftColorsEnabled || explicitColors) {
-    const colorSection = layout.sections.get('WEFT COLORS');
-    const sourceColorEntries = new Map([...colorSection?.entries ?? []]
-      .filter(([key]) => /^\d+$/u.test(key)).map(([key, entry]) => [key, entryValue(entry)]));
-    for (const [key, entry] of colorSection?.entries ?? []) {
-      if (/^\d+$/u.test(key)) edits.push(removeLine(entry.line));
-    }
-    const defaultColor = entryValue(layout.sections.get('WEFT')?.entries.get('COLOR'));
-    const colorRows = [];
+  if (explicitColors) {
+    const colorEntries = [];
     for (const [index, row] of plan.rows.entries()) {
-      if (row.kind === 'pattern') {
-        const color = sourceColorEntries.get(String(row.sourceRow + 1)) ?? defaultColor;
-        if (color) colorRows.push({index: index + 1, color});
-      } else {
-        const color = explicitColors ? (row.tabbyIndex === 0 ? options.tabbyColorA : options.tabbyColorB) : defaultColor;
-        if (color) colorRows.push({index: index + 1, color});
-      }
+      if (row.kind === 'tabby') colorEntries.push((index + 1) + '='
+        + (row.tabbyIndex === 0 ? options.tabbyColorA : options.tabbyColorB));
     }
-    appendColorSection(source, layout, colorRows, edits);
+    appendSection(source, layout, 'WEFT COLORS', colorEntries, edits, newSections);
   }
+  edits.push(...appendEntries(source, null, newSections, layout));
 
-  let output = source;
-  for (const edit of edits.sort((left, right) => right.start - left.start || right.end - left.end)) {
-    output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
-  }
+  const output = applyEdits(source, edits);
   const checked = parseWholeWif(output);
   if (checked.mode !== original.mode || checked.columns !== original.columns || checked.rows !== plan.totalRows
     || checked.shafts !== original.shafts || checked.treadles !== original.treadles
@@ -269,30 +308,13 @@ export function exportTabbyWif(source, options) {
     }
   }
   if (oldWeftColorsEnabled || explicitColors) {
-    const beforeColors = readWifColors(source);
-    const afterColors = readWifColors(output);
-    for (const [index, row] of plan.rows.entries()) {
-      if (row.kind === 'pattern') {
-        const before = beforeColors.weft[row.sourceRow];
-        const after = afterColors.weft[index];
-        if (JSON.stringify(before) !== JSON.stringify(after)) throw new TypeError('原稿第 ' + (row.sourceRow + 1)
-          + ' 梭纬色在扩展稿中改变；没有导出。');
-      }
-    }
-    if (explicitColors) {
-      const [minimum, maximum] = (() => {
-        const range = layout.sections.get('COLOR PALETTE').entries.get('RANGE').line.text
-          .split('=', 2)[1].split(';', 1)[0].split(',').map(value => Number(value.trim()));
-        return range;
-      })();
-      const expected = [options.tabbyColorA, options.tabbyColorB].map(color =>
-        palette.entries.get(color).map(value => Math.round((value - minimum) / (maximum - minimum) * 255)));
-      for (const [index, row] of plan.rows.entries()) {
-        if (row.kind === 'tabby' && JSON.stringify(afterColors.weft[index])
-          !== JSON.stringify(expected[row.tabbyIndex])) {
-          throw new TypeError('新增 tabby 纬色未通过 WIF 调色板回读复核。');
-        }
-      }
+    const originalColorIds = effectiveWeftColors(layout, original.rows);
+    const outputColorIds = effectiveWeftColors(scanLayout(output), plan.totalRows);
+    const expected = plan.rows.map(row => row.kind === 'pattern' ? originalColorIds[row.sourceRow]
+      : explicitColors ? String(row.tabbyIndex === 0 ? options.tabbyColorA : options.tabbyColorB)
+        : entryValue(layout.sections.get('WEFT')?.entries.get('COLOR')));
+    if (JSON.stringify(outputColorIds) !== JSON.stringify(expected)) {
+      throw new TypeError('扩展 WIF 的纬纱 palette ID、逐梭覆盖或默认继承未通过精确回读；没有导出。');
     }
   }
   return {source: output, plan, insertedRows: plan.insertedRows, totalRows: plan.totalRows,

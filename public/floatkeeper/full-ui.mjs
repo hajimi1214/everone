@@ -1980,6 +1980,20 @@ function tabbyPlanCurrent() {
     ? state.tabby : null;
 }
 
+function tabbyRule(plan) {
+  const first = plan.order === 'second-first' ? 'B' : 'A';
+  const boundary = '每满 ' + plan.every + ' 个原稿梭后';
+  return (plan.options.cadence === 'alternating'
+    ? '交替单梭：' + boundary + '补 1 梭，从 Tabby ' + first + ' 开始，A/B 逐组交替'
+    : '每组一对：' + boundary + '补 2 梭，组内顺序 ' + first + ' → ' + (first === 'A' ? 'B' : 'A'))
+    + '；末梭后不插。';
+}
+
+function tabbyRowSource(row) {
+  return row.kind === 'pattern' ? '原稿第 ' + (row.sourceRow + 1) + ' 梭'
+    : '新增 Tabby ' + (row.tabbyIndex === 0 ? 'A' : 'B');
+}
+
 function renderTabbyPlanner() {
   const panel = byId('tabby-panel');
   const loaded = Boolean(state.model);
@@ -1993,7 +2007,10 @@ function renderTabbyPlanner() {
   byId('tabby-action-second').setAttribute('aria-label', 'Tabby B ' + label + '编号');
   byId('tabby-action-first').placeholder = kind === 'shafts' ? '例如 1,3' : '例如 1';
   byId('tabby-action-second').placeholder = kind === 'shafts' ? '例如 2,4' : '例如 2';
-  for (const id of ['tabby-every', 'tabby-order', 'tabby-action-first', 'tabby-action-second', 'tabby-color-a', 'tabby-color-b']) byId(id).disabled = !idle;
+  for (const id of ['tabby-every', 'tabby-cadence', 'tabby-order', 'tabby-action-first', 'tabby-action-second', 'tabby-color-a', 'tabby-color-b']) {
+    const control = byId(id);
+    if (control) control.disabled = !idle;
+  }
   byId('tabby-build').disabled = !idle;
   const plan = tabbyPlanCurrent();
   byId('tabby-result').hidden = !plan;
@@ -2004,10 +2021,10 @@ function renderTabbyPlanner() {
   if (!plan) return;
   byId('tabby-summary').textContent = '原稿 ' + plan.sourceRows + ' 梭，插入 ' + plan.insertedRows
     + ' 梭，扩展为 ' + plan.totalRows + ' 梭；F=' + plan.limit + ' 下有 ' + plan.analysis.violationCount
-    + ' 个超长段，未改写当前 WIF。';
+    + ' 个超长段，未改写当前 WIF。' + tabbyRule(plan);
   byId('tabby-preview-rows').replaceChildren(...plan.rows.map((row, index) => {
     const tr = document.createElement('tr');
-    const values = [index + 1, row.kind === 'pattern' ? '原稿第 ' + (row.sourceRow + 1) + ' 梭' : '新增 tabby ' + (row.tabbyIndex + 1),
+    const values = [index + 1, tabbyRowSource(row),
       row.action.join(' + ') || '空动作', row.liftplan.join(' + ') || '无'];
     for (const value of values) { const td = document.createElement('td'); td.textContent = String(value); tr.append(td); }
     return tr;
@@ -2021,18 +2038,19 @@ async function buildTabbyPlan() {
   try {
     const every = Number(byId('tabby-every').value);
     if (!Number.isSafeInteger(every) || every < 1 || every > 64) throw new RangeError('补入间隔须为 1–64 个原稿梭。');
+    const cadence = byId('tabby-cadence')?.value || 'pair';
+    if (cadence !== 'alternating' && cadence !== 'pair') throw new RangeError('补入节奏须为交替单梭或每组一对。');
     const firstAction = tabbyActionValues('tabby-action-first', maximum, 'Tabby A ' + (kind === 'shafts' ? '综片' : '踏板'));
     const secondAction = tabbyActionValues('tabby-action-second', maximum, 'Tabby B ' + (kind === 'shafts' ? '综片' : '踏板'));
     if (JSON.stringify(firstAction) === JSON.stringify(secondAction)) throw new RangeError('Tabby A 与 Tabby B 不能是完全相同的动作。');
     const source = state.source; const revision = state.editRevision;
+    const options = {every, cadence, firstAction, secondAction, order: byId('tabby-order').value};
     const operation = begin('正在按明确的 tabby 梭序扩展并复扫全稿；当前稿不变…');
     try {
-      const response = await request({type: 'tabby-plan', source, limit: state.limit,
-        options: {every, firstAction, secondAction, order: byId('tabby-order').value}}, operation);
+      const response = await request({type: 'tabby-plan', source, limit: state.limit, options}, operation);
       if (operation !== state.operation) return;
       if (!response.tabby || response.tabby.sourceRows !== state.model.rows) throw new Error('tabby 扩展结果与当前稿尺寸不一致。');
-      state.tabby = {...response.tabby, source, revision,
-        options: {every, firstAction: [...firstAction], secondAction: [...secondAction], order: byId('tabby-order').value}}; render();
+      state.tabby = {...response.tabby, source, revision, options}; render();
       say('tabby 扩展梭序已生成；当前 WIF 未改，可下载阅读单 JSON 或 HTML。');
     } catch (error) { finish(operation, error); return; }
     finish(operation);
@@ -2080,7 +2098,7 @@ function tabbyPlanRecord(plan) {
   return {format: 'everone-floatkeeper-tabby-plan', formatVersion: 1, sourceName: state.name,
     sourceRows: plan.sourceRows, totalRows: plan.totalRows, columns: plan.columns, shafts: plan.shafts,
     treadles: plan.treadles, risingShed: plan.risingShed, limit: plan.limit, every: plan.every,
-    order: plan.order, actionKind: plan.actionKind, tabbyActions: plan.tabbyActions,
+    cadence: plan.options.cadence, order: plan.order, actionKind: plan.actionKind, tabbyActions: plan.tabbyActions,
     rows: plan.rows, cells: plan.cells, analysis: plan.analysis};
 }
 
@@ -2088,14 +2106,14 @@ function tabbyHtml(plan) {
   const escape = value => String(value).replace(/[&<>"']/gu, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
   const actionLabel = plan.actionKind === 'shafts' ? '受动综片' : '踏板';
   const rows = plan.rows.map((row, index) => '<tr><th scope="row">' + (index + 1) + '</th><td>'
-    + (row.kind === 'pattern' ? '原稿第 ' + (row.sourceRow + 1) + ' 梭' : '新增 tabby ' + (row.tabbyIndex + 1))
+    + escape(tabbyRowSource(row))
     + '</td><td>' + escape(row.action.join(' + ') || '空动作') + '</td><td>'
     + escape(row.liftplan.join(' + ') || '无') + '</td></tr>').join('');
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">"
     + '<title>补纬 · Tabby 扩展梭序</title><style>body{font:14px system-ui,sans-serif;color:#24332c;margin:2rem;line-height:1.5}h1{font:600 1.8rem Georgia,serif}table{border-collapse:collapse;width:100%;max-width:70rem}th,td{border-bottom:1px solid #ccd5ce;padding:.45rem;text-align:left}thead{background:#edf1eb}small{color:#5c6b62}</style></head><body><main>'
     + '<h1>补纬 · Tabby 扩展梭序</h1><p>来源：' + escape(state.name) + ' · 原稿 ' + plan.sourceRows + ' 梭 → 扩展 ' + plan.totalRows + ' 梭 · F=' + plan.limit + '</p>'
-    + '<p>每 ' + plan.every + ' 个原稿梭插入两条 tabby，顺序 ' + escape(plan.order) + '。这是根据用户明确动作生成的阅读计划，不改写原 WIF，也不证明材料、机台或实织结果。</p>'
+    + '<p>' + escape(tabbyRule(plan)) + '这是根据用户明确动作生成的阅读计划，不改写原 WIF，也不证明材料、机台或实织结果。</p>'
     + '<p><strong>全稿复扫：</strong>经向最长 ' + plan.analysis.longestWarp + ' 格 · 纬向最长 ' + plan.analysis.longestWeft + ' 格 · 超长段 ' + plan.analysis.violationCount + '</p>'
     + '<table><thead><tr><th>扩展梭</th><th>来源</th><th>' + actionLabel + '</th><th>受动综片</th></tr></thead><tbody>' + rows + '</tbody></table></main></body></html>';
 }
@@ -3775,13 +3793,15 @@ byId('tabby-download-html').addEventListener('click', () => {
   const plan = tabbyPlanCurrent();
   if (plan && !state.busy && !state.pending) download(tabbyHtml(plan), 'text/html;charset=utf-8', '-tabby-pick-sheet.html');
 });
-for (const id of ['tabby-every', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) {
-  byId(id).addEventListener('input', () => {
-    if (!state.tabby || state.busy || state.pending) return;
-    state.tabby = null; render();
-    say('tabby 参数已改变，旧扩展结果已清除；当前 WIF 未改，请重新生成。');
-  });
+function invalidateTabbyPlan() {
+  if (!state.tabby || state.busy || state.pending) return;
+  state.tabby = null; render();
+  say('tabby 参数已改变，旧扩展结果已清除；当前 WIF 未改，请重新生成。');
 }
+for (const id of ['tabby-every', 'tabby-cadence', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) {
+  byId(id)?.addEventListener('input', invalidateTabbyPlan);
+}
+byId('tabby-cadence')?.addEventListener('change', invalidateTabbyPlan);
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });

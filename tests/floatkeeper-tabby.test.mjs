@@ -81,12 +81,23 @@ test('tieup and both modes treat tabby actions as treadles and derive their shaf
   }
 });
 
+test('alternates a single tabby across groups in the selected start order without a trailing tabby', () => {
+  const source = makeWif({mode: 'tieup', columns: 8, rows: 8});
+  const plan = createTabbyPlan(source, {every: 2, firstAction: [1], secondAction: [2],
+    order: 'second-first', cadence: 'alternating', limit: 3});
+  assert.equal(plan.cadence, 'alternating');
+  assert.equal(plan.totalRows, 11);
+  assert.deepEqual(plan.rows.map(row => row.kind === 'pattern' ? row.sourceRow : ['A', 'B'][row.tabbyIndex]),
+    [0, 1, 'B', 2, 3, 'A', 4, 5, 'B', 6, 7]);
+  assert.deepEqual(plan.rows[2].liftplan, [2, 3]);
+});
+
 test('rejects malformed options, unsupported actions, duplicate tabby actions, and preserves input', () => {
   const source = makeWif({columns: 6, rows: 3});
   const original = source;
   const valid = {every: 1, firstAction: [1], secondAction: [2], order: 'first-second', limit: 3};
   for (const options of [
-    {...valid, extra: true},
+    {...valid, extra: true}, {...valid, cadence: 'triple'}, {...valid, cadence: undefined},
     {...valid, every: 0}, {...valid, every: 65}, {...valid, limit: 0}, {...valid, limit: 65},
     {...valid, order: 'second-first-first'}, {...valid, firstAction: []},
     {...valid, firstAction: [0]}, {...valid, secondAction: [5]}, {...valid, secondAction: [2, 2]},
