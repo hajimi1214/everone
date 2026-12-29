@@ -1,4 +1,4 @@
-import {parseWholeWif, replaceLiftplan, replaceTreadling} from './whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTreadling, replaceTieupAction} from './whole-wif.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {readWifColors} from './source-colors.mjs';
 import {countProtectedChanges, validateProtectedRegions} from './protected-regions.mjs';
@@ -87,6 +87,17 @@ function readAction(value, maximum, label) {
   return action;
 }
 
+function readTieupChanges(value, shafts, treadles) {
+  return dense(value, 'report.tieupChanges', (change, index) => {
+    const label = 'tieupChanges[' + index + ']';
+    record(change, ['treadle', 'before', 'after'], label);
+    integer(change.treadle, 1, treadles, label + '.treadle');
+    change.before = readAction(change.before, shafts, label + '.before');
+    change.after = readAction(change.after, shafts, label + '.after');
+    return change;
+  });
+}
+
 function readLockedPicks(value, rows) {
   const picks = dense(value, 'scope.lockedPicks', entry => integer(entry, 0, rows - 1, '保护梭号'));
   for (let index = 1; index < picks.length; index += 1) {
@@ -143,10 +154,11 @@ function readReport(reportText, columns, rows) {
   let report;
   try { report = JSON.parse(reportText); }
   catch { invalid('候选审阅报告不是有效 JSON。'); }
-  record(report, ['format', 'version', 'identity', 'scope', 'comparison', 'actions', 'floatChanges', 'patternFingerprint', 'claims'], '候选审阅报告');
-  if (report.format !== 'everone-floatkeeper-candidate-review' || report.version !== 1) {
+  const baseKeys = ['format', 'version', 'identity', 'scope', 'comparison', 'actions', 'floatChanges', 'patternFingerprint', 'claims'];
+  if (report.format !== 'everone-floatkeeper-candidate-review' || ![1, 2].includes(report.version)) {
     invalid('候选审阅报告格式或版本无效。');
   }
+  record(report, report.version === 2 ? [...baseKeys, 'tieupChanges'] : baseKeys, '候选审阅报告');
   const identity = record(report.identity, ['currentWifSha256', 'candidateWifSha256', 'columns', 'picks', 'mode', 'risingShed'], 'report.identity');
   sha256Text(identity.currentWifSha256, 'report.identity.currentWifSha256');
   sha256Text(identity.candidateWifSha256, 'report.identity.candidateWifSha256');
@@ -192,7 +204,9 @@ function readReport(reportText, columns, rows) {
     if (typeof claim !== 'string') invalid('report.claims[' + index + '] 须为字符串。');
     return claim;
   });
-  return {identity, scope, editable, lockedPicks, protectedRegions, comparison, actions, floatChanges, patternFingerprint};
+  const tieupChanges = report.version === 2 ? readTieupChanges(report.tieupChanges, 512, 512) : [];
+  return {version: report.version, identity, scope, editable, lockedPicks, protectedRegions, comparison,
+    actions, tieupChanges, floatChanges, patternFingerprint};
 }
 
 function draft(model) {
@@ -267,12 +281,28 @@ function actualChanges(before, after, actionKind) {
   return changes;
 }
 
-function validateStructure(before, after) {
+function actualEffectiveChanges(before, after) {
+  const changes = [];
+  for (let row = 0; row < before.rows; row += 1) {
+    if (same(before.effectiveLiftplan[row], after.effectiveLiftplan[row])) continue;
+    let changedCells = 0;
+    for (let column = 0; column < before.columns; column += 1) {
+      if (before.cells[row * before.columns + column] !== after.cells[row * after.columns + column]) changedCells += 1;
+    }
+    changes.push({row, before: [...before.effectiveLiftplan[row]], after: [...after.effectiveLiftplan[row]], changedCells});
+  }
+  return changes;
+}
+
+function validateStructure(before, after, allowTieup) {
   for (const key of ['columns', 'rows', 'shafts', 'treadles', 'risingShed', 'mode']) {
     if (!Object.is(before[key], after[key])) invalid('候选 WIF 的 ' + key + ' 不得改变。');
   }
-  if (!same(before.threading, after.threading) || !same(before.tieup, after.tieup)) {
-    invalid('候选 WIF 不得改变 THREADING 或 TIEUP。');
+  if (!same(before.threading, after.threading)) {
+    invalid('候选 WIF 不得改变 THREADING。');
+  }
+  if (!allowTieup && !same(before.tieup, after.tieup)) {
+    invalid('候选 WIF 不得改变 TIEUP；系综候选必须使用审阅报告 v2。');
   }
 }
 
@@ -299,8 +329,11 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
   const current = parseWholeWif(currentWif);
   const candidate = parseWholeWif(candidateWif);
   if (!['tieup', 'both', 'liftplan'].includes(current.mode)) invalid('当前 WIF 表示模式不支持。');
-  validateStructure(current, candidate);
   const report = readReport(reviewText, current.columns, current.rows);
+  if (report.tieupChanges.length && !['tieup', 'both'].includes(current.mode)) {
+    invalid('系综候选只支持原生 TIEUP/TREADLING 或一致双表示 WIF。');
+  }
+  validateStructure(current, candidate, report.tieupChanges.length > 0);
   sha256Text(currentSha256, 'currentSha256');
   sha256Text(candidateSha256, 'candidateSha256');
   if (report.identity.currentWifSha256 !== currentSha256
@@ -328,12 +361,29 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
     if (!same(action.before, sourceActions[action.row])) invalid(label + '.before 与当前 WIF 动作不一致。');
     replayActions[action.row] = [...action.after];
   }
-  const replayed = actionKind === 'liftplan'
+  let replayed = actionKind === 'liftplan'
     ? replaceLiftplan(currentWif, replayActions) : replaceTreadling(currentWif, replayActions);
+  if (report.tieupChanges.length) {
+    if (report.actions.length) invalid('系综候选报告不得同时包含逐梭动作 actions。');
+    const seenTreadles = new Set();
+    replayed = currentWif;
+    for (const [index, change] of report.tieupChanges.entries()) {
+      const label = 'tieupChanges[' + index + ']';
+      if (seenTreadles.has(change.treadle)) invalid(label + '.treadle 不得重复。');
+      seenTreadles.add(change.treadle);
+      const currentModel = parseWholeWif(replayed);
+      if (!same(change.before, currentModel.tieup[change.treadle - 1])) invalid(label + '.before 与当前 WIF 系综不一致。');
+      replayed = replaceTieupAction(replayed, change.treadle, change.after);
+    }
+  }
   if (replayed !== candidateWif) invalid('candidateWif 不是从 currentWif 按报告动作逐字节重放得到的结果。');
-  const changes = actualChanges(current, candidate, actionKind);
-  const reportedChanges = [...report.actions].sort((first, second) => first.row - second.row);
-  if (!same(reportedChanges, changes)) invalid('报告 actions 与候选 WIF 的实际动作变化不一致。');
+  const changes = report.tieupChanges.length ? actualEffectiveChanges(current, candidate) : actualChanges(current, candidate, actionKind);
+  if (report.tieupChanges.length) {
+    if (report.comparison.changedPicks !== changes.length) invalid('系综候选 comparison.changedPicks 与实际受影响梭数不一致。');
+  } else {
+    const reportedChanges = [...report.actions].sort((first, second) => first.row - second.row);
+    if (!same(reportedChanges, changes)) invalid('报告 actions 与候选 WIF 的实际动作变化不一致。');
+  }
   validateLockedCells(current, candidate, report.lockedPicks);
   const protectedChanges = countProtectedChanges(draft(current), draft(candidate), report.protectedRegions);
   if (protectedChanges.count) invalid('候选 WIF 改变了保护组织块内的交点。');
@@ -347,6 +397,7 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
   const colors = readWifColors(currentWif);
   return {model: current, analysis: comparison.before, colors,
     candidate: {model: candidate, analysis: comparison.after, comparison, source: candidateWif, changes,
+      ...(report.tieupChanges.length ? {tieupChanges: report.tieupChanges.map(change => ({...change}))} : {}),
       beforePenalty: profileRecord(comparison.before).penalty, afterPenalty: profileRecord(comparison.after).penalty,
       status: 'imported-review'},
     settings: {limit: report.scope.floatLimit, start: report.editable.start, end: report.editable.end,

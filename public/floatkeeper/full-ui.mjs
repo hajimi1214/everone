@@ -523,6 +523,8 @@ async function buildCandidateReport() {
   const comparison = candidate.comparison; const pattern = structurePatternComparison(state.model, candidate.model);
   const changes = (candidate.changes ?? []).map(change => ({row: change.row,
     before: [...change.before], after: [...change.after], changedCells: change.changedCells}));
+  const tieupChanges = (candidate.tieupChanges ?? []).map(change => ({treadle: change.treadle,
+    before: [...change.before], after: [...change.after]}));
   const floatChanges = comparison?.floatChanges ? {
     counts: {...comparison.floatChanges.counts},
     entries: comparison.floatChanges.entries.map(entry => ({kind: entry.kind, axis: entry.axis, line: entry.line,
@@ -530,7 +532,7 @@ async function buildCandidateReport() {
       beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
       beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))
   } : null;
-  const report = {format: 'everone-floatkeeper-candidate-review', version: 1,
+  const report = {format: 'everone-floatkeeper-candidate-review', version: tieupChanges.length ? 2 : 1,
     identity: {currentWifSha256, candidateWifSha256, columns: state.model.columns, picks: state.model.rows,
       mode: state.model.mode, risingShed: state.model.risingShed},
     scope: {floatLimit: state.limit, editablePicks: {start: state.start, end: state.end, zeroBasedInclusive: true},
@@ -539,12 +541,13 @@ async function buildCandidateReport() {
     comparison: {before: profileScanRecord(comparison.before), after: profileScanRecord(comparison.after),
       changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
       changedPicks: changes.length},
-    actions: changes, floatChanges,
+    actions: tieupChanges.length ? [] : changes, ...(tieupChanges.length ? {tieupChanges} : {}), floatChanges,
     patternFingerprint: {before: pattern.before, after: pattern.after,
       unchangedRows: pattern.unchangedRows, unchangedColumns: pattern.unchangedColumns},
     claims: ['This record describes an unadopted finite candidate; it does not change the current WIF or project.',
       'SHA-256 matches external WIF bytes but does not prove source, optimality, loom compatibility, or physical performance.',
       'Pattern fingerprint counts binary row/column histories only; it is not pattern recognition or an aesthetic score.',
+      ...(tieupChanges.length ? ['Version 2 records explicit TIEUP edits separately from affected effective liftplan rows.'] : []),
       'The record contains no WIF text, local path, Notes, colors, user identity, or machine instructions.']};
   return {reviewText: JSON.stringify(report, null, 2) + '\n', currentWif: source, candidateWif: candidateSource};
 }
@@ -623,10 +626,6 @@ function controls() {
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate-package').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
-  if (state.candidate?.tieupChanges?.length) {
-    byId('download-candidate-report').disabled = true;
-    byId('download-candidate-package').disabled = true;
-  }
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;

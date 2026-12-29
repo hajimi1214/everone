@@ -2070,8 +2070,14 @@ test('explicitly fills a referenced empty tie-up, previews all downstream picks 
   assert.match(ui.get('candidate-summary').textContent, /已改 3 梭/u);
   assert.match(ui.get('tieup-change-summary').textContent, /踏板 2：空系综 → 综片 1/u);
   assert.match(ui.get('current-action-heading').textContent, /原受动综片/u);
-  assert.equal(ui.get('download-candidate-report').disabled, true);
-  assert.equal(ui.get('download-candidate-package').disabled, true);
+  assert.equal(ui.get('download-candidate-report').disabled, false);
+  assert.equal(ui.get('download-candidate-package').disabled, false);
+  const tieupReport = JSON.parse(await downloadAfterAsyncAction(ui, 'download-candidate-report'));
+  assert.equal(tieupReport.version, 2);
+  assert.deepEqual(tieupReport.actions, []);
+  assert.deepEqual(tieupReport.tieupChanges, [{treadle: 2, before: [], after: [1]}]);
+  const tieupPackage = await candidatePackage.readCandidatePackage(await downloadAfterAsyncAction(ui, 'download-candidate-package', true));
+  assert.match(tieupPackage.reviewText, /tieupChanges/u);
   assert.equal(await ui.download('download-current'), source);
   const candidateSource = await ui.download('download-candidate');
   const candidate = parseWholeWif(candidateSource);

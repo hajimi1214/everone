@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {inspectCandidateReview, MAX_CANDIDATE_REVIEW_BYTES, MAX_CANDIDATE_WIF_BYTES} from '../public/floatkeeper/candidate-review.mjs';
-import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTreadling, replaceTieupAction} from '../public/floatkeeper/whole-wif.mjs';
 
 const currentWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
@@ -99,6 +99,50 @@ function inputFor(candidate = null, report = null) {
   return {currentWif, candidateWif: candidate ?? currentWif, reviewText: built.reviewText,
     currentSha256: built.currentSha256, candidateSha256: built.candidateSha256, report: built.report};
 }
+
+function tieupReviewInput() {
+  const source = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+    'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', 'LIFTPLAN=yes', 'NOTES=yes', '[WEAVING]',
+    'Shafts=2', 'Treadles=2', 'Rising Shed=yes', '[WARP]', 'Threads=4', '[WEFT]', 'Threads=4',
+    '[THREADING]', '1=1', '2=2', '3=1', '4=2', '[TIEUP]', '1=1', '2=', '[TREADLING]',
+    '1=1', '2=2', '3=1', '4=2', '[LIFTPLAN]', '1=1', '2=0', '3=1', '4=0', '[NOTES]', '1=source', ''].join('\n');
+  const candidateWif = replaceTieupAction(source, 2, [1]);
+  const before = parseWholeWif(source); const after = parseWholeWif(candidateWif);
+  const comparison = compareFloatChanges(draft(before), draft(after), 3, {includeChangedRows: true});
+  const changes = [];
+  for (let row = 0; row < before.rows; row += 1) {
+    if (JSON.stringify(before.effectiveLiftplan[row]) === JSON.stringify(after.effectiveLiftplan[row])) continue;
+    let changedCells = 0;
+    for (let column = 0; column < before.columns; column += 1) {
+      if (before.cells[row * before.columns + column] !== after.cells[row * after.columns + column]) changedCells += 1;
+    }
+    changes.push({row, before: [...before.effectiveLiftplan[row]], after: [...after.effectiveLiftplan[row]], changedCells});
+  }
+  const report = {format: 'everone-floatkeeper-candidate-review', version: 2,
+    identity: {currentWifSha256: hash(source), candidateWifSha256: hash(candidateWif), columns: before.columns,
+      picks: before.rows, mode: before.mode, risingShed: before.risingShed},
+    scope: {floatLimit: 3, editablePicks: {start: 0, end: 3, zeroBasedInclusive: true}, lockedPicks: [], protectedRegions: []},
+    comparison: {before: profile(comparison.before), after: profile(comparison.after),
+      changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount, changedPicks: changes.length},
+    actions: [], tieupChanges: [{treadle: 2, before: [], after: [1]}], floatChanges: floatChanges(comparison),
+    patternFingerprint: patternFingerprint(before, after), claims: ['test tie-up v2 record']};
+  return {currentWif: source, candidateWif, reviewText: JSON.stringify(report, null, 2) + '\n', report,
+    currentSha256: report.identity.currentWifSha256, candidateSha256: report.identity.candidateWifSha256};
+}
+
+test('replays version 2 tie-up changes and affected effective liftplan rows', () => {
+  const input = tieupReviewInput();
+  const result = inspectCandidateReview(input);
+  assert.equal(result.model.mode, 'both');
+  assert.deepEqual(result.candidate.model.tieup[1], [1]);
+  assert.deepEqual(result.candidate.model.treadling, result.model.treadling);
+  assert.deepEqual(result.candidate.model.liftplan, result.candidate.model.effectiveLiftplan);
+  assert.deepEqual(result.candidate.tieupChanges, input.report.tieupChanges);
+  assert.deepEqual(result.candidate.changes.map(change => change.row), [1, 3]);
+  const tampered = structuredClone(input.report);
+  tampered.tieupChanges[0].after = [2];
+  assert.throws(() => inspectCandidateReview({...input, reviewText: JSON.stringify(tampered)}), /重放|不一致/u);
+});
 
 test('recomputes a real CC BY sample candidate and returns full-ui compatible state', () => {
   const sourceModel = parseWholeWif(currentWif);
