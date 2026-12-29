@@ -2057,6 +2057,33 @@ test('opens and round-trips partially completed WIF action rows without mistakin
   assert.equal(await ui.download('download-current'), source);
 });
 
+test('explicitly fills a referenced empty tie-up, previews all downstream picks and adopts a synchronized WIF', async () => {
+  const ui = createUI();
+  const source = withConsistentLiftplan(makeWif('Incomplete tie-up', 6)
+    .replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=1\n2='));
+  await ui.open('incomplete-tieup.wif', source);
+  assert.equal(ui.get('tieup-repair').hidden, false);
+  assert.equal(ui.get('tieup-empty-treadle').value, '2');
+  assert.match(ui.get('tieup-edit-impact').textContent, /第 2 梭、第 4 梭、第 6 梭/u);
+  ui.get('tieup-edit-shafts').value = '1';
+  await ui.click('preview-tieup-edit');
+  assert.match(ui.get('candidate-summary').textContent, /已改 3 梭/u);
+  assert.match(ui.get('tieup-change-summary').textContent, /踏板 2：空系综 → 综片 1/u);
+  assert.match(ui.get('current-action-heading').textContent, /原受动综片/u);
+  assert.equal(ui.get('download-candidate-report').disabled, true);
+  assert.equal(ui.get('download-candidate-package').disabled, true);
+  assert.equal(await ui.download('download-current'), source);
+  const candidateSource = await ui.download('download-candidate');
+  const candidate = parseWholeWif(candidateSource);
+  assert.deepEqual(candidate.tieup[1], [1]);
+  assert.deepEqual(candidate.liftplan, candidate.effectiveLiftplan);
+  assert.deepEqual(ui.get('source-parse-status').hidden, false);
+  await ui.click('accept-candidate');
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).tieup[1], [1]);
+  assert.equal(await ui.download('download-original'), source);
+  assert.equal(ui.get('tieup-repair').hidden, true);
+});
+
 test('full-WIF private CAD sections remain byte-preserved with a visible opaque-data warning', async () => {
   const ui = createUI();
   const privateRaw = '[PRIVATE WEAVER_X CAD CACHE]\nDraftState=source-only\n';

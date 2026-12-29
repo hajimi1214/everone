@@ -623,6 +623,10 @@ function controls() {
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate-package').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
+  if (state.candidate?.tieupChanges?.length) {
+    byId('download-candidate-report').disabled = true;
+    byId('download-candidate-package').disabled = true;
+  }
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
@@ -656,7 +660,8 @@ function controls() {
   byId('download-project').disabled = !idle;
   byId('download-project-package').disabled = !idle;
   byId('download-current').disabled = !idle;
-  byId('normalize-empty-actions').disabled = !idle || !state.model?.warnings.some(warning => /\[(?:TIEUP|TREADLING|LIFTPLAN)\] \d+ 个显式空行/u.test(warning));
+  byId('normalize-empty-actions').disabled = !idle || state.preview
+    || !state.model?.warnings.some(warning => /\[(?:TIEUP|TREADLING|LIFTPLAN)\] \d+ 个显式空行/u.test(warning));
   byId('download-liftplan').disabled = !idle;
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
@@ -734,9 +739,11 @@ function controls() {
         : '保留穿综和系综，仅在指定梭范围内寻找局部踏法改进；不保证全部达标。';
   const lifting = state.model?.mode === 'liftplan';
   byId('pick-action-label').textContent = lifting ? '受动综片编号（逗号分隔，留空表示无动作）' : '踏板编号（逗号分隔，留空表示不踩）';
-  byId('current-action-heading').textContent = lifting ? '当前受动综片' : '当前踏板';
-  byId('candidate-action-heading').textContent = lifting ? '候选受动综片' : '候选踏板';
+  const tieupPreview = state.candidate?.status === 'tieup-manual';
+  byId('current-action-heading').textContent = tieupPreview ? '原受动综片' : lifting ? '当前受动综片' : '当前踏板';
+  byId('candidate-action-heading').textContent = tieupPreview ? '候选受动综片' : lifting ? '候选受动综片' : '候选踏板';
   byId('repair').textContent = lifting ? '找提综候选' : '找踏法候选';
+  renderTieupRepair();
   renderMotifMatches();
 }
 
@@ -2836,7 +2843,9 @@ function candidateUI() {
       + (candidate.sequence.mode === 'liftplan' ? '每梭最多增／删一片综；不是任意提综集合的最优。' : '不是所有系综动作或织造方案的最优。')
       : candidate.iterative ? '多轮贪心修补，同一梭可在后续轮再改。不是最优证明；更少改格的方案可能存在。'
         : candidate.status === 'imported-review' ? '外部候选已由两份完整 WIF 重新计算动作、改格、浮长、保护与结构指纹；未恢复发送者的搜索或最优性结论。'
-          : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。' : '这是有限局部搜索，不是最优证明。';
+          : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。'
+            : candidate.status === 'tieup-manual' ? '你为一个空系综踏板明确填写了综片；这不是根据花纹推导出的答案。受影响梭和交点均已通过完整 WIF 重算。'
+              : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
     + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
@@ -3199,6 +3208,40 @@ function renderPickEditor() {
     button.addEventListener('click', () => { state.row = row; state.axis = 'weft'; render(); byId('lock-pick').focus(); });
     return button;
   }));
+}
+
+function renderTieupRepair() {
+  const diagnostics = state.model?.actionRowDiagnostics?.TIEUP;
+  const emptyRows = diagnostics?.explicitEmptyRows ?? [];
+  const available = emptyRows.filter(treadle => state.model?.treadling?.some(pick => pick.includes(treadle)));
+  const panel = byId('tieup-repair');
+  panel.hidden = available.length === 0 || !['tieup', 'both'].includes(state.model?.mode);
+  const select = byId('tieup-empty-treadle');
+  const previous = Number(select.value);
+  select.replaceChildren(...available.map(treadle => {
+    const option = document.createElement('option');
+    option.value = String(treadle); option.textContent = '第 ' + treadle + ' 踏板';
+    return option;
+  }));
+  const tieupChanges = state.candidate?.tieupChanges ?? [];
+  byId('tieup-change-summary').hidden = tieupChanges.length === 0;
+  byId('tieup-review-limit').hidden = tieupChanges.length === 0;
+  if (tieupChanges.length) {
+    byId('tieup-change-summary').textContent = tieupChanges.map(change => '踏板 ' + change.treadle
+      + '：空系综 → 综片 ' + change.after.join(' + ')).join('；') + '。实际受影响梭：'
+      + state.candidate.changes.map(change => String(change.row + 1)).join('、') + '。这是人工输入值，不是从原稿推断出的答案。';
+  }
+  if (panel.hidden) return;
+  const treadle = available.includes(previous) ? previous : available[0];
+  select.value = String(treadle);
+  const dependentPicks = state.model.treadling.flatMap((pick, index) => pick.includes(treadle) ? [index + 1] : []);
+  byId('tieup-repair-context').textContent = '第 ' + treadle + ' 踏板当前是空系综；填写它要提起的原编号综片。只改这一行系综，不改逐梭踏板、穿综或方向。';
+  byId('tieup-edit-impact').textContent = '当前由' + dependentPicks.map(row => '第 ' + row + ' 梭').join('、')
+    + '引用。预览会计算这些梭所有实际受影响的交点；无交点影响时不生成候选。';
+  const canEdit = !state.busy && !state.pending && !state.preview;
+  select.disabled = !canEdit;
+  byId('tieup-edit-shafts').disabled = !canEdit;
+  byId('preview-tieup-edit').disabled = !canEdit || dependentPicks.length === 0;
 }
 
 function renderReview() {
@@ -3590,7 +3633,7 @@ function render() {
     byId('violation-count').textContent = analysis.violationCount.toLocaleString('zh-CN');
     byId('violating-cells').textContent = analysis.violatingCellCount.toLocaleString('zh-CN'); inspect(); scheduleDraw();
   }
-  candidateUI(); renderPickEditor(); controls();
+  candidateUI(); renderPickEditor(); renderTieupRepair(); controls();
 }
 
 async function analyze() {
@@ -3626,14 +3669,15 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   try { if (sequence) budget = sequenceBudgetState(); }
   catch (error) { say(error.message + ' 当前稿与候选保留。', true); return; }
   const maxRounds = Number(byId('repair-rounds').value);
-  const operation = begin(iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
+  const tieupEdit = edit?.tieupEdit ?? null;
+  const operation = begin(tieupEdit ? '正在修补一只空系综踏板并复算其全部受影响梭…' : iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
     : sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
     : edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
-    const result = validResponse(await request({type: iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
+    const result = validResponse(await request({type: tieupEdit ? 'tieup-edit' : iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds,
-        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...budget, ...edit}, operation, progress => {
+        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...budget, ...(tieupEdit ?? edit)}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
       byId('repair-progress').max = maxRounds;
       byId('repair-progress').hidden = false;
@@ -4112,6 +4156,17 @@ byId('preview-pick').addEventListener('click', () => {
   const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
   if (tokens.some(token => !/^[0-9]+$/u.test(token))) { say('编号须用逗号分隔的正整数。', true); return; }
   void repair({row: state.row, picks: tokens.map(Number)});
+});
+byId('tieup-empty-treadle').addEventListener('change', renderTieupRepair);
+byId('preview-tieup-edit').addEventListener('click', () => {
+  const treadle = Number(byId('tieup-empty-treadle').value);
+  const raw = byId('tieup-edit-shafts').value.trim();
+  const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
+  if (!Number.isSafeInteger(treadle) || treadle < 1 || tokens.length === 0
+    || tokens.some(token => !/^[0-9]+$/u.test(token))) {
+    say('请选择一个空踏板，并明确填写至少一片综；编号须用逗号分隔。', true); return;
+  }
+  void repair({tieupEdit: {treadle, shafts: tokens.map(Number)}});
 });
 byId('lock-pick').addEventListener('click', () => {
   if (state.busy || !repairable()) return;

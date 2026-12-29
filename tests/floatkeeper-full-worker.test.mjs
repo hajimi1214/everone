@@ -80,6 +80,24 @@ test('multi-round worker reports progress before a fully replayed, non-adopted c
   assert.equal(result.candidate.iterative.trajectory.at(-1), result.candidate.afterPenalty);
 });
 
+test('explicitly filling a referenced empty tie-up returns a full candidate and protects affected picks', () => {
+  const incomplete = source.replace('2=2\n[TREADLING]', '2=\n[TREADLING]');
+  const dual = withLiftplan(incomplete);
+  const result = send({type: 'tieup-edit', source: dual, treadle: 2, shafts: [1]});
+  assert.equal(result.error, undefined);
+  assert.equal(result.candidate.status, 'tieup-manual');
+  assert.deepEqual(result.candidate.tieupChanges, [{treadle: 2, before: [], after: [1]}]);
+  assert.deepEqual(result.candidate.changes.map(change => change.row), [1, 3]);
+  assert.deepEqual(result.candidate.model.tieup[1], [1]);
+  assert.deepEqual(result.candidate.model.treadling, parseWholeWif(dual).treadling);
+  assert.deepEqual(result.candidate.model.liftplan, result.candidate.model.effectiveLiftplan);
+  assert.deepEqual(result.model.tieup[1], []);
+  assert.equal(result.candidate.comparison.changedRowCount, result.candidate.changes.length);
+  assert.match(send({type: 'tieup-edit', source: dual, treadle: 2, shafts: [1], lockedPicks: [1]}).error, /已保护/u);
+  assert.match(send({type: 'tieup-edit', source: dual, treadle: 2, shafts: [1],
+    protectedRegions: [{startRow: 1, endRow: 1, startColumn: 0, endColumn: 0}]}).error, /保护组织块/u);
+});
+
 test('WIF handoff separately reanalyzes both exact grids under the same requested float limit', () => {
   const modified = source.replace('1=1\n2=2', '1=1\n2=1');
   const result = send({type: 'handoff', source, returnedSource: modified, limit: 1});

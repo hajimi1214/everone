@@ -216,8 +216,17 @@ function readWhole(text) {
   const effectiveLiftplan = liftplan ?? treadledShafts;
   const cells = weaveCells(threading, effectiveLiftplan, risingShed);
   const mode = hasTreadling && hasLiftplan ? 'both' : hasLiftplan ? 'liftplan' : 'tieup';
+  const actionRowDiagnostics = {};
+  for (const [name, actions, count] of [['TIEUP', tieup, treadles], ['TREADLING', treadling, rows], ['LIFTPLAN', liftplan, rows]]) {
+    if (actions === null) continue;
+    const section = sections.get(name);
+    actionRowDiagnostics[name] = {
+      explicitEmptyRows: [...section.entries].filter(([_key, entry]) => entry.value === '').map(([key]) => Number(key)),
+      missingRows: Array.from({length: count}, (_unused, index) => index + 1).filter(index => !section.entries.has(String(index)))
+    };
+  }
   const parsed = { columns, rows, shafts, treadles, risingShed, threading, cells, liftplan, tieup, treadling,
-    effectiveLiftplan: effectiveLiftplan.map(pick => [...pick]), mode, warnings,
+    effectiveLiftplan: effectiveLiftplan.map(pick => [...pick]), actionRowDiagnostics, mode, warnings,
     privateSections: privateSections.map(section => ({name: section.name, raw: section.raw})),
     source: { version: '1.1', program: value(wif, 'SOURCE PROGRAM') ?? null, programVersion: value(wif, 'SOURCE VERSION') ?? null } };
   return { ...document, parsed };
@@ -225,6 +234,44 @@ function readWhole(text) {
 
 export function parseWholeWif(text) {
   return readWhole(text).parsed;
+}
+
+export function replaceTieupAction(text, treadle, shafts) {
+  const {parsed, lines, sections} = readWhole(text);
+  if (parsed.tieup === null || parsed.treadling === null) invalid('系综编辑需要原生 [TIEUP]+[TREADLING] 表示。');
+  if (!Number.isSafeInteger(treadle) || treadle < 1 || treadle > parsed.treadles) {
+    throw new RangeError('踏板编号须为 1–' + parsed.treadles + '。');
+  }
+  if (!Array.isArray(shafts) || shafts.length < 1 || shafts.length > parsed.shafts) {
+    throw new RangeError('至少选择一片原编号综片，最多 ' + parsed.shafts + ' 片。');
+  }
+  const normalized = denseArray(shafts, shafts.length, 'shafts');
+  if (normalized.some(number => !Number.isSafeInteger(number) || number < 1 || number > parsed.shafts)) {
+    throw new RangeError('综片编号须为 1–' + parsed.shafts + '；不得填 0。');
+  }
+  if (new Set(normalized).size !== normalized.length) invalid('同一踏板不能重复绑定同一综片。');
+  const nextTieup = parsed.tieup.map((pick, index) => index === treadle - 1 ? [...normalized] : [...pick]);
+  const nextLiftplan = parsed.treadling.map(pick => [...new Set(pick.flatMap(number => nextTieup[number - 1]))]
+    .sort((left, right) => left - right));
+  if (matchingPicks(nextTieup, parsed.tieup)
+    && (parsed.liftplan === null || matchingPicks(nextLiftplan, parsed.liftplan))) return text;
+  const edits = collectActionEdits(text, lines, sections.get('TIEUP'), parsed.tieup, nextTieup);
+  if (parsed.liftplan !== null) edits.push(...collectActionEdits(text, lines,
+    sections.get('LIFTPLAN'), parsed.liftplan, nextLiftplan));
+  let output = text;
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
+  }
+  const confirmed = parseWholeWif(output);
+  const expectedCells = weaveCells(parsed.threading, nextLiftplan, parsed.risingShed);
+  if (confirmed.mode !== parsed.mode || !matchingPicks(confirmed.tieup, nextTieup)
+    || !matchingPicks(confirmed.treadling, parsed.treadling)
+    || !matchingPicks(confirmed.effectiveLiftplan, nextLiftplan)
+    || parsed.liftplan !== null && !matchingPicks(confirmed.liftplan, nextLiftplan)
+    || JSON.stringify(confirmed.cells) !== JSON.stringify(expectedCells)) {
+    invalid('系综与逐梭受动综片未通过完整 WIF 重解析；原稿未改。');
+  }
+  return output;
 }
 
 export function normalizeExplicitEmptyActions(text) {

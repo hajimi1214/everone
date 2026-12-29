@@ -104,6 +104,15 @@
           <div id="target-results" hidden><p id="target-summary" role="status"></p><ul id="target-options" class="target-options" aria-label="单梭修法预览选项"></ul></div>
           <p class="muted">跟踪原浮线同一面的剩余段；新增反面或其他线的浮长计入全稿罚分。一梭可缩短，不代表全稿达标。</p>
         </section>
+        <section id="tieup-repair" class="pick-editor" aria-labelledby="tieup-repair-title" hidden>
+          <h3 id="tieup-repair-title">这只踏板还没有系综</h3>
+          <p id="tieup-repair-context" class="muted">明确填写该踏板要提起的原编号综片；只预览实际会改变的梭，不从相邻花纹猜动作。</p>
+          <label for="tieup-empty-treadle">空系综踏板<select id="tieup-empty-treadle"></select></label>
+          <label for="tieup-edit-shafts">提起综片（逗号分隔）<input id="tieup-edit-shafts" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 1,4" /></label>
+          <p id="tieup-edit-impact" class="reader-warning" role="note"></p>
+          <button id="preview-tieup-edit" class="button secondary" type="button" disabled>预览受影响梭与交点</button>
+          <p class="muted">双表示稿会按当前踏板动作同步更新 LIFTPLAN。若会改变已保护梭或保护交点，预览将拒绝；采用前检查全部下游变化。</p>
+        </section>
         <section class="pick-editor" aria-labelledby="pick-edit-title">
           <h3 id="pick-edit-title">这一梭，由你决定</h3>
           <p id="pick-edit-context" class="muted">选中交点后，编辑它所在梭的踏法或提综。</p>
@@ -206,7 +215,7 @@
     <div id="candidate-workspace" class="panel candidate-workspace">
       <section id="candidate-panel" class="candidate-panel" aria-labelledby="candidate-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow">CURRENT → CANDIDATE</p><h3 id="candidate-title">候选对照</h3></div><button id="accept-candidate" class="button primary" type="button" disabled>采用候选为当前稿</button></div>
-        <p id="candidate-summary"></p><p id="candidate-details" class="muted"></p><p id="candidate-pattern" class="muted" hidden></p><button id="download-candidate" class="button secondary" type="button" disabled>另存未采用候选 WIF</button><button id="download-candidate-report" class="button ghost" type="button" disabled>下载候选审阅 JSON</button><button id="download-candidate-package" class="button ghost" type="button" disabled>打包候选审阅 ZIP</button>
+        <p id="candidate-summary"></p><p id="candidate-details" class="muted"></p><p id="tieup-change-summary" class="reader-warning" role="note" hidden></p><p id="tieup-review-limit" class="muted" hidden>此候选改动了 TIEUP；当前候选审阅 JSON／ZIP 只记录逐梭动作，不包含系综差异。请另存完整候选 WIF 与原稿一起交接，或采用后保存当前 WIF。</p><p id="candidate-pattern" class="muted" hidden></p><button id="download-candidate" class="button secondary" type="button" disabled>另存未采用候选 WIF</button><button id="download-candidate-report" class="button ghost" type="button" disabled>下载候选审阅 JSON</button><button id="download-candidate-package" class="button ghost" type="button" disabled>打包候选审阅 ZIP</button>
         <p id="candidate-plain-warning" class="reader-warning" role="note" hidden><strong>注意：这份候选的经纬两向最长都只有 1 格，整稿已变为平纹交织。</strong>浮长归零不代表保住原设计；蕾丝、斜纹等原组织可能被抹掉。若需要保留原花纹，请不要直接采用，先切回当前稿并保护相应花块再修补。</p>
         <section id="iterative-result" class="iterative-result" aria-labelledby="iterative-result-title" hidden><div class="panel-heading"><div><p class="eyebrow">ACTUAL PENALTY / EACH COMPLETED ROUND</p><h3 id="iterative-result-title">每一轮，都看得见</h3></div><strong id="iterative-penalty"></strong></div><p id="iterative-stop"></p><p id="iterative-guard-warning" class="reader-warning" role="note" hidden>下一步虽能把罚分降至 0，却会让两向最大浮长都变成 1，所以平纹保护没有采用这一步。候选停在前一份稿。若确实要全平纹，请回上方显式允许后重跑；候选仍须自行审阅。</p><ol id="iterative-trajectory" class="iterative-trajectory" aria-label="输入稿与各轮次的超限罚分"></ol><p id="iterative-counts" class="muted"></p><p class="muted">较少轮数不保证更少净改格；两向罚分下降也可能在别处新增浮线，下方变化明细保留这些代价。罚分 0 仅指当前完整稿的非周期格数规则，不是材料或织机可用性保证。</p></section>
         <section id="repair-tradeoff" class="repair-tradeoff" aria-labelledby="repair-tradeoff-title" hidden>

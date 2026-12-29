@@ -1,4 +1,4 @@
-import {parseWholeWif, replaceTreadling, replaceLiftplan} from './whole-wif.mjs';
+import {parseWholeWif, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
 import {scanWholeDraft, scanWholeDraftProfile} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
@@ -213,7 +213,7 @@ self.addEventListener('message', ({data}) => {
       self.postMessage({id: data.id, profile: {limits: {...data.profile}, before, after}});
       return;
     }
-    if (!['load', 'analyze', 'repair', 'edit', 'target', 'sequence', 'improve', 'repair-round'].includes(data.type)) throw new RangeError('未知的全稿操作。');
+    if (!['load', 'analyze', 'repair', 'edit', 'tieup-edit', 'target', 'sequence', 'improve', 'repair-round'].includes(data.type)) throw new RangeError('未知的全稿操作。');
     const model = parseWholeWif(data.source);
     const colors = readWifColors(data.source);
     const limit = data.limit ?? 3;
@@ -256,7 +256,30 @@ self.addEventListener('message', ({data}) => {
     const lifting = model.mode === 'liftplan';
     const replace = lifting ? replaceLiftplan : replaceTreadling;
     const actions = lifting ? model.liftplan : model.treadling;
-    if (data.type === 'edit') {
+    if (data.type === 'tieup-edit') {
+      if (model.tieup === null || model.treadling === null || !Number.isSafeInteger(data.treadle)
+        || data.treadle < 1 || data.treadle > model.treadles) throw new RangeError('需要有效的原生踏法与踏板编号。');
+      const editedSource = replaceTieupAction(data.source, data.treadle, data.shafts);
+      if (editedSource === data.source) throw new RangeError('该踏板的系综与当前稿一致，没有可预览的改动。');
+      const edited = parseWholeWif(editedSource);
+      assertProtectedUnchanged(model, edited, protectedRegions);
+      const changedRows = Array.from({length: model.rows}, (_unused, row) => row).filter(row =>
+        model.cells.slice(row * model.columns, (row + 1) * model.columns)
+          .some((value, column) => value !== edited.cells[row * model.columns + column]));
+      if (!changedRows.length) throw new RangeError('所选综片未改变任何现有交点；请确认综片编号或使用零动作兼容副本。');
+      const lockedChangedRow = changedRows.find(row => lockedPicks.includes(row));
+      if (lockedChangedRow !== undefined) throw new RangeError('新系综会改变已保护的第 ' + (lockedChangedRow + 1) + ' 梭；未生成候选。');
+      const changedCells = row => edited.cells.slice(row * model.columns, (row + 1) * model.columns)
+        .filter((value, column) => value !== model.cells[row * model.columns + column]).length;
+      const editedAnalysis = scanWholeDraft(drawdown(edited), limit);
+      const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+      result = {status: 'tieup-manual', tieup: edited.tieup, treadling: edited.treadling, liftplan: edited.liftplan,
+        cells: edited.cells, beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
+        source: editedSource, tieupChanges: [{treadle: data.treadle, before: model.tieup[data.treadle - 1],
+          after: edited.tieup[data.treadle - 1]}],
+        changes: changedRows.map(row => ({row, before: model.effectiveLiftplan[row],
+          after: edited.effectiveLiftplan[row], changedCells: changedCells(row)}))};
+    } else if (data.type === 'edit') {
       if (!['tieup', 'both', 'liftplan'].includes(model.mode)) throw new RangeError('手工编辑需要原生踏法或提综表示。');
       if (!Number.isSafeInteger(data.row) || data.row < 0 || data.row >= model.rows) throw new RangeError('手工梭号超出织稿。');
       if (lockedPicks.includes(data.row)) throw new RangeError('这梭已保护，请先解除保护。');
@@ -288,7 +311,8 @@ self.addEventListener('message', ({data}) => {
       self.postMessage({id: data.id, model, analysis, colors, candidate: result});
       return;
     }
-    const source = result.changes.length ? replace(data.source, lifting ? result.liftplan : result.treadling) : data.source;
+    const source = data.type === 'tieup-edit' ? result.source
+      : result.changes.length ? replace(data.source, lifting ? result.liftplan : result.treadling) : data.source;
     const candidateModel = parseWholeWif(source);
     if (candidateModel.columns !== model.columns || candidateModel.rows !== model.rows
       || candidateModel.cells.some((value, index) => value !== result.cells[index])) {
@@ -318,6 +342,7 @@ self.addEventListener('message', ({data}) => {
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,
       beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status,
+      ...(result.tieupChanges ? {tieupChanges: result.tieupChanges} : {}),
       ...(result.sequence ? {sequence: result.sequence} : {}),
       ...(result.iterative ? {iterative: result.iterative} : {})}});
   } catch (error) {

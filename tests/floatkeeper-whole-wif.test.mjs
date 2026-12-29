@@ -4,7 +4,7 @@ import test from 'node:test';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {suggestLiftplanRepair} from '../public/floatkeeper/whole-liftplan-repair.mjs';
 import {suggestTreadlingRepair} from '../public/floatkeeper/whole-repair.mjs';
-import {parseWholeWif, replaceTreadling, replaceLiftplan, normalizeExplicitEmptyActions, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTreadling, replaceLiftplan, replaceTieupAction, normalizeExplicitEmptyActions, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
 
 const threading = [1, 2, 3, 4, 1, 2];
 const tieup = [[1, 3], [2, 4], []];
@@ -321,6 +321,28 @@ test('exports an explicit-zero copy without changing the semantics or comments o
   assert.equal(normalizeExplicitEmptyActions(copy), copy);
   assert.throws(() => normalizeExplicitEmptyActions(source.replace('3=   ; unfinished tie-up', '3=1')),
     /逐梭受动综片不一致/u);
+});
+
+test('fills one empty tie-up, updates only dependent liftplan picks, and preserves source comments', () => {
+  const source = makeWif({mode: 'both'})
+    .replace('3=0\n[TREADLING]', '3= ; reserved for this treadle\n[TREADLING]');
+  assert.match(source, /3= ; reserved for this treadle/u);
+  const before = parseWholeWif(source);
+  assert.deepEqual(before.actionRowDiagnostics.TIEUP.explicitEmptyRows, [3]);
+  const output = replaceTieupAction(source, 3, [4, 1]);
+  const after = parseWholeWif(output);
+  assert.notEqual(output, source);
+  assert.ok(output.includes('3= 4,1 ; reserved for this treadle\n'));
+  assert.deepEqual(after.tieup[2], [4, 1]);
+  assert.deepEqual(after.treadling, before.treadling);
+  assert.deepEqual(after.liftplan[4], [1, 4]);
+  assert.deepEqual(after.effectiveLiftplan, after.liftplan);
+  assert.deepEqual(after.cells.slice(24), [1, 0, 0, 1, 1, 0]);
+  assert.deepEqual(before.tieup[2], []);
+  assert.throws(() => replaceTieupAction(source, 0, [1]), /踏板编号/u);
+  assert.throws(() => replaceTieupAction(source, 3, [1, 1]), /重复/u);
+  assert.throws(() => replaceTieupAction(source, 3, [0]), /1–4/u);
+  assert.throws(() => replaceTieupAction(makeWif({mode: 'liftplan'}), 1, [1]), /原生/u);
 });
 
 test('inserts missing sparse TREADLING rows but leaves unrelated sparse data intact', () => {
