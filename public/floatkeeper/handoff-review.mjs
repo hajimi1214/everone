@@ -40,7 +40,7 @@ function sameThreadColors(left, right) {
 
 function compareStructure(before, after, beforeColors, afterColors) {
   const direction = risingShed => risingShed ? '升综' : '沉综';
-  return [
+  const structure = [
     {id: 'threading', label: '原编号穿综', same: sameNumberedSets(before.threading, after.threading)},
     {id: 'shafts', label: '声明综片数量', same: before.shafts === after.shafts, detail: before.shafts + ' → ' + after.shafts},
     {id: 'treadles', label: '声明踏板数量', same: before.treadles === after.treadles, detail: before.treadles + ' → ' + after.treadles},
@@ -56,6 +56,15 @@ function compareStructure(before, after, beforeColors, afterColors) {
       && sameThreadColors(beforeColors.weft, afterColors.weft),
       detail: '未知线程：' + unknownColors(beforeColors) + ' → ' + unknownColors(afterColors)},
   ];
+  if (before.privateSections.length || after.privateSections.length) {
+    const current = new Map(before.privateSections.map(section => [section.name, section.raw]));
+    const returned = new Map(after.privateSections.map(section => [section.name, section.raw]));
+    const same = current.size === returned.size
+      && [...current].every(([name, raw]) => returned.get(name) === raw);
+    structure.push({id: 'private-sections', label: '不透明 WIF 1.1 私有节字节', same,
+      detail: current.size + ' 节 → ' + returned.size + ' 节；内容不解释'});
+  }
+  return structure;
 }
 
 function compareCrossings(before, after) {

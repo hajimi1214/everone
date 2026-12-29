@@ -339,6 +339,21 @@ test('rejects ambiguous, malformed, unsupported-version and unknown custom struc
   assert.throws(() => parseWholeWif(makeWif({sectionsExtra: '[WEAVING]\nShafts=4\n'})), /重复节/u);
 });
 
+test('preserves valid WIF 1.1 private sections opaquely and never claims to synchronize them', () => {
+  const privateRaw = '[PRIVATE WEAVER_X CAD CACHE]\nDraftState=source-only\n; opaque source metadata\n';
+  const source = makeWif({contentsExtra: 'PRIVATE WEAVER_X CAD CACHE=yes\n', sectionsExtra: privateRaw});
+  const parsed = parseWholeWif(source);
+  assert.deepEqual(parsed.privateSections.map(section => section.name), ['PRIVATE WEAVER_X CAD CACHE']);
+  assert.equal(parsed.privateSections[0].raw, privateRaw);
+  assert.match(parsed.warnings.at(-1), /不解释|原始字节保留/u);
+  const picks = parsed.treadling.map(pick => [...pick]);
+  picks[0] = [2];
+  const edited = replaceTreadling(source, picks);
+  assert.ok(edited.endsWith(privateRaw));
+  assert.equal(parseWholeWif(edited).privateSections[0].raw, privateRaw);
+  assert.throws(() => parseWholeWif(makeWif({sectionsExtra: '[PRIVATE WEAVER_X]\nKey=value\n'})), /未知 WIF 节/u);
+});
+
 test('replays ignored local Bronson WIF files when available without embedding them', t => {
   const originalPath = new URL('../artifacts/local/bronson-original.wif', import.meta.url);
   const revisedPath = new URL('../artifacts/local/bronson-revised.wif', import.meta.url);

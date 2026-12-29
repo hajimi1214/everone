@@ -1,4 +1,4 @@
-import {parseWholeWif, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+import {parseWholeWif, WHOLE_WIF_LIMITS, isPrivateWifSectionName} from './whole-wif.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {readWifColors} from './source-colors.mjs';
 
@@ -91,6 +91,9 @@ function rejectPhysicalMetadata(sections) {
   const ignored = new Set(['CONTENTS', 'TEXT', 'NOTES', 'THREADING', 'TIEUP', 'TREADLING', 'LIFTPLAN']);
   for (const [name, section] of sections) {
     if (ignored.has(name)) continue;
+    if (isPrivateWifSectionName(name)) {
+      throw new TypeError('含未解释的 WIF 1.1 私有节 [' + name + ']；不能保证重新穿综或重编号后私有数据仍有效。');
+    }
     for (const key of section.entries.keys()) {
       const compact = key.replace(/[\s_-]/gu, '');
       const refersToMapping = /SHAFT|THREADING|TREADLE|TIEUP/u.test(compact);

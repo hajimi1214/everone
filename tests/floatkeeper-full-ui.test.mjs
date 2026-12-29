@@ -1754,6 +1754,20 @@ test('multi-shaft source context survives manual adoption, protection and projec
   assert.equal(reopened.beforeUnload().defaultPrevented, false);
 });
 
+test('full-WIF private CAD sections remain byte-preserved with a visible opaque-data warning', async () => {
+  const ui = createUI();
+  const privateRaw = '[PRIVATE WEAVER_X CAD CACHE]\nDraftState=source-only\n';
+  const source = makeWif('Private-section source', 6) + privateRaw;
+  await ui.open('private-section.wif', source);
+  assert.equal(ui.get('source-private-status').hidden, false);
+  assert.match(ui.get('source-private-status').textContent, /不解释或同步/u);
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  await ui.click('accept-candidate');
+  assert.ok((await ui.download('download-current')).includes(privateRaw));
+  assert.match(ui.get('source-private-status').textContent, /目标 CAD 检查/u);
+});
+
 test('cumulative review excludes pending candidates, survives project reopening and expires on settings or undo', async () => {
   const ui = createUI();
   await ui.open('cumulative.wif', makeWif('Cumulative', 6));

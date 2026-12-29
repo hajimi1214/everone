@@ -750,6 +750,11 @@ function renderSourceColors() {
   byId('warp-legend').hidden = Boolean(source); byId('weft-legend').hidden = Boolean(source);
   byId('source-color-legend').hidden = !source;
   byId('color-readout').hidden = !source;
+  const privateSections = state.model?.privateSections ?? [];
+  byId('source-private-status').hidden = privateSections.length === 0;
+  byId('source-private-status').textContent = privateSections.length
+    ? 'WIF 1.1 私有节（' + privateSections.map(section => '[' + section.name + ']').join('、')
+      + '）已随源文件原始字节保留；本工具不解释或同步其专属数据。修改组织后这些数据可能不再匹配，请在目标 CAD 检查。' : '';
   if (!state.model) return;
   const colors = state.colors;
   let message = !colors?.available ? '未读到可用原稿色，使用结构蓝白；没有补造纱线色。'

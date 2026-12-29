@@ -67,6 +67,19 @@ test('完全相同与仅注释变化不改变按原顺序重建的组织或已�
   assert.match(comments.html, /只按两份文件顺序核对/u);
 });
 
+test('handoff comparison reports opaque private-section byte differences without exposing their contents', () => {
+  const source = makeWif();
+  const current = source + '[PRIVATE WEAVER_X DRAFT CACHE]\nSecret=source-only\n';
+  const same = createWifHandoffReview(current, current);
+  assert.equal(same.structure.find(item => item.id === 'private-sections').same, true);
+  const changed = createWifHandoffReview(current,
+    source + '[PRIVATE WEAVER_X DRAFT CACHE]\nSecret=returned-only\n');
+  const row = changed.structure.find(item => item.id === 'private-sections');
+  assert.equal(row.same, false);
+  assert.match(row.detail, /内容不解释/u);
+  assert.doesNotMatch(changed.html, /source-only|returned-only/u);
+});
+
 test('动作改变返回精确交点数、零基行号和含端点连续经线范围', () => {
   const threading = [1, 2, 1, 1, 2, 1];
   const source = makeWif({threading});

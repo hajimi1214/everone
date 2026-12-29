@@ -12,6 +12,10 @@ function invalid(message) {
   throw new TypeError(message);
 }
 
+export function isPrivateWifSectionName(name) {
+  return typeof name === 'string' && /^PRIVATE\s+\S+\s+\S(?:.*\S)?$/iu.test(name.trim());
+}
+
 function readLines(text) {
   if (typeof text !== 'string') invalid('WIF 必须是文本。');
   if (text.length > WHOLE_WIF_LIMITS.bytes || new TextEncoder().encode(text).length > WHOLE_WIF_LIMITS.bytes) {
@@ -41,7 +45,9 @@ function scan(text) {
       if (!header) invalid('WIF 节名称无效，行 ' + (index + 1) + '。');
       const name = header[1].trim().toUpperCase();
       if (sections.has(name)) invalid('WIF 重复节 [' + name + ']。');
-      if (!standardSections.has(name)) invalid('不支持自定义或未知 WIF 节 [' + name + ']；未猜测其编织语义。');
+      if (!standardSections.has(name) && !isPrivateWifSectionName(name)) {
+        invalid('不支持自定义或未知 WIF 节 [' + name + ']；未猜测其编织语义。');
+      }
       if (section !== null) section.end = line.start;
       section = { name, entries: new Map(), header: index, end: text.length };
       sections.set(name, section);
@@ -55,6 +61,7 @@ function scan(text) {
     if (!key || section.entries.has(key)) invalid('WIF [' + section.name + '] 空键或重复键 ' + key + '。');
     section.entries.set(key, { value: content.slice(divider + 1).split(';', 1)[0].trim(), line: index });
   }
+  for (const item of sections.values()) item.raw = text.slice(lines[item.header].start, item.end);
   return { lines, sections };
 }
 
@@ -119,7 +126,9 @@ function readWhole(text) {
   const contents = requireSection(sections, 'CONTENTS');
   const enabled = new Set();
   for (const [name, entry] of contents.entries) {
-    if (!standardSections.has(name)) invalid('[CONTENTS] 含未知节 ' + name + '；不支持自定义编织结构。');
+    if (!standardSections.has(name) && !isPrivateWifSectionName(name)) {
+      invalid('[CONTENTS] 含未知节 ' + name + '；不支持自定义编织结构。');
+    }
     if (boolean(entry.value, '[CONTENTS].' + name)) {
       requireSection(sections, name);
       enabled.add(name);
@@ -140,6 +149,11 @@ function readWhole(text) {
   const columns = integer(value(sections.get('WARP'), 'THREADS'), 1, maximum, '[WARP].Threads');
   const rows = integer(value(sections.get('WEFT'), 'THREADS'), 1, maximum, '[WEFT].Threads');
   const warnings = [];
+  const privateSections = [...sections.values()].filter(section => isPrivateWifSectionName(section.name));
+  if (privateSections.length) {
+    warnings.push('检测到 WIF 1.1 私有节：' + privateSections.map(section => '[' + section.name + ']').join('、')
+      + '。内容不解释；组织动作修订会原样保留这些字节，但来源程序可能依赖或缓存其语义，须在目标 CAD 复核。');
+  }
   const threading = lists(sections.get('THREADING'), columns, shafts, warnings).map((entry, index) => {
     if (!entry.length) invalid('经线 ' + (index + 1) + ' 必须明确穿入至少一片综；不猜测空穿。');
     return entry.length === 1 ? entry[0] : entry;
@@ -162,6 +176,7 @@ function readWhole(text) {
   const mode = hasTreadling && hasLiftplan ? 'both' : hasLiftplan ? 'liftplan' : 'tieup';
   const parsed = { columns, rows, shafts, treadles, risingShed, threading, cells, liftplan, tieup, treadling,
     effectiveLiftplan: effectiveLiftplan.map(pick => [...pick]), mode, warnings,
+    privateSections: privateSections.map(section => ({name: section.name, raw: section.raw})),
     source: { version: '1.1', program: value(wif, 'SOURCE PROGRAM') ?? null, programVersion: value(wif, 'SOURCE VERSION') ?? null } };
   return { ...document, parsed };
 }

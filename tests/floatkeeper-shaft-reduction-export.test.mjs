@@ -68,3 +68,8 @@ test('physical order conversion supports multi-shaft ends and fails closed on in
   assert.throws(() => exportOrderedShaftWif(source.replace('[THREADING]', '[THREADING] ; frame 1 is rear'), [2, 1]), /注释/u);
   assert.equal(parseWholeWif(source).threading[0].includes(1), true);
 });
+
+test('shaft-number mapping fails closed when the source carries opaque private WIF sections', () => {
+  const source = makeWif() + '\n[PRIVATE EXAMPLE CAD CACHE]\nShaftMap=unknown-to-this-editor\n';
+  assert.throws(() => exportOrderedShaftWif(source, [2, 1]), /私有节.*不能保证/u);
+});
