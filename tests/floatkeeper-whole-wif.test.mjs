@@ -67,6 +67,19 @@ test('parses rising-shed tie-up and treadling into WIF row-major binary cells', 
   assert.equal(parsed.source.program, 'Fixture');
 });
 
+test('accepts Tempo-style leading INI comments and preserves them when editing a WIF action', () => {
+  const source = '; exported by Tempo Weave\r\n; loom-side draft copy\r\n' + makeWif({mode: 'both', ending: '\r\n'});
+  const original = parseWholeWif(source);
+  const picks = original.treadling.map(pick => [...pick]);
+  picks[0] = [2];
+  const output = replaceTreadling(source, picks);
+
+  const edited = parseWholeWif(output);
+  assert.deepEqual(edited.treadling, picks);
+  assert.deepEqual(edited.threading, original.threading);
+  assert.equal(output.startsWith('; exported by Tempo Weave\r\n; loom-side draft copy\r\n[WIF]\r\n'), true);
+});
+
 test('parses a sinking shed without reversing pick or end order', () => {
   const parsed = parseWholeWif(makeWif({risingShed: false}));
   assert.deepEqual(parsed.cells, liftplan.flatMap(row => threading.map(shaft => Number(!row.includes(shaft)))));
