@@ -361,11 +361,36 @@ test('weaveDraft diamond sample repairs at F=2 and exports the preview, adopted 
   assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
 });
 
+test('Turkey-Foot opens directly into a 48-pick tabby handoff without changing its 24-pick source', async () => {
+  const sampleUrl = new URL('../public/floatkeeper/samples/atwater-turkey-foot.wif', import.meta.url);
+  const sampleWif = readFileSync(sampleUrl, 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async url => {
+    assert.equal(url.href, sampleUrl.href);
+    return new Response(sampleWif);
+  }});
+  await ui.click('open-atwater-sample');
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  assert.equal(ui.get('tabby-sample-guide').hidden, false);
+  assert.equal(ui.get('tabby-result').hidden, true);
+  await ui.click('tabby-build');
+  assert.match(ui.get('tabby-summary').textContent, /原稿 24 梭，插入 24 梭，扩展为 48 梭/u);
+  const expanded = await ui.download('tabby-download-wif');
+  const actual = parseWholeWif(expanded);
+  const pattern = parseWholeWif(sampleWif);
+  assert.equal(actual.rows, 48);
+  assert.equal(actual.columns, 24);
+  assert.deepEqual(actual.treadling.filter((_pick, index) => index % 2), pattern.treadling);
+  assert.deepEqual(actual.treadling.filter((_pick, index) => !(index % 2)),
+    Array.from({length: 24}, (_unused, index) => [5 + index % 2]));
+  assert.equal(await ui.download('download-current'), sampleWif);
+});
+
 test('tabby expansion reads explicit liftplan actions, exports a printable read-only sequence, and leaves the WIF untouched', async () => {
   const sampleUrl = new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url);
   const sampleWif = readFileSync(sampleUrl, 'utf8');
   const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});
   await ui.click('open-weavedraft-sample');
+  ui.get('tabby-placement').value = '';
   ui.get('tabby-cadence').value = '';
   ui.get('tabby-every').value = '2';
   ui.get('tabby-action-first').value = '1';
@@ -378,6 +403,7 @@ test('tabby expansion reads explicit liftplan actions, exports a printable read-
   assert.equal(project.source, sampleWif);
   const record = JSON.parse(await ui.download('tabby-download-json'));
   assert.equal(record.format, 'everone-floatkeeper-tabby-plan');
+  assert.equal(record.placement, 'after');
   assert.equal(record.cadence, 'pair');
   assert.equal(record.totalRows, 46);
   assert.equal(record.rows.filter(row => row.kind === 'tabby').length, 22);
@@ -393,6 +419,7 @@ test('tabby WIF export creates a separate full-height draft and preserves all so
   const sampleWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
   const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});
   await ui.click('open-weavedraft-sample');
+  ui.get('tabby-placement').value = 'after';
   ui.get('tabby-cadence').value = 'pair';
   ui.get('tabby-every').value = '2';
   ui.get('tabby-action-first').value = '1';
@@ -405,7 +432,7 @@ test('tabby WIF export creates a separate full-height draft and preserves all so
   const original = parseWholeWif(sampleWif);
   const expanded = parseWholeWif(expandedWif);
   const colors = readWifColors(expandedWif);
-  const plan = createTabbyPlan(sampleWif, {every: 2, cadence: 'pair', firstAction: [1], secondAction: [2], order: 'first-second', limit: 2});
+  const plan = createTabbyPlan(sampleWif, {every: 2, placement: 'after', cadence: 'pair', firstAction: [1], secondAction: [2], order: 'first-second', limit: 2});
   assert.equal(savedProject.source, sampleWif);
   assert.equal(ui.get('source-name').textContent, 'weavedraft-diamond-liftplan.wif');
   assert.equal(expanded.mode, 'liftplan');
@@ -436,6 +463,7 @@ test('tabby defaults to alternating picks and hands off the previewed cadence', 
   await ui.click('open-weavedraft-sample');
   const cadence = ui.get('tabby-cadence');
   assert.equal(cadence.value, 'alternating');
+  ui.get('tabby-placement').value = 'after';
   ui.get('tabby-every').value = '2';
   ui.get('tabby-order').value = 'second-first';
   ui.get('tabby-action-first').value = '1';
@@ -460,6 +488,62 @@ test('tabby defaults to alternating picks and hands off the previewed cadence', 
   await ui.dispatch('tabby-cadence', 'change');
   assert.equal(ui.get('tabby-result').hidden, true);
   assert.equal(ui.get('tabby-download-wif').disabled, true);
+});
+
+test('tabby defaults to group-before placement and hands off first and final partial groups', async () => {
+  const ui = createUI();
+  await ui.open('tabby-placement.wif', makeLiftplanWif('Tabby placement', 5));
+  const placement = ui.get('tabby-placement');
+  assert.equal(placement.value, 'before');
+  ui.get('tabby-every').value = '2';
+  ui.get('tabby-order').value = 'second-first';
+  ui.get('tabby-action-first').value = '1';
+  ui.get('tabby-action-second').value = '2';
+  await ui.click('tabby-build');
+
+  const rule = /每组（2 个原稿梭）前补 1 梭.*首组与末尾不足一组也补，末梭后不插/u;
+  assert.match(ui.get('tabby-summary').textContent, rule);
+  const sources = ui.get('tabby-preview-rows').children.map(row => row.children[1].textContent);
+  assert.deepEqual(sources, ['新增 Tabby B', '原稿第 1 梭', '原稿第 2 梭', '新增 Tabby A',
+    '原稿第 3 梭', '原稿第 4 梭', '新增 Tabby B', '原稿第 5 梭']);
+  const record = JSON.parse(await ui.download('tabby-download-json'));
+  assert.equal(record.placement, 'before');
+  assert.deepEqual(record.rows.map(row => row.sourceRow), [null, 0, 1, null, 2, 3, null, 4]);
+  assert.deepEqual(record.tabbyStructure, {
+    validPlainWeave: true, nonAlternatingPairsA: [], nonAlternatingPairsB: [], sameStateEnds: []
+  });
+  const advisory = ui.get('tabby-structure').textContent;
+  assert.match(advisory, /符合平纹交替.*不验证实织布面/u);
+  const html = await ui.download('tabby-download-html');
+  assert.match(html, rule);
+  assert.ok(html.includes(advisory));
+  const wif = parseWholeWif(await downloadAfterAsyncAction(ui, 'tabby-download-wif'));
+  assert.deepEqual(wif.liftplan, [[2], [1], [1], [1], [1], [1], [2], [1]]);
+
+  placement.value = 'after';
+  await ui.dispatch('tabby-placement', 'change');
+  assert.equal(ui.get('tabby-result').hidden, true);
+  for (const format of ['wif', 'html', 'json']) assert.equal(ui.get('tabby-download-' + format).disabled, true);
+});
+
+test('tabby reports non-plain crossing witnesses without blocking handoffs', async () => {
+  const ui = createUI();
+  const wif = makeLiftplanWif('Non-plain tabby', 5).replace('[THREADING]\n1=1\n2=2', '[THREADING]\n1=1\n2=1');
+  await ui.open('non-plain-tabby.wif', wif);
+  ui.get('tabby-action-first').value = '1';
+  ui.get('tabby-action-second').value = '1,2';
+  await ui.click('tabby-build');
+
+  const advisory = ui.get('tabby-structure').textContent;
+  assert.match(advisory, /未构成平纹：A 梭有 2 对相邻经端同态（首处第 1–2 经端）；B 梭有 4 对/u);
+  assert.match(advisory, /A\/B 在 4 根经端上同态（首处第 1 经端）。仍可按这些动作扩展和导出。只检查稿上交点，不验证实织布面/u);
+  assert.ok((await ui.download('tabby-download-html')).includes(advisory));
+  const record = JSON.parse(await ui.download('tabby-download-json'));
+  assert.deepEqual(record.tabbyStructure, {
+    validPlainWeave: false, nonAlternatingPairsA: [1, 2], nonAlternatingPairsB: [1, 2, 3, 4], sameStateEnds: [1, 2, 3, 5]
+  });
+  const exported = parseWholeWif(await downloadAfterAsyncAction(ui, 'tabby-download-wif'));
+  assert.deepEqual(exported.liftplan[2], [1, 2]);
 });
 
 test('WeavePoint preflight distinguishes dual WIF mode selection from single-representation files', async () => {

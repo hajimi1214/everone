@@ -1,0 +1,92 @@
+[WIF]
+Version=1.1
+
+[CONTENTS]
+WEAVING=yes
+WARP=yes
+WEFT=yes
+THREADING=yes
+TIEUP=yes
+TREADLING=yes
+NOTES=yes
+
+[WEAVING]
+Shafts=4
+Treadles=6
+Rising Shed=no
+
+[WARP]
+Threads=24
+
+[WEFT]
+Threads=24
+
+[THREADING]
+1=1
+2=2
+3=1
+4=2
+5=1
+6=2
+7=3
+8=4
+9=3
+10=4
+11=3
+12=4
+13=3
+14=2
+15=3
+16=2
+17=3
+18=2
+19=1
+20=4
+21=1
+22=4
+23=1
+24=4
+
+[TIEUP]
+1=1,2
+2=2,3
+3=3,4
+4=1,4
+5=2,4
+6=1,3
+
+[TREADLING]
+1=1
+2=3
+3=2
+4=4
+5=1
+6=3
+7=2
+8=4
+9=1
+10=3
+11=2
+12=4
+13=1
+14=3
+15=2
+16=4
+17=1
+18=3
+19=2
+20=4
+21=1
+22=3
+23=2
+24=4
+
+[NOTES]
+1=Source: Mary Meigs Atwater, The Shuttle-Craft Book of American Hand-Weaving (Macmillan, 1928), printed pp. 157-158, overshot draft No. 3, Turkey-Foot.
+2=Internet Archive scan p. 157: https://archive.org/download/shuttlecraftbook028554mbp/page/n176_w1200.jpg
+3=Internet Archive scan p. 158, No. 3 threading chart and common tie-up: https://archive.org/download/shuttlecraftbook028554mbp/page/n177_w1800.jpg
+4=The p. 157 source instruction is pattern treadle 1 six times, 3 six times, 2 six times, 4 six times, then repeat. It explicitly says written treadling directions give pattern shots only; alternating tabby shots are understood (printed p. 115, scan https://archive.org/download/shuttlecraftbook028554mbp/page/n136_w1200.jpg). This WIF contains exactly that 24-shot pattern repeat and no tabby actions.
+5=Threading transposition: read the p. 158 chart from its right-hand Begin mark toward the left; WIF warp ends 1-24 follow that order. Each dark square selects the printed shaft row, whose labels run top-to-bottom 4, 3, 2, 1.
+6=The p. 158 diagram labels X1-4 as the four pattern tie-up columns and A/B as tabby. Atwater's six-treadle convention and exact shaft pairs are explained on printed pp. 95-96: https://archive.org/download/shuttlecraftbook028554mbp/page/n116_w1200.jpg and https://archive.org/download/shuttlecraftbook028554mbp/page/n117_w1200.jpg. Preserve those down-pairs exactly and set Rising Shed=no: X1-4 are 1+2, 2+3, 3+4, 1+4; A is treadle 5, 2+4; B is treadle 6, 1+3. WIF records the lowered shafts, equivalently the unlisted shafts rising.
+7=Atwater's printed p. 115 table-loom note explicitly maps lever actions to opposites: source 1 to 3+4, 2 to 1+4, 3 to 1+2, 4 to 2+3 (scan https://archive.org/download/shuttlecraftbook028554mbp/page/n136_w1200.jpg). This confirms that the printed down-pair tie-up must not be complemented again in this Rising Shed=no WIF.
+8=The printed No. 3 directions on p. 157 govern this pattern; do not substitute the general as-drawn-in rule. TREADLING contains no tabby actions. For a separate hand-worked illustration only, put tabby A before pattern shot 1; this is a declared demonstration convention, not a source-specified phase or extra WIF pick. No color, yarn, spacing, density, size, or other physical setting is specified here.

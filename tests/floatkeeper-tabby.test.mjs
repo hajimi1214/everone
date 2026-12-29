@@ -92,12 +92,44 @@ test('alternates a single tabby across groups in the selected start order withou
   assert.deepEqual(plan.rows[2].liftplan, [2, 3]);
 });
 
+test('leading placement starts before the first full group and covers the partial final group', () => {
+  const source = makeWif({mode: 'both', columns: 8, rows: 5, risingShed: false});
+  const options = {every: 2, firstAction: [1], secondAction: [2], order: 'second-first',
+    cadence: 'alternating', placement: 'before', limit: 3};
+  const summarize = plan => plan.rows.map(row => row.kind === 'pattern' ? row.sourceRow : ['A', 'B'][row.tabbyIndex]);
+  const plan = createTabbyPlan(source, options);
+  assert.equal(plan.placement, 'before');
+  assert.equal(plan.insertedRows, 3);
+  assert.deepEqual(summarize(plan), ['B', 0, 1, 'A', 2, 3, 'B', 4]);
+  assert.deepEqual(summarize(createTabbyPlan(source, {...options, cadence: 'pair'})),
+    ['B', 'A', 0, 1, 'B', 'A', 2, 3, 'B', 'A', 4]);
+  assert.deepEqual(summarize(createTabbyPlan(source, {...options, every: 64})), ['B', 0, 1, 2, 3, 4]);
+});
+
+test('checks plain weave against actual crossings, not against distinct treadle names', () => {
+  const source = makeWif({mode: 'tieup', columns: 8, rows: 5, risingShed: false})
+    .replace('1=1\n2=2,3\n3=4', '1=1,3\n2=2,4\n3=1,3');
+  const options = {every: 1, firstAction: [1], secondAction: [2], order: 'first-second',
+    cadence: 'alternating', placement: 'before', limit: 3};
+  const valid = createTabbyPlan(source, options);
+  assert.deepEqual(valid.tabbyStructure, {validPlainWeave: true, nonAlternatingPairsA: [],
+    nonAlternatingPairsB: [], sameStateEnds: []});
+  const same = createTabbyPlan(source, {...options, secondAction: [3]});
+  assert.equal(same.tabbyStructure.validPlainWeave, false);
+  assert.deepEqual(same.tabbyStructure.sameStateEnds, [1, 2, 3, 4, 5, 6, 7, 8]);
+  const threaded = source.replace('2=2\n3=3', '2=1,2\n3=3');
+  const broken = createTabbyPlan(threaded, options);
+  assert.deepEqual(broken.tabbyStructure, {validPlainWeave: false, nonAlternatingPairsA: [1, 2],
+    nonAlternatingPairsB: [], sameStateEnds: [2]});
+});
+
 test('rejects malformed options, unsupported actions, duplicate tabby actions, and preserves input', () => {
   const source = makeWif({columns: 6, rows: 3});
   const original = source;
   const valid = {every: 1, firstAction: [1], secondAction: [2], order: 'first-second', limit: 3};
   for (const options of [
     {...valid, extra: true}, {...valid, cadence: 'triple'}, {...valid, cadence: undefined},
+    {...valid, placement: 'both'}, {...valid, placement: undefined},
     {...valid, every: 0}, {...valid, every: 65}, {...valid, limit: 0}, {...valid, limit: 65},
     {...valid, order: 'second-first-first'}, {...valid, firstAction: []},
     {...valid, firstAction: [0]}, {...valid, secondAction: [5]}, {...valid, secondAction: [2, 2]},

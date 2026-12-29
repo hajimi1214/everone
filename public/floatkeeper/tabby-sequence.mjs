@@ -2,6 +2,7 @@ import {parseWholeWif, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 import {scanWholeDraft} from './whole-analysis.mjs';
 
 const optionKeys = ['every', 'firstAction', 'secondAction', 'order', 'limit'];
+const optionalKeys = ['cadence', 'placement'];
 
 function ordinaryRecord(value, label) {
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
@@ -9,7 +10,7 @@ function ordinaryRecord(value, label) {
   }
   const keys = Reflect.ownKeys(value);
   if (optionKeys.some(key => !Object.hasOwn(value, key))
-    || keys.some(key => key !== 'cadence' && !optionKeys.includes(key))) {
+    || keys.some(key => !optionKeys.includes(key) && !optionalKeys.includes(key))) {
     throw new TypeError(label + '字段不完整或包含额外字段。');
   }
   for (const key of keys) {
@@ -64,11 +65,15 @@ function readOptions(options, model) {
   if (cadence !== 'pair' && cadence !== 'alternating') {
     throw new TypeError('cadence 须为 pair 或 alternating。');
   }
+  const placement = Object.hasOwn(options, 'placement') ? options.placement : 'after';
+  if (placement !== 'before' && placement !== 'after') {
+    throw new TypeError('placement 须为 before 或 after。');
+  }
   const maximum = model.mode === 'liftplan' ? model.shafts : model.treadles;
   const firstAction = actionArray(options.firstAction, maximum, 'firstAction');
   const secondAction = actionArray(options.secondAction, maximum, 'secondAction');
   if (sameAction(firstAction, secondAction)) throw new RangeError('firstAction 与 secondAction 不能相同。');
-  return {every, firstAction, secondAction, order: options.order, cadence, limit};
+  return {every, firstAction, secondAction, order: options.order, cadence, placement, limit};
 }
 
 function liftplanForAction(model, action) {
@@ -93,6 +98,20 @@ function makeRow(model, kind, sourceRow, tabbyIndex, action, liftplan) {
   return {kind, sourceRow, tabbyIndex, action: [...action], liftplan: [...liftplan], cells: rowCells(model, liftplan)};
 }
 
+function checkTabbyStructure(first, second) {
+  const nonAlternatingPairsA = [];
+  const nonAlternatingPairsB = [];
+  const sameStateEnds = [];
+  for (let column = 0; column < first.length; column += 1) {
+    if (first[column] === second[column]) sameStateEnds.push(column + 1);
+    if (column === 0) continue;
+    if (first[column] === first[column - 1]) nonAlternatingPairsA.push(column);
+    if (second[column] === second[column - 1]) nonAlternatingPairsB.push(column);
+  }
+  return {validPlainWeave: nonAlternatingPairsA.length + nonAlternatingPairsB.length + sameStateEnds.length === 0,
+    nonAlternatingPairsA, nonAlternatingPairsB, sameStateEnds};
+}
+
 export function createTabbyPlan(source, options) {
   const model = parseWholeWif(source);
   if (!['liftplan', 'tieup', 'both'].includes(model.mode)) {
@@ -102,7 +121,8 @@ export function createTabbyPlan(source, options) {
     throw new TypeError('踏板模式需要完整的 TIEUP 与 TREADLING。');
   }
   const settings = readOptions(options, model);
-  const groups = Math.floor((model.rows - 1) / settings.every);
+  const before = settings.placement === 'before';
+  const groups = Math.floor((model.rows - 1) / settings.every) + Number(before);
   const totalRows = model.rows + groups * (settings.cadence === 'pair' ? 2 : 1);
   if (totalRows > WHOLE_WIF_LIMITS.dimension) {
     throw new RangeError('扩展后为 ' + totalRows + ' 梭，超过全稿工作台 ' + WHOLE_WIF_LIMITS.dimension + ' 梭上限。');
@@ -112,24 +132,28 @@ export function createTabbyPlan(source, options) {
   const sourceLiftplans = model.effectiveLiftplan;
   const tabbyLiftplans = [liftplanForAction(model, settings.firstAction),
     liftplanForAction(model, settings.secondAction)];
+  const tabbyStructure = checkTabbyStructure(...tabbyLiftplans.map(liftplan => rowCells(model, liftplan)));
   const rows = [];
   const cells = [];
   const append = row => { rows.push(row); cells.push(...row.cells); };
   const sequence = settings.order === 'first-second' ? [0, 1] : [1, 0];
   let group = 0;
-  for (let sourceRow = 0; sourceRow < model.rows; sourceRow += 1) {
-    append(makeRow(model, 'pattern', sourceRow, null, sourceActions[sourceRow], sourceLiftplans[sourceRow]));
-    if ((sourceRow + 1) % settings.every !== 0 || sourceRow === model.rows - 1) continue;
+  const appendTabby = () => {
     const picks = settings.cadence === 'pair' ? sequence : [sequence[group % 2]];
     for (const tabbyIndex of picks) {
       append(makeRow(model, 'tabby', null, tabbyIndex,
         tabbyIndex === 0 ? settings.firstAction : settings.secondAction, tabbyLiftplans[tabbyIndex]));
     }
     group += 1;
+  };
+  for (let sourceRow = 0; sourceRow < model.rows; sourceRow += 1) {
+    if (before && sourceRow % settings.every === 0) appendTabby();
+    append(makeRow(model, 'pattern', sourceRow, null, sourceActions[sourceRow], sourceLiftplans[sourceRow]));
+    if (!before && (sourceRow + 1) % settings.every === 0 && sourceRow < model.rows - 1) appendTabby();
   }
   const analysis = scanWholeDraft({columns: model.columns, rows: totalRows, cells}, settings.limit, {periodic: false});
   return {version: 1, mode: model.mode, actionKind, every: settings.every, order: settings.order,
-    cadence: settings.cadence, limit: settings.limit,
+    cadence: settings.cadence, placement: settings.placement, limit: settings.limit, tabbyStructure,
     columns: model.columns, sourceRows: model.rows, insertedRows: totalRows - model.rows,
     totalRows, shafts: model.shafts, treadles: model.treadles, risingShed: model.risingShed,
     threading: copyThreading(model.threading), rows, cells, analysis,

@@ -145,6 +145,16 @@ function commit(result, source, name, settings) {
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
   byId('sample-provenance-weavedraft').hidden = !/^1=Original WIF sample: weaveDraft R package 0\.1\.0\.$/mu.test(source);
+  const atwaterSample = settings.atwaterSample === true;
+  byId('tabby-sample-guide').hidden = !atwaterSample;
+  byId('tabby-action-first').value = atwaterSample ? '5' : '';
+  byId('tabby-action-second').value = atwaterSample ? '6' : '';
+  if (atwaterSample) {
+    byId('tabby-every').value = '1';
+    byId('tabby-placement').value = 'before';
+    byId('tabby-cadence').value = 'alternating';
+    byId('tabby-order').value = 'first-second';
+  }
   byId('tabby-color-a').value = '';
   byId('tabby-color-b').value = '';
   state.motifs = null;
@@ -167,7 +177,8 @@ function commit(result, source, name, settings) {
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   state.maxChangedCells = settings.maxChangedCells ?? null;
   byId('sequence-budget').value = state.maxChangedCells === null ? '' : String(state.maxChangedCells);
-  invalidateRaster(); render(); workspace.show(state.candidate ? 'compare' : 'inspect');
+  invalidateRaster(); render(); workspace.show(atwaterSample ? 'deliver' : state.candidate ? 'compare' : 'inspect');
+  if (atwaterSample) byId('tabby-title').focus();
   restoreImportedHandoffReview(settings);
 }
 
@@ -182,7 +193,7 @@ function restoreImportedHandoffReview(settings) {
   renderHandoff(); controls();
 }
 
-async function openFile(file, defaultFloatLimit = 3) {
+async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false} = {}) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
@@ -237,7 +248,7 @@ async function openFile(file, defaultFloatLimit = 3) {
       const isProject = /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
       const project = isProject ? readFullProject(JSON.parse(clean)) : null;
       settings = project ? {...project, start: project.startPick, end: project.endPick}
-        : {source: sourceText, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8};
+        : {source: sourceText, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8, atwaterSample};
     }
     const result = checkedCandidate ?? await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
@@ -263,7 +274,7 @@ async function openFile(file, defaultFloatLimit = 3) {
   finish(operation);
 }
 
-async function openBundledSample(path, name, defaultFloatLimit = 3) {
+async function openBundledSample(path, name, defaultFloatLimit = 3, options) {
   if (state.busy || state.pending) return;
   const operation = begin('正在读取本站开放样稿；当前稿暂不替换…');
   try {
@@ -272,7 +283,7 @@ async function openBundledSample(path, name, defaultFloatLimit = 3) {
     const bytes = await response.arrayBuffer();
     if (operation !== state.operation) return;
     if (bytes.byteLength > MAX_BYTES) throw new RangeError('样稿文件超过 WIF 大小限制；未载入。');
-    await openFile({name, size: bytes.byteLength, arrayBuffer: async () => bytes}, defaultFloatLimit);
+    await openFile({name, size: bytes.byteLength, arrayBuffer: async () => bytes}, defaultFloatLimit, options);
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -283,6 +294,10 @@ async function openSample() {
 
 async function openWeaveDraftSample() {
   await openBundledSample('./samples/weavedraft-diamond-liftplan.wif', 'weavedraft-diamond-liftplan.wif', 2);
+}
+
+async function openAtwaterSample() {
+  await openBundledSample('./samples/atwater-turkey-foot.wif', 'atwater-turkey-foot.wif', 3, {atwaterSample: true});
 }
 
 function packageImportNote(settings) {
@@ -568,6 +583,7 @@ function controls() {
   byId('source-file').disabled = Boolean(state.pending);
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
+  byId('open-atwater-sample').disabled = state.busy || Boolean(state.pending);
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   for (const [id] of profileFields) byId(id).disabled = !idle;
   byId('analyze-profile').disabled = !idle;
@@ -1982,11 +1998,24 @@ function tabbyPlanCurrent() {
 
 function tabbyRule(plan) {
   const first = plan.order === 'second-first' ? 'B' : 'A';
-  const boundary = '每满 ' + plan.every + ' 个原稿梭后';
+  const before = plan.placement === 'before';
+  const boundary = before ? '每组（' + plan.every + ' 个原稿梭）前' : '每满 ' + plan.every + ' 个原稿梭后';
   return (plan.options.cadence === 'alternating'
     ? '交替单梭：' + boundary + '补 1 梭，从 Tabby ' + first + ' 开始，A/B 逐组交替'
     : '每组一对：' + boundary + '补 2 梭，组内顺序 ' + first + ' → ' + (first === 'A' ? 'B' : 'A'))
-    + '；末梭后不插。';
+    + (before ? '；首组与末尾不足一组也补' : '；从原稿梭开始，只在组间补入') + '，末梭后不插。';
+}
+
+function tabbyStructureAdvisory({validPlainWeave, nonAlternatingPairsA, nonAlternatingPairsB, sameStateEnds}) {
+  const basis = '平纹结构检查：按当前穿综换算 A/B 动作的交点，';
+  const scope = '只检查稿上交点，不验证实织布面。';
+  if (validPlainWeave) return basis + '符合平纹交替。' + scope;
+  const issues = [];
+  for (const [label, pairs] of [['A', nonAlternatingPairsA], ['B', nonAlternatingPairsB]]) {
+    if (pairs.length) issues.push(label + ' 梭有 ' + pairs.length + ' 对相邻经端同态（首处第 ' + pairs[0] + '–' + (pairs[0] + 1) + ' 经端）');
+  }
+  if (sameStateEnds.length) issues.push('A/B 在 ' + sameStateEnds.length + ' 根经端上同态（首处第 ' + sameStateEnds[0] + ' 经端）');
+  return basis + '未构成平纹：' + issues.join('；') + '。仍可按这些动作扩展和导出。' + scope;
 }
 
 function tabbyRowSource(row) {
@@ -2007,7 +2036,7 @@ function renderTabbyPlanner() {
   byId('tabby-action-second').setAttribute('aria-label', 'Tabby B ' + label + '编号');
   byId('tabby-action-first').placeholder = kind === 'shafts' ? '例如 1,3' : '例如 1';
   byId('tabby-action-second').placeholder = kind === 'shafts' ? '例如 2,4' : '例如 2';
-  for (const id of ['tabby-every', 'tabby-cadence', 'tabby-order', 'tabby-action-first', 'tabby-action-second', 'tabby-color-a', 'tabby-color-b']) {
+  for (const id of ['tabby-every', 'tabby-placement', 'tabby-cadence', 'tabby-order', 'tabby-action-first', 'tabby-action-second', 'tabby-color-a', 'tabby-color-b']) {
     const control = byId(id);
     if (control) control.disabled = !idle;
   }
@@ -2022,6 +2051,7 @@ function renderTabbyPlanner() {
   byId('tabby-summary').textContent = '原稿 ' + plan.sourceRows + ' 梭，插入 ' + plan.insertedRows
     + ' 梭，扩展为 ' + plan.totalRows + ' 梭；F=' + plan.limit + ' 下有 ' + plan.analysis.violationCount
     + ' 个超长段，未改写当前 WIF。' + tabbyRule(plan);
+  byId('tabby-structure').textContent = tabbyStructureAdvisory(plan.tabbyStructure);
   byId('tabby-preview-rows').replaceChildren(...plan.rows.map((row, index) => {
     const tr = document.createElement('tr');
     const values = [index + 1, tabbyRowSource(row),
@@ -2038,13 +2068,15 @@ async function buildTabbyPlan() {
   try {
     const every = Number(byId('tabby-every').value);
     if (!Number.isSafeInteger(every) || every < 1 || every > 64) throw new RangeError('补入间隔须为 1–64 个原稿梭。');
+    const placement = byId('tabby-placement')?.value || 'after';
+    if (placement !== 'before' && placement !== 'after') throw new RangeError('补入位置须为组前或组后。');
     const cadence = byId('tabby-cadence')?.value || 'pair';
     if (cadence !== 'alternating' && cadence !== 'pair') throw new RangeError('补入节奏须为交替单梭或每组一对。');
     const firstAction = tabbyActionValues('tabby-action-first', maximum, 'Tabby A ' + (kind === 'shafts' ? '综片' : '踏板'));
     const secondAction = tabbyActionValues('tabby-action-second', maximum, 'Tabby B ' + (kind === 'shafts' ? '综片' : '踏板'));
     if (JSON.stringify(firstAction) === JSON.stringify(secondAction)) throw new RangeError('Tabby A 与 Tabby B 不能是完全相同的动作。');
     const source = state.source; const revision = state.editRevision;
-    const options = {every, cadence, firstAction, secondAction, order: byId('tabby-order').value};
+    const options = {every, placement, cadence, firstAction, secondAction, order: byId('tabby-order').value};
     const operation = begin('正在按明确的 tabby 梭序扩展并复扫全稿；当前稿不变…');
     try {
       const response = await request({type: 'tabby-plan', source, limit: state.limit, options}, operation);
@@ -2098,7 +2130,8 @@ function tabbyPlanRecord(plan) {
   return {format: 'everone-floatkeeper-tabby-plan', formatVersion: 1, sourceName: state.name,
     sourceRows: plan.sourceRows, totalRows: plan.totalRows, columns: plan.columns, shafts: plan.shafts,
     treadles: plan.treadles, risingShed: plan.risingShed, limit: plan.limit, every: plan.every,
-    cadence: plan.options.cadence, order: plan.order, actionKind: plan.actionKind, tabbyActions: plan.tabbyActions,
+    placement: plan.placement, cadence: plan.options.cadence, order: plan.order,
+    actionKind: plan.actionKind, tabbyActions: plan.tabbyActions, tabbyStructure: plan.tabbyStructure,
     rows: plan.rows, cells: plan.cells, analysis: plan.analysis};
 }
 
@@ -2114,6 +2147,7 @@ function tabbyHtml(plan) {
     + '<title>补纬 · Tabby 扩展梭序</title><style>body{font:14px system-ui,sans-serif;color:#24332c;margin:2rem;line-height:1.5}h1{font:600 1.8rem Georgia,serif}table{border-collapse:collapse;width:100%;max-width:70rem}th,td{border-bottom:1px solid #ccd5ce;padding:.45rem;text-align:left}thead{background:#edf1eb}small{color:#5c6b62}</style></head><body><main>'
     + '<h1>补纬 · Tabby 扩展梭序</h1><p>来源：' + escape(state.name) + ' · 原稿 ' + plan.sourceRows + ' 梭 → 扩展 ' + plan.totalRows + ' 梭 · F=' + plan.limit + '</p>'
     + '<p>' + escape(tabbyRule(plan)) + '这是根据用户明确动作生成的阅读计划，不改写原 WIF，也不证明材料、机台或实织结果。</p>'
+    + '<p>' + escape(tabbyStructureAdvisory(plan.tabbyStructure)) + '</p>'
     + '<p><strong>全稿复扫：</strong>经向最长 ' + plan.analysis.longestWarp + ' 格 · 纬向最长 ' + plan.analysis.longestWeft + ' 格 · 超长段 ' + plan.analysis.violationCount + '</p>'
     + '<table><thead><tr><th>扩展梭</th><th>来源</th><th>' + actionLabel + '</th><th>受动综片</th></tr></thead><tbody>' + rows + '</tbody></table></main></body></html>';
 }
@@ -3332,6 +3366,7 @@ byId('analyze-profile').addEventListener('click', () => { void analyzeProfile();
 byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('open-weavedraft-sample').addEventListener('click', () => { void openWeaveDraftSample(); });
+byId('open-atwater-sample').addEventListener('click', () => { void openAtwaterSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
 byId('checkpoint-save').addEventListener('click', saveCheckpoint);
@@ -3798,10 +3833,11 @@ function invalidateTabbyPlan() {
   state.tabby = null; render();
   say('tabby 参数已改变，旧扩展结果已清除；当前 WIF 未改，请重新生成。');
 }
-for (const id of ['tabby-every', 'tabby-cadence', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) {
+for (const id of ['tabby-every', 'tabby-placement', 'tabby-cadence', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) {
   byId(id)?.addEventListener('input', invalidateTabbyPlan);
 }
 byId('tabby-cadence')?.addEventListener('change', invalidateTabbyPlan);
+byId('tabby-placement')?.addEventListener('change', invalidateTabbyPlan);
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });

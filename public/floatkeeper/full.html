@@ -23,6 +23,10 @@
       <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON，或本工作台生成的工程／候选审阅／交接 ZIP。</p><p id="source-mechanism" class="reader-warning" role="note" hidden></p></div>
       <div class="file-actions source-dropzone" id="source-dropzone"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON、完整工程、候选审阅或交接 ZIP" /><button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button><span class="drop-hint">或拖放文件到这里</span></div>
       <details class="source-link"><summary>支持哪些文件？</summary><p>WIF 打开完整原稿；工程 JSON 或完整工程 ZIP 恢复原稿、当前稿、保护、设置和已有的一次撤销。候选审阅 ZIP 会重新计算两份织稿及报告，再打开未采用的对照；保留包内浮长上限、可改范围与保护，不恢复发送者的原稿历史或求解证书。当前稿与阅读单交接 ZIP 只重开 WIF、综位声明与浮长上限，不恢复工程历史。ZIP 须为本工具原样导出的格式（≤ 32 MiB），导入不执行包内 HTML。</p><p>另一个实作来源是 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a>，须自行取得来源 WIF；本页不捆绑该文件。蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>
+      <aside class="sample-start" aria-labelledby="atwater-sample-title">
+        <div><p class="eyebrow">EXPAND A DRAFT / 从花梭补出全稿</p><h3 id="atwater-sample-title">Turkey-Foot · 历史挑花织稿</h3><p>24 经 × 24 花梭 · 4 综 / 6 踏板。打开后直达补梭面板：每一花梭前交替加一梭平纹，预览并另存 48 梭 WIF。</p><p class="sample-credit">Mary Meigs Atwater (1928) · <a href="https://archive.org/download/shuttlecraftbook028554mbp/page/n177_w1800.jpg" target="_blank" rel="noopener noreferrer">原书图版 p. 158 ↗</a> · EVERDAY Lab 格式转写</p></div>
+        <div class="sample-actions"><button id="open-atwater-sample" class="button secondary" type="button">打开 Turkey-Foot 补梭样稿</button><a href="./samples/atwater-turkey-foot.wif" download="atwater-turkey-foot.wif">下载花梭源 WIF ↓</a></div>
+      </aside>
       <aside class="sample-start" aria-labelledby="weavedraft-sample-title">
         <div><p class="eyebrow">REPAIR A DRAFT / 试做全稿修补</p><h3 id="weavedraft-sample-title">菱形组织 · 原生提综</h3><p>30 经 × 24 梭 · 4 综。用 weaveDraft 的公开 WIF 按 F=2 检查超长浮线，再到「全稿修补」预览逐梭提综调整。</p><p class="muted">F=2 是本练习设定，不表示原图样有缺陷。预览不改写原文件；看过改格和剩余浮线，再决定是否采用。</p><p class="sample-credit">Mark Joshua R. Secretario (2026) · <a href="https://github.com/cran/weaveDraft/blob/3d377a2fe21ac499fc6b17cb768b0dd8755d7202/inst/extdata/diamond_liftplan.wif" target="_blank" rel="noopener noreferrer">原始 WIF ↗</a> · MIT · 本站仅追加署名备注</p></div>
         <div class="sample-actions"><button id="open-weavedraft-sample" class="button secondary" type="button">打开菱形修补样稿</button><a href="./samples/weavedraft-diamond-liftplan.wif" download="weavedraft-diamond-liftplan.wif">下载菱形 WIF ↓</a></div>
@@ -250,11 +254,13 @@
       <p class="muted export-format-note">“另存提综”将当前稿每梭踏板转换为原编号受动综片，生成仅含 LIFTPLAN 的独立文件；升综仍是升起，沉综仍是沉下，不冒充统一的向上杠杆表。原稿和工程不变。目标软件须自行检查方向、空动作与编号。</p>
       <div class="pick-sheet-export"><div><h3>把逐梭动作带到织机旁</h3><p id="pick-sheet-note" class="muted">独立 HTML 按 24 梭分组排版，列出完整当前稿的综片数字、原纬色，以及全部穿综和经色。不用另外打开 CAD；浏览器可离线阅读、打印或另存 PDF，密集数字可自然续页。只读当前已采用稿，不截取搜索选区，也不包含预览候选。升综列抬起，沉综列沉下；原编号未翻转，实际综片与杠杆位置须自行核对。</p><p id="handoff-package-note" class="muted">要一起带走？ZIP 包含同次生成的完整当前 WIF、阅读单和 SHA-256 文件校验清单，解压后使用。不含原稿或工程，不能代替工程备份。WIF 仍保留源备注，分享前请检查；校验码不是织造或身份认证。</p></div><button id="download-handoff-package" class="button primary" type="button" aria-describedby="pick-sheet-note handoff-package-note" disabled>打包当前稿与阅读单 ZIP</button><button id="download-pick-sheet" class="button secondary" type="button" aria-describedby="pick-sheet-note" disabled>只下载阅读单 HTML</button></div>
       <section id="tabby-panel" class="tabby-panel" hidden aria-labelledby="tabby-title">
-        <div class="panel-heading"><div><p class="eyebrow">EXPLICIT PICK PLAN / TABBY</p><h3 id="tabby-title">补入未写出的 tabby 梭</h3></div><span class="delivery-tag">只读扩展 · 不改 WIF</span></div>
-        <p class="muted">有些 overshot 图样只写花梭，不把平纹 tabby 梭列进逐梭稿。交替单梭每组补一条，A/B 逐组轮换；每组一对则连补两条。只在完整组后补入，末梭后不插。请明确填写 A/B 动作；复扫浮长不会改动当前稿。</p>
+        <div class="panel-heading"><div><p class="eyebrow">EXPLICIT PICK PLAN / TABBY</p><h3 id="tabby-title" tabindex="-1">补入未写出的 tabby 梭</h3></div><span class="delivery-tag">只读扩展 · 不改 WIF</span></div>
+        <p id="tabby-sample-guide" class="muted" hidden>Turkey-Foot 样稿已填入 A=踏板 5、B=踏板 6，每一花梭前交替补一梭，A 先是本转写约定。点「生成扩展梭序」查看结果；要让花梭先行，可改为组后（不会在末梭后补入）。</p>
+        <p class="muted">有些 overshot 图样只写花梭，不把 tabby 梭列进逐梭稿。选组前则在每组原稿梭开头补入，首组和末尾不足一组也补；选组后则从花梭开始，只在完整组与后续原稿之间补入。两种方式都不在末梭后加梭。请明确填写 A/B 动作；复扫浮长不会改动当前稿。</p>
         <p class="muted">另存 WIF 会更新独立副本的 [WEFT] 行数与对应动作行；原梭顺序、动作和有效颜色按扩展位置保留。颜色框填写已在 [COLOR TABLE] 存在的调色板 ID（不是 RGB）；留空则新梭继承 [WEFT].Color。整稿导出前仍应在目标 CAD 回读核对。</p>
         <div class="tabby-controls">
           <label for="tabby-every">每组原稿梭数<input id="tabby-every" type="number" min="1" max="64" step="1" value="1" /></label>
+          <label for="tabby-placement">补入位置<select id="tabby-placement"><option value="before" selected>组前（含首组和末尾不足一组）</option><option value="after">组后（只在组间）</option></select></label>
           <label for="tabby-cadence">补入节奏<select id="tabby-cadence"><option value="alternating" selected>交替单梭（A/B 轮换）</option><option value="pair">每组一对（A 和 B）</option></select></label>
           <label for="tabby-order">交替起始／组内顺序<select id="tabby-order"><option value="first-second">Tabby A → B</option><option value="second-first">Tabby B → A</option></select></label>
           <label for="tabby-action-first">Tabby A <span id="tabby-action-kind">动作</span><input id="tabby-action-first" type="text" inputmode="numeric" placeholder="例如 1" autocomplete="off" /></label>
@@ -266,6 +272,7 @@
         </div>
         <div id="tabby-result" class="tabby-result" hidden>
           <p id="tabby-summary" role="status"></p>
+          <p id="tabby-structure" class="muted" role="note"></p>
           <div class="file-actions"><button id="tabby-download-wif" class="button primary" type="button" disabled>另存扩展梭序 WIF</button><button id="tabby-download-html" class="button secondary" type="button" disabled>下载 tabby 阅读单 HTML</button><button id="tabby-download-json" class="button secondary" type="button" disabled>下载 tabby 计划 JSON</button></div>
           <details><summary>查看扩展梭序与受动综片</summary><div class="change-table" role="region" aria-label="tabby 扩展梭序，可滚动"><table><thead><tr><th>扩展梭</th><th>来源</th><th>用户动作</th><th>受动综片</th></tr></thead><tbody id="tabby-preview-rows"></tbody></table></div></details>
           <p class="muted">导出的 WIF 是独立扩展稿，不更改原稿或工程历史；原梭动作和颜色按输入保留，新增颜色只按你填写的现有调色板 ID 设置。仍须在目标 CAD 核对坐标、颜色、动作和方向；不证明图样、材料、机台或实织适用。</p>

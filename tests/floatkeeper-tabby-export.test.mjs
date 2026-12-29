@@ -102,6 +102,18 @@ test('exports one alternating B/A pick per group with its corresponding color an
   assert.match(source, /User-declared tabby order: B then A/u);
 });
 
+test('leading tabby shifts every source pick, including its overriding color, before writing WIF', () => {
+  const draft = treadleWif({both: true, risingShed: false});
+  const {source, plan} = exportTabbyWif(draft, {...options, cadence: 'alternating', placement: 'before'});
+  const reread = parseWholeWif(source);
+  assert.equal(reread.rows, 5);
+  assert.deepEqual(reread.treadling, [[1], [1], [2], [2], [1]]);
+  assert.deepEqual(reread.cells, plan.cells);
+  assert.deepEqual(readWifColors(source).weft, [[240, 240, 240], [120, 40, 20], [240, 240, 240],
+    [120, 40, 20], [240, 240, 240]]);
+  assert.match(source, /before each group of 2 original pattern picks, including the first and any final partial group/u);
+});
+
 test('reindexes varying source weft overrides instead of reusing the occupied old row number', () => {
   const varied = sample.replace('[WEFT COLORS]\n1=1\n2=1\n3=1\n4=1',
     '[WEFT COLORS]\n1=1\n2=2\n3=1\n4=2');

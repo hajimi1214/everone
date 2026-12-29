@@ -4,7 +4,9 @@
 
 真实 overshot 图样可能只列花梭，把平纹 tabby 留给织者补写。[Handwoven 的读者案例](https://handwovenmagazine.com/tabby-and-pattern/)明确要求花梭 → A → 花梭 → B 的交替，而非连插 A/B；另有[漏写 tabby 后出现长浮线的案例](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/)。[iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)已有指定 tabby 动作和插入位置的功能先例。这些来源证明工作流存在，不证明每份 WIF 都需要补写。
 
-全稿工作台的「补入未写出的 tabby 梭」要求明确填写 A/B 动作、花梭间隔和顺序。默认在花梭组之间交替插入一梭 A、再一梭 B；也可选择在每个间隔成对插入 A/B。首梭前、末梭后不自动补梭。原生 LIFTPLAN 输入受动综片；TIEUP/TREADLING 或一致双表示输入踏板。工具复扫完整扩展矩阵的当前 F，并可输出 JSON 计划、可打印 HTML 阅读单和独立 WIF。新增梭可指定源调色板已有颜色 ID，或留空继承 WEFT 默认色；原稿和工程不变。应在目标 CAD 核对动作、颜色与方向；这里不猜测花梭或 tabby，不推断机台、材料或实织效果。
+全稿工作台的「补入未写出的 tabby 梭」要求明确填写 A/B 动作和每组花梭数。界面默认在每组前交替插入一梭 A、再一梭 B，覆盖首组和末尾不足一组；也可选组后，只在完整组与后续花梭之间补入。两种位置都支持每次成对插入 A/B，都不在末梭后追加。原生 LIFTPLAN 输入受动综片；TIEUP/TREADLING 或一致双表示输入踏板。工具按当前穿综和升沉方向检查 A/B 是否各自横向交替、彼此逐经互补，并复扫完整扩展矩阵的当前 F。不满足平纹条件会提示，但不阻止有意的非平纹序列。
+
+[工作台](https://hajimi1214.github.io/everone/floatkeeper/full.html)可直接打开 **Turkey-Foot**：Atwater 原书只列的 24 花梭，用样稿预设补成 48 梭；[图版、踏法依据与数字转写约定](../public/floatkeeper/samples/README.md#turkey-foot)。可另存独立 WIF、JSON 计划或可打印 HTML；新梭可选源调色板已有颜色 ID，或留空继承 WEFT 默认色。当前 WIF 和工程不变。结果需在目标 CAD 核对动作、颜色与方向，不是机台、材料或实织验证。
 
 原稿的逐梭纬色、符号、间距、厚度与相关缩放值跟随对应花梭重编号，保留行尾注释；新增梭未指定的属性仍使用 WIF 默认值。扩展稿追加来源说明、用户声明的插入间隔／动作编号／顺序及本机诊断 F，但尊重原稿显式禁用的 NOTES，不会重新开启。私有节按原文保留，不重新解释或迁移其中可能存在的梭号。
 
