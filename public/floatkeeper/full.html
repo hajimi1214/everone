@@ -412,14 +412,19 @@
       <p id="reader-warning" class="reader-warning"></p>
       <div class="reader-mode segmented" role="group" aria-label="逐梭动作读法"><button id="reader-mode-shafts" type="button" aria-pressed="true">受动综片</button><button id="reader-mode-treadles" type="button" aria-pressed="false" disabled>原稿踏板</button></div>
       <p id="reader-mode-help" class="muted"></p>
+      <section id="reader-progress-package-choice" class="reader-progress-choice" aria-labelledby="reader-progress-package-summary" hidden>
+        <p id="reader-progress-package-summary"></p>
+        <div class="file-actions"><button id="reader-progress-keep-local" class="button primary" type="button">保留当前登记</button><button id="reader-progress-use-package" class="button secondary" type="button">使用续织包登记</button></div>
+      </section>
       <div id="reader-stage" class="reader-stage" tabindex="0" role="group" aria-label="当前待读梭，方向键或空格翻梭" aria-describedby="reader-action reader-affected reader-original">
         <p class="reader-index"><span id="reader-pick">1</span><span id="reader-total"></span></p>
         <h3 id="reader-action"></h3><p id="reader-affected" class="reader-affected"></p><p id="reader-original" class="muted" hidden></p>
         <div id="reader-shafts" class="reader-shafts" aria-hidden="true"></div>
         <p class="reader-color"><i id="reader-swatch" aria-hidden="true"></i><span id="reader-color"></span></p>
       </div>
+      <div class="reader-navigation"><button id="reader-progress-register" class="button primary reader-register" type="button" aria-describedby="reader-progress-summary">登记此梭并前进</button><button id="reader-previous" class="button secondary" type="button">← 上一梭</button><button id="reader-next" class="button secondary" type="button">下一梭 →</button></div>
+      <p id="reader-progress-summary" class="reader-status" aria-live="polite" aria-atomic="true"></p>
       <div class="reader-neighbors"><div><span>上一梭</span><p id="reader-before"></p></div><div><span>下一梭</span><p id="reader-after"></p></div></div>
-      <div class="reader-navigation"><button id="reader-previous" class="button secondary" type="button">← 上一梭</button><button id="reader-next" class="button primary" type="button">下一梭 →</button></div>
       <div class="reader-jump"><label for="reader-position">跳到原梭号</label><input id="reader-position" type="number" min="1" step="1" inputmode="numeric" value="1"><button id="reader-go" class="button ghost" type="button">定位</button><span id="reader-boundary" class="muted"></span></div>
       <p class="muted">聚焦大卡片后：→ 或空格下一梭，← 上一梭。一次按键只移动一梭，按住不连跳；不驱动织机，也不自动确认已织。</p>
       <section class="reader-bookmark" aria-label="保留阅读梭位">
@@ -430,11 +435,10 @@
       </section>
       <section class="reader-progress" aria-label="现场织造进度记录">
         <div class="reader-bookmark-heading"><h3>登记现场进度</h3><span class="eyebrow">EXPLICIT SIDECAR</span></div>
-        <p id="reader-progress-summary" class="reader-status"></p>
         <p class="muted">翻页、定位或切换读法都不会登记。返回工作台后，同稿同综位会在本页暂存最近登记（最多 8 份）；勾选下方选项后，可在此浏览器跨刷新保留这份稿。其他设备不会同步，交接给别人仍请下载进度 JSON。</p>
         <label class="reader-remember"><input id="reader-progress-remember" type="checkbox">跨刷新保存这份稿的现场进度（仅本机）</label>
         <p class="muted">只保存小型进度 JSON，按 WIF 原文 SHA-256、尺寸、升沉综方向及综位声明隔离；不保存 WIF、工程、文件名或身份信息。取消勾选会清除这份 WIF 与综位声明的本机进度；清除浏览器站点数据也会删除它。</p>
-        <div class="file-actions"><button id="reader-progress-register" class="button primary" type="button">登记此梭已织</button><button id="reader-progress-undo" class="button secondary" type="button">退回上一登记</button><button id="reader-progress-download" class="button secondary" type="button">下载现场进度 JSON</button><label for="reader-progress-file" class="button ghost">载入现场进度 JSON</label><input id="reader-progress-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入现场织造进度 JSON"></div>
+        <div class="file-actions"><button id="reader-progress-undo" class="button secondary" type="button">撤销最后一梭登记</button><button id="reader-progress-download" class="button secondary" type="button">下载现场进度 JSON</button><label for="reader-progress-file" class="button ghost">载入现场进度 JSON</label><input id="reader-progress-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入现场织造进度 JSON"></div>
         <div class="file-actions"><button id="reader-progress-next" class="button ghost" type="button" disabled>定位第一梭未登记</button><button id="reader-progress-protect" class="button secondary" type="button" disabled>保护已登记梭，返回工作台</button></div>
         <p class="muted">织到一半要改稿？把已登记梭加入保护。采用候选后，可核对本次页面的上一版登记，或载入上一版进度 JSON。综位声明须保持一致，核对通过也要手动确认续接。</p>
         <button id="reader-progress-check-previous" class="button secondary" type="button" hidden>核对本页上一版登记</button>

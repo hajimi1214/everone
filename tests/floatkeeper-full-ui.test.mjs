@@ -828,10 +828,15 @@ test('reading desk keeps explicit field progress separate from the reading curso
   await ui.read();
   assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
   assert.equal(ui.get('reader-progress-register').disabled, false);
+  await ui.click('reader-next');
+  assert.equal(ui.get('reader-pick').textContent, '2');
+  assert.equal(ui.get('reader-progress-register').disabled, true, 'browsing ahead must not skip the unregistered first pick');
+  await ui.click('reader-previous');
+  const heldEnter = ui.get('reader-progress-register').dispatch('keydown', {key: 'Enter', repeat: true});
+  assert.equal(heldEnter.defaultPrevented, true);
   await ui.click('reader-progress-register');
   assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 1 梭/u);
-  assert.equal(ui.get('reader-progress-register').disabled, true);
-  await ui.click('reader-next');
+  assert.equal(ui.get('reader-pick').textContent, '2');
   assert.match(ui.get('reader-progress-summary').textContent, /下一梭为第 2 梭/u);
   assert.equal(ui.get('reader-progress-register').disabled, false);
   const progress = await ui.download('reader-progress-download');
@@ -865,6 +870,7 @@ test('reading desk keeps explicit field progress separate from the reading curso
   assert.match(ui.get('reader-status').textContent, /未自动跳转待读梭/u);
   await ui.click('reader-progress-undo');
   assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  assert.equal(ui.get('reader-pick').textContent, '1');
   const otherWif = makeWif('Other progress identity', 4);
   const other = createUI();
   await other.open('other.wif', otherWif);
@@ -874,6 +880,41 @@ test('reading desk keeps explicit field progress separate from the reading curso
   await ui.open('wrong.json', mismatched, 'reader-progress-file');
   assert.match(ui.get('reader-status').textContent, /未载入现场进度/u);
   assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
+  for (let pick = 1; pick <= 4; pick += 1) await ui.click('reader-progress-register');
+  assert.equal(ui.get('reader-pick').textContent, '4');
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成第 1–4 梭/u);
+  assert.equal(ui.get('reader-progress-register').disabled, true);
+  assert.equal(ui.get('reader-progress-download-package').disabled, true);
+});
+
+test('opening an older field package preserves this browser’s progress until an explicit choice', async () => {
+  const localEntries = new Map();
+  const sender = createUI(localEntries);
+  await sender.open('pankratz.wif', openSampleWif);
+  await sender.read();
+  sender.get('reader-progress-remember').checked = true;
+  await sender.dispatch('reader-progress-remember', 'change');
+  await sender.click('reader-progress-register');
+  const older = await downloadAfterAsyncAction(sender, 'reader-progress-download-package', true);
+  await sender.click('reader-progress-register');
+  const key = [...localEntries.keys()].find(entry => entry.startsWith('everday.floatkeeper.reading-progress.v1:'));
+  const current = localEntries.get(key);
+  assert.equal(JSON.parse(current).completedThrough, 2);
+
+  for (const usePackage of [false, true]) {
+    const receiver = createUI(localEntries);
+    await receiver.open('earlier-progress.zip', older);
+    await waitForUI(receiver, () => !receiver.get('task-status').textContent.startsWith('正在本机读取'));
+    await receiver.read();
+    assert.equal(receiver.get('reader-progress-package-choice').hidden, false);
+    assert.match(receiver.get('reader-progress-package-summary').textContent, /当前 2 梭，续织包 1 梭/u);
+    assert.equal(receiver.get('reader-progress-register').disabled, true);
+    assert.equal(localEntries.get(key), current, 'opening the older package must not write progress');
+    await receiver.click(usePackage ? 'reader-progress-use-package' : 'reader-progress-keep-local');
+    assert.equal(receiver.get('reader-progress-package-choice').hidden, true);
+    assert.equal(receiver.get('reader-pick').textContent, usePackage ? '2' : '3');
+    assert.equal(JSON.parse(localEntries.get(key)).completedThrough, usePackage ? 1 : 2);
+  }
 });
 
 test('field progress is opt-in persistent per WIF identity and can be cleared without clearing this session', async () => {
@@ -884,7 +925,6 @@ test('field progress is opt-in persistent per WIF identity and can be cleared wi
   ui.get('reader-progress-remember').checked = true;
   await ui.dispatch('reader-progress-remember', 'change');
   await ui.click('reader-progress-register');
-  await ui.click('reader-next');
   await ui.click('reader-progress-register');
   const stored = [...localEntries].find(([key]) => key.startsWith('everday.floatkeeper.reading-progress.v1:'))?.[1];
   assert.ok(stored);
@@ -940,7 +980,6 @@ test('concurrent field-progress tabs never overwrite a newer saved prefix', asyn
   await second.read();
   assert.equal(second.get('reader-progress-remember').checked, true);
   await first.click('reader-progress-register');
-  await first.click('reader-next');
   await first.click('reader-progress-register');
   const key = [...localEntries.keys()].find(entry => entry.startsWith('everday.floatkeeper.reading-progress.v1:'));
   assert.equal(JSON.parse(localEntries.get(key)).completedThrough, 2);
@@ -960,7 +999,6 @@ test('persisted previous-version progress can be verified after the reading page
   field.get('reader-progress-remember').checked = true;
   await field.dispatch('reader-progress-remember', 'change');
   await field.click('reader-progress-register');
-  await field.click('reader-next');
   await field.click('reader-progress-register');
   await field.click('reader-close');
 
@@ -988,7 +1026,6 @@ test('field progress protects woven picks and continues only across a verified d
   await ui.open('mid-weave.wif', previousSource);
   await ui.read();
   await ui.click('reader-progress-register');
-  await ui.click('reader-next');
   await ui.click('reader-progress-register');
   const savedProgress = await ui.download('reader-progress-download');
   await ui.click('reader-progress-protect');
@@ -1021,7 +1058,6 @@ test('Pankratz draft can return to workbench, edit a later pick and continue in 
   await ui.open('pankratz.wif', openSampleWif);
   await ui.read();
   await ui.click('reader-progress-register');
-  await ui.click('reader-next');
   await ui.click('reader-progress-register');
   await ui.click('reader-close');
   await ui.click('sheet-order-reverse');

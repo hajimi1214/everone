@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {parseWholeWif, replaceTieupAction} from '../public/floatkeeper/whole-wif.mjs';
-import {createReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createReadingProgressPackage, readReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
@@ -211,6 +211,33 @@ test('CLI verifies a field progress package against the exact WIF identity', asy
     assert.equal(report.containsWifText, false);
     assert.equal(report.completedThrough, 2);
     assert.equal(report.nextPick, 2);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI rejects field progress bound to another same-shape WIF without writing a report', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const source = await readFile(sample, 'utf8');
+    const alternateSource = source + String.fromCharCode(10);
+    const identity = await createReadingIdentity(source, createPickSheet(source));
+    const alternateIdentity = await createReadingIdentity(alternateSource, createPickSheet(alternateSource));
+    assert.notEqual(alternateIdentity.wifSha256, identity.wifSha256);
+    assert.deepEqual({...alternateIdentity, wifSha256: identity.wifSha256}, identity);
+    const progress = createReadingProgress({wifSha256: alternateIdentity.wifSha256, columns: alternateIdentity.columns,
+      rows: alternateIdentity.rows, risingShed: alternateIdentity.risingShed, shaftOrder: alternateIdentity.shaftOrder}, 2);
+    const progressText = serializeReadingProgress(progress) + String.fromCharCode(10);
+    const archive = await createReadingProgressPackage({currentWif: source, progressText,
+      remainingHtml: '<p>remaining</p>', fullHtml: '<p>full</p>', shaftOrder: null,
+      risingShed: identity.risingShed, mode: 'shafts'});
+    await readReadingProgressPackage(archive);
+    const packagePath = path.join(directory, 'progress.zip'); const reportPath = path.join(directory, 'must-not-exist.json');
+    await writeFile(packagePath, archive);
+    const result = await runCli(['review-progress', packagePath, '--report', reportPath, '--json']);
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /阅读进度与当前 WIF 的原文 SHA-256/u);
+    await assert.rejects(readFile(reportPath), error => error.code === 'ENOENT');
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
