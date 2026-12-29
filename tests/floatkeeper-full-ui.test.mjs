@@ -795,6 +795,13 @@ test('reading desk keeps explicit field progress separate from the reading curso
   assert.equal(record.completedThrough, 1);
   assert.equal(record.nextPick, 1);
   assert.equal(record.adopted, undefined);
+  const sheetDownloadCount = ui.downloads.length;
+  ui.get('reader-progress-download-sheet').click();
+  await waitForUI(ui, () => ui.downloads.length === sheetDownloadCount + 1);
+  const continuationSheet = await ui.downloads.at(-1).blob.text();
+  assert.match(continuationSheet, /现场续织清单/u);
+  assert.match(continuationSheet, /data-pick="2" data-state="next"/u);
+  assert.doesNotMatch(continuationSheet, /\[WIF\]|Version=1.1|THREADING|TREADLING/u);
   await ui.open('progress.json', progress, 'reader-progress-file');
   assert.equal(ui.get('reader-pick').textContent, '2');
   assert.match(ui.get('reader-status').textContent, /未自动跳转待读梭/u);

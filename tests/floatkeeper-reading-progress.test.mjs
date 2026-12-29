@@ -13,6 +13,7 @@ import {
   verifyReadingProgressContinuation
 } from '../public/floatkeeper/reading-progress.mjs';
 import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {createReadingProgressSheet} from '../public/floatkeeper/reading-progress-sheet.mjs';
 
 const identity = {
   wifSha256: '0123456789abcdef'.repeat(4),
@@ -194,4 +195,22 @@ test('uses native LIFTPLAN actions and rejects a changed earlier row', async () 
   const earlierIdentity = await progressIdentityFor(earlierSource);
   await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(progress),
     previousSource, earlierSource, earlierIdentity), /已登记前 3 梭.*原始动作/u);
+});
+
+test('creates a printable continuation sheet bound to the current WIF and explicit progress', async () => {
+  const sheet = createPickSheet(pankratzSource);
+  const currentIdentity = await progressIdentityFor(pankratzSource);
+  const progress = createReadingProgress(currentIdentity, 4);
+  const html = await createReadingProgressSheet({sheet, progress, source: pankratzSource});
+
+  assert.match(html, /现场续织清单/u);
+  assert.match(html, /data-pick="1" data-state="completed"/u);
+  assert.match(html, /data-pick="4" data-state="completed"/u);
+  assert.match(html, /data-pick="5" data-state="next"/u);
+  assert.match(html, /已登记连续完成第 1–4 梭；下一梭为第 5 梭/u);
+  assert.match(html, new RegExp(currentIdentity.wifSha256, 'u'));
+  assert.doesNotMatch(html, /\[WIF\]|Version=1.1|THREADING|TREADLING/u);
+  assert.doesNotMatch(html, /javascript:/iu);
+  assert.doesNotMatch(html, new RegExp('https?://', 'iu'));
+  await assert.rejects(createReadingProgressSheet({sheet, progress, source: pankratzSource.replace('1=1', '1=2')}), /不一致/u);
 });

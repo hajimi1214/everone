@@ -1,4 +1,4 @@
-const VERSION = '03ff45be60a2';
+const VERSION = 'b6b672f36203';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -76,6 +76,7 @@ const ASSETS = [
   './floatkeeper/samples/weavedraft-diamond-liftplan.wif',
   './floatkeeper/samples/atwater-turkey-foot.wif',
   './floatkeeper/pick-reader.mjs',
+  './floatkeeper/reading-progress-sheet.mjs',
   './floatkeeper/reading-bookmark.mjs',
   './floatkeeper/reading-progress.mjs',
   './floatkeeper/full-project.mjs',

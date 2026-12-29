@@ -1,6 +1,7 @@
 import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES} from './reading-bookmark.mjs';
 import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress,
   verifyReadingProgressContinuation} from './reading-progress.mjs';
+import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
@@ -132,6 +133,7 @@ export function createPickReader({document, storage, download}) {
     byId('reader-progress-register').disabled = session.progress.completedThrough >= sheet.rows
       || pick - 1 !== session.progress.nextPick;
     byId('reader-progress-undo').disabled = session.progress.completedThrough === 0;
+    byId('reader-progress-download-sheet').disabled = !session || session.progressSheetBusy;
     byId('reader-progress-next').disabled = session.progress.completedThrough === sheet.rows || pick === nextPick;
     byId('reader-progress-protect').disabled = session.progress.completedThrough === 0 || !session.onProtect;
     byId('reader-progress-continuation').hidden = !session.continuation;
@@ -230,6 +232,27 @@ export function createPickReader({document, storage, download}) {
     if (!session) return;
     download(progressText(), '-reading-progress.json');
     say('已下载现场进度 JSON；它只记录织者主动登记的连续梭前缀，不证明实际织造状态。');
+  });
+  byId('reader-progress-download-sheet').addEventListener('click', async () => {
+    if (!session) return;
+    const current = session;
+    const progress = serializeReadingProgress(current.progress);
+    current.progressSheetBusy = true;
+    render();
+    try {
+      const html = await createReadingProgressSheet({sheet: current.sheet, progress: current.progress, source: current.source});
+      if (session !== current) return;
+      if (serializeReadingProgress(current.progress) !== progress) {
+        say('生成期间现场进度已改变；未下载过期清单，请重新生成。', true);
+        return;
+      }
+      download(html, 'text/html;charset=utf-8', '-reading-continuation.html');
+      say('已下载现场续织清单 HTML；它绑定当前 WIF 指纹，不含 WIF 文本，也不会更新进度。');
+    } catch (error) { if (session === current) say('未生成现场续织清单：' + error.message + ' 当前进度未变。', true); }
+    finally {
+      current.progressSheetBusy = false;
+      if (session === current) render();
+    }
   });
   byId('reader-progress-next').addEventListener('click', () => {
     if (session && session.progress.completedThrough < session.sheet.rows) move(session.progress.nextPick + 1);
