@@ -15,6 +15,7 @@ import {createProjectRecoveryStore} from './project-recovery.mjs';
 import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './megado-handoff.mjs';
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
+import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -988,6 +989,11 @@ function currentMegadoResult() {
   return result;
 }
 
+function megadoTextFingerprint(source) {
+  return crypto.subtle.digest('SHA-256', encoder.encode(source)).then(bytes =>
+    Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+}
+
 function megadoStockSnapshot() {
   if (!megadoStock) return null;
   return JSON.stringify({filename: megadoStock.filename, capacity: megadoStock.capacity,
@@ -1153,13 +1159,19 @@ function compareMegadoStock(announce = true) {
 }
 
 async function createMegadoWorksheet(preflight, stock) {
-  const fingerprint = async source => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(source))),
-    byte => byte.toString(16).padStart(2, '0')).join('');
   const [sourceWifSha256, targetWifSha256] = await Promise.all([
-    fingerprint(preflight.source), fingerprint(preflight.output.source)
+    megadoTextFingerprint(preflight.source), megadoTextFingerprint(preflight.output.source)
   ]);
   return createMegadoHeddleWorksheet({filename: preflight.filename, sourceWifSha256, targetWifSha256,
     capacity: preflight.shaftCapacity, reservePerShaft: stock.reservePerShaft, comparison: stock.result});
+}
+
+function readMegadoThreadingSegmentWidth() {
+  const raw = byId('megado-threading-segment').value.trim();
+  if (!/^[1-9][0-9]*$/u.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) > 4096) {
+    throw new RangeError('每段经线数须为 1–4096 的整数。');
+  }
+  return Number(raw);
 }
 
 async function downloadMegadoMaterials(packaged) {
@@ -1171,10 +1183,14 @@ async function downloadMegadoMaterials(packaged) {
   }
   const stockSnapshot = megadoStockSnapshot();
   const floatLimit = state.limit;
+  let segmentWidth;
+  try { segmentWidth = readMegadoThreadingSegmentWidth(); }
+  catch (error) { say(error.message + ' 当前工程与库存输入未变，未导出。', true); return; }
   const operation = begin(packaged ? '正在从同一目标 WIF 整理逐梭单与综丝清点单…' : '正在生成离线综丝清点单…');
   const checkCurrent = () => {
-    if (currentMegadoResult() !== preflight || megadoStockSnapshot() !== stockSnapshot || state.limit !== floatLimit) {
-      throw new Error('WIF、浮长上限或库存输入已变化，未下载。');
+    if (currentMegadoResult() !== preflight || megadoStockSnapshot() !== stockSnapshot || state.limit !== floatLimit
+      || readMegadoThreadingSegmentWidth() !== segmentWidth) {
+      throw new Error('WIF、浮长上限、穿综分段或库存输入已变化，未下载。');
     }
   };
   try {
@@ -1187,11 +1203,14 @@ async function downloadMegadoMaterials(packaged) {
       if (operation !== state.operation) return;
       validatePickSheet(sheet, null);
       const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html, heddleStockHtml: worksheet.html,
+        threadingHtml: createMegadoThreadingWorksheet({filename: preflight.filename, source: currentWif,
+          targetWifSha256: await megadoTextFingerprint(currentWif), capacity: preflight.shaftCapacity,
+          shaftPositions: JSON.parse(stockSnapshot).shaftPositions, segmentWidth}).html,
         megadoFilename: preflight.filename, risingShed: sheet.risingShed, floatLimit});
       if (operation !== state.operation) return;
       checkCurrent();
       download(archive, 'application/zip', '', preflight.filename.slice(0, -4) + '-megado.zip');
-      say('已下载 Megado 预检包：目标 WIF、逐梭阅读单、综丝清点单和文件校验清单。WIF 综号未重排，机台映射仍须核对。');
+      say('已下载 Megado 预检包：目标 WIF、逐梭阅读单、分段穿综单、综丝清点单和文件校验清单。分段数可现场调整；机台映射仍须核对。');
     } else {
       download(worksheet.html, 'text/html;charset=utf-8', '', worksheet.filename);
       say('已下载离线 Megado 综丝清点单。清单绑定源稿与目标 WIF 指纹；纸面记录不写回工程。');

@@ -18,6 +18,7 @@ import * as projectRecovery from '../public/floatkeeper/project-recovery.mjs';
 import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
+import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
@@ -267,10 +268,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-handoff\.mjs';\r?\n/mu, 'const {$1} = megadoHandoff;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-heddles\.mjs';\r?\n/mu, 'const {$1} = megadoHeddles;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoWorksheet;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -3424,11 +3426,15 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   assert.match(worksheet, new RegExp(report.output.sha256, 'u'));
   assert.match(worksheet, /短缺合计 5 根/u);
   assert.match(worksheet, /仅用于清点，不改写 WIF 综号或控制器设置/u);
+  ui.get('megado-threading-segment').value = '13';
+  await ui.dispatch('megado-threading-segment', 'input');
   const packageBytes = await downloadAfterAsyncAction(ui, 'megado-download-package', true);
   const bundle = await handoffPackage.readHandoffPackage(packageBytes);
-  assert.deepEqual(Object.keys(bundle.manifest.files), ['Pankratz01.wif', 'pick-sheet.html', 'heddle-stock.html']);
+  assert.deepEqual(Object.keys(bundle.manifest.files), ['Pankratz01.wif', 'pick-sheet.html', 'heddle-stock.html', 'threading-check.html']);
   assert.match(bundle.currentWif, /\[LIFTPLAN\]/u);
   assert.match(bundle.heddleStockHtml, /短缺合计 5 根/u);
+  assert.match(bundle.threadingHtml, /第 1 段 · 经线 1–13 · 共 13 根/u);
+  assert.match(bundle.threadingHtml, /第 4 段 · 经线 40–48 · 共 9 根/u);
   assert.match(bundle.heddleStockHtml, /未知/u);
   assert.equal(bundle.manifest.floatLimit, 3);
   assert.doesNotMatch(worksheet, /<script/u);

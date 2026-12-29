@@ -27,7 +27,7 @@ function parseArchive(archive) {
   assert.equal(bytes.readUInt16LE(endOffset + 6), 0);
   assert.equal(bytes.readUInt16LE(endOffset + 20), 0);
   const count = bytes.readUInt16LE(endOffset + 10);
-  assert.ok(count === 3 || count === 4);
+  assert.ok(count === 3 || count === 4 || count === 5);
   assert.equal(bytes.readUInt16LE(endOffset + 8), count);
   const centralSize = bytes.readUInt32LE(endOffset + 12);
   const centralStart = bytes.readUInt32LE(endOffset + 16);
@@ -144,6 +144,28 @@ test('Megado handoff stores the requested WIF basename and binds both worksheets
   await assert.rejects(createHandoffPackage({...megadoOptions, megadoFilename: '../Pankratz01.wif'}), /Megado/u);
   await assert.rejects(createHandoffPackage({...megadoOptions, shaftOrder: [1, 2, 3]}), /Megado/u);
   await assert.rejects(createHandoffPackage({...megadoOptions, heddleStockHtml: null}), /Megado/u);
+});
+
+test('Megado bundle binds its segmented threading check while reopening prior Megado packages', async () => {
+  const megadoFilename = 'Pankratz01.wif';
+  const older = await createHandoffPackage({...options, heddleStockHtml: '<p>原四文件包。</p>', megadoFilename});
+  const oldBundle = await readHandoffPackage(older);
+  assert.equal(oldBundle.threadingHtml, undefined);
+  const threadingHtml = '<!doctype html><title>第 1–12 根经线</title><p>SHA 逐字节标识。</p>';
+  const archive = await createHandoffPackage({...options, heddleStockHtml: '<p>综丝清点。</p>', threadingHtml, megadoFilename});
+  const files = parseArchive(archive);
+  assert.deepEqual([...files.keys()], [megadoFilename, 'pick-sheet.html', 'heddle-stock.html', 'threading-check.html', 'manifest.json']);
+  const manifest = readManifest(files);
+  assert.deepEqual(manifest.files['threading-check.html'], {
+    bytes: Buffer.byteLength(threadingHtml), sha256: sha256(Buffer.from(threadingHtml))
+  });
+  const reopened = await readHandoffPackage(archive);
+  assert.equal(reopened.threadingHtml, threadingHtml);
+  assert.equal(reopened.heddleStockHtml, '<p>综丝清点。</p>');
+  assert.deepEqual(reopened.manifest, manifest);
+  await assert.rejects(createHandoffPackage({...options, threadingHtml, megadoFilename}), /Megado/u);
+  await assert.rejects(createHandoffPackage({...options, heddleStockHtml: '<p>库存</p>', megadoFilename,
+    threadingHtml: 1}), /threadingHtml/u);
 });
 
 test('retains a detached user-declared permutation and sinking-shed semantics', async () => {

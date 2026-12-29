@@ -303,6 +303,7 @@
             <div class="megado-fields megado-stock-controls">
               <label for="megado-stock-positions">源 WIF 综号 1…N 对应的实体位置<input id="megado-stock-positions" type="text" maxlength="2560" autocomplete="off" spellcheck="false" placeholder="例如 2,4,8,16；未用源综可留空" /></label>
               <label for="megado-stock-reserve">你要额外预留的综丝数／使用综框<input id="megado-stock-reserve" type="number" min="0" max="1000" step="1" value="0" /></label>
+              <label for="megado-threading-segment">穿综清单按多少根经线分段<input id="megado-threading-segment" type="number" min="1" max="4096" step="1" value="32" /></label>
               <button id="megado-stock-build" class="button secondary" type="button" disabled>列出当前 WIF 每片需求</button>
             </div>
             <div id="megado-stock-results" hidden>
@@ -313,7 +314,7 @@
               <div class="file-actions"><button id="megado-stock-compare" class="button primary" type="button" disabled>核对输入的实有数</button><button id="megado-stock-print" class="button secondary" type="button" disabled>下载离线打印清点单</button></div>
               <p id="megado-stock-result" class="muted" role="status" aria-live="polite"></p>
               <div class="file-actions"><button id="megado-download-package" class="button secondary" type="button" aria-describedby="megado-package-note" disabled>打包 Megado 上机预检 ZIP</button></div>
-              <p id="megado-package-note" class="muted">建立实体综位清点表后，可一次带走按指定文件名保存的 LIFTPLAN WIF、同稿逐梭阅读单、综丝清点单及文件校验清单。未填库存仍为未知。逐梭单使用原 WIF 综号；清点单的映射不改写 WIF，也不配置控制器。请先核对机台上的实际综框，再使用解压出的 WIF。</p>
+              <p id="megado-package-note" class="muted">建立实体综位清点表后，可一次带走按指定文件名保存的 LIFTPLAN WIF、同稿逐梭单、按本栏分段的逐根穿综核对单、综丝清点单及文件校验清单。每段另列该区间各实体综框预计用量，留纸面实际数和复核栏；未填库存仍为未知。清点映射不改写 WIF，也不配置控制器。请先核对机台实际综框位置。</p>
             </div>
           </section>
         </div>
