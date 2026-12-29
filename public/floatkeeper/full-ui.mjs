@@ -828,6 +828,7 @@ function renderSourceColors() {
   byId('source-parse-status').hidden = allWarnings.length === 0;
   byId('source-parse-status').textContent = allWarnings.length
     ? 'WIF 兼容提示：' + allWarnings.join(' ') : '';
+  renderActionAudit();
   if (!state.model) return;
   const colors = state.colors;
   let message = !colors?.available ? '未读到可用原稿色，使用结构蓝白；没有补造纱线色。'
@@ -840,6 +841,60 @@ function renderSourceColors() {
     const color = colors?.[axis]?.[position] ?? null;
     byId(axis + '-color-swatch').style.backgroundColor = color ? colorLiteral(color) : '#b2b2b2';
     byId(axis + '-color-value').textContent = colorLiteral(color);
+  }
+}
+
+function renderActionAudit() {
+  const panel = byId('source-action-audit');
+  const list = byId('source-action-audit-list');
+  const model = state.model;
+  if (!model) {
+    panel.hidden = true;
+    list.replaceChildren();
+    return;
+  }
+  const sections = [
+    ['TIEUP', '踏板系综', '踏板'],
+    ['TREADLING', '逐梭踏法', '梭'],
+    ['LIFTPLAN', '逐梭提综', '梭']
+  ];
+  const issues = [];
+  for (const [name, label, unit] of sections) {
+    const diagnostics = model.actionRowDiagnostics?.[name];
+    if (!diagnostics) continue;
+    for (const row of diagnostics.explicitEmptyRows ?? []) issues.push({name, label, unit, row, kind: 'explicit'});
+    for (const row of diagnostics.missingRows ?? []) issues.push({name, label, unit, row, kind: 'missing'});
+  }
+  panel.hidden = issues.length === 0;
+  list.replaceChildren();
+  if (!issues.length) return;
+  byId('source-action-audit-summary').textContent = '发现 ' + issues.length + ' 条空值或缺失动作；解析按零动作保留，组织图因此可能不是原作者意图。';
+  for (const issue of issues) {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    const kind = issue.kind === 'explicit' ? '显式空值' : '缺失项（按零动作）';
+    let dependent = '';
+    if (issue.name === 'TIEUP') {
+      const picks = model.treadling?.flatMap((pick, index) => pick.includes(issue.row) ? [index + 1] : []) ?? [];
+      dependent = picks.length ? ' · 被第 ' + picks.slice(0, 8).join('、') + ' 梭引用' + (picks.length > 8 ? '等' : '') : ' · 当前无梭引用';
+    }
+    label.textContent = '[' + issue.name + '] 第 ' + issue.row + ' ' + issue.unit + '：' + kind + dependent;
+    const locate = document.createElement('button');
+    locate.type = 'button'; locate.className = 'button ghost'; locate.textContent = '定位';
+    locate.setAttribute('aria-label', '定位 [' + issue.name + '] 第 ' + issue.row + ' 项');
+    locate.addEventListener('click', () => {
+      if (state.busy || state.pending) return;
+      if (issue.name === 'TIEUP') {
+        byId('tieup-empty-treadle').value = String(issue.row);
+        renderTieupRepair();
+        byId('tieup-empty-treadle').focus();
+        return;
+      }
+      state.row = issue.row - 1; state.axis = 'weft'; state.selectedViolation = -1; state.traceTarget = null;
+      render(); byId('pick-treadles').focus();
+    });
+    item.append(label, locate);
+    list.append(item);
   }
 }
 
@@ -3246,7 +3301,9 @@ function renderPickEditor() {
 
 function renderTieupRepair() {
   const diagnostics = state.model?.actionRowDiagnostics?.TIEUP;
-  const emptyRows = diagnostics?.explicitEmptyRows ?? [];
+  const explicitRows = diagnostics?.explicitEmptyRows ?? [];
+  const missingRows = diagnostics?.missingRows ?? [];
+  const emptyRows = [...new Set([...explicitRows, ...missingRows])].sort((left, right) => left - right);
   const available = emptyRows.filter(treadle => state.model?.treadling?.some(pick => pick.includes(treadle)));
   const panel = byId('tieup-repair');
   panel.hidden = available.length === 0 || !['tieup', 'both'].includes(state.model?.mode);
@@ -3254,7 +3311,8 @@ function renderTieupRepair() {
   const previous = Number(select.value);
   select.replaceChildren(...available.map(treadle => {
     const option = document.createElement('option');
-    option.value = String(treadle); option.textContent = '第 ' + treadle + ' 踏板';
+    option.value = String(treadle); option.textContent = '第 ' + treadle + ' 踏板'
+      + (missingRows.includes(treadle) ? '（缺失，按零动作）' : '（显式空值）');
     return option;
   }));
   const tieupChanges = state.candidate?.tieupChanges ?? [];

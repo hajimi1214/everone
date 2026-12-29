@@ -652,6 +652,28 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
+test('action audit locates explicit and missing zero actions without guessing a repair', async () => {
+  const lineBreak = String.fromCharCode(10);
+  const explicit = makeWif('Explicit empty action', 4).replace('1=1' + lineBreak + '2=2' + lineBreak + '[TREADLING]', '1=1' + lineBreak + '2= ; unfinished' + lineBreak + '[TREADLING]');
+  const ui = createUI();
+  await ui.open('explicit-empty.wif', explicit);
+  assert.equal(ui.get('source-action-audit').hidden, false);
+  assert.match(ui.get('source-action-audit-summary').textContent, /发现 1 条/u);
+  assert.match(ui.get('source-action-audit-list').textContent, /TIEUP.*第 2 踏板：显式空值.*第 2、4 梭引用/u);
+  assert.equal(ui.get('tieup-repair').hidden, false);
+  assert.match(ui.get('tieup-empty-treadle').options[0].textContent, /显式空值/u);
+  ui.get('source-action-audit-list').children[0].children[1].click();
+  assert.equal(ui.get('tieup-empty-treadle').value, '2');
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).tieup[1], []);
+
+  const missing = makeWif('Missing empty action', 4).replace('1=1' + lineBreak + '2=2' + lineBreak + '[TREADLING]', '1=1' + lineBreak + '[TREADLING]');
+  await ui.open('missing-empty.wif', missing);
+  assert.equal(ui.get('source-action-audit').hidden, false);
+  assert.match(ui.get('source-action-audit-list').textContent, /TIEUP.*第 2 踏板：缺失项（按零动作）.*第 2、4 梭引用/u);
+  assert.match(ui.get('tieup-empty-treadle').options[0].textContent, /缺失，按零动作/u);
+  assert.equal(await ui.download('download-current'), missing);
+});
+
 test('four-class threshold profile compares the current draft and an unadopted candidate without changing the repair F', async () => {
   const ui = createUI();
   await ui.open('threshold-profile.wif', makeWif('Threshold profile', 6));
