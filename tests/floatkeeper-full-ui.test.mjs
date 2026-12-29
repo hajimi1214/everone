@@ -17,6 +17,7 @@ import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import * as projectRecovery from '../public/floatkeeper/project-recovery.mjs';
 import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
+import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
@@ -265,10 +266,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/project-recovery\.mjs';\r?\n/mu, 'const {$1} = projectRecovery;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-handoff\.mjs';\r?\n/mu, 'const {$1} = megadoHandoff;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-heddles\.mjs';\r?\n/mu, 'const {$1} = megadoHeddles;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/megado-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoWorksheet;\n')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -3412,4 +3414,15 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   assert.equal(report.source.sha256.length, 64);
   assert.equal(reportText.includes(openSampleWif), false);
   assert.equal(Object.hasOwn(report.heddleInventory, 'source'), false);
+
+  const worksheet = await downloadAfterAsyncAction(ui, 'megado-stock-print');
+  assert.equal(ui.downloads.at(-1).name, 'Pankratz01_heddle-stock.html');
+  assert.match(worksheet, /Megado 综丝库存清点/u);
+  assert.match(worksheet, /<th>2<\/th><td>WIF 1/u);
+  assert.match(worksheet, /<th>16<\/th><td>WIF 4/u);
+  assert.match(worksheet, new RegExp(report.source.sha256, 'u'));
+  assert.match(worksheet, new RegExp(report.output.sha256, 'u'));
+  assert.match(worksheet, /短缺合计 5 根/u);
+  assert.doesNotMatch(worksheet, /<script/u);
+  assert.doesNotMatch(worksheet, new RegExp(openSampleWif.slice(0, 48), 'u'));
 });

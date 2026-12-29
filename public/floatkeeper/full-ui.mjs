@@ -14,6 +14,7 @@ import {createRevisionRecord, verifyRevisionRecord} from './full-review.mjs';
 import {createProjectRecoveryStore} from './project-recovery.mjs';
 import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './megado-handoff.mjs';
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
+import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -906,6 +907,7 @@ function renderMegadoHandoff() {
     megadoResult = null;
     megadoSource = '';
     megadoStock = null;
+    byId('megado-stock-print').disabled = true;
     return;
   }
   if (megadoSource !== state.source) {
@@ -990,6 +992,7 @@ function renderMegadoStock() {
   const panel = byId('megado-stock-results');
   const stock = megadoStock;
   panel.hidden = !stock;
+  byId('megado-stock-print').disabled = !stock || state.busy || Boolean(state.pending);
   if (!stock || stock.source !== state.source || !stock.result) return;
   const {result} = stock;
   const rows = byId('megado-stock-rows');
@@ -1034,6 +1037,8 @@ function renderMegadoStock() {
   rows.replaceChildren(...builtRows);
   byId('megado-stock-compare').disabled = result.status === 'needs-physical-order'
     || result.status === 'over-capacity' || state.busy || Boolean(state.pending);
+  byId('megado-stock-print').disabled = !currentMegadoResult() || !stock.result
+    || state.busy || Boolean(state.pending);
   byId('megado-heddle-stock').dataset.status = result.status === 'sufficient' ? 'sufficient'
     : result.status === 'shortage' ? 'shortage' : 'unknown';
   const summary = { 'needs-physical-order': 'WIF 每综需求已计数；在上方声明从织者侧到后梁的完整实体位置映射后，才能把编号对应到本机综框。',
@@ -4063,6 +4068,27 @@ byId('megado-stock-positions').addEventListener('input', () => {
 byId('megado-check').addEventListener('click', runMegadoPreflight);
 byId('megado-stock-build').addEventListener('click', buildMegadoStockList);
 byId('megado-stock-compare').addEventListener('click', () => { compareMegadoStock(true); });
+byId('megado-stock-print').addEventListener('click', async () => {
+  const preflight = currentMegadoResult();
+  if (!preflight || !megadoStock || megadoStock.source !== state.source || state.busy || state.pending) return;
+  try {
+    if (!compareMegadoStock(false)) throw new Error('库存输入或源综映射尚未通过复核。');
+    const stockSnapshot = megadoStockSnapshot();
+    const fingerprint = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const [sourceWifSha256, targetWifSha256] = await Promise.all([
+      fingerprint(state.source), fingerprint(preflight.output.source)
+    ]);
+    if (currentMegadoResult() !== preflight || megadoStockSnapshot() !== stockSnapshot) {
+      throw new Error('WIF、库存数量或实体综位映射已变化；打印单未下载。');
+    }
+    const sheet = createMegadoHeddleWorksheet({filename: preflight.filename, sourceWifSha256,
+      targetWifSha256, capacity: preflight.shaftCapacity,
+      reservePerShaft: megadoStock.reservePerShaft, comparison: megadoStock.result});
+    download(sheet.html, 'text/html;charset=utf-8', '', sheet.filename);
+    say('已下载离线 Megado 综丝清点单。清单绑定源稿与目标 WIF 指纹；纸面记录不写回工程。');
+  } catch (error) { say('现场打印清点单未生成：' + error.message + ' WIF 与已录库存未变。', true); }
+});
 byId('megado-stock-reserve').addEventListener('input', () => {
   megadoStock = null;
   byId('megado-stock-results').hidden = true;
