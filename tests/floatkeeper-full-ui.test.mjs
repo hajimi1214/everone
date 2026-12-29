@@ -818,6 +818,112 @@ test('reading desk keeps explicit field progress separate from the reading curso
   assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
 });
 
+test('field progress is opt-in persistent per WIF identity and can be cleared without clearing this session', async () => {
+  const localEntries = new Map();
+  const ui = createUI(localEntries);
+  await ui.open('persistent-progress.wif', openSampleWif);
+  await ui.read();
+  ui.get('reader-progress-remember').checked = true;
+  await ui.dispatch('reader-progress-remember', 'change');
+  await ui.click('reader-progress-register');
+  await ui.click('reader-next');
+  await ui.click('reader-progress-register');
+  const stored = [...localEntries].find(([key]) => key.startsWith('everday.floatkeeper.reading-progress.v1:'))?.[1];
+  assert.ok(stored);
+  assert.equal(JSON.parse(stored).completedThrough, 2);
+  assert.doesNotMatch(stored, /Design parameters by Elizabeth/u);
+  await ui.click('reader-close');
+
+  const reopened = createUI(localEntries);
+  await reopened.open('persistent-progress.wif', openSampleWif);
+  await reopened.read();
+  assert.equal(reopened.get('reader-progress-remember').checked, true);
+  assert.equal(reopened.get('reader-pick').textContent, '3');
+  assert.match(reopened.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+  reopened.get('reader-progress-remember').checked = false;
+  await reopened.dispatch('reader-progress-remember', 'change');
+  assert.equal([...localEntries.keys()].some(key => key.startsWith('everday.floatkeeper.reading-progress.v1:')), false);
+  assert.match(reopened.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+});
+
+test('field progress never auto-applies a malformed local record', async () => {
+  const localEntries = new Map();
+  const ui = createUI(localEntries);
+  await ui.open('invalid-persistent-progress.wif', openSampleWif);
+  await ui.read();
+  ui.get('reader-progress-remember').checked = true;
+  await ui.dispatch('reader-progress-remember', 'change');
+  const key = [...localEntries.keys()].find(entry => entry.startsWith('everday.floatkeeper.reading-progress.v1:'));
+  localEntries.set(key, '{bad json');
+
+  const reopened = createUI(localEntries);
+  await reopened.open('invalid-persistent-progress.wif', openSampleWif);
+  await reopened.read();
+  assert.equal(reopened.get('reader-progress-remember').checked, false);
+  assert.equal(reopened.get('reader-pick').textContent, '1');
+  assert.match(reopened.get('reader-progress-summary').textContent, /尚未登记/u);
+  assert.match(reopened.get('reader-status').textContent, /本机现场进度不可读取.*未套用/u);
+  reopened.get('reader-progress-remember').checked = true;
+  await reopened.dispatch('reader-progress-remember', 'change');
+  assert.equal(reopened.get('reader-progress-remember').checked, true);
+  assert.equal(JSON.parse(localEntries.get(key)).completedThrough, 0);
+});
+
+test('concurrent field-progress tabs never overwrite a newer saved prefix', async () => {
+  const localEntries = new Map();
+  const first = createUI(localEntries);
+  await first.open('concurrent-progress.wif', openSampleWif);
+  await first.read();
+  first.get('reader-progress-remember').checked = true;
+  await first.dispatch('reader-progress-remember', 'change');
+
+  const second = createUI(localEntries);
+  await second.open('concurrent-progress.wif', openSampleWif);
+  await second.read();
+  assert.equal(second.get('reader-progress-remember').checked, true);
+  await first.click('reader-progress-register');
+  await first.click('reader-next');
+  await first.click('reader-progress-register');
+  const key = [...localEntries.keys()].find(entry => entry.startsWith('everday.floatkeeper.reading-progress.v1:'));
+  assert.equal(JSON.parse(localEntries.get(key)).completedThrough, 2);
+
+  await second.click('reader-progress-register');
+  assert.equal(second.get('reader-progress-remember').checked, false);
+  assert.match(second.get('reader-status').textContent, /已在另一页面改变.*没有覆盖/u);
+  assert.equal(JSON.parse(localEntries.get(key)).completedThrough, 2);
+});
+
+test('persisted previous-version progress can be verified after the reading page is recreated', async () => {
+  const localEntries = new Map();
+  const previousSource = makeWif('Persisted previous version', 6);
+  const field = createUI(localEntries);
+  await field.open('previous.wif', previousSource);
+  await field.read();
+  field.get('reader-progress-remember').checked = true;
+  await field.dispatch('reader-progress-remember', 'change');
+  await field.click('reader-progress-register');
+  await field.click('reader-next');
+  await field.click('reader-progress-register');
+  await field.click('reader-close');
+
+  const previous = parseWholeWif(previousSource);
+  const later = previous.treadling.map((pick, row) => row === 2 ? [2] : pick);
+  const currentSource = replaceTreadling(previousSource, later);
+  const continuationProject = project.createFullProject({source: currentSource, originalSource: previousSource,
+    previousSource, limit: 3, startPick: 0, endPick: 5, maxChanges: 8, lockedPicks: [0, 1]});
+  const reopened = createUI(localEntries);
+  await reopened.open('edited-project.json', JSON.stringify(continuationProject));
+  await reopened.read();
+  assert.equal(reopened.get('reader-progress-check-previous').hidden, false);
+  await reopened.click('reader-progress-check-previous');
+  await waitForUI(reopened, () => !reopened.get('reader-progress-apply-continuation').disabled);
+  assert.match(reopened.get('reader-progress-continuation-summary').textContent, /第 1–2 梭未变/u);
+  assert.match(reopened.get('reader-progress-summary').textContent, /尚未登记/u);
+  await reopened.click('reader-progress-apply-continuation');
+  assert.equal(reopened.get('reader-pick').textContent, '3');
+  assert.match(reopened.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+});
+
 test('field progress protects woven picks and continues only across a verified downstream action edit', async () => {
   const ui = createUI();
   const previousSource = makeWif('Mid-weave previous', 6);

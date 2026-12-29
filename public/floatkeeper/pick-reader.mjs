@@ -5,12 +5,17 @@ import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
+const progressStoragePrefix = 'everday.floatkeeper.reading-progress.v1:';
 const maxRecentProgress = 8;
 
 function bookmarkStorageKey(identity) {
   const mapping = identity.shaftOrder?.join(',') ?? 'source';
   return storagePrefix + identity.wifSha256 + ':' + identity.columns + ':' + identity.rows + ':'
     + identity.shafts + ':' + (identity.risingShed ? 'rising' : 'sinking') + ':' + mapping;
+}
+
+function progressStorageKey(identity) {
+  return progressStoragePrefix + bookmarkStorageKey(identity).slice(storagePrefix.length);
 }
 
 export function createPickReader({document, storage, download}) {
@@ -38,6 +43,37 @@ export function createPickReader({document, storage, download}) {
     recentProgress.delete(bookmarkKey);
     if (progress.completedThrough > 0) recentProgress.set(bookmarkKey, progress);
     if (recentProgress.size > maxRecentProgress) recentProgress.delete(recentProgress.keys().next().value);
+    if (!session.persistProgress) return '';
+    try {
+      const local = storage();
+      const key = progressStorageKey(session.identity);
+      if (local.getItem(key) !== session.storedProgress) throw new Error('本机进度已在另一页面改变；本页没有覆盖它。');
+      session.storedProgress = serializeReadingProgress(progress);
+      local.setItem(key, session.storedProgress);
+      return '';
+    } catch (error) {
+      session.persistProgress = false;
+      byId('reader-progress-remember').checked = false;
+      return ' ' + (error.message || '浏览器本机存储不可用。') + ' 当前页面仍保留这次登记，请下载 JSON 备份。';
+    }
+  }
+
+  function readStoredProgress(identity) {
+    let stored;
+    try {
+      stored = storage().getItem(progressStorageKey(identity));
+    } catch {
+      return {progress: null, found: false, invalid: true, text: null};
+    }
+    if (stored === null) return {progress: null, found: false, invalid: false, text: null};
+    try {
+      if (stored.length > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度超过 32 KiB。');
+      const expected = {wifSha256: identity.wifSha256, columns: identity.columns, rows: identity.rows,
+        risingShed: identity.risingShed, shaftOrder: identity.shaftOrder};
+      return {progress: parseReadingProgress(stored, expected), found: true, invalid: false, text: stored};
+    } catch {
+      return {progress: null, found: false, invalid: true, text: stored};
+    }
   }
 
   async function stageContinuation(current, text, operation) {
@@ -213,6 +249,31 @@ export function createPickReader({document, storage, download}) {
     if (!session.remember) { say('自动记忆已停用；此前书签仍保留，当前梭位仅在本次会话继续。'); return; }
     say(savePosition());
   });
+  byId('reader-progress-remember').addEventListener('change', () => {
+    if (!session) return;
+    const enabled = byId('reader-progress-remember').checked;
+    try {
+      const local = storage();
+      const key = progressStorageKey(session.identity);
+      if (local.getItem(key) !== session.storedProgress) {
+        throw new Error('这份 WIF 的本机进度已在另一页面改变；未覆盖或删除该记录。');
+      }
+      if (enabled) {
+        session.storedProgress = serializeReadingProgress(session.progress);
+        local.setItem(key, session.storedProgress);
+      } else {
+        local.removeItem(key);
+        session.storedProgress = null;
+      }
+      session.persistProgress = enabled;
+      say(enabled ? '已在此浏览器保存这份 WIF 与综位声明对应的现场进度；不会同步到其他设备。'
+        : '已停止本机保存，并清除了这份 WIF 与综位声明对应的现场进度；当前页面中的登记仍保留。');
+    } catch (error) {
+      session.persistProgress = false;
+      byId('reader-progress-remember').checked = false;
+      say((error.message || '浏览器本机存储不可用。') + ' 现场登记未变，可下载进度 JSON 留存。', true);
+    }
+  });
   byId('reader-resume').addEventListener('click', () => {
     if (!session) return;
     try {
@@ -234,22 +295,22 @@ export function createPickReader({document, storage, download}) {
     if (!session) return;
     try {
       session.progress = registerNextPick(session.progress, session.pick - 1);
-      rememberProgress();
+      const persistenceNote = rememberProgress();
       session.continuation = null;
       importOperation += 1;
       render();
-      say('已明确登记第 ' + session.pick + ' 梭为已织；翻页不会自动改变这份记录。');
+      say('已明确登记第 ' + session.pick + ' 梭为已织；翻页不会自动改变这份记录。' + persistenceNote, !!persistenceNote);
     } catch (error) { say(error.message + ' 进度未改变。', true); }
   });
   byId('reader-progress-undo').addEventListener('click', () => {
     if (!session) return;
     try {
       session.progress = returnPreviousPick(session.progress);
-      rememberProgress();
+      const persistenceNote = rememberProgress();
       session.continuation = null;
       importOperation += 1;
       render();
-      say('已退回上一登记梭；当前进度文件未自动下载。');
+      say('已退回上一登记梭；当前进度文件未自动下载。' + persistenceNote, !!persistenceNote);
     } catch (error) { say(error.message + ' 进度未改变。', true); }
   });
   byId('reader-progress-download').addEventListener('click', () => {
@@ -307,12 +368,12 @@ export function createPickReader({document, storage, download}) {
     if (!session?.continuation) return;
     importOperation += 1;
     session.progress = session.continuation;
-    rememberProgress();
+    const persistenceNote = rememberProgress();
     session.continuation = null;
     session.pick = session.progress.nextPick + 1;
     render();
     byId('reader-stage').focus();
-    say('已续接到当前稿第 ' + session.pick + ' 梭；所登记的前缀未增加。请另存当前稿的进度 JSON。');
+    say('已续接到当前稿第 ' + session.pick + ' 梭；所登记的前缀未增加。请另存当前稿的进度 JSON。' + persistenceNote, !!persistenceNote);
   });
   byId('reader-progress-file').addEventListener('change', async event => {
     const file = event.target.files?.[0];
@@ -330,9 +391,9 @@ export function createPickReader({document, storage, download}) {
       const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
       try {
         current.progress = parseReadingProgress(text, current.progress.identity);
-        rememberProgress();
+        const persistenceNote = rememberProgress();
         render();
-        say('已载入与当前 WIF、综位声明一致的现场进度；未自动跳转待读梭。');
+        say('已载入与当前 WIF、综位声明一致的现场进度；未自动跳转待读梭。' + persistenceNote, !!persistenceNote);
       } catch (error) {
         if (!current.previousSource) throw error;
         await stageContinuation(current, text, operation);
@@ -363,19 +424,24 @@ export function createPickReader({document, storage, download}) {
     async open(sheet, source, isCurrent = () => true, {previousSource = '', onProtect = null} = {}) {
       const readingIdentity = await createReadingIdentity(source, sheet);
       const bookmarkKey = bookmarkStorageKey(readingIdentity);
-      const restored = recentProgress.get(bookmarkKey);
-      const previousIdentity = !restored && recentProgress.size && previousSource && previousSource !== source
+      const storedCurrent = readStoredProgress(readingIdentity);
+      const restored = recentProgress.get(bookmarkKey) ?? storedCurrent.progress;
+      const previousIdentity = previousSource && previousSource !== source
         ? await createReadingIdentity(previousSource, sheet) : null;
       if (!isCurrent()) return;
       const progressIdentity = {wifSha256: readingIdentity.wifSha256, columns: readingIdentity.columns,
         rows: readingIdentity.rows, risingShed: readingIdentity.risingShed, shaftOrder: readingIdentity.shaftOrder};
-      const recentPrevious = previousIdentity ? recentProgress.get(bookmarkStorageKey(previousIdentity)) : null;
+      const previousKey = previousIdentity ? bookmarkStorageKey(previousIdentity) : '';
+      const storedPrevious = previousIdentity ? readStoredProgress(previousIdentity).progress : null;
+      const recentPrevious = previousKey ? recentProgress.get(previousKey) ?? storedPrevious : null;
       session = {sheet, source, previousSource, onProtect, continuation: null, identity: readingIdentity,
         recentPrevious: recentPrevious?.completedThrough < sheet.rows ? recentPrevious : null,
         progress: restored ?? createReadingProgress(progressIdentity), pick: restored ? Math.min(restored.nextPick + 1, sheet.rows) : 1,
-        mode: 'shafts', remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
+        mode: 'shafts', remember: false, persistProgress: storedCurrent.found, storedProgress: storedCurrent.text,
+        stored: null, bookmarkKey, storageKey: bookmarkKey};
       if (restored) rememberProgress();
       byId('reader-remember').checked = false;
+      byId('reader-progress-remember').checked = storedCurrent.found;
       byId('reader-resume').hidden = true;
       let message = '从第 1 梭开始。未启用本机记忆；阅读光标不代表实际织造进度。';
       try {
@@ -400,6 +466,8 @@ export function createPickReader({document, storage, download}) {
           : '本机书签不匹配此稿或综位声明，未套用。从第 1 梭开始，可另存本次书签。';
       }
       if (restored) message = '已恢复同一工作台中这份 WIF 的登记进度。离开或刷新页面前，请下载进度 JSON。';
+      if (storedCurrent.found) message = '已从此浏览器恢复这份 WIF 与综位声明对应的现场进度；可继续登记或关闭本机保存。';
+      else if (storedCurrent.invalid) message = '本机现场进度不可读取（记录损坏或存储不可用），未套用；当前稿仍可阅读，请载入有效 JSON 或下载当前进度。';
       byId('reader-identity').textContent = sheet.columns + ' 经 × ' + sheet.rows + ' 梭 · '
         + sheet.shafts + ' 综 · WIF SHA-256 ' + readingIdentity.wifSha256.slice(0, 12) + '…';
       byId('reader-mapping').textContent = sheet.machineOrder

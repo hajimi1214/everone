@@ -420,7 +420,9 @@
       <section class="reader-progress" aria-label="现场织造进度记录">
         <div class="reader-bookmark-heading"><h3>登记现场进度</h3><span class="eyebrow">EXPLICIT SIDECAR</span></div>
         <p id="reader-progress-summary" class="reader-status"></p>
-        <p class="muted">翻页、定位或切换读法都不会登记。返回工作台后，同稿同综位保留最近的登记（最多 8 份，仅此页面）。关页、刷新或交给别人前，请下载进度 JSON；书签、WIF 和工程都不代存。</p>
+        <p class="muted">翻页、定位或切换读法都不会登记。返回工作台后，同稿同综位会在本页暂存最近登记（最多 8 份）；勾选下方选项后，可在此浏览器跨刷新保留这份稿。其他设备不会同步，交接给别人仍请下载进度 JSON。</p>
+        <label class="reader-remember"><input id="reader-progress-remember" type="checkbox">跨刷新保存这份稿的现场进度（仅本机）</label>
+        <p class="muted">只保存小型进度 JSON，按 WIF 原文 SHA-256、尺寸、升沉综方向及综位声明隔离；不保存 WIF、工程、文件名或身份信息。取消勾选会清除这份 WIF 与综位声明的本机进度；清除浏览器站点数据也会删除它。</p>
         <div class="file-actions"><button id="reader-progress-register" class="button primary" type="button">登记此梭已织</button><button id="reader-progress-undo" class="button secondary" type="button">退回上一登记</button><button id="reader-progress-download" class="button secondary" type="button">下载现场进度 JSON</button><label for="reader-progress-file" class="button ghost">载入现场进度 JSON</label><input id="reader-progress-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入现场织造进度 JSON"></div>
         <div class="file-actions"><button id="reader-progress-next" class="button ghost" type="button" disabled>定位第一梭未登记</button><button id="reader-progress-protect" class="button secondary" type="button" disabled>保护已登记梭，返回工作台</button></div>
         <p class="muted">织到一半要改稿？把已登记梭加入保护。采用候选后，可核对本次页面的上一版登记，或载入上一版进度 JSON。综位声明须保持一致，核对通过也要手动确认续接。</p>
