@@ -28,6 +28,7 @@ import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-
 import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
 import {createTabbyPlan} from '../public/floatkeeper/tabby-sequence.mjs';
 import * as candidateChangePages from '../public/floatkeeper/candidate-change-pages.mjs';
+import * as threadingImpact from '../public/floatkeeper/threading-impact.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -223,6 +224,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   };
   window.devicePixelRatio = 1;
   window.candidateChangePages = candidateChangePages;
+  window.threadingImpact = threadingImpact;
   window.indexedDB = indexedDB;
   const timers = new Map();
   let nextTimer = 0;
@@ -273,6 +275,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = wholeWif;\n')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
+    .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
@@ -672,6 +675,23 @@ test('action audit locates explicit and missing zero actions without guessing a 
   assert.match(ui.get('source-action-audit-list').textContent, /TIEUP.*第 2 踏板：缺失项（按零动作）.*第 2、4 梭引用/u);
   assert.match(ui.get('tieup-empty-treadle').options[0].textContent, /缺失，按零动作/u);
   assert.equal(await ui.download('download-current'), missing);
+});
+
+test('threading impact card compares one observed warp threading without changing the WIF', async () => {
+  const ui = createUI();
+  const source = makeWif('Threading impact', 4);
+  await ui.open('threading-impact.wif', source);
+  ui.get('threading-impact-column').value = '1';
+  ui.get('threading-impact-observed').value = '2';
+  await ui.click('threading-impact-preview');
+  await waitForUI(ui, () => ui.get('threading-impact-summary').textContent.length > 0);
+  assert.match(ui.get('threading-impact-summary').textContent, new RegExp('4 / 4 梭'));
+  assert.equal(ui.get('threading-impact-download').disabled, false);
+  const card = await ui.download('threading-impact-download');
+  assert.match(card, /单根经线影响核对卡/u);
+  assert.match(card, /WIF SHA-256/u);
+  assert.doesNotMatch(card, /Version=1.1|THREADING/u);
+  assert.equal(await ui.download('download-current'), source);
 });
 
 test('four-class threshold profile compares the current draft and an unadopted candidate without changing the repair F', async () => {

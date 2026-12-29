@@ -19,6 +19,7 @@ import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
+import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -45,6 +46,7 @@ let megadoSource = '';
 let megadoStock = null;
 const sequenceTradeoff = {evidence: null, index: 0};
 const changeNavigation = {candidate: null, page: 0, pageCount: 0};
+const threadingImpact = {source: null, result: null, sha256: ''};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
 }});
@@ -608,7 +610,10 @@ function controls() {
   for (const id of ['sheet-shaft-order', 'sheet-order-forward', 'sheet-order-reverse', 'sheet-order-clear']) {
     byId(id).disabled = !idle;
   }
+  for (const id of ['threading-impact-column', 'threading-impact-observed', 'threading-impact-preview']) byId(id).disabled = !idle;
+  byId('threading-impact-download').disabled = !idle || !threadingImpact.result;
   renderSheetOrder();
+  renderThreadingImpact();
   for (const id of ['region-first', 'region-last', 'region-window', 'region-start-row', 'region-end-row',
     'region-start-column', 'region-end-column', 'protect-region', 'find-motifs', 'region-drag-toggle']) byId(id).disabled = !idle || state.preview
       || (id === 'region-drag-toggle' && state.protectedRegions.length >= 64);
@@ -4502,6 +4507,75 @@ async function openPickReader() {
 }
 
 byId('open-pick-reader').addEventListener('click', () => { void openPickReader(); });
+
+function renderThreadingImpact() {
+  const model = state.model;
+  if (threadingImpact.source !== state.source) {
+    threadingImpact.source = state.source;
+    threadingImpact.result = null;
+    threadingImpact.sha256 = '';
+    byId('threading-impact-status').textContent = '';
+  }
+  byId('threading-impact-column').max = model?.columns ?? 1;
+  byId('threading-impact-result').hidden = !threadingImpact.result;
+  if (!threadingImpact.result) return;
+  const result = threadingImpact.result;
+  byId('threading-impact-summary').textContent = '第 ' + result.column + ' 根经线：WIF 预期综片 ' + result.expectedShafts.join(' + ')
+    + '；现场观测 ' + result.observedShafts.join(' + ') + '。当前逐梭动作不变时，' + result.changedPicks + ' / ' + result.totalPicks + ' 梭的该交点会改变。';
+  const body = byId('threading-impact-rows');
+  body.replaceChildren();
+  const changed = result.rows.filter(row => row.changed);
+  if (!changed.length) {
+    const row = document.createElement('tr'); const cell = document.createElement('td');
+    cell.colSpan = 4; cell.textContent = '没有梭会改变这根经线的二值交点。'; row.append(cell); body.append(row); return;
+  }
+  for (const item of changed) {
+    const row = document.createElement('tr');
+    for (const value of [item.pick, item.before, item.after, item.action.join(' + ') || '无']) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    body.append(row);
+  }
+}
+
+async function previewThreadingImpact() {
+  if (!state.model || state.busy || state.pending) return;
+  const raw = byId('threading-impact-observed').value.trim();
+  const tokens = raw ? raw.split(/[，,s]+/u) : [];
+  const column = Number(byId('threading-impact-column').value) - 1;
+  if (!Number.isSafeInteger(column) || column < 0 || column >= state.model.columns
+    || !tokens.length || tokens.some(token => !/^[0-9]+$/u.test(token))) {
+    byId('threading-impact-status').textContent = '请输入有效经线号，以及至少一片不重复的现场综片编号。';
+    byId('threading-impact-status').dataset.tone = 'error'; return;
+  }
+  const source = state.source;
+  try {
+    const result = compareThreadingImpact({threading: state.model.threading, effectiveLiftplan: state.model.effectiveLiftplan,
+      risingShed: state.model.risingShed, column, observedShafts: tokens.map(Number)});
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(source));
+    if (state.source !== source) return;
+    threadingImpact.result = result;
+    threadingImpact.sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    byId('threading-impact-status').textContent = '已完成只读比较；没有改写当前 WIF、工程或保护。';
+    byId('threading-impact-status').dataset.tone = 'normal';
+    render();
+  } catch (error) {
+    byId('threading-impact-status').textContent = error.message + ' 当前稿未改变。';
+    byId('threading-impact-status').dataset.tone = 'error';
+  }
+}
+
+byId('threading-impact-preview').addEventListener('click', () => { void previewThreadingImpact(); });
+byId('threading-impact-download').addEventListener('click', () => {
+  if (!state.model || !threadingImpact.result || !threadingImpact.sha256 || state.busy || state.pending) return;
+  const html = createThreadingImpactHtml({sourceSha256: threadingImpact.sha256, columns: state.model.columns,
+    rows: state.model.rows, result: threadingImpact.result});
+  download(html, 'text/html;charset=utf-8', '-threading-impact.html');
+  say('已另存单根经线影响核对卡；不含 WIF 文本或用户身份，也不表示现场已修好。');
+});
+for (const id of ['threading-impact-column', 'threading-impact-observed']) byId(id).addEventListener('input', () => {
+  threadingImpact.result = null; threadingImpact.sha256 = ''; byId('threading-impact-status').textContent = ''; render();
+});
 
 async function downloadPickSheet(packaged = false) {
   if (!state.source || state.busy || state.pending) return;
