@@ -11,6 +11,10 @@ import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs
 import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {inspectCandidateReview} from '../public/floatkeeper/candidate-review.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from '../public/floatkeeper/threading-impact.mjs';
+import {readReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
+import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
+import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
@@ -27,9 +31,10 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
 const THREADING_IMPACT_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper.mjs threading-impact INPUT.wif --column N --observed-shafts 1,4 --output CARD.html [报告选项]' + String.fromCharCode(10)
   + '  --column N              WIF 1-based 经线号' + String.fromCharCode(10)
   + '  --observed-shafts LIST  现场观测综片编号' + String.fromCharCode(10);
+const PROGRESS_REVIEW_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper.mjs review-progress PACKAGE.zip [--report FILE.json] [--json]' + String.fromCharCode(10);
 
 function fail(message) {
-  throw new Error(message + String.fromCharCode(10, 10) + usage + THREADING_IMPACT_USAGE);
+  throw new Error(message + String.fromCharCode(10, 10) + usage + THREADING_IMPACT_USAGE + PROGRESS_REVIEW_USAGE);
 }
 
 function integer(value, name, minimum, maximum) {
@@ -42,6 +47,21 @@ function integer(value, name, minimum, maximum) {
 }
 
 function parseArgs(argv) {
+  if (argv[0] === 'review-progress') {
+    if (!argv[1]) fail('review-progress 必须提供现场续织 ZIP。');
+    const options = {command: argv[0], input: argv[1], output: null, report: null, json: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag === '--report') {
+        const value = argv[++index];
+        if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+        options.report = value; continue;
+      }
+      fail('未知选项：' + flag);
+    }
+    return options;
+  }
   if (argv[0] === 'review-candidate') {
     if (!argv[1]) fail('review-candidate 必须提供候选审阅 ZIP。');
     const options = {command: argv[0], input: argv[1], output: null, report: null, json: false};
@@ -190,6 +210,15 @@ function reportForThreadingImpact(options, source, model, result) {
     changedCrossings: result.changedCrossings, totalPicks: result.totalPicks};
 }
 
+function reportForProgressReview(options, packageData, packageBytes, progress, identity) {
+  return {format: 'everday-floatkeeper-reading-progress-cli-result', formatVersion: 1,
+    command: options.command, input: path.basename(options.input), status: 'valid', adopted: false,
+    containsWifText: false, packageSha256: hashBytes(packageBytes), sourceWifSha256: identity.wifSha256,
+    columns: identity.columns, rows: identity.rows, shafts: identity.shafts, risingShed: identity.risingShed,
+    shaftOrder: identity.shaftOrder, mode: packageData.mode, completedThrough: progress.completedThrough,
+    nextPick: progress.nextPick};
+}
+
 function reportForCandidateReview(options, packageData, result, packageBytes) {
   const currentModel = result.model; const candidate = result.candidate;
   return {format: 'everday-floatkeeper-candidate-review-cli-result', formatVersion: 1,
@@ -220,9 +249,29 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
     stdout.write(usage + '\n');
     stdout.write(THREADING_IMPACT_USAGE);
+    stdout.write(PROGRESS_REVIEW_USAGE);
     return {help: true};
   }
   const options = parseArgs(argv);
+  if (options.command === 'review-progress') {
+    const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;
+    if (reportKey === inputKey) fail('--report 必须与现场续织 ZIP 使用不同路径。');
+    if (options.report) await ensureVacant(options.report, '--report');
+    const bytes = await readFile(options.input);
+    if (bytes.byteLength > 32 * 1024 * 1024) fail('现场续织 ZIP 超过 32 MiB 上限。');
+    const packageData = await readReadingProgressPackage(new Uint8Array(bytes));
+    const sheet = createPickSheet(packageData.currentWif, 3,
+      packageData.shaftOrder === null ? {} : {shaftOrder: packageData.shaftOrder});
+    const identity = await createReadingIdentity(packageData.currentWif, sheet);
+    const progressIdentity = {wifSha256: identity.wifSha256, columns: identity.columns, rows: identity.rows,
+      risingShed: identity.risingShed, shaftOrder: identity.shaftOrder};
+    const progress = parseReadingProgress(packageData.progressText, progressIdentity);
+    const report = reportForProgressReview(options, packageData, bytes, progress, identity);
+    if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + String.fromCharCode(10), {encoding: 'utf8', flag: 'wx'});
+    if (options.json) stdout.write(JSON.stringify(report) + String.fromCharCode(10));
+    else stdout.write('有效：现场续织包；' + report.columns + '×' + report.rows + '；已登记 ' + report.completedThrough + ' 梭；下一梭 ' + (report.nextPick + 1) + '。' + String.fromCharCode(10));
+    return report;
+  }
   if (options.command === 'review-candidate') {
     const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;
     if (reportKey === inputKey) fail('--report 必须与候选审阅 ZIP 使用不同路径。');

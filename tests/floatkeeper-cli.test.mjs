@@ -9,6 +9,10 @@ import {createHash} from 'node:crypto';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {parseWholeWif, replaceTieupAction} from '../public/floatkeeper/whole-wif.mjs';
+import {createReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
+import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
+import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sample = path.join(root, 'public/floatkeeper/samples/pankratz-herringbone.wif');
@@ -181,6 +185,32 @@ test('CLI writes a single-warp threading impact card and detached JSON report', 
     assert.equal(record.totalPicks, 24);
     assert.match(result.stdout, /threading-impact-cli-result/u);
     assert.deepEqual(await readFile(sample), sourceBefore);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI verifies a field progress package against the exact WIF identity', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const source = await readFile(sample, 'utf8');
+    const sheet = createPickSheet(source);
+    const identity = await createReadingIdentity(source, sheet);
+    const progress = createReadingProgress({wifSha256: identity.wifSha256, columns: identity.columns,
+      rows: identity.rows, risingShed: identity.risingShed, shaftOrder: identity.shaftOrder}, 2);
+    const archive = await createReadingProgressPackage({currentWif: source,
+      progressText: serializeReadingProgress(progress) + String.fromCharCode(10),
+      remainingHtml: '<p>remaining</p>', fullHtml: '<p>full</p>', shaftOrder: null,
+      risingShed: identity.risingShed, mode: 'shafts'});
+    const packagePath = path.join(directory, 'progress.zip'); const reportPath = path.join(directory, 'progress.json');
+    await writeFile(packagePath, archive);
+    const result = await runCli(['review-progress', packagePath, '--report', reportPath, '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(report.status, 'valid');
+    assert.equal(report.containsWifText, false);
+    assert.equal(report.completedThrough, 2);
+    assert.equal(report.nextPick, 2);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
