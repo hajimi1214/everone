@@ -1,5 +1,5 @@
 import {createReadingIdentity} from './reading-bookmark.mjs';
-import {parseWholeWif, replaceLiftplan, replaceTreadling} from './whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceThreading, replaceTreadling} from './whole-wif.mjs';
 
 const FORMAT = 'everone-floatkeeper-reading-progress';
 const VERSION = 1;
@@ -104,6 +104,7 @@ function samePick(left, right) {
 }
 
 function samePickList(left, right, setSemantics = false) {
+  if (left === null || right === null) return left === right;
   return left.length === right.length && left.every((pick, index) =>
     setSemantics ? samePick(pick, right[index]) : pick.length === right[index].length
       && pick.every((number, item) => number === right[index][item]));
@@ -174,7 +175,7 @@ function continuationError(error) {
   return new ErrorType('不能续接阅读进度：' + message);
 }
 
-async function verifyContinuation(text, previousSource, currentSource, currentIdentity) {
+async function readContinuationInputs(text, previousSource, currentSource, currentIdentity) {
   if (typeof previousSource !== 'string' || typeof currentSource !== 'string') {
     rejectContinuation('previousSource 和 currentSource 都必须是原始 WIF 文本。');
   }
@@ -203,16 +204,24 @@ async function verifyContinuation(text, previousSource, currentSource, currentId
   if (progress.completedThrough === previous.rows) {
     rejectContinuation('旧阅读进度已经登记到全稿末尾，没有未完成的续接范围。');
   }
+  return {previous, current, identity: normalizedCurrentIdentity, count: progress.completedThrough};
+}
 
+function requireSameDraftStructure(previous, current, allowedChange) {
   for (const [field, label] of [['columns', '经线数'], ['rows', '梭数'], ['shafts', '综片数'],
     ['treadles', '踏板数'], ['risingShed', '升沉综方向']]) {
     if (previous[field] !== current[field]) {
-      rejectContinuation('两份 WIF 的' + label + '发生变化；续接只允许逐梭动作变化。');
+      rejectContinuation('两份 WIF 的' + label + '发生变化；续接只允许' + allowedChange + '。');
     }
   }
   if (previous.mode !== current.mode) {
     rejectContinuation('两份 WIF 的动作表示结构发生变化，不能在踏板表示、双表示和原生 LIFTPLAN 之间续接。');
   }
+}
+
+async function verifyContinuation(text, previousSource, currentSource, currentIdentity) {
+  const {previous, current, identity, count} = await readContinuationInputs(text, previousSource, currentSource, currentIdentity);
+  requireSameDraftStructure(previous, current, '逐梭动作变化');
   if (JSON.stringify(previous.threading) !== JSON.stringify(current.threading)) {
     rejectContinuation('两份 WIF 的 THREADING 穿综结构发生变化；续接不接受穿综改动。');
   }
@@ -222,7 +231,6 @@ async function verifyContinuation(text, previousSource, currentSource, currentId
 
   const previousActions = previous.mode === 'liftplan' ? previous.liftplan : previous.treadling;
   const currentActions = current.mode === 'liftplan' ? current.liftplan : current.treadling;
-  const count = progress.completedThrough;
   if (!samePickList(previousActions.slice(0, count), currentActions.slice(0, count))) {
     rejectContinuation('已登记前 ' + count + ' 梭的原始动作发生变化；不能改写已完成前缀。');
   }
@@ -236,12 +244,56 @@ async function verifyContinuation(text, previousSource, currentSource, currentId
   if (regenerated !== currentSource) {
     rejectContinuation('currentSource 不能由 previousSource 仅替换逐梭动作精确生成；元数据、颜色、穿综、系综或格式字节发生了不允许的变化。');
   }
-  return createReadingProgress(normalizedCurrentIdentity, count);
+  return createReadingProgress(identity, count);
 }
 
 export async function verifyReadingProgressContinuation(text, previousSource, currentSource, currentIdentity) {
   try {
     return await verifyContinuation(text, previousSource, currentSource, currentIdentity);
+  } catch (error) {
+    throw continuationError(error);
+  }
+}
+
+export async function verifyReadingProgressThreadingRepair(text, previousSource, currentSource, currentIdentity) {
+  try {
+    const {previous, current, identity, count} = await readContinuationInputs(text, previousSource, currentSource, currentIdentity);
+    requireSameDraftStructure(previous, current, '单根经线的穿综变化');
+    const {columns, rows} = current;
+    for (let index = 0; index < count * columns; index += 1) {
+      if (previous.cells[index] !== current.cells[index]) {
+        rejectContinuation('已登记前 ' + count + ' 梭中的第 ' + (Math.floor(index / columns) + 1)
+          + ' 梭、第 ' + (index % columns + 1) + ' 根经线交点发生变化。');
+      }
+    }
+    for (const [field, label] of [['tieup', 'TIEUP 系综'], ['treadling', 'TREADLING 踏法'],
+      ['liftplan', 'LIFTPLAN 提综'], ['effectiveLiftplan', '有效提综计划']]) {
+      if (!samePickList(previous[field], current[field])) {
+        rejectContinuation('两份 WIF 的 ' + label + ' 发生变化；单根经线修复必须保留所有逐梭动作和系综。');
+      }
+    }
+
+    let repair = null;
+    for (let index = 0; index < previous.columns; index += 1) {
+      const previousShafts = [].concat(previous.threading[index]);
+      const repairedShafts = [].concat(current.threading[index]);
+      if (samePick(previousShafts, repairedShafts)) continue;
+      if (repair !== null) rejectContinuation('THREADING 穿综只允许一根经线发生变化。');
+      repair = {column: index + 1, previousShafts, repairedShafts};
+    }
+    if (repair === null) rejectContinuation('THREADING 穿综没有任何一根经线的综片集合发生变化。');
+    const {column, repairedShafts} = repair;
+    if (replaceThreading(previousSource, column, repairedShafts) !== currentSource) {
+      rejectContinuation('currentSource 不能由 previousSource 仅替换第 ' + column
+        + ' 根经线的 THREADING 赋值精确生成；其他字节或赋值格式发生了不允许的变化。');
+    }
+
+    const changedPicks = [];
+    for (let row = count; row < rows; row += 1) {
+      const index = row * columns + column - 1;
+      if (previous.cells[index] !== current.cells[index]) changedPicks.push(row + 1);
+    }
+    return {progress: createReadingProgress(identity, count), ...repair, changedPicks};
   } catch (error) {
     throw continuationError(error);
   }

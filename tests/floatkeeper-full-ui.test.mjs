@@ -29,6 +29,8 @@ import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
 import {createTabbyPlan} from '../public/floatkeeper/tabby-sequence.mjs';
 import * as candidateChangePages from '../public/floatkeeper/candidate-change-pages.mjs';
 import * as threadingImpact from '../public/floatkeeper/threading-impact.mjs';
+import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
+import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -1075,6 +1077,53 @@ test('field progress protects woven picks and continues only across a verified d
   const resumed = JSON.parse(await resumedUi.download('reader-progress-download'));
   assert.equal(resumed.completedThrough, 2);
   assert.notEqual(resumed.identity.wifSha256, JSON.parse(savedProgress).identity.wifSha256);
+});
+
+test('field progress continues after one rethread only when the registered prefix drawdown is unchanged', async () => {
+  const line = String.fromCharCode(10);
+  const previousSource = makeWif('Single-end mid-weave repair', 4)
+    .replace('[TREADLING]' + line + '1=1' + line + '2=2' + line + '3=1' + line + '4=2',
+      '[TREADLING]' + line + '1=1,2' + line + '2=1,2' + line + '3=1' + line + '4=2');
+  const previous = parseWholeWif(previousSource);
+  assert.deepEqual(previous.cells.slice(0, 8), [1, 1, 1, 1, 1, 1, 1, 1]);
+  const repairedSource = previousSource.replace('[THREADING]' + line + '1=1' + line + '2=2' + line + '3=1' + line + '4=2',
+    '[THREADING]' + line + '1=1' + line + '2=2' + line + '3=2' + line + '4=2');
+  const currentProject = project.createFullProject({source: repairedSource, originalSource: repairedSource,
+    limit: 3, startPick: 0, endPick: 3, maxChanges: 8, lockedPicks: []});
+  const identity = await createReadingIdentity(previousSource, createPickSheet(previousSource));
+  const progress = serializeReadingProgress(createReadingProgress({wifSha256: identity.wifSha256,
+    columns: identity.columns, rows: identity.rows, risingShed: identity.risingShed, shaftOrder: identity.shaftOrder}, 2));
+  const ui = createUI();
+  await ui.open('repaired-project.json', JSON.stringify(currentProject));
+  await ui.read();
+  await ui.open('before-repair.wif', previousSource, 'reader-threading-repair-file');
+  assert.match(ui.get('reader-threading-repair-source-status').textContent, /修正前 WIF/u);
+  await ui.open('woven-prefix.json', progress, 'reader-progress-file');
+  await waitForUI(ui, () => !ui.get('reader-progress-threading-repair').hidden
+    || ui.get('reader-status').dataset.tone === 'error');
+  assert.equal(ui.get('reader-status').dataset.tone, 'normal', ui.get('reader-status').textContent);
+  assert.match(ui.get('reader-progress-threading-repair-summary').textContent, /第 3 根经线：原 WIF 综片 1 → 修正 WIF 综片 2/u);
+  assert.match(ui.get('reader-progress-threading-repair-summary').textContent, /待织梭：3、4/u);
+  assert.match(ui.get('reader-progress-summary').textContent, /尚未登记任何已织梭/u);
+  assert.equal(ui.get('reader-progress-apply-threading-repair').disabled, false);
+  await ui.click('reader-progress-apply-threading-repair');
+  assert.equal(ui.get('reader-progress-threading-repair').hidden, true);
+  assert.equal(ui.get('reader-pick').textContent, '3');
+  assert.match(ui.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+  const rebound = JSON.parse(await ui.download('reader-progress-download'));
+  assert.equal(rebound.completedThrough, 2);
+  assert.equal(rebound.identity.wifSha256,
+    (await createReadingIdentity(repairedSource, createPickSheet(repairedSource))).wifSha256);
+
+  const alteredPrefixSource = previousSource.replace('[TREADLING]' + line + '1=1,2' + line + '2=1,2',
+    '[TREADLING]' + line + '1=1' + line + '2=1,2').replace('[THREADING]' + line + '1=1' + line + '2=2'
+      + line + '3=1' + line + '4=2', '[THREADING]' + line + '1=1' + line + '2=2' + line + '3=2' + line + '4=2');
+  const {verifyReadingProgressThreadingRepair} = await import('../public/floatkeeper/reading-progress.mjs');
+  const invalidIdentity = await createReadingIdentity(alteredPrefixSource, createPickSheet(alteredPrefixSource));
+  await assert.rejects(verifyReadingProgressThreadingRepair(progress, previousSource, alteredPrefixSource, {
+    wifSha256: invalidIdentity.wifSha256, columns: invalidIdentity.columns, rows: invalidIdentity.rows,
+    risingShed: invalidIdentity.risingShed, shaftOrder: invalidIdentity.shaftOrder
+  }), /已登记前/u);
 });
 
 test('Pankratz draft can return to workbench, edit a later pick and continue in the same tab without importing a file', async () => {

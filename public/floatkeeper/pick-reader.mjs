@@ -1,8 +1,9 @@
 import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES} from './reading-bookmark.mjs';
 import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress,
-  verifyReadingProgressContinuation} from './reading-progress.mjs';
+  verifyReadingProgressContinuation, verifyReadingProgressThreadingRepair} from './reading-progress.mjs';
 import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
 import {createReadingProgressPackage} from './handoff-package.mjs';
+import {parseWholeWif} from './whole-wif.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
@@ -78,11 +79,29 @@ export function createPickReader({document, storage, download, downloadBinary}) 
   }
 
   async function stageContinuation(current, text, operation) {
-    const continuation = await verifyReadingProgressContinuation(text, current.previousSource, current.source, current.progress.identity);
-    if (session !== current || operation !== importOperation) return;
-    current.continuation = continuation;
-    render();
-    say('这份进度属于上一版；已核对后续梭改动，尚未套用。');
+    try {
+      const continuation = await verifyReadingProgressContinuation(text, current.previousSource, current.source, current.progress.identity);
+      if (session !== current || operation !== importOperation) return;
+      current.continuation = continuation;
+      current.threadingContinuation = null;
+      render();
+      say('这份进度属于上一版；已核对后续梭改动，尚未套用。');
+      return;
+    } catch (continuationError) {
+      try {
+        const previousThreadingSource = current.threadingRepairSource || current.previousSource;
+        if (!previousThreadingSource) throw continuationError;
+        const threadingContinuation = await verifyReadingProgressThreadingRepair(text, previousThreadingSource,
+          current.source, current.progress.identity);
+        if (session !== current || operation !== importOperation) return;
+        current.continuation = null;
+        current.threadingContinuation = threadingContinuation;
+        render();
+        say('已核对单根经线穿综修正；已登记前缀交点相同，尚未套用进度。');
+      } catch {
+        throw continuationError;
+      }
+    }
   }
 
   function savePosition() {
@@ -206,13 +225,24 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     byId('reader-progress-next').disabled = session.progress.completedThrough === sheet.rows || pick === nextPick;
     byId('reader-progress-protect').disabled = !!pendingPackage || session.progress.completedThrough === 0 || !session.onProtect;
     byId('reader-progress-check-previous').hidden = !session.recentPrevious || !!session.continuation
-      || session.progress.completedThrough !== 0;
+      || !!session.threadingContinuation || session.progress.completedThrough !== 0;
     byId('reader-progress-check-previous').disabled = !!pendingPackage || !!session.checkingPrevious;
     byId('reader-progress-continuation').hidden = !session.continuation;
     byId('reader-progress-apply-continuation').disabled = !session.continuation;
     byId('reader-progress-continuation-summary').textContent = session.continuation
       ? '已核对上一版 WIF：第 1–' + session.continuation.completedThrough + ' 梭未变，只有后续梭动作改动。确认后从第 '
         + (session.continuation.nextPick + 1) + ' 梭续读，并将进度绑定到当前稿。' : '';
+    const threadingContinuation = session.threadingContinuation;
+    byId('reader-progress-threading-repair').hidden = !threadingContinuation;
+    byId('reader-progress-apply-threading-repair').disabled = !threadingContinuation;
+    byId('reader-progress-threading-repair-summary').textContent = threadingContinuation
+      ? '第 ' + threadingContinuation.column + ' 根经线：原 WIF 综片 '
+        + threadingContinuation.previousShafts.join(' + ') + ' → 修正 WIF 综片 '
+        + threadingContinuation.repairedShafts.join(' + ') + '。已登记前 ' + threadingContinuation.progress.completedThrough
+        + ' 梭的该交点逐格相同；修正后该经线交点不同的待织梭：'
+        + (threadingContinuation.changedPicks.length ? threadingContinuation.changedPicks.slice(0, 12).join('、')
+          + (threadingContinuation.changedPicks.length > 12 ? ' 等共 ' + threadingContinuation.changedPicks.length + ' 梭' : '') : '无')
+        + '。尚未绑定或增加进度。' : '';
     byId('reader-boundary').textContent = pick === sheet.rows ? '已到文件末梭；不会自动循环。'
       : '按文件原梭号递增，不跳过空动作。';
     for (const [id, offset] of [['reader-before', -1], ['reader-after', 1]]) {
@@ -434,6 +464,38 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     byId('reader-stage').focus();
     say('已续接到当前稿第 ' + session.pick + ' 梭；所登记的前缀未增加。请另存当前稿的进度 JSON。' + persistenceNote, !!persistenceNote);
   });
+  byId('reader-progress-apply-threading-repair').addEventListener('click', () => {
+    if (!session?.threadingContinuation) return;
+    session.progress = session.threadingContinuation.progress;
+    session.threadingContinuation = null;
+    session.continuation = null;
+    importOperation += 1;
+    session.pick = session.progress.nextPick + 1;
+    const persistenceNote = rememberProgress();
+    render();
+    byId('reader-stage').focus();
+    say('已明确将原 WIF 已登记前缀绑定到单根经线修正后的当前 WIF；登记梭数未增加。'
+      + persistenceNote + '请以修正后的穿综记录继续核对待织梭。', !!persistenceNote);
+  });
+  byId('reader-threading-repair-file').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !session) return;
+    try {
+      if (file.size > 512 * 1024) throw new RangeError('修正前 WIF 超过 512 KiB；没有读取。');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.byteLength > 512 * 1024) throw new RangeError('修正前 WIF 超过 512 KiB；没有读取。');
+      const source = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+      parseWholeWif(source);
+      session.threadingRepairSource = source;
+      byId('reader-threading-repair-source-status').textContent = '已在本机读取并完整解析修正前 WIF；未改动当前稿。现在载入这份 WIF 对应的现场进度 JSON。';
+      byId('reader-threading-repair-source-status').dataset.tone = 'normal';
+    } catch (error) {
+      session.threadingRepairSource = '';
+      byId('reader-threading-repair-source-status').textContent = error.message + ' 旧登记与当前稿均未改变。';
+      byId('reader-threading-repair-source-status').dataset.tone = 'error';
+    }
+  });
   byId('reader-progress-file').addEventListener('change', async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -441,6 +503,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     const current = session;
     const operation = ++importOperation;
     current.continuation = null;
+    current.threadingContinuation = null;
     render();
     try {
       if (file.size > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度文件超过 32 KiB。');
@@ -454,7 +517,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
         render();
         say('已载入与当前 WIF、综位声明一致的现场进度；未自动跳转待读梭。' + persistenceNote, !!persistenceNote);
       } catch (error) {
-        if (!current.previousSource) throw error;
+        if (!current.previousSource && !current.threadingRepairSource) throw error;
         await stageContinuation(current, text, operation);
       }
     } catch (error) {
@@ -513,7 +576,8 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       const storedPrevious = previousIdentity ? readStoredProgress(previousIdentity).progress : null;
       const recentPrevious = previousKey ? recentProgress.get(previousKey) ?? storedPrevious : null;
       session = {sheet, source, previousSource, onProtect, continuation: null, identity: readingIdentity,
-        recentPrevious: recentPrevious?.completedThrough < sheet.rows ? recentPrevious : null,
+      recentPrevious: recentPrevious?.completedThrough < sheet.rows ? recentPrevious : null,
+        threadingContinuation: null, threadingRepairSource: '',
         progress, pendingPackage, pick: Math.min(progress.nextPick + 1, sheet.rows),
         mode: initialMode === 'treadles' && sheet.treadling !== null ? 'treadles' : 'shafts',
         remember: false, persistProgress: storedCurrent.found, storedProgress: storedCurrent.text,

@@ -236,6 +236,37 @@ export function parseWholeWif(text) {
   return readWhole(text).parsed;
 }
 
+export function replaceThreading(text, oneBasedColumn, shafts) {
+  const {parsed, lines, sections} = readWhole(text);
+  if (!Number.isSafeInteger(oneBasedColumn) || oneBasedColumn < 1 || oneBasedColumn > parsed.columns) {
+    throw new RangeError('经线编号须为 1–' + parsed.columns + '。');
+  }
+  if (!Array.isArray(shafts) || shafts.length < 1 || shafts.length > parsed.shafts) {
+    throw new RangeError('穿综须选至少一片原编号综片，最多 ' + parsed.shafts + ' 片。');
+  }
+  const normalized = denseArray(shafts, shafts.length, 'shafts');
+  if (normalized.some(number => !Number.isSafeInteger(number) || number < 1 || number > parsed.shafts)) {
+    throw new RangeError('综片编号须为 1–' + parsed.shafts + '；不得填 0。');
+  }
+  if (new Set(normalized).size !== normalized.length) invalid('同一根经线不能重复选择同一综片。');
+  const column = oneBasedColumn - 1;
+  if (matchingAction(normalized, [].concat(parsed.threading[column]))) return text;
+
+  const entry = sections.get('THREADING').entries.get(String(oneBasedColumn));
+  const line = lines[entry.line];
+  const afterDivider = line.text.indexOf('=') + 1;
+  const comment = line.text.indexOf(';', afterDivider);
+  const raw = line.text.slice(afterDivider, comment === -1 ? line.text.length : comment);
+  const offset = line.start + afterDivider;
+  const output = text.slice(0, offset + raw.length - raw.trimStart().length)
+    + normalized.join(',') + text.slice(offset + raw.trimEnd().length);
+  const confirmed = parseWholeWif(output);
+  if (!matchingAction(normalized, [].concat(confirmed.threading[column]))) {
+    invalid('单根经线穿综替换未通过完整 WIF 重解析确认。');
+  }
+  return output;
+}
+
 export function replaceTieupAction(text, treadle, shafts) {
   const {parsed, lines, sections} = readWhole(text);
   if (parsed.tieup === null || parsed.treadling === null) invalid('系综编辑需要原生 [TIEUP]+[TREADLING] 表示。');

@@ -445,6 +445,8 @@
         <p class="muted">织到一半要改稿？把已登记梭加入保护。采用候选后，可核对本次页面的上一版登记，或载入上一版进度 JSON。综位声明须保持一致，核对通过也要手动确认续接。</p>
         <button id="reader-progress-check-previous" class="button secondary" type="button" hidden>核对本页上一版登记</button>
         <div id="reader-progress-continuation" hidden><p id="reader-progress-continuation-summary"></p><button id="reader-progress-apply-continuation" class="button secondary" type="button">确认从上一版续接</button></div>
+        <div class="file-actions" id="reader-threading-repair-source"><label for="reader-threading-repair-file" class="button ghost">选择修正前 WIF（单根经线校验）</label><input id="reader-threading-repair-file" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择单根经线修正前的完整 WIF" /><span id="reader-threading-repair-source-status" class="muted" role="status">若工程没有保存修正前 WIF，请先选它，再载入对应现场进度 JSON。</span></div>
+        <div id="reader-progress-threading-repair" hidden><p id="reader-progress-threading-repair-summary" class="reader-warning"></p><p class="muted">此核验只证明来源 WIF 到修正 WIF 的数字变更范围，以及旧稿已登记前缀在两份 WIF 中的二值交点相同；不证明实际穿综、修综手法或机台状态。确认前请人工核对实布与新的穿综记录。</p><button id="reader-progress-apply-threading-repair" class="button secondary" type="button">确认把登记前缀绑定到修正 WIF</button></div>
         <div class="file-actions"><button id="reader-progress-download-remaining" class="button secondary" type="button" disabled>下载待织梭清单 HTML</button><button id="reader-progress-download-sheet" class="button ghost" type="button" disabled>下载完整续织清单 HTML</button><button id="reader-progress-download-package" class="button primary" type="button" disabled>下载现场续织包 ZIP</button></div>
         <p id="reader-progress-sheet-mode" class="muted"></p>
         <p class="muted">这是织者主动填写的交接记录，不证明实际织过、没有漏梭或重复织，也不证明织机状态、人员身份、完成全稿或现场安全。</p>

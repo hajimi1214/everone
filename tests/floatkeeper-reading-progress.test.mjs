@@ -10,9 +10,10 @@ import {
   returnPreviousPick,
   serializeReadingProgress,
   validateReadingProgress,
-  verifyReadingProgressContinuation
+  verifyReadingProgressContinuation,
+  verifyReadingProgressThreadingRepair
 } from '../public/floatkeeper/reading-progress.mjs';
-import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {createReadingProgressSheet} from '../public/floatkeeper/reading-progress-sheet.mjs';
 
 const identity = {
@@ -25,11 +26,31 @@ const identity = {
 
 const pankratzSource = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
-async function progressIdentityFor(source) {
-  const sheet = createPickSheet(source);
+async function progressIdentityFor(source, shaftOrder = undefined) {
+  const sheet = createPickSheet(source, 3, {shaftOrder});
   const identity = await createReadingIdentity(source, sheet);
   return {wifSha256: identity.wifSha256, columns: identity.columns, rows: identity.rows,
     risingShed: identity.risingShed, shaftOrder: identity.shaftOrder};
+}
+
+const previousThreadingLine = '\t02 \t=\u00a03, 01 \t; 同行注记';
+const repairedThreadingLine = '\t02 \t=\u00a03,2 \t; 同行注记';
+const repairPickLines = ['1=3', '2=0', '3=1', '4=3,1,2', '5=2', '6=3'];
+
+function threadingRepairFixture(mode = 'both', risingShed = true) {
+  const treadled = mode !== 'liftplan';
+  const lifted = mode !== 'tieup';
+  return [
+    '\uFEFF[WIF]', 'Version=1.1\nSource Program=Fixture',
+    '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'NOTES=yes',
+    ...(treadled ? ['TIEUP=yes', 'TREADLING=yes'] : []), ...(lifted ? ['LIFTPLAN=yes'] : []),
+    '[WEAVING]', 'Shafts=4', 'Treadles=' + (treadled ? 4 : 0), 'Rising Shed=' + (risingShed ? 'yes' : 'no'),
+    '[WARP]', 'Threads=3', '[WEFT]', 'Threads=6',
+    '[THREADING]', '1=1', previousThreadingLine, '3=3',
+    ...(treadled ? ['[TIEUP]', '1=1', '2=2', '3=3', '4=1', '[TREADLING]', ...repairPickLines] : []),
+    ...(lifted ? ['[LIFTPLAN]', ...repairPickLines] : []),
+    '[NOTES]', '1=原稿备注'
+  ].join('\r\n');
 }
 
 test('creates a detached zero cursor and round-trips the explicit JSON format', () => {
@@ -195,6 +216,131 @@ test('uses native LIFTPLAN actions and rejects a changed earlier row', async () 
   const earlierIdentity = await progressIdentityFor(earlierSource);
   await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(progress),
     previousSource, earlierSource, earlierIdentity), /已登记前 3 梭.*原始动作/u);
+});
+
+test('replaceThreading preserves every byte outside the selected assignment value', () => {
+  const source = threadingRepairFixture();
+  const repaired = replaceThreading(source, 2, [3, 2]);
+  assert.equal(repaired, source.replace(previousThreadingLine, repairedThreadingLine));
+  assert.deepEqual(parseWholeWif(repaired).threading, [1, [3, 2], 3]);
+  assert.equal(replaceThreading(source, 2, [1, 3]), source);
+  for (const column of [0, 4, 1.5, '2']) {
+    assert.throws(() => replaceThreading(source, column, [2]), /经线编号/u);
+  }
+  for (const shafts of [2, [], [0], [5], [2, 2], ['2'], Array(1)]) {
+    assert.throws(() => replaceThreading(source, 2, shafts), /综片|shafts/u);
+  }
+});
+
+for (const [mode, risingShed] of [['liftplan', true], ['tieup', true], ['both', false]]) {
+  test('carries a one-thread repair under ' + mode + ' with only future crossing changes', async () => {
+    const previousSource = threadingRepairFixture(mode, risingShed);
+    const currentSource = previousSource.replace(previousThreadingLine, repairedThreadingLine);
+    const shaftOrder = [3, 1, 4, 2];
+    const previousIdentity = await progressIdentityFor(previousSource, shaftOrder);
+    const currentIdentity = await progressIdentityFor(currentSource, shaftOrder);
+    const oldProgress = createReadingProgress(previousIdentity, 2);
+    const text = serializeReadingProgress(oldProgress);
+
+    const result = await verifyReadingProgressThreadingRepair(text, previousSource, currentSource, currentIdentity);
+
+    assert.deepEqual(result, {progress: createReadingProgress(currentIdentity, 2),
+      column: 2, previousShafts: [3, 1], repairedShafts: [3, 2], changedPicks: [3, 5]});
+    assert.notEqual(result.progress.identity.shaftOrder, currentIdentity.shaftOrder);
+    assert.equal(serializeReadingProgress(oldProgress), text);
+  });
+}
+
+test('accepts a changed threading membership with no changed future crossings', async () => {
+  const previousSource = threadingRepairFixture('liftplan');
+  const currentSource = replaceThreading(previousSource, 1, [1, 4]);
+  const previousIdentity = await progressIdentityFor(previousSource);
+  const currentIdentity = await progressIdentityFor(currentSource);
+  const count = previousIdentity.rows - 1;
+  const text = serializeReadingProgress(createReadingProgress(previousIdentity, count));
+  assert.deepEqual(await verifyReadingProgressThreadingRepair(text, previousSource, currentSource, currentIdentity), {
+    progress: createReadingProgress(currentIdentity, count), column: 1,
+    previousShafts: [1], repairedShafts: [1, 4], changedPicks: []
+  });
+});
+
+test('one-end continuation reports a concrete public-draft future crossing witness', async () => {
+  const currentSource = replaceThreading(pankratzSource, 1, [2]);
+  const previousIdentity = await progressIdentityFor(pankratzSource);
+  const currentIdentity = await progressIdentityFor(currentSource);
+  const progress = serializeReadingProgress(createReadingProgress(previousIdentity, 1));
+  const result = await verifyReadingProgressThreadingRepair(progress, pankratzSource, currentSource, currentIdentity);
+
+  assert.equal(result.column, 1);
+  assert.deepEqual(result.previousShafts, [1]);
+  assert.deepEqual(result.repairedShafts, [2]);
+  assert.equal(result.progress.completedThrough, 1);
+  assert.deepEqual(result.changedPicks, [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+});
+
+test('rejects multiple ends, no membership change and any extra WIF edits', async () => {
+  const previousSource = threadingRepairFixture();
+  const repaired = replaceThreading(previousSource, 2, [3, 2]);
+  const previousIdentity = await progressIdentityFor(previousSource);
+  const text = serializeReadingProgress(createReadingProgress(previousIdentity, 2));
+  const treadledBlock = repairPickLines.join('\r\n');
+  for (const [currentSource, diagnostic] of [
+    [previousSource, /完全相同/u],
+    [previousSource.replace('3, 01', '1,3'), /综片集合发生变化/u],
+    [replaceThreading(repaired, 1, [1, 4]), /只允许一根经线/u],
+    [repaired.replace('原稿备注', '另一备注'), /精确生成/u],
+    [repaired.replace(repairedThreadingLine, repairedThreadingLine.replace('3,2', '3, 2')), /精确生成/u],
+    [repaired.replace('4=1\r\n[TREADLING]', '4=2\r\n[TREADLING]'), /TIEUP 系综.*发生变化/u],
+    [repaired.replace('[TREADLING]\r\n' + treadledBlock,
+      '[TREADLING]\r\n' + treadledBlock.replace('3=1', '3=4')), /TREADLING 踏法.*发生变化/u],
+    [repaired.replace('[LIFTPLAN]\r\n' + treadledBlock,
+      '[LIFTPLAN]\r\n' + treadledBlock.replace('4=3,1,2', '4=1,3,2')), /LIFTPLAN 提综.*发生变化/u],
+    [repaired.replace('Treadles=4', 'Treadles=5'), /踏板数发生变化/u],
+    [repaired.replace('Rising Shed=yes', 'Rising Shed=no'), /升沉综方向发生变化/u],
+    [repaired.replace('LIFTPLAN=yes', 'LIFTPLAN=no'), /动作表示结构发生变化/u]
+  ]) {
+    const currentIdentity = await progressIdentityFor(currentSource);
+    await assert.rejects(verifyReadingProgressThreadingRepair(text, previousSource, currentSource, currentIdentity), diagnostic);
+  }
+});
+
+test('rejects a changed crossing on the last completed pick, as well as zero and full progress', async () => {
+  const previousSource = threadingRepairFixture();
+  const currentSource = replaceThreading(previousSource, 2, [3, 2]);
+  const previousIdentity = await progressIdentityFor(previousSource);
+  const currentIdentity = await progressIdentityFor(currentSource);
+  for (const [count, diagnostic] of [[0, /仍为零/u], [3, /第 3 梭、第 2 根经线交点发生变化/u],
+    [previousIdentity.rows, /全稿末尾/u]]) {
+    const text = serializeReadingProgress(createReadingProgress(previousIdentity, count));
+    await assert.rejects(verifyReadingProgressThreadingRepair(text, previousSource, currentSource, currentIdentity), diagnostic);
+  }
+
+  const actions = parseWholeWif(currentSource).treadling;
+  actions[0] = [1, 3];
+  const changedPrefix = replaceTreadling(currentSource, actions);
+  const text = serializeReadingProgress(createReadingProgress(previousIdentity, 2));
+  const changedIdentity = await progressIdentityFor(changedPrefix);
+  await assert.rejects(verifyReadingProgressThreadingRepair(text, previousSource, changedPrefix, changedIdentity),
+    /第 1 梭、第 1 根经线交点发生变化/u);
+});
+
+test('rejects invalid old records and mismatched source identities or shaft orders', async () => {
+  const previousSource = threadingRepairFixture();
+  const currentSource = replaceThreading(previousSource, 2, [3, 2]);
+  const shaftOrder = [3, 1, 4, 2];
+  const previousIdentity = await progressIdentityFor(previousSource, shaftOrder);
+  const currentIdentity = await progressIdentityFor(currentSource, shaftOrder);
+  const progress = createReadingProgress(previousIdentity, 2);
+  const text = serializeReadingProgress(progress);
+  for (const [oldText, targetIdentity, diagnostic] of [
+    [JSON.stringify({...progress, nextPick: 3}), currentIdentity, /nextPick/u],
+    [serializeReadingProgress(createReadingProgress(currentIdentity, 2)), currentIdentity, /不一致/u],
+    [text, {...currentIdentity, wifSha256: previousIdentity.wifSha256}, /不一致/u],
+    [text, {...currentIdentity, columns: 4}, /不一致/u],
+    [text, {...currentIdentity, shaftOrder: [1, 2, 3, 4]}, /不一致/u]
+  ]) {
+    await assert.rejects(verifyReadingProgressThreadingRepair(oldText, previousSource, currentSource, targetIdentity), diagnostic);
+  }
 });
 
 test('creates a printable continuation sheet bound to the current WIF and explicit progress', async () => {
