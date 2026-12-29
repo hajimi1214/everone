@@ -15,6 +15,7 @@ import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
 import * as fullReview from '../public/floatkeeper/full-review.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {reduceWholeDraftShafts} from '../public/floatkeeper/shaft-reduction.mjs';
 import {optimizeReducedShaftFloats} from '../public/floatkeeper/shaft-reduction-float.mjs';
@@ -1338,6 +1339,46 @@ test('selected CAD return picks are adopted without replacing unselected rows or
   assert.doesNotMatch(adopted, /CAD note/u);
   assert.equal(await ui.download('download-original'), source);
   assert.equal(ui.get('undo-adoption').disabled, false);
+});
+
+test('declared returned-WIF shaft normalization restores coordinates without editing the adopted draft', async () => {
+  const ui = createUI();
+  const source = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const returned = exportOrderedShaftWif(source, [2, 1, 3, 4]).source;
+  await ui.open('declared-current.wif', source);
+  await ui.open('declared-return.wif', returned, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  assert.equal(ui.get('handoff-shaft-normalizer').hidden, false);
+  assert.equal(ui.get('handoff-structure').children.find(item => /原编号穿综/u.test(item.textContent)).dataset.match, 'false');
+  ui.get('handoff-shaft-order').value = '2,2';
+  await ui.click('normalize-handoff-shafts');
+  assert.match(ui.get('task-status').textContent, /完整置换/u);
+  assert.equal(await ui.download('download-current'), source);
+  ui.get('handoff-shaft-order').value = '2,1,3,4';
+  await ui.click('normalize-handoff-shafts');
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  assert.equal(ui.get('handoff-structure').children.find(item => /原编号穿综/u.test(item.textContent)).dataset.match, 'true');
+  assert.equal(ui.get('handoff-structure').children.find(item => /原编号系综/u.test(item.textContent)).dataset.match, 'true');
+  assert.equal(ui.get('adopt-handoff-picks').disabled, true);
+  assert.equal(await ui.download('download-current'), source);
+  assert.match(ui.get('task-status').textContent, /显式映射重排/u);
+  const normalized = await ui.download('download-normalized-handoff');
+  assert.match(normalized, /current-draft shaft-number order: 2,1,3,4/u);
+  assert.match(await ui.download('download-handoff'), /回导归一副本（不是原始回导文件）/u);
+  const record = await downloadAfterAsyncAction(ui, 'download-handoff-record');
+  const recipient = createUI();
+  await recipient.open('declared-current.wif', source);
+  await recipient.open('normalized-return.wif', normalized, 'handoff-file');
+  await recipient.open('handoff-review.json', record, 'verify-handoff-record-file');
+  for (let attempt = 0; attempt < 100 && !recipient.get('cancel-task').hidden; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(recipient.get('handoff-record-status').textContent, /核对通过/u);
+  await ui.click('normalize-handoff-shafts');
+  assert.equal(await ui.download('download-normalized-handoff'), normalized);
+  await ui.open('declared-return.wif', returned, 'handoff-file');
+  assert.equal(ui.get('download-normalized-handoff').hidden, true);
+  assert.equal(ui.get('handoff-structure').children.find(item => /原编号穿综/u.test(item.textContent)).dataset.match, 'false');
 });
 
 test('selective Pankratz return preserves unsaved settings, then persists and undoes across project reopen', async () => {

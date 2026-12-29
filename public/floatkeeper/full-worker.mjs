@@ -60,6 +60,25 @@ self.addEventListener('message', ({data}) => {
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
     }
+    if (data.type === 'normalize-handoff-shafts') {
+      const current = parseWholeWif(data.source);
+      const returned = parseWholeWif(data.returnedSource);
+      if (current.columns !== returned.columns || current.rows !== returned.rows) {
+        throw new RangeError('回导稿与当前稿尺寸不同；综号映射不做裁切或尺寸对齐。');
+      }
+      if (current.shafts !== returned.shafts) throw new RangeError('两稿声明综片数量不同；不能用置换映射猜测补综或并综。');
+      const normalized = exportOrderedShaftWif(data.returnedSource, data.shaftOrder, {forHandoff: true});
+      if (normalized.columns !== returned.columns || normalized.rows !== returned.rows
+        || normalized.shafts !== returned.shafts || normalized.cells.length !== returned.cells.length
+        || normalized.cells.some((cell, index) => cell !== returned.cells[index])) {
+        throw new Error('显式综号重排改变了回导稿交点或尺寸；未生成归一结果。');
+      }
+      const handoff = createWifHandoffReview(data.source, normalized.source, data.limit ?? 3,
+        {returnedShaftOrder: normalized.sourceShaftOrder});
+      self.postMessage({id: data.id, handoff, handoffShaftNormalization: {source: normalized.source,
+        sourceShaftOrder: [...normalized.sourceShaftOrder]}});
+      return;
+    }
     if (data.type === 'merge-handoff-picks') {
       const model = parseWholeWif(data.source);
       const regions = validateProtectedRegions(data.protectedRegions === undefined ? [] : data.protectedRegions,

@@ -138,7 +138,7 @@ function unknownColors({warp, weft}) {
   return warp.filter(color => color === null).length + weft.filter(color => color === null).length;
 }
 
-function renderBaseReport(review) {
+function renderBaseReport(review, returnedShaftOrder) {
   const {before, after, sameText, sameCrossings, changedCells, changedRows, structure} = review;
   const conclusion = sameCrossings === null ? '尺寸不同，未逐格比较。' : sameCrossings
     ? '同尺寸，逐格组织相同（0 个交点变化）。'
@@ -154,6 +154,8 @@ table{width:100%;border-collapse:collapse;margin:1rem 0}th,td{text-align:left;ve
 td{overflow-wrap:anywhere}tr{break-inside:avoid}
 </style></head><body><main>
 <h1>补纬 · WIF 回导核对</h1>
+${returnedShaftOrder ? '<p>此清单比较回导归一副本（不是原始回导文件）。按当前稿综号 1 起排列，对应的回导综号为：'
+    + returnedShaftOrder.join(', ') + '。只重排综号；回导交点不变，不声明机台综位。</p>' : ''}
 <p>当前已采用稿：${before.columns} 根经线 × ${before.rows} 梭；回导稿：${after.columns} 根经线 × ${after.rows} 梭。</p>
 <p>${sameText ? 'WIF 文本完全相同。' : 'WIF 文本不同。'} ${conclusion}</p>
 <p>组织相同不等于文件相同、穿综相同或物理织造兼容。只按两份文件顺序核对，不自动校准、翻转、转置或平移。</p>
@@ -197,16 +199,19 @@ function renderOrientationHypotheses(review) {
     + rows + '</tbody></table></section>';
 }
 
-function renderReport(review) {
-  return renderBaseReport(review).replace('<section><h2>变化梭</h2>',
+function renderReport(review, returnedShaftOrder) {
+  return renderBaseReport(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
     renderFloatComparison(review.floatComparison) + renderOrientationHypotheses(review) + '<section><h2>变化梭</h2>');
 }
 
 /** Review two complete WIF texts in source order; data coordinates are zero-based and inclusive. */
-export function createWifHandoffReview(source, returnedSource, limit = 3) {
+export function createWifHandoffReview(source, returnedSource, limit = 3, {returnedShaftOrder = null} = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长上限须为 1–64 格。');
   const before = parseWholeWif(source);
   const after = parseWholeWif(returnedSource);
+  if (returnedShaftOrder !== null && (!Array.isArray(returnedShaftOrder) || returnedShaftOrder.length !== after.shafts
+    || Array.from(returnedShaftOrder).some(shaft => !Number.isSafeInteger(shaft) || shaft < 1 || shaft > after.shafts)
+    || new Set(returnedShaftOrder).size !== after.shafts)) throw new RangeError('报告须使用有效的回导综号置换。');
   const beforeColors = readWifColors(source);
   const afterColors = readWifColors(returnedSource);
   const review = {
@@ -216,5 +221,5 @@ export function createWifHandoffReview(source, returnedSource, limit = 3) {
     orientationHypotheses: compareOrientationHypotheses(before, after),
     floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},
   };
-  return {...review, html: renderReport(review)};
+  return {...review, html: renderReport(review, returnedShaftOrder)};
 }

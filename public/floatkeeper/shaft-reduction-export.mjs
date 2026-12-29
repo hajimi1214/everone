@@ -439,14 +439,12 @@ export function exportTreadleReductionWif(source, input) {
     risingShed: checked.risingShed, mode: checked.mode};
 }
 
-function appendShaftOrderNote(source, sections, order, edits, appendedSections, appendedNotes) {
+function appendShaftOrderNote(source, sections, note, edits, appendedSections, appendedNotes) {
   const contents = sections.get('CONTENTS');
   const notesFlag = contents?.entries.get('NOTES');
   if (notesFlag) edits.push(valueEdit(notesFlag, 'yes'));
   else if (contents) edits.push(appendAt(source, sections, contents, ['NOTES=yes']));
   else throw new TypeError('WIF 缺少 [CONTENTS]。');
-  const note = 'EVERDAY Lab shaft-order adapter: output WIF shaft numbers follow user-declared position order from the weaver side to the back beam. Source WIF shaft order: '
-    + order.join(',') + '. Drawdown and shed direction are preserved. Physical loom and CAD interpretation are not certified.';
   const notes = sections.get('NOTES');
   if (!notes) {
     appendedSections.push('[NOTES]', '1=' + note);
@@ -466,9 +464,9 @@ function remapShaftPicks(picks, sourceToTarget) {
   return picks.map(pick => pick.map(shaft => sourceToTarget.get(shaft)));
 }
 
-export function exportOrderedShaftWif(source, physicalOrder) {
+export function exportOrderedShaftWif(source, sourceOrder, {forHandoff = false} = {}) {
   const original = parseWholeWif(source);
-  const order = dense(physicalOrder, original.shafts, '综位顺序', shaft => safeInteger(shaft, 1, original.shafts, '源 WIF 综号'));
+  const order = dense(sourceOrder, original.shafts, '综位顺序', shaft => safeInteger(shaft, 1, original.shafts, '源 WIF 综号'));
   if (new Set(order).size !== original.shafts) throw new TypeError('综位顺序必须恰好是 1–' + original.shafts + ' 的完整置换。');
   const sections = layout(source);
   rejectPhysicalMetadata(sections);
@@ -495,7 +493,11 @@ export function exportOrderedShaftWif(source, physicalOrder) {
     pick => pick.length ? pick.join(',') : '0');
   if (liftplan) rewriteNumberedSection(source, sections, 'LIFTPLAN', liftplan, edits, appendedSections,
     pick => pick.length ? pick.join(',') : '0');
-  const note = appendShaftOrderNote(source, sections, order, edits, appendedSections, appendedNotes);
+  const note = appendShaftOrderNote(source, sections, (forHandoff
+    ? 'EVERDAY Lab handoff normalization: user-declared returned WIF shaft numbers in current-draft shaft-number order: '
+    : 'EVERDAY Lab shaft-order adapter: output WIF shaft numbers follow user-declared position order from the weaver side to the back beam. Source WIF shaft order: ')
+    + order.join(',') + '. Drawdown and shed direction are preserved. Physical loom and CAD interpretation are not certified.',
+    edits, appendedSections, appendedNotes);
   if (appendedNotes.length || appendedSections.length) {
     edits.push(appendAt(source, sections, null, [...appendedNotes, ...appendedSections]));
   }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 
 const source = [
@@ -148,6 +150,32 @@ test('selective WIF handoff synchronizes a consistent dual representation throug
   assert.deepEqual(merged.cells.slice(merged.columns, merged.columns * 2),
     returned.cells.slice(returned.columns, returned.columns * 2));
   assert.deepEqual(merged.liftplan[1], returned.liftplan[1]);
+});
+
+test('incoming shaft-order normalization requires a complete declaration and preserves all returned crossings', () => {
+  const currentSource = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const shaftOrder = [2, 1, 3, 4];
+  const returnedSource = exportOrderedShaftWif(currentSource, shaftOrder).source;
+  const result = send({type: 'normalize-handoff-shafts', source: currentSource, returnedSource, shaftOrder, limit: 4});
+  assert.equal(result.error, undefined);
+  const current = parseWholeWif(currentSource);
+  const returned = parseWholeWif(returnedSource);
+  const normalized = parseWholeWif(result.handoffShaftNormalization.source);
+  assert.notDeepEqual(returned.threading, current.threading);
+  assert.deepEqual(normalized.threading, current.threading);
+  assert.deepEqual(normalized.tieup, current.tieup);
+  assert.deepEqual(normalized.treadling, returned.treadling);
+  assert.deepEqual(normalized.cells, returned.cells);
+  assert.deepEqual(normalized.cells, current.cells);
+  assert.deepEqual(result.handoffShaftNormalization.sourceShaftOrder, shaftOrder);
+  assert.equal(result.handoff.floatComparison.limit, 4);
+  assert.match(result.handoff.html, /回导归一副本（不是原始回导文件）/u);
+  assert.match(result.handoffShaftNormalization.source, /handoff normalization: user-declared returned WIF shaft numbers/u);
+  assert.match(send({type: 'normalize-handoff-shafts', source: currentSource, returnedSource, shaftOrder: [2]}).error, /稠密|置换/u);
+  assert.match(send({type: 'normalize-handoff-shafts', source: currentSource, returnedSource,
+    shaftOrder: [2, 2, 3, 4]}).error, /置换/u);
+  assert.match(send({type: 'normalize-handoff-shafts', source: currentSource,
+    returnedSource: currentSource.replace('Shafts=4', 'Shafts=5'), shaftOrder}).error, /数量/u);
 });
 
 test('pick-sheet worker exports the full original-number shaft sequence without embedding WIF notes', () => {

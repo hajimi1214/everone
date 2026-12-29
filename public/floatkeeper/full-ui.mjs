@@ -159,6 +159,7 @@ function commit(result, source, name, settings) {
   state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
   byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
   byId('handoff-status').textContent = handoffPrompt;
+  byId('handoff-shaft-order').value = '';
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   state.maxChangedCells = settings.maxChangedCells ?? null;
@@ -589,6 +590,9 @@ function controls() {
   byId('download-handoff-package').disabled = !idle;
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
+  byId('handoff-shaft-order').disabled = !idle || !state.handoff;
+  byId('normalize-handoff-shafts').disabled = !idle || !canNormalizeHandoff(state.handoff);
+  byId('download-normalized-handoff').disabled = !idle || !state.handoff?.shaftOrder;
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
   const patchSelection = state.handoff?.selectedRows?.size ?? 0;
   const includesLockedPick = [...(state.handoff?.selectedRows ?? [])].some(row => state.lockedPicks.has(row));
@@ -849,6 +853,7 @@ function renderHandoff() {
   }
   const snapshot = state.handoff;
   byId('handoff-results').hidden = !snapshot;
+  byId('handoff-shaft-normalizer').hidden = !canNormalizeHandoff(snapshot);
   if (!snapshot) {
     if (renderedHandoff) {
       byId('handoff-rows').replaceChildren(); byId('handoff-structure').replaceChildren();
@@ -864,6 +869,12 @@ function renderHandoff() {
     && renderedHandoffFocus === (snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '')) return;
   renderedHandoff = snapshot; renderedHandoffRows = visible;
   renderedHandoffFocus = snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '';
+  const mapped = Boolean(snapshot.shaftOrder);
+  byId('handoff-shaft-applied').hidden = !mapped;
+  byId('handoff-shaft-applied').textContent = mapped ? '正在核对归一副本。按当前稿综号 1 起排列，对应回导综号：'
+    + snapshot.shaftOrder.join(', ') + '。再次输入时仍从原回导文件开始；重选原文件可恢复原核对。' : '';
+  byId('download-normalized-handoff').hidden = !mapped;
+  byId('adopt-handoff').textContent = mapped ? '采用归一副本为当前稿' : '采用回导稿为当前稿';
   const dimensions = model => model.columns + ' 经 × ' + model.rows + ' 梭';
   const verdict = !review.sameDimensions ? '尺寸不同，不裁切或对齐比较交点。'
     : review.sameCrossings ? '全部交点按原坐标相同。'
@@ -979,11 +990,66 @@ function renderHandoff() {
 }
 
 const handoffPrompt = '选择目标 CAD 重新导出的 WIF；当前稿不会被替换。';
+function canNormalizeHandoff(handoff) {
+  const review = handoff?.review;
+  const shaftFields = new Set(['threading', 'tieup', 'effectiveLiftplan']);
+  return Boolean(review?.sameDimensions && review.before.shafts === review.after.shafts
+    && (handoff.shaftOrder || review.structure.some(item => shaftFields.has(item.id) && !item.same)));
+}
+
 function canAdoptHandoffPicks(handoff) {
   const required = new Set(['threading', 'shafts', 'treadles', 'tieup', 'mode', 'risingShed']);
   return Boolean(handoff?.review?.sameDimensions && handoff.review.structure
     .filter(item => required.has(item.id)).every(item => item.same));
 }
+
+function readHandoffShaftOrder() {
+  const raw = byId('handoff-shaft-order').value.trim();
+  const count = state.handoff?.review?.after?.shafts ?? 0;
+  const tokens = raw.split(/[，,\s]+/u);
+  if (!raw || tokens.length !== count || tokens.some(token => !/^[0-9]+$/u.test(token))) {
+    throw new RangeError('按当前稿 WIF 综号 1–' + count + ' 的顺序，填写对应回导 WIF 综号的完整置换。');
+  }
+  const order = tokens.map(Number);
+  if (order.some(shaft => !Number.isSafeInteger(shaft) || shaft < 1 || shaft > count)
+    || new Set(order).size !== count) throw new RangeError('回导综号须恰好是 1–' + count + ' 的完整置换。');
+  return order;
+}
+
+async function normalizeHandoffShafts() {
+  const handoff = state.handoff;
+  if (!handoff || state.busy || state.pending || handoff.source !== state.source || !canNormalizeHandoff(handoff)) return;
+  let shaftOrder;
+  try { shaftOrder = readHandoffShaftOrder(); }
+  catch (error) { say(error.message, true); return; }
+  const rawReturnedSource = handoff.rawReturnedSource ?? handoff.returnedSource;
+  const operation = begin('正在按显式综号映射重排回导副本，并复核格纹不变…');
+  try {
+    const {handoffShaftNormalization: normalized, handoff: review} = await request({type: 'normalize-handoff-shafts',
+      source: handoff.source, returnedSource: rawReturnedSource, shaftOrder, limit: state.limit}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
+    if (typeof normalized?.source !== 'string' || !Array.isArray(normalized.sourceShaftOrder)
+      || normalized.sourceShaftOrder.length !== shaftOrder.length
+      || normalized.sourceShaftOrder.some((shaft, index) => shaft !== shaftOrder[index])) {
+      throw new Error('Worker 没有返回与显式映射一致的归一稿。');
+    }
+    sourceSize(normalized.source);
+    const previousCells = handoff.review.afterCells;
+    if (!review?.sameDimensions || !Array.isArray(review.structure) || !Array.isArray(review.changedRows)
+      || typeof review.html !== 'string' || !Array.isArray(review.afterCells) || review.afterCells.length !== previousCells.length
+      || review.afterCells.some((cell, index) => cell !== previousCells[index])) {
+      throw new Error('重排后的逐格回导复核不一致；原核对保持不变。');
+    }
+    state.handoff = {...handoff, returnedSource: normalized.source, review, visible: 25,
+      selectedRows: new Set(), focus: null, shaftOrder: [...shaftOrder]};
+    byId('handoff-record-status').textContent = '';
+    byId('handoff-record-status').dataset.tone = 'normal';
+    render();
+    say('已按显式映射重排回导副本 ' + shaftOrder.join(', ') + '，复算全部交点未改变；当前稿未动。请查看新的穿综／系综结构对照。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 async function checkHandoff(file) {
   if (!file || !state.model || state.busy || state.pending) return;
   byId('handoff-record-status').textContent = '';
@@ -999,8 +1065,9 @@ async function checkHandoff(file) {
     if (operation !== state.operation) return;
     if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
       || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');
-    state.handoff = {review: handoff, source: state.source, returnedSource,
+    state.handoff = {review: handoff, source: state.source, returnedSource, rawReturnedSource: returnedSource,
       returnedName: file.name, visible: 25, selectedRows: new Set()};
+    byId('handoff-shaft-order').value = '';
     byId('handoff-status').textContent = '已在本机核对“' + file.name + '”。仅对照当前已采用稿，不含预览候选。';
     render(); say('回导核对已完成，当前稿、候选、保护梭和工程保持不变。');
   } catch (error) {
@@ -3515,6 +3582,13 @@ byId('download-handoff-package').addEventListener('click', () => { void download
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });
+byId('normalize-handoff-shafts').addEventListener('click', () => { void normalizeHandoffShafts(); });
+byId('download-normalized-handoff').addEventListener('click', () => {
+  const handoff = state.handoff;
+  if (!state.busy && !state.pending && handoff?.source === state.source && handoff.shaftOrder) {
+    download(handoff.returnedSource, 'text/plain;charset=utf-8', '-normalized-return.wif');
+  }
+});
 byId('handoff-more').addEventListener('click', () => {
   if (!state.handoff || state.busy || state.pending) return;
   state.handoff.visible += 25; renderHandoff();
@@ -3522,6 +3596,7 @@ byId('handoff-more').addEventListener('click', () => {
 byId('handoff-clear').addEventListener('click', () => {
   if (state.busy || state.pending) return;
   state.handoff = null; renderHandoff(); controls();
+  byId('handoff-shaft-order').value = '';
   byId('handoff-status').textContent = handoffPrompt;
   byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
 });
@@ -3540,7 +3615,8 @@ async function downloadHandoffRecord() {
       say('回导核对已改变，未导出旧记录。', true); return;
     }
     download(JSON.stringify(record, null, 2) + '\n', 'application/json;charset=utf-8', '-handoff-review.json');
-    say('已导出回导核对 JSON；不含 WIF 文本、路径、文件名或 HTML。');
+    say('已导出回导核对 JSON；不含 WIF 文本、路径、文件名或 HTML。'
+      + (handoff.shaftOrder ? '复核时请使用归一副本 WIF，而不是原始回导 WIF。' : ''));
   } catch (error) { say('回导核对记录未导出：' + error.message, true); }
 }
 byId('download-handoff-record').addEventListener('click', () => { void downloadHandoffRecord(); });
