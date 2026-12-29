@@ -323,11 +323,43 @@ function denseArray(input, count, label) {
   });
 }
 
+function matchingAction(left, right) {
+  if (left.length !== right.length) return false;
+  const selection = new Set(right);
+  return left.every(number => selection.has(number));
+}
+
 function matchingPicks(left, right) {
-  return left.length === right.length && left.every((pick, row) => {
-    const selection = new Set(right[row]);
-    return pick.length === right[row].length && pick.every(number => selection.has(number));
-  });
+  return left.length === right.length && left.every((pick, row) => matchingAction(pick, right[row]));
+}
+
+export function planManualPickEdit(model, request) {
+  const {row: sourcePick, repeatPeriod} = request;
+  if (!Number.isSafeInteger(sourcePick) || sourcePick < 0 || sourcePick >= model.rows) {
+    throw new RangeError('手工梭号超出织稿。');
+  }
+  if (!Object.hasOwn(request, 'repeatPeriod')) return {rows: [sourcePick]};
+  if (!Number.isSafeInteger(repeatPeriod) || repeatPeriod < 1) throw new RangeError('重复周期须为正安全整数。');
+  const {startPick = 0, endPick = model.rows - 1} = request;
+  if (!Number.isSafeInteger(startPick) || !Number.isSafeInteger(endPick)
+    || startPick < 0 || endPick >= model.rows || startPick > endPick) {
+    throw new RangeError('重复编辑需要有效的可改梭范围。');
+  }
+  const copyCount = Math.floor((endPick - startPick + 1) / repeatPeriod);
+  if (copyCount < 2) throw new RangeError('可改梭范围须容纳至少两个完整重复副本。');
+  const endOfCopies = startPick + copyCount * repeatPeriod;
+  if (sourcePick < startPick || sourcePick >= endOfCopies) throw new RangeError('所选梭不在可改范围的完整重复副本内。');
+
+  const actions = model.mode === 'liftplan' ? model.liftplan : model.treadling;
+  for (let row = startPick + repeatPeriod; row < endOfCopies; row += 1) {
+    const previous = row - repeatPeriod;
+    if (!matchingAction(actions[previous], actions[row])) {
+      throw new RangeError('第 ' + (previous + 1) + ' 梭与第 ' + (row + 1) + ' 梭的原生动作不一致，不能按该周期联动。');
+    }
+  }
+  const phase = (sourcePick - startPick) % repeatPeriod;
+  const rows = Array.from({length: copyCount}, (_unused, copy) => startPick + phase + copy * repeatPeriod);
+  return {rows, repeat: {period: repeatPeriod, copyCount, sourcePick}};
 }
 
 function collectActionEdits(text, lines, section, original, picks) {
@@ -335,7 +367,7 @@ function collectActionEdits(text, lines, section, original, picks) {
   const missing = [];
   const newline = lines[section.header].newline || lines.find(line => line.newline)?.newline || '\n';
   for (const [row, pick] of picks.entries()) {
-    if (matchingPicks([pick], [original[row]])) continue;
+    if (matchingAction(pick, original[row])) continue;
     const entry = section.entries.get(String(row + 1));
     const literal = pick.length ? pick.join(',') : '0';
     if (!entry) {

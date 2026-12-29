@@ -416,6 +416,30 @@ test('weaveDraft diamond sample repairs at F=2 and exports the preview, adopted 
   assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
 });
 
+test('manual repeat editing preserves verified full-draft copies through preview, adoption and undo', async () => {
+  const sampleWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});
+  await ui.click('open-weavedraft-sample');
+  ui.get('pick-treadles').value = '1,2,4';
+  ui.get('pick-repeat-period').value = '6';
+  await ui.click('preview-pick');
+  await waitForUI(ui, () => ui.get('candidate-summary').textContent.length > 0);
+  assert.match(ui.get('candidate-summary').textContent, /已改 4 梭、改 20 格/u);
+  const before = parseWholeWif(sampleWif);
+  const candidateWif = await ui.download('download-candidate');
+  const candidate = parseWholeWif(candidateWif);
+  assert.deepEqual(candidate.liftplan[0], [1, 2, 4]);
+  for (const row of [6, 12, 18]) assert.deepEqual(candidate.liftplan[row], [1, 2, 4]);
+  for (const row of [1, 2, 3, 7, 8, 9, 13, 14, 15, 19, 20, 21]) {
+    assert.deepEqual(candidate.liftplan[row], before.liftplan[row]);
+  }
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
+  await ui.click('accept-candidate');
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, candidate.cells);
+  await ui.click('undo-adoption');
+  assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
+});
+
 test('Turkey-Foot opens directly into a 48-pick tabby handoff without changing its 24-pick source', async () => {
   const sampleUrl = new URL('../public/floatkeeper/samples/atwater-turkey-foot.wif', import.meta.url);
   const sampleWif = readFileSync(sampleUrl, 'utf8');

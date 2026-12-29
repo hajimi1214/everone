@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, planManualPickEdit} from '../public/floatkeeper/whole-wif.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 
@@ -215,6 +215,7 @@ test('manual pick previews may worsen floats but round-trip exact treadling with
   const result = send({type: 'edit', row: 1, picks: [1]});
   assert.equal(result.error, undefined);
   assert.equal(result.candidate.status, 'manual');
+  assert.equal(Object.hasOwn(result.candidate, 'repeat'), false);
   assert.ok(result.candidate.afterPenalty > result.candidate.beforePenalty);
   assert.equal(result.candidate.comparison.changedCellCount, 4);
   assert.ok(result.candidate.comparison.floatChanges.counts.introduced > 0);
@@ -223,6 +224,80 @@ test('manual pick previews may worsen floats but round-trip exact treadling with
   assert.deepEqual(result.model.treadling[1], [2]);
   assert.deepEqual(parseWholeWif(result.candidate.source).treadling[1], [1]);
   assert.ok(result.candidate.source.endsWith('[NOTES]' + String.fromCharCode(10) + '1=unchanged note' + String.fromCharCode(10)));
+});
+
+test('repeat edits change only the selected phase of complete copies and scan across their boundaries', () => {
+  const input = source.replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=9')
+    .replace('4=2\n[NOTES]', '4=2\n5=1\n6=2\n7=1\n8=0\n9=2\n[NOTES]');
+  const request = {type: 'edit', source: input, startPick: 1, endPick: 7, repeatPeriod: 2, row: 3,
+    picks: [1], lockedPicks: [2, 7]};
+  const {candidate, error, model} = send(request);
+  assert.equal(error, undefined);
+  assert.deepEqual(candidate.repeat, {period: 2, copyCount: 3, sourcePick: 3});
+  assert.deepEqual(candidate.changes, [1, 3, 5].map(row => ({row, before: [2], after: [1], changedCells: 4})));
+  assert.deepEqual(candidate.comparison.changedRowIndices, [1, 3, 5]);
+  assert.deepEqual(model.treadling, [[1], [2], [1], [2], [1], [2], [1], [], [2]]);
+  assert.deepEqual(parseWholeWif(candidate.source).treadling, [[1], [1], [1], [1], [1], [1], [1], [], [2]]);
+  assert.ok(candidate.analysis.violations.some(span =>
+    span.axis === 'warp' && span.line === 0 && span.start === 0 && span.length === 7));
+  assert.match(send({...request, row: 7, lockedPicks: []}).error, /所选梭不在.*完整重复副本/u);
+});
+
+test('repeat edits reparse consistent treadling and liftplan in a sinking-shed draft', () => {
+  const input = withLiftplan(source.replace('Rising Shed=yes', 'Rising Shed=no')
+    .replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=2\n2=1'));
+  const {candidate, error} = send({type: 'edit', source: input, row: 1, picks: [1, 2], repeatPeriod: 2});
+  assert.equal(error, undefined);
+  const reparsed = parseWholeWif(candidate.source);
+  assert.equal(reparsed.mode, 'both');
+  assert.equal(reparsed.risingShed, false);
+  assert.deepEqual(reparsed.tieup, [[2], [1]]);
+  assert.deepEqual(reparsed.treadling, [[1], [1, 2], [1], [1, 2]]);
+  assert.deepEqual(reparsed.liftplan, [[2], [1, 2], [2], [1, 2]]);
+  assert.deepEqual(candidate.changes, [1, 3].map(row => ({row, before: [2], after: [1, 2], changedCells: 2})));
+});
+
+test('repeat edits reject any nonmatching native phase even if the liftplan agrees', () => {
+  const input = withLiftplan(source.replace('Treadles=2', 'Treadles=3')
+    .replace('2=2\n[TREADLING]', '2=2\n3=2\n[TREADLING]')
+    .replace('4=2\n[NOTES]', '4=3\n[NOTES]'));
+  const {error, candidate} = send({type: 'edit', source: input, row: 0, picks: [2], repeatPeriod: 2});
+  assert.match(error, /第 2 梭与第 4 梭的原生动作不一致/u);
+  assert.equal(candidate, undefined);
+});
+
+test('a later locked or protected copy rejects the entire repeat edit', () => {
+  const request = {type: 'edit', row: 1, picks: [1], repeatPeriod: 2};
+  const locked = send({...request, lockedPicks: [3]});
+  assert.match(locked.error, /第 4 梭已保护/u);
+  assert.equal(locked.candidate, undefined);
+  const protectedResult = send({...request,
+    protectedRegions: [{startRow: 3, endRow: 3, startColumn: 1, endColumn: 1}]});
+  assert.match(protectedResult.error, /保护组织块内第 4 梭、第 2 根经线/u);
+  assert.equal(protectedResult.candidate, undefined);
+});
+
+test('repeat planning checks period and interval bounds', () => {
+  const model = parseWholeWif(source);
+  for (const repeatPeriod of [0, -1, 1.5, '2', null, undefined, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => planManualPickEdit(model, {row: 0, repeatPeriod}), /正安全整数/u);
+  }
+  assert.throws(() => planManualPickEdit(model, {row: 0, endPick: 2, repeatPeriod: 2}), /至少两个完整重复副本/u);
+  assert.throws(() => planManualPickEdit(model, {row: 0, endPick: 4, repeatPeriod: 2}), /有效的可改梭范围/u);
+});
+
+test('period one matches liftplan sets regardless of order and preserves no-op source bytes', () => {
+  const input = protectedSource('liftplan', false).replace('[WEFT]\nThreads=1', '[WEFT]\nThreads=2')
+    .replace('[LIFTPLAN]\n1=1,2', '[LIFTPLAN]\n1=1,2\n2=2,1');
+  const request = {type: 'edit', source: input, row: 0, repeatPeriod: 1};
+  const unchanged = send({...request, picks: [2, 1]});
+  assert.equal(unchanged.candidate.source, input);
+  assert.deepEqual(unchanged.candidate.changes, []);
+  const edited = send({...request, picks: [1],
+    protectedRegions: [{startRow: 1, endRow: 1, startColumn: 0, endColumn: 1}]});
+  assert.equal(edited.error, undefined);
+  assert.deepEqual(parseWholeWif(edited.candidate.source).liftplan, [[1], [1]]);
+  assert.deepEqual(edited.candidate.changes.map(({row, changedCells}) => [row, changedCells]), [[0, 1], [1, 1]]);
 });
 
 test('both manual and automatic requests respect hard protected picks', () => {

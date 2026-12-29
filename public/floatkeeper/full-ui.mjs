@@ -741,6 +741,7 @@ function controls() {
   const locked = state.lockedPicks.has(state.row);
   byId('lock-pick').disabled = !idle || !repairable();
   byId('pick-treadles').disabled = !idle || !repairable() || locked;
+  byId('pick-repeat-period').disabled = byId('pick-treadles').disabled;
   byId('preview-pick').disabled = byId('pick-treadles').disabled;
   byId('lock-pick').setAttribute('aria-pressed', String(locked));
   byId('lock-pick').textContent = locked ? '解除这一梭的保护' : '保护这一梭';
@@ -760,8 +761,9 @@ function controls() {
   const lifting = state.model?.mode === 'liftplan';
   byId('pick-action-label').textContent = lifting ? '受动综片编号（逗号分隔，留空表示无动作）' : '踏板编号（逗号分隔，留空表示不踩）';
   const tieupPreview = state.candidate?.status === 'tieup-manual';
+  const repeatPreview = state.candidate?.status === 'repeat-manual';
   byId('current-action-heading').textContent = tieupPreview ? '原受动综片' : lifting ? '当前受动综片' : '当前踏板';
-  byId('candidate-action-heading').textContent = tieupPreview ? '候选受动综片' : lifting ? '候选受动综片' : '候选踏板';
+  byId('candidate-action-heading').textContent = repeatPreview ? '同步后的动作' : tieupPreview ? '候选受动综片' : lifting ? '候选受动综片' : '候选踏板';
   byId('repair').textContent = lifting ? '找提综候选' : '找踏法候选';
   renderTieupRepair();
   renderMotifMatches();
@@ -2911,7 +2913,9 @@ function candidateUI() {
     : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
   byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
-  const method = candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
+    const method = candidate.repeat ? '已把第 ' + (candidate.repeat.sourcePick + 1) + ' 梭动作同步到周期 ' + candidate.repeat.period
+      + ' 梭的 ' + candidate.repeat.copyCount + ' 个完整副本；每个副本的原动作已先核对一致。不是自动发现周期。'
+      : candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
     + ' 格；只改一梭，不代表其他浮线达标。'
     : candidate.sequence ? '已完整求解当前有限行模式序列：'
       + (candidate.sequence.budgetConstrained ? '限制最多改 ' + candidate.sequence.maxChangedCells + ' 格；' : '')
@@ -4265,7 +4269,15 @@ byId('preview-pick').addEventListener('click', () => {
   const raw = byId('pick-treadles').value.trim();
   const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
   if (tokens.some(token => !/^[0-9]+$/u.test(token))) { say('编号须用逗号分隔的正整数。', true); return; }
-  void repair({row: state.row, picks: tokens.map(Number)});
+  const repeatRaw = byId('pick-repeat-period').value.trim();
+  let repeatPeriod = null;
+  if (repeatRaw) {
+    if (!/^[0-9]+$/u.test(repeatRaw) || Number(repeatRaw) < 1 || !Number.isSafeInteger(Number(repeatRaw))) {
+      say('重复周期须为正整数；留空才只改当前梭。', true); return;
+    }
+    repeatPeriod = Number(repeatRaw);
+  }
+  void repair({row: state.row, picks: tokens.map(Number), ...(repeatPeriod === null ? {} : {repeatPeriod})});
 });
 byId('tieup-empty-treadle').addEventListener('change', renderTieupRepair);
 byId('preview-tieup-edit').addEventListener('click', () => {

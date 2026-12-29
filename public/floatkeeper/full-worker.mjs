@@ -1,4 +1,4 @@
-import {parseWholeWif, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
+import {parseWholeWif, planManualPickEdit, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
 import {scanWholeDraft, scanWholeDraftProfile} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
@@ -281,21 +281,25 @@ self.addEventListener('message', ({data}) => {
           after: edited.effectiveLiftplan[row], changedCells: changedCells(row)}))};
     } else if (data.type === 'edit') {
       if (!['tieup', 'both', 'liftplan'].includes(model.mode)) throw new RangeError('手工编辑需要原生踏法或提综表示。');
-      if (!Number.isSafeInteger(data.row) || data.row < 0 || data.row >= model.rows) throw new RangeError('手工梭号超出织稿。');
-      if (lockedPicks.includes(data.row)) throw new RangeError('这梭已保护，请先解除保护。');
-      const picks = actions.map(pick => [...pick]);
-      picks[data.row] = data.picks;
-      const editedSource = replace(data.source, picks);
-      const edited = parseWholeWif(editedSource);
+      const {rows, repeat} = planManualPickEdit(model, data);
+      const lockedRow = rows.find(row => lockedPicks.includes(row));
+      if (lockedRow !== undefined) throw new RangeError(lockedRow === data.row ? '这梭已保护，请先解除保护。'
+        : '第 ' + (lockedRow + 1) + ' 梭已保护，不能联动编辑。');
+      const picks = [...actions];
+      for (const row of rows) picks[row] = data.picks;
+      const source = replace(data.source, picks);
+      const edited = parseWholeWif(source);
       assertProtectedUnchanged(model, edited, protectedRegions);
-      const changedCells = edited.cells.slice(data.row * model.columns, (data.row + 1) * model.columns)
-        .filter((value, column) => value !== model.cells[data.row * model.columns + column]).length;
-      const editedAnalysis = scanWholeDraft(drawdown(edited), limit);
+      const editedActions = lifting ? edited.liftplan : edited.treadling;
+      const changes = source === data.source ? [] : rows.map(row => ({row, before: actions[row], after: editedActions[row],
+        changedCells: edited.cells.slice(row * model.columns, (row + 1) * model.columns)
+          .filter((value, column) => value !== model.cells[row * model.columns + column]).length}));
+      const comparison = compareFloatChanges(drawdown(model), drawdown(edited), limit, {includeChangedRows: true});
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
-      result = {status: 'manual', treadling: edited.treadling, liftplan: edited.liftplan, cells: edited.cells,
-        beforePenalty: penalty(analysis), afterPenalty: penalty(editedAnalysis),
-        changes: editedSource === data.source ? [] : [{row: data.row, before: actions[data.row],
-          after: (lifting ? edited.liftplan : edited.treadling)[data.row], changedCells}]};
+      self.postMessage({id: data.id, model, analysis, colors, candidate: {model: edited, analysis: comparison.after,
+        comparison, source, changes, beforePenalty: penalty(comparison.before), afterPenalty: penalty(comparison.after),
+        status: 'manual', ...(repeat ? {repeat} : {})}});
+      return;
     } else if (data.type === 'repair-round') result = replayRepairRound(data.source, limit, data.iterative, data.round,
       {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions});
     else if (data.type === 'improve') result = improveWholeDraft(data.source, limit, {startPick: data.startPick,

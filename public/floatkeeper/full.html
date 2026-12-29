@@ -124,9 +124,11 @@
           <p id="pick-edit-context" class="muted">选中交点后，编辑它所在梭的踏法或提综。</p>
           <label id="pick-action-label" for="pick-treadles">踏板编号（逗号分隔，留空表示不踩）</label>
           <input id="pick-treadles" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 1,3" disabled />
+          <label for="pick-repeat-period">重复周期（可选，梭数）</label>
+          <input id="pick-repeat-period" type="number" min="1" step="1" inputmode="numeric" placeholder="例如 6；留空只改这一梭" disabled />
           <button id="preview-pick" class="button secondary" type="button" disabled>预览这一梭的改变</button>
           <button id="lock-pick" class="button ghost" type="button" aria-pressed="false" disabled>保护这一梭</button>
-          <p class="muted">手工预览可以增加浮长，采用前看全稿对照；保护梭在手工与自动修补中都不可改。LIFTPLAN 的编号是受动综片，升综稿抬起、沉综稿沉下，不是另造踏板。</p>
+          <p class="muted">手工预览可以增加浮长，采用前看全稿对照；填写重复周期后，会把同一动作同步到当前编辑范围内的每个完整副本，并逐一核对原动作一致。保护梭在手工与自动修补中都不可改。LIFTPLAN 的编号是受动综片，升综稿抬起、沉综稿沉下，不是另造踏板。</p>
         </section>
       </aside>
     </section>
