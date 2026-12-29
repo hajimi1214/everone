@@ -4372,7 +4372,21 @@ async function openPickReader() {
       ...(shaftOrder ? {shaftOrder} : {})}, operation);
     if (operation !== state.operation) return;
     validatePickSheet(sheet, shaftOrder);
-    await pickReader.open(sheet, currentWif, () => operation === state.operation);
+    await pickReader.open(sheet, currentWif, () => operation === state.operation, {
+      previousSource: state.previous,
+      onProtect: completedThrough => {
+        if (state.source !== currentWif || state.busy || state.pending) throw new Error('工作台稿件已变化；请关闭阅读台并重新打开当前稿。');
+        const lockedPicks = [...state.lockedPicks];
+        for (let row = 0; row < completedThrough; row += 1) lockedPicks.push(row);
+        state.lockedPicks = new Set(lockedPicks);
+        state.candidate = null; state.preview = false; state.review = null; state.targetSearch = null;
+        state.traceTarget = null; markProjectEdited();
+        state.row = Math.min(completedThrough, state.model.rows - 1); state.axis = 'weft';
+        invalidateRaster(); render(); workspace.show('repair', {focus: true});
+        byId('pick-reader').close();
+        say('已把第 1–' + completedThrough + ' 梭加入当前工程保护；尚未修改 WIF。继续改稿前先保存工程，保护记录不随 WIF 导出。');
+      }
+    });
     if (operation === state.operation) say('逐梭阅读只读已采用当前稿；梭位书签独立于修补工程。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);

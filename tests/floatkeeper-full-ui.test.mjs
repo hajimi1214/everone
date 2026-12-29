@@ -811,6 +811,40 @@ test('reading desk keeps explicit field progress separate from the reading curso
   assert.match(ui.get('reader-progress-summary').textContent, /尚未登记/u);
 });
 
+test('field progress protects woven picks and continues only across a verified downstream action edit', async () => {
+  const ui = createUI();
+  const previousSource = makeWif('Mid-weave previous', 6);
+  await ui.open('mid-weave.wif', previousSource);
+  await ui.read();
+  await ui.click('reader-progress-register');
+  await ui.click('reader-next');
+  await ui.click('reader-progress-register');
+  const savedProgress = await ui.download('reader-progress-download');
+  await ui.click('reader-progress-protect');
+  assert.equal(ui.get('pick-reader').open, false);
+  assert.match(ui.get('locked-summary').textContent, /已保护 2 梭/u);
+
+  const prior = parseWholeWif(previousSource);
+  const picks = prior.treadling.map((pick, row) => row === 2 ? [2] : pick);
+  const currentSource = replaceTreadling(previousSource, picks);
+  const continuationProject = project.createFullProject({source: currentSource, originalSource: previousSource,
+    previousSource, limit: 3, startPick: 0, endPick: 5, maxChanges: 8, lockedPicks: [0, 1]});
+  const resumedUi = createUI();
+  await resumedUi.open('mid-weave-project.json', JSON.stringify(continuationProject));
+  await resumedUi.read();
+  await resumedUi.open('previous-progress.json', savedProgress, 'reader-progress-file');
+  await waitForUI(resumedUi, () => resumedUi.get('reader-progress-continuation-summary').textContent.length > 0);
+  assert.equal(resumedUi.get('reader-progress-apply-continuation').disabled, false);
+  assert.match(resumedUi.get('reader-progress-continuation-summary').textContent, /第 1–2 梭未变/u);
+  assert.match(resumedUi.get('reader-progress-summary').textContent, /尚未登记/u);
+  await resumedUi.click('reader-progress-apply-continuation');
+  assert.equal(resumedUi.get('reader-pick').textContent, '3');
+  assert.match(resumedUi.get('reader-progress-summary').textContent, /已登记连续完成 2 梭/u);
+  const resumed = JSON.parse(await resumedUi.download('reader-progress-download'));
+  assert.equal(resumed.completedThrough, 2);
+  assert.notEqual(resumed.identity.wifSha256, JSON.parse(savedProgress).identity.wifSha256);
+});
+
 test('optional original treadle reading preserves actions, shaft context and bookmarks across both WIF representations', async () => {
   for (const mode of ['tieup', 'both']) {
     for (const risingShed of [true, false]) {

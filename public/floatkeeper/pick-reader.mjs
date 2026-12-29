@@ -1,5 +1,6 @@
 import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES} from './reading-bookmark.mjs';
-import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress} from './reading-progress.mjs';
+import {createReadingProgress, parseReadingProgress, registerNextPick, returnPreviousPick, serializeReadingProgress,
+  verifyReadingProgressContinuation} from './reading-progress.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
@@ -131,6 +132,13 @@ export function createPickReader({document, storage, download}) {
     byId('reader-progress-register').disabled = session.progress.completedThrough >= sheet.rows
       || pick - 1 !== session.progress.nextPick;
     byId('reader-progress-undo').disabled = session.progress.completedThrough === 0;
+    byId('reader-progress-next').disabled = session.progress.completedThrough === sheet.rows || pick === nextPick;
+    byId('reader-progress-protect').disabled = session.progress.completedThrough === 0 || !session.onProtect;
+    byId('reader-progress-continuation').hidden = !session.continuation;
+    byId('reader-progress-apply-continuation').disabled = !session.continuation;
+    byId('reader-progress-continuation-summary').textContent = session.continuation
+      ? '已核对上一版 WIF：第 1–' + session.continuation.completedThrough + ' 梭未变，只有后续梭动作改动。确认后从第 '
+        + (session.continuation.nextPick + 1) + ' 梭续读，并将进度绑定到当前稿。' : '';
     byId('reader-boundary').textContent = pick === sheet.rows ? '已到文件末梭；不会自动循环。'
       : '按文件原梭号递增，不跳过空动作。';
     for (const [id, offset] of [['reader-before', -1], ['reader-after', 1]]) {
@@ -202,6 +210,8 @@ export function createPickReader({document, storage, download}) {
     if (!session) return;
     try {
       session.progress = registerNextPick(session.progress, session.pick - 1);
+      session.continuation = null;
+      importOperation += 1;
       render();
       say('已明确登记第 ' + session.pick + ' 梭为已织；翻页不会自动改变这份记录。');
     } catch (error) { say(error.message + ' 进度未改变。', true); }
@@ -210,6 +220,8 @@ export function createPickReader({document, storage, download}) {
     if (!session) return;
     try {
       session.progress = returnPreviousPick(session.progress);
+      session.continuation = null;
+      importOperation += 1;
       render();
       say('已退回上一登记梭；当前进度文件未自动下载。');
     } catch (error) { say(error.message + ' 进度未改变。', true); }
@@ -219,21 +231,50 @@ export function createPickReader({document, storage, download}) {
     download(progressText(), '-reading-progress.json');
     say('已下载现场进度 JSON；它只记录织者主动登记的连续梭前缀，不证明实际织造状态。');
   });
+  byId('reader-progress-next').addEventListener('click', () => {
+    if (session && session.progress.completedThrough < session.sheet.rows) move(session.progress.nextPick + 1);
+  });
+  byId('reader-progress-protect').addEventListener('click', () => {
+    if (!session?.onProtect || !session.progress.completedThrough) return;
+    try { session.onProtect(session.progress.completedThrough); }
+    catch (error) { say('未设保护：' + error.message, true); }
+  });
+  byId('reader-progress-apply-continuation').addEventListener('click', () => {
+    if (!session?.continuation) return;
+    importOperation += 1;
+    session.progress = session.continuation;
+    session.continuation = null;
+    session.pick = session.progress.nextPick + 1;
+    render();
+    byId('reader-stage').focus();
+    say('已续接到当前稿第 ' + session.pick + ' 梭；所登记的前缀未增加。请另存当前稿的进度 JSON。');
+  });
   byId('reader-progress-file').addEventListener('change', async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !session) return;
     const current = session;
     const operation = ++importOperation;
+    current.continuation = null;
+    render();
     try {
       if (file.size > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度文件超过 32 KiB。');
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (session !== current || operation !== importOperation) return;
       if (bytes.byteLength > MAX_READING_BOOKMARK_BYTES) throw new RangeError('现场进度文件超过 32 KiB。');
-      const data = parseReadingProgress(new TextDecoder('utf-8', {fatal: true}).decode(bytes), session.progress.identity);
-      session.progress = data;
-      render();
-      say('已载入与当前 WIF、综位声明一致的现场进度；未自动跳转待读梭。');
+      const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+      try {
+        current.progress = parseReadingProgress(text, current.progress.identity);
+        render();
+        say('已载入与当前 WIF、综位声明一致的现场进度；未自动跳转待读梭。');
+      } catch (error) {
+        if (!current.previousSource) throw error;
+        const continuation = await verifyReadingProgressContinuation(text, current.previousSource, current.source, current.progress.identity);
+        if (session !== current || operation !== importOperation) return;
+        current.continuation = continuation;
+        render();
+        say('这份进度属于上一版；已核对后续梭改动，尚未套用。');
+      }
     } catch (error) {
       if (session === current && operation === importOperation) say('未载入现场进度：' + error.message + ' 当前进度未变。', true);
     }
@@ -257,13 +298,14 @@ export function createPickReader({document, storage, download}) {
   });
 
   return {
-    async open(sheet, source, isCurrent = () => true) {
+    async open(sheet, source, isCurrent = () => true, {previousSource = '', onProtect = null} = {}) {
       const readingIdentity = await createReadingIdentity(source, sheet);
       if (!isCurrent()) return;
       const progressIdentity = {wifSha256: readingIdentity.wifSha256, columns: readingIdentity.columns,
         rows: readingIdentity.rows, risingShed: readingIdentity.risingShed, shaftOrder: readingIdentity.shaftOrder};
       const bookmarkKey = bookmarkStorageKey(readingIdentity);
-      session = {sheet, identity: readingIdentity, progress: createReadingProgress(progressIdentity), pick: 1,
+      session = {sheet, source, previousSource, onProtect, continuation: null, identity: readingIdentity,
+        progress: createReadingProgress(progressIdentity), pick: 1,
         mode: 'shafts', remember: false, stored: null, bookmarkKey, storageKey: bookmarkKey};
       byId('reader-remember').checked = false;
       byId('reader-resume').hidden = true;

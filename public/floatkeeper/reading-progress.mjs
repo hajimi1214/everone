@@ -1,3 +1,6 @@
+import {createReadingIdentity} from './reading-bookmark.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTreadling} from './whole-wif.mjs';
+
 const FORMAT = 'everone-floatkeeper-reading-progress';
 const VERSION = 1;
 const identityFields = ['wifSha256', 'columns', 'rows', 'risingShed', 'shaftOrder'];
@@ -94,6 +97,32 @@ function copyProgress(identity, completedThrough) {
   };
 }
 
+function samePick(left, right) {
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every(number => rightSet.has(number));
+}
+
+function samePickList(left, right, setSemantics = false) {
+  return left.length === right.length && left.every((pick, index) =>
+    setSemantics ? samePick(pick, right[index]) : pick.length === right[index].length
+      && pick.every((number, item) => number === right[index][item]));
+}
+
+function progressSheet(parsed, shaftOrder) {
+  return {columns: parsed.columns, rows: parsed.rows, shafts: parsed.shafts,
+    risingShed: parsed.risingShed, machineOrder: shaftOrder};
+}
+
+function progressIdentity(identity) {
+  return {wifSha256: identity.wifSha256, columns: identity.columns, rows: identity.rows,
+    risingShed: identity.risingShed, shaftOrder: identity.shaftOrder === null ? null : [...identity.shaftOrder]};
+}
+
+function rejectContinuation(message) {
+  throw new TypeError('不能续接阅读进度：' + message);
+}
+
 function normalizedProgress(value, expectedIdentity) {
   const source = readDataObject(value, progressFields, '阅读进度');
   if (source.format !== FORMAT || source.version !== VERSION) {
@@ -135,6 +164,87 @@ export function parseReadingProgress(text, currentIdentity) {
     throw new SyntaxError('阅读进度不是有效 JSON。');
   }
   return normalizedProgress(value, currentIdentity);
+}
+
+function continuationError(error) {
+  const message = error instanceof Error && typeof error.message === 'string'
+    ? error.message : '输入包含无法识别的数据。';
+  if (message.startsWith('不能续接阅读进度：')) return error;
+  const ErrorType = error instanceof RangeError ? RangeError : error instanceof SyntaxError ? SyntaxError : TypeError;
+  return new ErrorType('不能续接阅读进度：' + message);
+}
+
+async function verifyContinuation(text, previousSource, currentSource, currentIdentity) {
+  if (typeof previousSource !== 'string' || typeof currentSource !== 'string') {
+    rejectContinuation('previousSource 和 currentSource 都必须是原始 WIF 文本。');
+  }
+  if (previousSource === currentSource) {
+    rejectContinuation('previousSource 和 currentSource 完全相同，没有可验证的稿件变化。');
+  }
+
+  const normalizedCurrentIdentity = createReadingProgress(currentIdentity, 0).identity;
+  const previous = parseWholeWif(previousSource);
+  const current = parseWholeWif(currentSource);
+  const previousSheet = progressSheet(previous, normalizedCurrentIdentity.shaftOrder);
+  const currentSheet = progressSheet(current, normalizedCurrentIdentity.shaftOrder);
+  const [previousDigest, currentDigest] = await Promise.all([
+    createReadingIdentity(previousSource, previousSheet),
+    createReadingIdentity(currentSource, currentSheet)
+  ]);
+  const previousIdentity = progressIdentity(previousDigest);
+  const digestedCurrentIdentity = progressIdentity(currentDigest);
+  if (!sameIdentity(digestedCurrentIdentity, normalizedCurrentIdentity)) {
+    rejectContinuation('传入的当前身份与 currentSource 的 WIF SHA-256、尺寸、升沉综方向或综位映射不一致。');
+  }
+  const progress = parseReadingProgress(text, previousIdentity);
+  if (progress.completedThrough === 0) {
+    rejectContinuation('旧阅读进度仍为零，未登记任何已完成梭，不能续接。');
+  }
+  if (progress.completedThrough === previous.rows) {
+    rejectContinuation('旧阅读进度已经登记到全稿末尾，没有未完成的续接范围。');
+  }
+
+  for (const [field, label] of [['columns', '经线数'], ['rows', '梭数'], ['shafts', '综片数'],
+    ['treadles', '踏板数'], ['risingShed', '升沉综方向']]) {
+    if (previous[field] !== current[field]) {
+      rejectContinuation('两份 WIF 的' + label + '发生变化；续接只允许逐梭动作变化。');
+    }
+  }
+  if (previous.mode !== current.mode) {
+    rejectContinuation('两份 WIF 的动作表示结构发生变化，不能在踏板表示、双表示和原生 LIFTPLAN 之间续接。');
+  }
+  if (JSON.stringify(previous.threading) !== JSON.stringify(current.threading)) {
+    rejectContinuation('两份 WIF 的 THREADING 穿综结构发生变化；续接不接受穿综改动。');
+  }
+  if (previous.mode !== 'liftplan' && !samePickList(previous.tieup, current.tieup)) {
+    rejectContinuation('两份 WIF 的 TIEUP 系综结构发生变化；续接不接受系综改动。');
+  }
+
+  const previousActions = previous.mode === 'liftplan' ? previous.liftplan : previous.treadling;
+  const currentActions = current.mode === 'liftplan' ? current.liftplan : current.treadling;
+  const count = progress.completedThrough;
+  if (!samePickList(previousActions.slice(0, count), currentActions.slice(0, count))) {
+    rejectContinuation('已登记前 ' + count + ' 梭的原始动作发生变化；不能改写已完成前缀。');
+  }
+  if (!samePickList(previous.effectiveLiftplan.slice(0, count), current.effectiveLiftplan.slice(0, count), true)) {
+    rejectContinuation('已登记前 ' + count + ' 梭对应的有效提综计划发生变化；不能改写已完成前缀。');
+  }
+
+  const regenerated = previous.mode === 'liftplan'
+    ? replaceLiftplan(previousSource, current.liftplan)
+    : replaceTreadling(previousSource, current.treadling);
+  if (regenerated !== currentSource) {
+    rejectContinuation('currentSource 不能由 previousSource 仅替换逐梭动作精确生成；元数据、颜色、穿综、系综或格式字节发生了不允许的变化。');
+  }
+  return createReadingProgress(normalizedCurrentIdentity, count);
+}
+
+export async function verifyReadingProgressContinuation(text, previousSource, currentSource, currentIdentity) {
+  try {
+    return await verifyContinuation(text, previousSource, currentSource, currentIdentity);
+  } catch (error) {
+    throw continuationError(error);
+  }
 }
 
 export function registerNextPick(progress, pick = undefined) {

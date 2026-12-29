@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
+import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {
   createReadingProgress,
   parseReadingProgress,
   registerNextPick,
   returnPreviousPick,
   serializeReadingProgress,
-  validateReadingProgress
+  validateReadingProgress,
+  verifyReadingProgressContinuation
 } from '../public/floatkeeper/reading-progress.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 const identity = {
   wifSha256: '0123456789abcdef'.repeat(4),
@@ -16,6 +21,15 @@ const identity = {
   risingShed: true,
   shaftOrder: [3, 1, 4, 2]
 };
+
+const pankratzSource = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+
+async function progressIdentityFor(source) {
+  const sheet = createPickSheet(source);
+  const identity = await createReadingIdentity(source, sheet);
+  return {wifSha256: identity.wifSha256, columns: identity.columns, rows: identity.rows,
+    risingShed: identity.risingShed, shaftOrder: identity.shaftOrder};
+}
 
 test('creates a detached zero cursor and round-trips the explicit JSON format', () => {
   const progress = createReadingProgress(identity);
@@ -101,4 +115,83 @@ test('reaches the full draft exactly and rejects movement beyond both boundaries
   const beforeComplete = returnPreviousPick(progress);
   assert.equal(beforeComplete.completedThrough, identity.rows - 1);
   assert.equal(beforeComplete.nextPick, identity.rows - 1);
+});
+
+test('continues the public Pankratz WIF only when a later action changes', async () => {
+  const previous = parseWholeWif(pankratzSource);
+  const actions = previous.treadling.map(pick => [...pick]);
+  actions[4] = [2];
+  const currentSource = replaceTreadling(pankratzSource, actions);
+  const previousIdentity = await progressIdentityFor(pankratzSource);
+  const currentIdentity = await progressIdentityFor(currentSource);
+  const oldProgress = createReadingProgress(previousIdentity, 4);
+  const snapshot = structuredClone(oldProgress);
+
+  const continued = await verifyReadingProgressContinuation(serializeReadingProgress(oldProgress),
+    pankratzSource, currentSource, currentIdentity);
+
+  assert.deepEqual(continued, createReadingProgress(currentIdentity, 4));
+  assert.deepEqual(oldProgress, snapshot);
+  assert.notEqual(continued.identity.wifSha256, oldProgress.identity.wifSha256);
+});
+
+test('rejects an action edit inside the registered prefix', async () => {
+  const previous = parseWholeWif(pankratzSource);
+  const actions = previous.treadling.map(pick => [...pick]);
+  actions[1] = [3];
+  const currentSource = replaceTreadling(pankratzSource, actions);
+  const currentIdentity = await progressIdentityFor(currentSource);
+  const progress = createReadingProgress(await progressIdentityFor(pankratzSource), 4);
+
+  await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(progress),
+    pankratzSource, currentSource, currentIdentity), /已登记前 4 梭.*原始动作/u);
+});
+
+test('rejects structure changes even when the changed action is after the prefix', async () => {
+  const previous = parseWholeWif(pankratzSource);
+  const actions = previous.treadling.map(pick => [...pick]);
+  actions[4] = [2];
+  const actionChanged = replaceTreadling(pankratzSource, actions);
+  const structuralChanged = actionChanged.replace(/(\[THREADING\][\r\n]+1=)1/u, (_match, prefix) => prefix + '2');
+  const currentIdentity = await progressIdentityFor(structuralChanged);
+  const progress = createReadingProgress(await progressIdentityFor(pankratzSource), 4);
+
+  await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(progress),
+    pankratzSource, structuralChanged, currentIdentity), /THREADING.*穿综结构/u);
+});
+
+test('rejects zero and full old progress before attempting continuation', async () => {
+  const previous = parseWholeWif(pankratzSource);
+  const actions = previous.treadling.map(pick => [...pick]);
+  actions[4] = [2];
+  const currentSource = replaceTreadling(pankratzSource, actions);
+  const previousIdentity = await progressIdentityFor(pankratzSource);
+  const currentIdentity = await progressIdentityFor(currentSource);
+
+  await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(
+    createReadingProgress(previousIdentity, 0)), pankratzSource, currentSource, currentIdentity), /零.*不能续接/u);
+  await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(
+    createReadingProgress(previousIdentity, previous.rows)), pankratzSource, currentSource, currentIdentity), /全稿末尾/u);
+});
+
+test('uses native LIFTPLAN actions and rejects a changed earlier row', async () => {
+  const previousSource = `[WIF]\nVersion=1.1\nSource Program=Fixture\n[CONTENTS]\nWEAVING=yes\nWARP=yes\nWEFT=yes\nTHREADING=yes\nLIFTPLAN=yes\n[WEAVING]\nShafts=3\nTreadles=0\nRising Shed=yes\n[WARP]\nThreads=4\n[WEFT]\nThreads=5\n[THREADING]\n1=1\n2=2\n3=3\n4=1\n[LIFTPLAN]\n1=1\n2=2\n3=3\n4=1\n5=2\n`;
+  const previous = parseWholeWif(previousSource);
+  const actions = previous.liftplan.map(pick => [...pick]);
+  actions[3] = [1, 3];
+  const currentSource = replaceLiftplan(previousSource, actions);
+  const previousIdentity = await progressIdentityFor(previousSource);
+  const currentIdentity = await progressIdentityFor(currentSource);
+  const progress = createReadingProgress(previousIdentity, 3);
+  const continued = await verifyReadingProgressContinuation(serializeReadingProgress(progress),
+    previousSource, currentSource, currentIdentity);
+
+  assert.deepEqual(continued, createReadingProgress(currentIdentity, 3));
+
+  const earlier = previous.liftplan.map(pick => [...pick]);
+  earlier[1] = [1, 2];
+  const earlierSource = replaceLiftplan(previousSource, earlier);
+  const earlierIdentity = await progressIdentityFor(earlierSource);
+  await assert.rejects(verifyReadingProgressContinuation(serializeReadingProgress(progress),
+    previousSource, earlierSource, earlierIdentity), /已登记前 3 梭.*原始动作/u);
 });
