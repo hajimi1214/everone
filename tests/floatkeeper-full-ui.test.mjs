@@ -19,7 +19,7 @@ import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
-import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {normalizeExplicitEmptyActions, parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
@@ -269,10 +269,11 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-heddles\.mjs';\r?\n/mu, 'const {$1} = megadoHeddles;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoWorksheet;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = wholeWif;\n')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions}, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -2038,10 +2039,19 @@ test('opens and round-trips partially completed WIF action rows without mistakin
     .replace('[LIFTPLAN]\n1=0', '[LIFTPLAN]\n1=');
   await ui.open('partial-draft.wif', source);
   assert.equal(ui.get('source-parse-status').hidden, false);
+  assert.equal(ui.get('normalize-empty-actions').disabled, false);
   assert.match(ui.get('source-parse-status').textContent, /可能来自未完成的织稿/u);
   assert.match(ui.get('source-parse-status').textContent, /\[TIEUP\] 1 个显式空行/u);
   assert.match(ui.get('source-parse-status').textContent, /\[TREADLING\] 1 个显式空行/u);
   assert.match(ui.get('source-parse-status').textContent, /\[LIFTPLAN\] 1 个显式空行/u);
+  assert.equal(await ui.download('download-current'), source);
+  const interoperable = await ui.download('normalize-empty-actions');
+  assert.notEqual(interoperable, source);
+  assert.equal(parseWholeWif(interoperable).cells.join(''), parseWholeWif(source).cells.join(''));
+  assert.match(interoperable, /\[TIEUP\][\s\S]*?2=0/u);
+  assert.match(interoperable, /\[TREADLING\][\s\S]*?1=0/u);
+  assert.match(interoperable, /\[LIFTPLAN\][\s\S]*?1=0/u);
+  assert.equal(ui.get('source-name').textContent, 'partial-draft.wif');
   assert.equal(await ui.download('download-current'), source);
 });
 

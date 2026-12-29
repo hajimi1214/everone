@@ -16,6 +16,7 @@ import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './meg
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
+import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -655,6 +656,7 @@ function controls() {
   byId('download-project').disabled = !idle;
   byId('download-project-package').disabled = !idle;
   byId('download-current').disabled = !idle;
+  byId('normalize-empty-actions').disabled = !idle || !state.model?.warnings.some(warning => /\[(?:TIEUP|TREADLING|LIFTPLAN)\] \d+ 个显式空行/u.test(warning));
   byId('download-liftplan').disabled = !idle;
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
@@ -4125,6 +4127,16 @@ byId('adopt-handoff').addEventListener('click', adoptHandoff);
 byId('adopt-handoff-picks').addEventListener('click', () => { void adoptHandoffPicks(); });
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
+byId('normalize-empty-actions').addEventListener('click', () => {
+  if (!state.source || state.busy || state.pending) return;
+  try {
+    const normalized = normalizeExplicitEmptyActions(state.source);
+    if (normalized === state.source) { say('当前稿没有显式空动作行；没有生成副本。'); return; }
+    sourceSize(normalized);
+    download(normalized, 'text/plain;charset=utf-8', '-zero-actions-compatible.wif');
+    say('已另存显式零动作 WIF 副本。交点、动作含义、综数与梭数未变；这不会替你补完织稿。原稿、当前稿和工程未改；请在目标 CAD 回读核对。');
+  } catch (error) { say('未能生成零动作副本：' + error.message + ' 当前稿未改变。', true); }
+});
 byId('download-liftplan').addEventListener('click', async () => {
   if (!state.source || state.busy || state.pending) return;
   const operation = begin('正在将已采用当前稿转换为单一提综表示；原稿与当前稿不变…');

@@ -203,6 +203,44 @@ export function parseWholeWif(text) {
   return readWhole(text).parsed;
 }
 
+export function normalizeExplicitEmptyActions(text) {
+  const {lines, sections, parsed} = readWhole(text);
+  const actionSections = [
+    ['TIEUP', parsed.tieup],
+    ['TREADLING', parsed.treadling],
+    ['LIFTPLAN', parsed.liftplan]
+  ];
+  const edits = [];
+  for (const [name, actions] of actionSections) {
+    if (actions === null) continue;
+    const section = sections.get(name);
+    for (const entry of section.entries.values()) {
+      if (entry.value !== '') continue;
+      const line = lines[entry.line];
+      const divider = line.text.indexOf('=');
+      const comment = line.text.indexOf(';', divider + 1);
+      const dataEnd = comment === -1 ? line.text.length : comment;
+      edits.push({start: line.start + divider + 1, end: line.start + dataEnd, replacement: line.text.slice(divider + 1, dataEnd) + '0'});
+    }
+  }
+  if (!edits.length) return text;
+  let output = text;
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
+  }
+  const confirmed = parseWholeWif(output);
+  if (confirmed.mode !== parsed.mode || confirmed.columns !== parsed.columns || confirmed.rows !== parsed.rows
+    || confirmed.shafts !== parsed.shafts || confirmed.treadles !== parsed.treadles
+    || JSON.stringify(confirmed.threading) !== JSON.stringify(parsed.threading)
+    || JSON.stringify(confirmed.tieup) !== JSON.stringify(parsed.tieup)
+    || JSON.stringify(confirmed.treadling) !== JSON.stringify(parsed.treadling)
+    || JSON.stringify(confirmed.liftplan) !== JSON.stringify(parsed.liftplan)
+    || JSON.stringify(confirmed.cells) !== JSON.stringify(parsed.cells)) {
+    invalid('空动作副本重解析后改变了织稿语义；未生成副本。');
+  }
+  return output;
+}
+
 function denseArray(input, count, label) {
   if (!Array.isArray(input) || input.length !== count || Reflect.ownKeys(input).length !== count + 1) {
     invalid(label + ' 须为长度 ' + count + ' 的稠密数组，不含额外字段。');

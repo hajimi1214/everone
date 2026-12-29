@@ -4,7 +4,7 @@ import test from 'node:test';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {suggestLiftplanRepair} from '../public/floatkeeper/whole-liftplan-repair.mjs';
 import {suggestTreadlingRepair} from '../public/floatkeeper/whole-repair.mjs';
-import {parseWholeWif, replaceTreadling, replaceLiftplan, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTreadling, replaceLiftplan, normalizeExplicitEmptyActions, WHOLE_WIF_LIMITS} from '../public/floatkeeper/whole-wif.mjs';
 
 const threading = [1, 2, 3, 4, 1, 2];
 const tieup = [[1, 3], [2, 4], []];
@@ -293,6 +293,32 @@ test('imports explicitly blank action values from incomplete drafts as zero acti
   assert.deepEqual(parsed.cells, parseWholeWif(makeWif({mode: 'both'})).cells);
   assert.match(parsed.warnings.join(' '), /\[TIEUP\] 1 个显式空行.*\[TREADLING\] 1 个显式空行.*\[LIFTPLAN\] 1 个显式空行/u);
   assert.equal(replaceTreadling(source, parsed.treadling), source);
+});
+
+test('exports an explicit-zero copy without changing the semantics or comments of an incomplete draft', () => {
+  const source = makeWif({mode: 'both', ending: '\r\n'})
+    .replace(/(\[TIEUP\][\s\S]*?3=)0/u, '$1   ; unfinished tie-up')
+    .replace(/(\[TREADLING\][\s\S]*?4=)0/u, '$1  ; unfinished pick')
+    .replace(/(\[LIFTPLAN\][\s\S]*?4=)0/u, '$1 ; unfinished liftplan');
+  assert.match(source, /3=   ; unfinished tie-up/u);
+  assert.match(source, /4=  ; unfinished pick/u);
+  assert.match(source, /4= ; unfinished liftplan/u);
+  const originalModel = parseWholeWif(source);
+  const copy = normalizeExplicitEmptyActions(source);
+  const repairedModel = parseWholeWif(copy);
+  assert.notEqual(copy, source);
+  assert.match(copy, /3=   0; unfinished tie-up/u);
+  assert.match(copy, /4=  0; unfinished pick/u);
+  assert.match(copy, /4= 0; unfinished liftplan/u);
+  assert.deepEqual(repairedModel.cells, originalModel.cells);
+  assert.deepEqual(repairedModel.threading, originalModel.threading);
+  assert.deepEqual(repairedModel.tieup, originalModel.tieup);
+  assert.deepEqual(repairedModel.treadling, originalModel.treadling);
+  assert.deepEqual(repairedModel.liftplan, originalModel.liftplan);
+  assert.equal(repairedModel.mode, originalModel.mode);
+  assert.equal(normalizeExplicitEmptyActions(copy), copy);
+  assert.throws(() => normalizeExplicitEmptyActions(source.replace('3=   ; unfinished tie-up', '3=1')),
+    /逐梭受动综片不一致/u);
 });
 
 test('inserts missing sparse TREADLING rows but leaves unrelated sparse data intact', () => {
