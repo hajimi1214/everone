@@ -23,6 +23,7 @@ import {inspectCandidateReview} from './candidate-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 import {applyHandoffPickPatch} from './handoff-patch.mjs';
 import {createTreadlePlanRecord, inspectTreadlePlan, verifyTreadlePlanSource} from './treadle-record.mjs';
+import {createTabbyPlan} from './tabby-sequence.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -182,6 +183,10 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'treadle-sheet') {
       self.postMessage({id: data.id, sheet: createTreadlePickSheet(data.source, data.configuration, data.limit ?? 3)});
+      return;
+    }
+    if (data.type === 'tabby-plan') {
+      self.postMessage({id: data.id, tabby: createTabbyPlan(data.source, {...data.options, limit: data.limit ?? 3})});
       return;
     }
     if (data.type === 'review') {

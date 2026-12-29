@@ -22,7 +22,7 @@ const state = {source: '', original: '', previous: '', name: '', model: null, an
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
-  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null,
+  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -153,7 +153,7 @@ function commit(result, source, name, settings) {
   state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
   for (const id of ['region-start-row', 'region-end-row', 'region-start-column', 'region-end-column']) byId(id).value = 1;
   state.detailWindow = null; state.detailFits.clear();
-  state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.pendingProjectExport = null; state.profile = null;
+  state.editRevision = 0; state.exportedRevision = 0; state.pending = null; state.pendingProjectExport = null; state.profile = null; state.tabby = null;
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis;
   state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
@@ -595,6 +595,7 @@ function controls() {
   renderShaftReduction();
   renderTreadleReduction();
   renderTreadleDelivery();
+  renderTabbyPlanner();
   renderCheckpoints();
   byId('sequence-eligibility').textContent = state.model?.mode === 'both'
     ? '双表示踏法域：各单踏板与本稿已用踏板组合。按原系综同步重建提综，不单独搜索任意提综，也不删掉任一表示。'
@@ -1960,6 +1961,104 @@ function renderTreadleReduction() {
     return row;
   }));
 }
+
+function tabbyActionValues(id, maximum, label) {
+  const raw = byId(id).value.trim();
+  if (!raw) throw new RangeError(label + '不能为空。');
+  const values = raw.split(',').map(value => Number(value.trim()));
+  if (values.some(value => !Number.isSafeInteger(value) || value < 1 || value > maximum)
+    || new Set(values).size !== values.length) {
+    throw new RangeError(label + '须为 1–' + maximum + ' 的不重复整数，使用逗号分隔。');
+  }
+  return values;
+}
+
+function tabbyPlanCurrent() {
+  return state.tabby && state.tabby.source === state.source && state.tabby.revision === state.editRevision
+    ? state.tabby : null;
+}
+
+function renderTabbyPlanner() {
+  const panel = byId('tabby-panel');
+  const loaded = Boolean(state.model);
+  panel.hidden = !loaded;
+  const idle = loaded && !state.busy && !state.pending;
+  const kind = state.model?.mode === 'liftplan' ? 'shafts' : 'treadles';
+  const label = kind === 'shafts' ? '受动综片' : '踏板';
+  byId('tabby-action-kind').textContent = label;
+  byId('tabby-action-kind-secondary').textContent = label;
+  byId('tabby-action-first').setAttribute('aria-label', 'Tabby A ' + label + '编号');
+  byId('tabby-action-second').setAttribute('aria-label', 'Tabby B ' + label + '编号');
+  byId('tabby-action-first').placeholder = kind === 'shafts' ? '例如 1,3' : '例如 1';
+  byId('tabby-action-second').placeholder = kind === 'shafts' ? '例如 2,4' : '例如 2';
+  for (const id of ['tabby-every', 'tabby-order', 'tabby-action-first', 'tabby-action-second']) byId(id).disabled = !idle;
+  byId('tabby-build').disabled = !idle;
+  const plan = tabbyPlanCurrent();
+  byId('tabby-result').hidden = !plan;
+  byId('tabby-download-json').disabled = !idle || !plan;
+  byId('tabby-download-html').disabled = !idle || !plan;
+  byId('tabby-clear').disabled = !idle || !plan;
+  if (!plan) return;
+  byId('tabby-summary').textContent = '原稿 ' + plan.sourceRows + ' 梭，插入 ' + plan.insertedRows
+    + ' 梭，扩展为 ' + plan.totalRows + ' 梭；F=' + plan.limit + ' 下有 ' + plan.analysis.violationCount
+    + ' 个超长段，未改写当前 WIF。';
+  byId('tabby-preview-rows').replaceChildren(...plan.rows.map((row, index) => {
+    const tr = document.createElement('tr');
+    const values = [index + 1, row.kind === 'pattern' ? '原稿第 ' + (row.sourceRow + 1) + ' 梭' : '新增 tabby ' + (row.tabbyIndex + 1),
+      row.action.join(' + ') || '空动作', row.liftplan.join(' + ') || '无'];
+    for (const value of values) { const td = document.createElement('td'); td.textContent = String(value); tr.append(td); }
+    return tr;
+  }));
+}
+
+async function buildTabbyPlan() {
+  if (!state.model || state.busy || state.pending) return;
+  const kind = state.model.mode === 'liftplan' ? 'shafts' : 'treadles';
+  const maximum = kind === 'shafts' ? state.model.shafts : state.model.treadles;
+  try {
+    const every = Number(byId('tabby-every').value);
+    if (!Number.isSafeInteger(every) || every < 1 || every > 64) throw new RangeError('补入间隔须为 1–64 个原稿梭。');
+    const firstAction = tabbyActionValues('tabby-action-first', maximum, 'Tabby A ' + (kind === 'shafts' ? '综片' : '踏板'));
+    const secondAction = tabbyActionValues('tabby-action-second', maximum, 'Tabby B ' + (kind === 'shafts' ? '综片' : '踏板'));
+    if (JSON.stringify(firstAction) === JSON.stringify(secondAction)) throw new RangeError('Tabby A 与 Tabby B 不能是完全相同的动作。');
+    const source = state.source; const revision = state.editRevision;
+    const operation = begin('正在按明确的 tabby 梭序扩展并复扫全稿；当前稿不变…');
+    try {
+      const response = await request({type: 'tabby-plan', source, limit: state.limit,
+        options: {every, firstAction, secondAction, order: byId('tabby-order').value}}, operation);
+      if (operation !== state.operation) return;
+      if (!response.tabby || response.tabby.sourceRows !== state.model.rows) throw new Error('tabby 扩展结果与当前稿尺寸不一致。');
+      state.tabby = {...response.tabby, source, revision}; render();
+      say('tabby 扩展梭序已生成；当前 WIF 未改，可下载阅读单 JSON 或 HTML。');
+    } catch (error) { finish(operation, error); return; }
+    finish(operation);
+  } catch (error) { say(error.message + ' 当前稿与已有结果保留。', true); }
+}
+
+function tabbyPlanRecord(plan) {
+  return {format: 'everone-floatkeeper-tabby-plan', formatVersion: 1, sourceName: state.name,
+    sourceRows: plan.sourceRows, totalRows: plan.totalRows, columns: plan.columns, shafts: plan.shafts,
+    treadles: plan.treadles, risingShed: plan.risingShed, limit: plan.limit, every: plan.every,
+    order: plan.order, actionKind: plan.actionKind, tabbyActions: plan.tabbyActions,
+    rows: plan.rows, cells: plan.cells, analysis: plan.analysis};
+}
+
+function tabbyHtml(plan) {
+  const escape = value => String(value).replace(/[&<>"']/gu, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+  const actionLabel = plan.actionKind === 'shafts' ? '受动综片' : '踏板';
+  const rows = plan.rows.map((row, index) => '<tr><th scope="row">' + (index + 1) + '</th><td>'
+    + (row.kind === 'pattern' ? '原稿第 ' + (row.sourceRow + 1) + ' 梭' : '新增 tabby ' + (row.tabbyIndex + 1))
+    + '</td><td>' + escape(row.action.join(' + ') || '空动作') + '</td><td>'
+    + escape(row.liftplan.join(' + ') || '无') + '</td></tr>').join('');
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">"
+    + '<title>补纬 · Tabby 扩展梭序</title><style>body{font:14px system-ui,sans-serif;color:#24332c;margin:2rem;line-height:1.5}h1{font:600 1.8rem Georgia,serif}table{border-collapse:collapse;width:100%;max-width:70rem}th,td{border-bottom:1px solid #ccd5ce;padding:.45rem;text-align:left}thead{background:#edf1eb}small{color:#5c6b62}</style></head><body><main>'
+    + '<h1>补纬 · Tabby 扩展梭序</h1><p>来源：' + escape(state.name) + ' · 原稿 ' + plan.sourceRows + ' 梭 → 扩展 ' + plan.totalRows + ' 梭 · F=' + plan.limit + '</p>'
+    + '<p>每 ' + plan.every + ' 个原稿梭插入两条 tabby，顺序 ' + escape(plan.order) + '。这是根据用户明确动作生成的阅读计划，不改写原 WIF，也不证明材料、机台或实织结果。</p>'
+    + '<p><strong>全稿复扫：</strong>经向最长 ' + plan.analysis.longestWarp + ' 格 · 纬向最长 ' + plan.analysis.longestWeft + ' 格 · 超长段 ' + plan.analysis.violationCount + '</p>'
+    + '<table><thead><tr><th>扩展梭</th><th>来源</th><th>' + actionLabel + '</th><th>受动综片</th></tr></thead><tbody>' + rows + '</tbody></table></main></body></html>';
+}
+
 
 async function reduceTreadles() {
   if (state.busy || state.pending || !state.model) return;
@@ -3624,6 +3723,16 @@ async function downloadFullProjectPackage() {
 byId('download-project-package').addEventListener('click', () => { void downloadFullProjectPackage(); });
 byId('download-pick-sheet').addEventListener('click', () => { void downloadPickSheet(); });
 byId('download-handoff-package').addEventListener('click', () => { void downloadPickSheet(true); });
+byId('tabby-build').addEventListener('click', () => { void buildTabbyPlan(); });
+byId('tabby-clear').addEventListener('click', () => { state.tabby = null; render(); say('已清除 tabby 扩展计划；当前 WIF 未改。'); });
+byId('tabby-download-json').addEventListener('click', () => {
+  const plan = tabbyPlanCurrent();
+  if (plan && !state.busy && !state.pending) download(JSON.stringify(tabbyPlanRecord(plan), null, 2) + '\n', 'application/json;charset=utf-8', '-tabby-plan.json');
+});
+byId('tabby-download-html').addEventListener('click', () => {
+  const plan = tabbyPlanCurrent();
+  if (plan && !state.busy && !state.pending) download(tabbyHtml(plan), 'text/html;charset=utf-8', '-tabby-pick-sheet.html');
+});
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });

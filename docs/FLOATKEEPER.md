@@ -1,5 +1,11 @@
 # 补纬 / Floatkeeper
 
+## 补入未写出的 tabby 梭
+
+真实 overshot 工作流中，图样可能只列花梭，把平纹 tabby 梭留给织者按自己的踏板或综片补写；一份织者求助明确提到 “Tabby is noted but not written in”，而 Handwoven 的答疑也记录了漏看 tabby 后出现巨大浮线的风险。iWeaveIt 6 手册已有指定两条 tabby 动作、插入位置和花梭间隔的功能先例：[织者求助](https://www.reddit.com/r/weaving/comments/1t87c6b/) · [Handwoven 答疑](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/) · [iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)。这些来源证明工作流存在，不证明每份 WIF 都需要补写。
+
+全稿工作台的「补入未写出的 tabby 梭」要求操作者明确填写 Tabby A/B 动作、每隔几个原稿梭插入以及 A→B 或 B→A 顺序。原生 LIFTPLAN 输入填写受动综片；TIEUP/TREADLING 或一致双表示输入填写踏板，工具按原系综推导 tabby 受动综片。它按原稿梭序插入两条 tabby（末梭后不追加），对扩展后的完整二值矩阵重新扫描当前 F，并导出不含 WIF 文本的计划 JSON 或可打印 HTML 阅读单。当前 WIF、工程历史和颜色不变；这是用户给定动作的离线阅读／复核计划，不是自动猜测、WIF 改写、材料判断、机台指令或实织证明。
+
 ## 用公开 WIF 走完一次修补
 
 在[全稿工作台](../public/floatkeeper/full.html)选「打开菱形修补样稿」，以 F=2 读入 weaveDraft 0.1.0 的 30 经 × 24 梭、4 综原生提综稿。到「全稿修补」预览逐步修补；八次有限贪心调整使全稿罚分从 213 降到 137，净改 45 格、8 梭。对照后可采用、撤销、另存 WIF 或保存工程；样稿保持不变。F=2 是演练设定，不表示原稿有缺陷；此结果不是全局最优、外部 CAD 往返或实织验证。[原稿与 MIT 许可说明](../public/floatkeeper/samples/README.md#diamond-liftplan)。

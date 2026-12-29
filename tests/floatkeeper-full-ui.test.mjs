@@ -359,6 +359,31 @@ test('weaveDraft diamond sample repairs at F=2 and exports the preview, adopted 
   assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
 });
 
+test('tabby expansion reads explicit liftplan actions, exports a printable read-only sequence, and leaves the WIF untouched', async () => {
+  const sampleUrl = new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url);
+  const sampleWif = readFileSync(sampleUrl, 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});
+  await ui.click('open-weavedraft-sample');
+  ui.get('tabby-every').value = '2';
+  ui.get('tabby-action-first').value = '1';
+  ui.get('tabby-action-second').value = '2';
+  await ui.click('tabby-build');
+  assert.match(ui.get('tabby-summary').textContent, /原稿 24 梭，插入 22 梭，扩展为 46 梭；F=2 下有 \d+ 个超长段/u);
+  assert.equal(ui.get('tabby-preview-rows').children.length, 46);
+  assert.equal(ui.get('source-name').textContent, 'weavedraft-diamond-liftplan.wif');
+  const project = JSON.parse(await ui.download('download-project'));
+  assert.equal(project.source, sampleWif);
+  const record = JSON.parse(await ui.download('tabby-download-json'));
+  assert.equal(record.format, 'everone-floatkeeper-tabby-plan');
+  assert.equal(record.totalRows, 46);
+  assert.equal(record.rows.filter(row => row.kind === 'tabby').length, 22);
+  const html = await ui.download('tabby-download-html');
+  assert.match(html, /Tabby 扩展梭序/u);
+  assert.match(html, /原稿第 24 梭/u);
+  assert.match(html, /default-src 'none'/u);
+  assert.equal(parseWholeWif(sampleWif).rows, 24);
+});
+
 test('WeavePoint preflight distinguishes dual WIF mode selection from single-representation files', async () => {
   const ui = createUI();
   const dual = withConsistentLiftplan(makeWif('WeavePoint dual', 4));
