@@ -1,8 +1,12 @@
+import {createWifHandoffReview} from './handoff-review.mjs';
+import {verifyHandoffReviewRecord} from './handoff-record.mjs';
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const utf8Flag = 0x0800;
 const dosDate = 0x0021;
 const handoffNames = ['current.wif', 'pick-sheet.html', 'manifest.json'];
+const reviewPackageNames = ['current.wif', 'returned.wif', 'review.html', 'review.json', 'manifest.json'];
 
 export const MAX_HANDOFF_BYTES = 32 * 1024 * 1024;
 
@@ -120,14 +124,15 @@ async function readHandoffBytes(input) {
   return new Uint8Array(input instanceof Uint8Array ? input : new Uint8Array(input));
 }
 
-function readStoredEntries(bytes) {
+function readStoredEntries(bytes, expectedNames = handoffNames) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const endOffset = bytes.length - 22;
   if (endOffset < 0 || view.getUint32(endOffset, true) !== 0x06054b50
     || view.getUint16(endOffset + 4, true) !== 0 || view.getUint16(endOffset + 6, true) !== 0
-    || view.getUint16(endOffset + 8, true) !== 3 || view.getUint16(endOffset + 10, true) !== 3
+    || view.getUint16(endOffset + 8, true) !== expectedNames.length
+    || view.getUint16(endOffset + 10, true) !== expectedNames.length
     || view.getUint16(endOffset + 20, true) !== 0) {
-    throw new TypeError('交接包 ZIP EOCD 无效：须为无注释、单磁盘、恰好三个条目的存储包。');
+    throw new TypeError('交接包 ZIP EOCD 无效：条目数、注释或磁盘数不符。');
   }
   const centralSize = view.getUint32(endOffset + 12, true);
   const centralStart = view.getUint32(endOffset + 16, true);
@@ -138,7 +143,7 @@ function readStoredEntries(bytes) {
   const requireRange = (offset, length, end) => {
     if (offset < 0 || offset + length > end) throw new RangeError('交接包 ZIP 条目截断或范围重叠。');
   };
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < expectedNames.length; index += 1) {
     requireRange(centralOffset, 46, endOffset);
     if (view.getUint32(centralOffset, true) !== 0x02014b50
       || view.getUint16(centralOffset + 4, true) !== 20
@@ -158,8 +163,8 @@ function readStoredEntries(bytes) {
     requireRange(centralOffset, 46 + nameLength, endOffset);
     const nameBytes = bytes.subarray(centralOffset + 46, centralOffset + 46 + nameLength);
     const name = decoder.decode(nameBytes);
-    if (!handoffNames.includes(name) || entries.has(name)) {
-      throw new TypeError('交接包 ZIP 文件名不符或重复；仅允许 current.wif、pick-sheet.html、manifest.json。');
+    if (!expectedNames.includes(name) || entries.has(name)) {
+      throw new TypeError('交接包 ZIP 文件名不符或重复；只接受该包版本声明的固定条目。');
     }
     const checksum = view.getUint32(centralOffset + 16, true);
     const size = view.getUint32(centralOffset + 24, true);
@@ -189,7 +194,8 @@ function readStoredEntries(bytes) {
     nextLocalOffset = dataStart + size;
     centralOffset += 46 + nameLength;
   }
-  if (nextLocalOffset !== centralStart || centralOffset !== endOffset) {
+  if (nextLocalOffset !== centralStart || centralOffset !== endOffset
+    || expectedNames.some(name => !entries.has(name))) {
     throw new RangeError('交接包 ZIP 含未声明数据或目录长度不符。');
   }
   return entries;
@@ -310,4 +316,82 @@ export async function readHandoffPackage(input) {
     shaftOrder, risingShed: manifest.risingShed, floatLimit, manifest};
   if (treadlePlan !== undefined) result.treadlePlan = treadlePlan;
   return result;
+}
+
+export async function createHandoffReviewPackage({currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder = null}) {
+  if (typeof currentWif !== 'string' || typeof returnedWif !== 'string'
+    || typeof reviewHtml !== 'string' || typeof recordText !== 'string') {
+    throw new TypeError('currentWif、returnedWif、reviewHtml 与 recordText 都必须是字符串。');
+  }
+  const order = readShaftOrder(returnedShaftOrder);
+  const currentBytes = encoder.encode(currentWif);
+  const returnedBytes = encoder.encode(returnedWif);
+  const htmlBytes = encoder.encode(reviewHtml);
+  const recordBytes = encoder.encode(recordText);
+  const record = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText});
+  const review = createWifHandoffReview(currentWif, returnedWif, record.record.scope.floatLimit,
+    {returnedShaftOrder: order});
+  if (order && review.before.shafts !== review.after.shafts) {
+    throw new RangeError('综号映射交接包要求当前稿与回导稿综片数量相同。');
+  }
+  if (JSON.stringify(record.record.scope.returnedShaftOrder ?? null) !== JSON.stringify(order)
+    || review.html !== reviewHtml) {
+    throw new TypeError('回导报告、综号映射与 JSON 复核记录不一致。');
+  }
+  const payloads = [['current.wif', currentBytes], ['returned.wif', returnedBytes],
+    ['review.html', htmlBytes], ['review.json', recordBytes]];
+  const files = {};
+  await Promise.all(payloads.map(async ([name, bytes]) => {
+    files[name] = {bytes: bytes.length, sha256: await sha256(bytes)};
+  }));
+  const manifest = {format: 'everone-floatkeeper-handoff-review-package', version: 1,
+    files, returnedShaftOrder: order,
+    claims: ['The package contains two complete WIF files, a regenerated local comparison report, and its re-computable JSON record.',
+      'Hashes detect byte disagreement; they do not authenticate authorship, CAD behavior, physical shaft positions, or weaving suitability.']};
+  const archive = zipStored([...payloads, ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + '\n')]]);
+  checkHandoffSize(archive.length);
+  return archive;
+}
+
+export async function readHandoffReviewPackage(input) {
+  const entries = readStoredEntries(await readHandoffBytes(input), reviewPackageNames);
+  const manifest = JSON.parse(decoder.decode(entries.get('manifest.json')));
+  const manifestKeys = ['format', 'version', 'files', 'returnedShaftOrder', 'claims'];
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+    || Object.keys(manifest).length !== manifestKeys.length || manifestKeys.some(key => !Object.hasOwn(manifest, key))
+    || manifest.format !== 'everone-floatkeeper-handoff-review-package' || manifest.version !== 1) {
+    throw new TypeError('回导复核包 manifest 格式或版本无效。');
+  }
+  const order = readShaftOrder(manifest.returnedShaftOrder);
+  const payloadNames = reviewPackageNames.slice(0, -1);
+  const files = manifest.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files)
+    || Object.keys(files).length !== payloadNames.length || payloadNames.some(name => !Object.hasOwn(files, name))) {
+    throw new TypeError('回导复核包 manifest.files 条目不符。');
+  }
+  await Promise.all(payloadNames.map(async name => {
+    const metadata = files[name];
+    const bytes = entries.get(name);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || Object.keys(metadata).length !== 2 || !Number.isSafeInteger(metadata.bytes) || metadata.bytes !== bytes.length) {
+      throw new TypeError('manifest 中 ' + name + ' 的条目或字节数不符。');
+    }
+    if (typeof metadata.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(metadata.sha256)
+      || metadata.sha256 !== await sha256(bytes)) {
+      throw new TypeError('manifest 中 ' + name + ' 的 SHA-256 校验失败。');
+    }
+  }));
+  const currentWif = decoder.decode(entries.get('current.wif'));
+  const returnedWif = decoder.decode(entries.get('returned.wif'));
+  const reviewHtml = decoder.decode(entries.get('review.html'));
+  const recordText = decoder.decode(entries.get('review.json'));
+  const verified = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText});
+  const recordedOrder = verified.record.scope.returnedShaftOrder ?? null;
+  if (JSON.stringify(recordedOrder) !== JSON.stringify(order)) {
+    throw new TypeError('manifest 与 JSON 声明的回导综号映射不一致。');
+  }
+  const review = createWifHandoffReview(currentWif, returnedWif, verified.record.scope.floatLimit,
+    {returnedShaftOrder: order});
+  if (review.html !== reviewHtml) throw new TypeError('复核包中的 HTML 与两份 WIF 重算报告不一致。');
+  return {currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder: order, review, record: verified.record, manifest};
 }

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createHandoffPackage, MAX_HANDOFF_BYTES, readHandoffPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createHandoffPackage, createHandoffReviewPackage, MAX_HANDOFF_BYTES, readHandoffPackage,
+  readHandoffReviewPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createHandoffReviewRecord} from '../public/floatkeeper/handoff-record.mjs';
+import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
+import {readFileSync} from 'node:fs';
 
 const options = {
   currentWif: '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n',
@@ -103,6 +107,36 @@ test('round trips legacy UTF-8 payloads exactly, preserving BOMs, line endings a
   assert.equal(empty.currentWif, '');
   assert.equal(empty.sheetHtml, '');
   assert.equal(empty.risingShed, false);
+});
+
+test('round trips a complete two-WIF review package and rejects a changed payload', async () => {
+  const currentWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const returnedWif = currentWif.replace('[TREADLING]' + String.fromCharCode(10) + '1=1',
+    '[TREADLING]' + String.fromCharCode(10) + '1=2');
+  const order = [2, 1, 3, 4];
+  const review = createWifHandoffReview(currentWif, returnedWif, 3, {returnedShaftOrder: order});
+  const recordText = JSON.stringify(await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: 3,
+    returnedShaftOrder: order}), null, 2) + String.fromCharCode(10);
+  const archive = await createHandoffReviewPackage({currentWif, returnedWif, reviewHtml: review.html,
+    recordText, returnedShaftOrder: order});
+  const result = await readHandoffReviewPackage(archive);
+  assert.equal(result.currentWif, currentWif);
+  assert.equal(result.returnedWif, returnedWif);
+  assert.deepEqual(result.returnedShaftOrder, order);
+  assert.equal(result.review.sameDimensions, true);
+  assert.equal(result.review.html, review.html);
+  const damaged = Buffer.from(archive);
+  const returnedEntry = inspectArchive(archive).entries.find(entry => entry.name === 'returned.wif');
+  damaged[returnedEntry.dataStart] ^= 1;
+  await assert.rejects(readHandoffReviewPackage(damaged), /CRC32/u);
+  const current = inspectArchive(archive);
+  const reviewEntry = current.entries.find(entry => entry.name === 'review.html');
+  const alteredHtml = Buffer.from(reviewEntry.data.toString().replace('组织相同', '织机适用'));
+  const alteredReview = replaceEntry(archive, 'review.html', alteredHtml);
+  const manifest = manifestOf(alteredReview);
+  manifest.files['review.html'] = {bytes: alteredHtml.length, sha256: createHash('sha256').update(alteredHtml).digest('hex')};
+  const changedReport = replaceManifest(alteredReview, manifest);
+  await assert.rejects(readHandoffReviewPackage(changedReport), /HTML 与两份 WIF 重算报告不一致/u);
 });
 
 test('accepts ArrayBuffer, native Blob, Blob-like and Uint8Array subviews without retaining caller bytes', async () => {

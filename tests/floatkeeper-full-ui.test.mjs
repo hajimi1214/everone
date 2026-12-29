@@ -1366,6 +1366,14 @@ test('declared returned-WIF shaft normalization restores coordinates without edi
   assert.match(normalized, /current-draft shaft-number order: 2,1,3,4/u);
   assert.match(await ui.download('download-handoff'), /回导归一副本（不是原始回导文件）/u);
   const record = await downloadAfterAsyncAction(ui, 'download-handoff-record');
+  const reviewPackage = await downloadAfterAsyncAction(ui, 'download-handoff-review-package', true);
+  const packageUi = createUI();
+  await packageUi.open('handoff-review.zip', reviewPackage);
+  await waitForUI(packageUi, () => !packageUi.get('task-status').textContent.includes('正在本机读取'));
+  assert.match(packageUi.get('handoff-summary').textContent, /全部交点按原坐标相同/u, packageUi.get('task-status').textContent);
+  assert.match(packageUi.get('handoff-record-status').textContent, /复核包中的 JSON/u);
+  assert.equal(packageUi.get('handoff-shaft-normalizer').hidden, true);
+  assert.equal(packageUi.get('download-normalized-handoff').hidden, true);
   const recipient = createUI();
   await recipient.open('declared-current.wif', source);
   await recipient.open('normalized-return.wif', normalized, 'handoff-file');

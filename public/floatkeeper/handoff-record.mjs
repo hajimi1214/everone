@@ -59,8 +59,8 @@ function floatSummaries(review) {
     returned: {...review.floatComparison.returned}};
 }
 
-function createRecord(review, currentWifSha256, returnedWifSha256) {
-  return {format: 'everone-floatkeeper-handoff-review', version: 1,
+function createRecord(review, currentWifSha256, returnedWifSha256, returnedShaftOrder) {
+  const record = {format: 'everone-floatkeeper-handoff-review', version: 1,
     identity: {currentWifSha256, returnedWifSha256, columns: review.before.columns, rows: review.before.rows},
     scope: {floatLimit: review.floatComparison.limit,
       current: {columns: review.before.columns, rows: review.before.rows},
@@ -71,14 +71,19 @@ function createRecord(review, currentWifSha256, returnedWifSha256) {
       orientationHypotheses: orientationRows(review.orientationHypotheses),
       floatComparison: floatSummaries(review)},
     claims: [...recordClaims]};
+  if (returnedShaftOrder !== null) record.scope.returnedShaftOrder = [...returnedShaftOrder];
+  return record;
 }
 
-export async function createHandoffReviewRecord({currentWif, returnedWif, floatLimit}) {
+export async function createHandoffReviewRecord({currentWif, returnedWif, floatLimit, returnedShaftOrder = null}) {
   sourceText(currentWif, 'currentWif');
   sourceText(returnedWif, 'returnedWif');
-  const review = createWifHandoffReview(currentWif, returnedWif, floatLimit);
+  const review = createWifHandoffReview(currentWif, returnedWif, floatLimit, {returnedShaftOrder});
+  if (returnedShaftOrder !== null && review.before.shafts !== review.after.shafts) {
+    invalid('综号归一记录要求当前稿与回导稿综片数量相同。');
+  }
   const [currentWifSha256, returnedWifSha256] = await Promise.all([sha256(currentWif), sha256(returnedWif)]);
-  return createRecord(review, currentWifSha256, returnedWifSha256);
+  return createRecord(review, currentWifSha256, returnedWifSha256, returnedShaftOrder);
 }
 
 export async function verifyHandoffReviewRecord({currentWif, returnedWif, recordText}) {
@@ -96,7 +101,8 @@ export async function verifyHandoffReviewRecord({currentWif, returnedWif, record
   if (supplied.format !== 'everone-floatkeeper-handoff-review' || supplied.version !== 1) {
     invalid('回导核对记录格式或版本不支持。');
   }
-  const expected = await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: supplied.scope?.floatLimit});
+  const expected = await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: supplied.scope?.floatLimit,
+    returnedShaftOrder: supplied.scope?.returnedShaftOrder ?? null});
   if (!same(supplied, expected)) invalid('核对记录与这两份 WIF 的完整复算不一致。');
   return {verified: true, record: expected};
 }

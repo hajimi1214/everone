@@ -3,7 +3,7 @@ import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {inspectWeavePointHandoff} from './weavepoint-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
-import {createHandoffPackage, readHandoffPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
+import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, readHandoffReviewPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
@@ -165,6 +165,18 @@ function commit(result, source, name, settings) {
   state.maxChangedCells = settings.maxChangedCells ?? null;
   byId('sequence-budget').value = state.maxChangedCells === null ? '' : String(state.maxChangedCells);
   invalidateRaster(); render(); workspace.show(state.candidate ? 'compare' : 'inspect');
+  restoreImportedHandoffReview(settings);
+}
+
+function restoreImportedHandoffReview(settings) {
+  const bundle = settings.handoffReviewPackage;
+  if (!bundle) return;
+  state.handoff = {review: bundle.review, source: state.source, returnedSource: bundle.returnedWif,
+    rawReturnedSource: bundle.returnedWif, returnedName: 'returned.wif', visible: 25,
+    selectedRows: new Set(), mappedOrder: bundle.returnedShaftOrder ?? null};
+  byId('handoff-status').textContent = '已从复核包载入当前稿与回导稿；两份 WIF 均已在本机重算。';
+  byId('handoff-record-status').textContent = '复核包中的 JSON 已随两份 WIF 重新核验。';
+  renderHandoff(); controls();
 }
 
 async function openFile(file) {
@@ -198,12 +210,21 @@ async function openFile(file) {
           if (operation !== state.operation) return;
           settings = {...checkedCandidate.settings, source: reviewPackage.currentWif, candidatePackage: true};
         } else {
-          const bundle = await readHandoffPackage(bytes);
+          let reviewHandoff;
+          try { reviewHandoff = await readHandoffReviewPackage(bytes); } catch { reviewHandoff = null; }
           if (operation !== state.operation) return;
-          settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
-            shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
-            treadlePlan: bundle.treadlePlan,
-            defaultPackageLimit: bundle.floatLimit === undefined};
+          if (reviewHandoff) {
+            settings = {source: reviewHandoff.currentWif, limit: reviewHandoff.record.scope.floatLimit,
+              start: 0, end: null, maxChanges: 8, handoffReviewPackage: reviewHandoff,
+              importedReviewPackage: true};
+          } else {
+            const bundle = await readHandoffPackage(bytes);
+            if (operation !== state.operation) return;
+            settings = {source: bundle.currentWif, limit: bundle.floatLimit ?? 3, start: 0, end: null, maxChanges: 8,
+              shaftOrder: bundle.shaftOrder, risingShed: bundle.risingShed, importedPackage: true,
+              treadlePlan: bundle.treadlePlan,
+              defaultPackageLimit: bundle.floatLimit === undefined};
+          }
         }
       }
     } else {
@@ -267,7 +288,8 @@ function packageImportNote(settings) {
   return settings.importedPackage ? '交接包文件字节校验一致；只载入 WIF，未执行包内 HTML。'
     + (settings.shaftOrder ? '已恢复用户声明的综位顺序，实际位置仍须自核。' : '包内未声明机台综位。')
     + (settings.defaultPackageLimit ? '旧包未记录浮长上限，按默认 F=3 重新分析。' : '已恢复浮长上限 F=' + settings.limit + '。')
-    + '交接包不含最初原稿、保护设置或工程历史；本次将包内 WIF 作为新起点。' : '';
+    + '交接包不含最初原稿、保护设置或工程历史；本次将包内 WIF 作为新起点。' : settings.importedReviewPackage
+      ? '回导复核包已校验五份固定文件，并以两份 WIF 重新计算 HTML、综号映射与 JSON；当前稿与回导稿均未自动采用。' : '';
 }
 
 function currentView() {
@@ -600,6 +622,7 @@ function controls() {
   byId('adopt-handoff-picks').textContent = '采用所选 ' + patchSelection + ' 梭';
   byId('download-handoff').disabled = !idle || !state.handoff;
   byId('download-handoff-record').disabled = !idle || !state.handoff;
+  byId('download-handoff-review-package').disabled = !idle || !state.handoff;
   byId('verify-handoff-record-file').disabled = !idle || !state.handoff;
   byId('verify-handoff-record-label').setAttribute('aria-disabled', String(!idle || !state.handoff));
   byId('handoff-clear').disabled = !idle || !state.handoff;
@@ -869,11 +892,13 @@ function renderHandoff() {
     && renderedHandoffFocus === (snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '')) return;
   renderedHandoff = snapshot; renderedHandoffRows = visible;
   renderedHandoffFocus = snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '';
-  const mapped = Boolean(snapshot.shaftOrder);
+  const mapped = Boolean(snapshot.shaftOrder || snapshot.mappedOrder);
+  const mappedOrder = snapshot.shaftOrder ?? snapshot.mappedOrder;
   byId('handoff-shaft-applied').hidden = !mapped;
   byId('handoff-shaft-applied').textContent = mapped ? '正在核对归一副本。按当前稿综号 1 起排列，对应回导综号：'
-    + snapshot.shaftOrder.join(', ') + '。再次输入时仍从原回导文件开始；重选原文件可恢复原核对。' : '';
-  byId('download-normalized-handoff').hidden = !mapped;
+    + mappedOrder.join(', ') + '。'
+    + (snapshot.shaftOrder ? '再次输入时仍从原回导文件开始；重选原文件可恢复原核对。' : '此复核包中的回导稿已经是归一副本；不再对它重复重排。') : '';
+  byId('download-normalized-handoff').hidden = !snapshot.shaftOrder;
   byId('adopt-handoff').textContent = mapped ? '采用归一副本为当前稿' : '采用回导稿为当前稿';
   const dimensions = model => model.columns + ' 经 × ' + model.rows + ' 梭';
   const verdict = !review.sameDimensions ? '尺寸不同，不裁切或对齐比较交点。'
@@ -3610,7 +3635,8 @@ async function downloadHandoffRecord() {
   const handoff = state.handoff; const source = handoff.source; const returned = handoff.returnedSource;
   try {
     const record = await createHandoffReviewRecord({currentWif: source, returnedWif: returned,
-      floatLimit: handoff.review.floatComparison.limit});
+      floatLimit: handoff.review.floatComparison.limit,
+      returnedShaftOrder: handoff.shaftOrder ?? handoff.mappedOrder ?? null});
     if (state.handoff !== handoff || state.source !== source) {
       say('回导核对已改变，未导出旧记录。', true); return;
     }
@@ -3620,6 +3646,27 @@ async function downloadHandoffRecord() {
   } catch (error) { say('回导核对记录未导出：' + error.message, true); }
 }
 byId('download-handoff-record').addEventListener('click', () => { void downloadHandoffRecord(); });
+async function downloadHandoffReviewPackage() {
+  if (state.busy || state.pending || !state.handoff || state.handoff.source !== state.source) return;
+  const handoff = state.handoff; const source = handoff.source; const returned = handoff.returnedSource;
+  const operation = begin('正在生成包含两份 WIF、清单与复核 JSON 的交接包…');
+  try {
+    const record = await createHandoffReviewRecord({currentWif: source, returnedWif: returned,
+      floatLimit: handoff.review.floatComparison.limit,
+      returnedShaftOrder: handoff.shaftOrder ?? handoff.mappedOrder ?? null});
+    const recordText = JSON.stringify(record, null, 2) + String.fromCharCode(10);
+    const archive = await createHandoffReviewPackage({currentWif: source, returnedWif: returned,
+      reviewHtml: handoff.review.html, recordText,
+      returnedShaftOrder: handoff.shaftOrder ?? handoff.mappedOrder ?? null});
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== source) {
+      say('回导核对已改变，未导出旧交接包。', true); return;
+    }
+    download(archive, 'application/zip', '-handoff-review.zip');
+    say('已导出包含当前稿、回导稿、HTML 清单与 JSON 复核记录的交接包；未采用任何稿件。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+byId('download-handoff-review-package').addEventListener('click', () => { void downloadHandoffReviewPackage(); });
 byId('verify-handoff-record-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void verifyHandoffRecordFile(file);
 });
