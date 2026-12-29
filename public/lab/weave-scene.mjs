@@ -62,8 +62,8 @@ const DEFAULT_ELEVATION = 0.88;
 function readDraft(input) {
   if (!input || typeof input !== 'object') throw new TypeError('需要织物格点。');
   const { columns, rows } = input;
-  if (![columns, rows].every((dimension) => Number.isInteger(dimension) && dimension >= 1 && dimension <= 16)) {
-    throw new RangeError('织物列数与行数须为 1–16。');
+  if (![columns, rows].every((dimension) => Number.isInteger(dimension) && dimension >= 1 && dimension <= 32)) {
+    throw new RangeError('交织场景列数与行数须为 1–32。');
   }
   const size = columns * rows;
   if ((!Array.isArray(input.cells) && !ArrayBuffer.isView(input.cells)) || input.cells.length !== size) {

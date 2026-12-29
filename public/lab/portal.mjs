@@ -1,6 +1,7 @@
 import {categories, experiments} from './catalog.mjs';
 import {createWeaveScene} from './weave-scene.mjs';
-import {analyzeDraft} from '../floatkeeper/engine.mjs';
+import {parseWholeWif} from '../floatkeeper/whole-wif.mjs';
+import {scanWholeDraft} from '../floatkeeper/whole-analysis.mjs';
 
 const legacyMode = new URLSearchParams(location.search);
 if (legacyMode.has('try') || legacyMode.has('draft')) {
@@ -23,16 +24,22 @@ const graphic = (tag, attributes) => {
   return node;
 };
 
-const cells = ['11110000', '11110000', '11001100', '11001100', '00111100', '00111100', '00001111', '00001111'].join('').split('').map(Number);
-const original = {schemaVersion: 1, columns: 8, rows: 8, maxFloat: 3, cells, locked: Array(64).fill(false)};
 const fallback = get('weave-fallback');
 const canvas = get('weave-scene');
 const view = get('scene-view');
 let viewMode = 'perspective';
 let scene;
-let current = original;
-let changes = [];
+let original = null;
+let current = null;
+let demoSource = null;
+let demoBaselinePenalty = null;
 let solveJob = null;
+
+const penalty = analysis => analysis.violations.reduce((total, span) => total + span.length - 2, 0);
+
+function draftAnalysis(draft) {
+  return scanWholeDraft({columns: draft.columns, rows: draft.rows, cells: draft.cells}, 2);
+}
 
 function showFallback() {
   canvas.hidden = true;
@@ -43,67 +50,105 @@ function showFallback() {
 
 function drawFallback(draft, changed) {
   const points = new Set(changed);
-  fallback.replaceChildren(graphic('rect', {x: 8, y: 8, width: 344, height: 344, rx: 3, fill: '#c8cec1'}));
+  const cellSize = Math.min(328 / draft.columns, 328 / draft.rows);
+  const width = draft.columns * cellSize;
+  const height = draft.rows * cellSize;
+  const left = (360 - width) / 2;
+  const top = (360 - height) / 2;
+  fallback.replaceChildren(graphic('rect', {x: left - 6, y: top - 6, width: width + 12,
+    height: height + 12, rx: 3, fill: '#c8cec1'}));
   for (const [index, cell] of draft.cells.entries()) {
-    const x = 24 + index % draft.columns * 40;
-    const y = 24 + Math.floor(index / draft.columns) * 40;
-    fallback.append(graphic('rect', {x, y, width: 31, height: 31, rx: 1, fill: cell ? '#274af0' : '#f9f7ea'}));
-    if (points.has(index)) fallback.append(graphic('circle', {cx: x + 15.5, cy: y + 15.5, r: 4, fill: '#df7043'}));
+    const x = left + index % draft.columns * cellSize;
+    const y = top + Math.floor(index / draft.columns) * cellSize;
+    fallback.append(graphic('rect', {x, y, width: Math.max(1, cellSize - 1),
+      height: Math.max(1, cellSize - 1), rx: .5, fill: cell ? '#274af0' : '#f9f7ea'}));
+    if (points.has(index)) fallback.append(graphic('circle', {cx: x + cellSize / 2,
+      cy: y + cellSize / 2, r: Math.max(1.25, cellSize * .22), fill: '#df7043'}));
   }
 }
 
-function render(draft, changed = [], status = '未求解') {
+function render(draft, changed = []) {
   current = draft;
-  changes = changed;
-  const info = analyzeDraft(draft);
+  const info = draftAnalysis(draft);
+  const currentPenalty = penalty(info);
   const marks = new Set(changed);
   const grid = get('demo-grid');
   grid.replaceChildren(...draft.cells.map((cell, index) => element('span', (cell ? 'warp ' : '') + (marks.has(index) ? 'edited' : ''))));
-  grid.setAttribute('aria-label', '八乘八织物组织图，' + info.violationCount + ' 个超出浮长的窗口，' + changed.length + ' 处改动');
+  grid.style.setProperty('--demo-columns', String(draft.columns));
+  grid.setAttribute('aria-label', draft.columns + ' 根经线、' + draft.rows + ' 梭的 WIF 织物组织图，'
+    + info.violationCount + ' 个超过 F=2 的连续浮长段，' + changed.length + ' 个改动交点');
   get('violation-count').textContent = info.violationCount;
   get('edit-count').textContent = changed.length;
-  get('solver-state').textContent = status;
+  get('penalty-state').textContent = changed.length ? demoBaselinePenalty + ' → ' + currentPenalty : currentPenalty;
   drawFallback(draft, changed);
-  scene?.setDraft({...draft, changed});
+    try { scene?.setDraft({...draft, changed}); }
+    catch { showFallback(); }
 }
 
-function finishSolve(message) {
+function finishSolve(message, state) {
   solveJob?.terminate();
   solveJob = null;
-  get('solve-demo').disabled = false;
+  get('solve-demo').disabled = !original;
+  get('reset-demo').disabled = !original;
+  if (state) get('penalty-state').textContent = state;
   get('demo-status').textContent = message;
 }
 
-get('solve-demo').addEventListener('click', () => {
-  if (solveJob) return;
+async function loadDemoSample() {
   try {
-    solveJob = new Worker(new URL('../floatkeeper/worker.mjs', import.meta.url), {type: 'module'});
+    const response = await fetch(new URL('../floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url));
+    if (!response.ok) throw new Error('公开样稿暂不可用。');
+    demoSource = await response.text();
+    original = parseWholeWif(demoSource);
+    demoBaselinePenalty = penalty(draftAnalysis(original));
+    render(original);
+    get('solve-demo').disabled = false;
+    get('reset-demo').disabled = false;
+    get('demo-status').textContent = '来自实际 30 × 24 原生提综 WIF；F=2 下初始罚分为 ' + demoBaselinePenalty
+      + '。点击后在本机求一轮，不覆盖原稿。';
+  } catch (error) {
     get('solve-demo').disabled = true;
-    get('solver-state').textContent = '搜索中';
-    get('demo-status').textContent = '正在本机搜索。原图不被改写。';
+    get('reset-demo').disabled = true;
+    get('demo-status').textContent = '无法载入公开 WIF：' + error.message + '。全稿工作台仍可单独打开。';
+  }
+}
+
+get('solve-demo').addEventListener('click', () => {
+  if (solveJob || !original || !demoSource) return;
+  try {
+    solveJob = new Worker(new URL('../floatkeeper/full-worker.mjs', import.meta.url), {type: 'module'});
+    get('solve-demo').disabled = true;
+    get('demo-status').textContent = '全稿工作台同一 WIF 修补器正在计算一轮；只展示候选，原始 WIF 不变。';
     solveJob.addEventListener('message', ({data}) => {
-      if (data.error || !data.result?.cells) {
-        get('solver-state').textContent = '未取得方案';
-        finishSolve(data.error || '搜索未取得可展示方案，保留当前图。');
+      if (data.progress) {
+        get('demo-status').textContent = '本机有限贪心搜索进行到第 ' + data.progress.rounds + ' 轮；原稿不变。';
         return;
       }
-      const result = data.result;
-      render({...original, cells: result.cells}, result.changes, result.status === 'optimal' ? '已证最少改动' : '找到候选');
-      finishSolve('原图 ' + analyzeDraft(original).violationCount + ' 个超长窗口 → 当前 ' + analyzeDraft(current).violationCount
-        + ' 个；改动 ' + result.changes.length + ' 格，搜索下界 ' + result.lowerBound + ' 格。首屏同步显示这些交点。');
-    }, {once: true});
+      const candidate = data.candidate;
+      const checkpoint = candidate?.iterative?.checkpoints?.at(-1);
+      if (data.error || !candidate?.model?.cells || !checkpoint) {
+        finishSolve(data.error || '搜索未取得可展示方案，保留原稿。', String(demoBaselinePenalty));
+        return;
+      }
+      const cells = Array.from(candidate.model.cells);
+      const changed = original.cells.flatMap((cell, index) => cell === cells[index] ? [] : [index]);
+      render({...original, cells}, changed);
+      const message = '真实公开 WIF 的首轮候选：罚分 ' + candidate.beforePenalty + ' → ' + candidate.afterPenalty
+        + '；改 ' + checkpoint.changedCells + ' 个交点、' + checkpoint.changedPicks + ' 梭。'
+        + '这是有限域启发式改进，不是全局最优或实织结论；原始 WIF 未改。';
+      finishSolve(message);
+    });
     solveJob.addEventListener('error', () => {
-      get('solver-state').textContent = '求解不可用';
-      finishSolve('未能启动本机求解，原图未改变。');
+      finishSolve('未能启动本机求解，保留原稿。', String(demoBaselinePenalty));
     }, {once: true});
-    solveJob.postMessage({id: 1, draft: original, maxNodes: 30_000, maxShafts: null});
+    solveJob.postMessage({id: 1, type: 'improve', source: demoSource, limit: 2,
+      startPick: 0, endPick: original.rows - 1, maxRounds: 1});
   } catch {
-    get('solver-state').textContent = '求解不可用';
-    finishSolve('当前浏览器无法启动求解。');
+    finishSolve('当前浏览器无法启动本机求解。', original ? String(demoBaselinePenalty) : '—');
   }
 });
 get('reset-demo').addEventListener('click', () => {
-  finishSolve('同时限制经纬、正反两面的连续浮长，最多 3 格。橙色标记显示改动，不代表实体纱线。');
+  finishSolve('已恢复原始公开 WIF；候选从未写入下载文件。', String(demoBaselinePenalty));
   render(original);
 });
 view.addEventListener('click', () => {
@@ -113,14 +158,14 @@ view.addEventListener('click', () => {
   view.firstChild.textContent = viewMode === 'top' ? '回到斜视 ' : '切到俯视 ';
 });
 
-render(original);
 try {
   scene = createWeaveScene(canvas, {onUnavailable: showFallback});
-  if (scene) scene.setDraft({...current, changed: changes});
+  if (scene && current) scene.setDraft(current);
   else showFallback();
 } catch {
   showFallback();
 }
+void loadDemoSample();
 
 const archive = get('archive-list');
 const search = get('archive-search');
