@@ -29,7 +29,7 @@ const THREADING_IMPACT_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper
   + '  --observed-shafts LIST  现场观测综片编号' + String.fromCharCode(10);
 
 function fail(message) {
-  throw new Error(message + '\n\n' + usage);
+  throw new Error(message + String.fromCharCode(10, 10) + usage + THREADING_IMPACT_USAGE);
 }
 
 function integer(value, name, minimum, maximum) {
