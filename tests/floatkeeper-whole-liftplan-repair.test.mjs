@@ -28,6 +28,28 @@ function sourceDesign(risingShed = true) {
     liftplan: [[4, 3, 2, 1], [1, 2, 3, 4], [1, 2, 3, 4], [1, 3], [2, 4], [1, 2, 3, 4]], risingShed});
 }
 
+test('AdaCAD #25 cross-axis counterexample is repaired in one whole-draft pick edit', () => {
+  const source = makeWif({threading: [1, 2, 3], shafts: 3, liftplan: [[2, 3], [1, 3], [3]]});
+  const model = parseWholeWif(source);
+  assert.deepEqual(model.cells, [0, 1, 1, 1, 0, 1, 0, 0, 1]);
+  assert.equal(scannedPenalty(model, model.cells, 2), 1);
+  const initial = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, 2);
+  assert.deepEqual(initial.violations.map(({axis, line, length}) => ({axis, line, length})),
+    [{axis: 'warp', line: 2, length: 3}]);
+
+  const result = suggestLiftplanRepair(model, 2, {maxChanges: 1});
+  assert.equal(result.beforePenalty, 1);
+  assert.equal(result.afterPenalty, 0);
+  assert.equal(result.changes.length, 1);
+  assert.equal(result.changes[0].changedCells, 1);
+  assert.deepEqual(result.changes[0], {row: 0, before: [2, 3], after: [2], changedCells: 1});
+  assert.deepEqual(model.cells, [0, 1, 1, 1, 0, 1, 0, 0, 1]);
+
+  const repaired = parseWholeWif(replaceLiftplan(source, result.liftplan));
+  assert.deepEqual(repaired.cells, [0, 1, 0, 1, 0, 1, 0, 0, 1]);
+  assert.deepEqual(scanWholeDraft({columns: repaired.columns, rows: repaired.rows, cells: repaired.cells}, 2).violations, []);
+});
+
 function pattern(model, liftplan) {
   return liftplan.flatMap(selection => {
     const selected = new Set(selection);
