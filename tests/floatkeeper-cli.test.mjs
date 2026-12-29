@@ -8,7 +8,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
-import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTieupAction} from '../public/floatkeeper/whole-wif.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sample = path.join(root, 'public/floatkeeper/samples/pankratz-herringbone.wif');
@@ -59,6 +59,57 @@ function reviewForUnchanged(source) {
       changedRowCount: 0, changedCellCount: 0, changedPicks: 0}, actions: [], floatChanges,
     patternFingerprint: {before: patterns, after: patterns, unchangedRows: model.rows, unchangedColumns: model.columns},
     claims: ['test unchanged review']};
+}
+
+function reviewForTieupEdit(source, candidate, tieupChanges) {
+  const before = parseWholeWif(source); const after = parseWholeWif(candidate);
+  const comparison = compareFloatChanges(draft(before), draft(after), 3, {includeChangedRows: true});
+  const profile = scan => ({limit: scan.limit, periodic: scan.periodic, violationCount: scan.violationCount,
+    violatingCellCount: scan.violatingCellCount, longestWarp: scan.longestWarp, longestWeft: scan.longestWeft,
+    penalty: scan.violations.reduce((sum, span) => sum + span.length - scan.limit, 0)});
+  const changes = [];
+  for (let row = 0; row < before.rows; row += 1) {
+    if (JSON.stringify(before.effectiveLiftplan[row]) === JSON.stringify(after.effectiveLiftplan[row])) continue;
+    let changedCells = 0;
+    for (let column = 0; column < before.columns; column += 1) {
+      if (before.cells[row * before.columns + column] !== after.cells[row * after.columns + column]) changedCells += 1;
+    }
+    changes.push({row, before: [...before.effectiveLiftplan[row]], after: [...after.effectiveLiftplan[row]], changedCells});
+  }
+  const patterns = model => {
+    const rows = new Set(); const columns = new Set();
+    for (let row = 0; row < model.rows; row += 1) {
+      rows.add(model.cells.slice(row * model.columns, (row + 1) * model.columns).join(''));
+    }
+    for (let column = 0; column < model.columns; column += 1) {
+      columns.add(Array.from({length: model.rows}, (_unused, row) => model.cells[row * model.columns + column]).join(''));
+    }
+    return {rows: rows.size, columns: columns.size};
+  };
+  let unchangedRows = 0; let unchangedColumns = 0;
+  for (let row = 0; row < before.rows; row += 1) {
+    if (before.cells.slice(row * before.columns, (row + 1) * before.columns)
+      .every((cell, column) => cell === after.cells[row * after.columns + column])) unchangedRows += 1;
+  }
+  for (let column = 0; column < before.columns; column += 1) {
+    if (Array.from({length: before.rows}, (_unused, row) => before.cells[row * before.columns + column])
+      .every((cell, row) => cell === after.cells[row * after.columns + column])) unchangedColumns += 1;
+  }
+  const floatChanges = {counts: {...comparison.floatChanges.counts}, entries: comparison.floatChanges.entries.map(entry => ({
+    kind: entry.kind, axis: entry.axis, line: entry.line, value: entry.value,
+    before: entry.before.map(span => ({...span})), after: entry.after.map(span => ({...span})),
+    beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
+    beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))};
+  return {format: 'everone-floatkeeper-candidate-review', version: 2,
+    identity: {currentWifSha256: hash(source), candidateWifSha256: hash(candidate), columns: before.columns,
+      picks: before.rows, mode: before.mode, risingShed: before.risingShed},
+    scope: {floatLimit: 3, editablePicks: {start: 0, end: before.rows - 1, zeroBasedInclusive: true},
+      lockedPicks: [], protectedRegions: []},
+    comparison: {before: profile(comparison.before), after: profile(comparison.after),
+      changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
+      changedPicks: changes.length}, actions: [], tieupChanges, floatChanges,
+    patternFingerprint: {before: patterns(before), after: patterns(after), unchangedRows, unchangedColumns},
+    claims: ['test v2 tie-up handoff']};
 }
 
 test('CLI exports a separately named minimum-treadle WIF and JSON provenance', async () => {
@@ -234,6 +285,35 @@ test('CLI replays a candidate review ZIP without adopting either WIF', async () 
     assert.equal(record.changedCells, 0);
     assert.deepEqual(record.tieupChanges, []);
     assert.match(result.stdout, /"status":"valid"/u);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI replays a v2 tie-up ZIP and reports only verified derived changes', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const current = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+      'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', 'LIFTPLAN=yes', '[WEAVING]', 'Shafts=2',
+      'Treadles=2', 'Rising Shed=yes', '[WARP]', 'Threads=4', '[WEFT]', 'Threads=4', '[THREADING]',
+      '1=1', '2=2', '3=1', '4=2', '[TIEUP]', '1=1', '2=', '[TREADLING]', '1=1', '2=2', '3=1',
+      '4=2', '[LIFTPLAN]', '1=1', '2=0', '3=1', '4=0', ''].join('\n');
+    const candidate = replaceTieupAction(current, 2, [1]);
+    const tieupChanges = [{treadle: 2, before: [], after: [1]}];
+    const reviewText = JSON.stringify(reviewForTieupEdit(current, candidate, tieupChanges), null, 2) + '\n';
+    const archive = await createCandidatePackage({currentWif: current, candidateWif: candidate, reviewText});
+    const packagePath = path.join(directory, 'tieup-review.zip'); const reportPath = path.join(directory, 'verified.json');
+    await writeFile(packagePath, archive);
+    const originalPackage = await readFile(packagePath);
+    const result = await runCli(['review-candidate', packagePath, '--report', reportPath, '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(await readFile(packagePath), originalPackage);
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(report.reviewVersion, 2);
+    assert.equal(report.changedPicks, 2);
+    assert.equal(report.changedCells, 4);
+    assert.deepEqual(report.tieupChanges, tieupChanges);
+    assert.equal(JSON.stringify(report).includes('THREADING='), false);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
