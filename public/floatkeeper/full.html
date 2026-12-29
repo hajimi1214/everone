@@ -21,7 +21,20 @@
     </section>
     <section class="file-band" aria-labelledby="input-title">
       <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON，或本工作台生成的工程／候选审阅／交接 ZIP。</p><p id="source-mechanism" class="reader-warning" role="note" hidden></p></div>
-      <div class="file-actions source-dropzone" id="source-dropzone"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON、完整工程、候选审阅或交接 ZIP" /><button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button><span class="drop-hint">或拖放文件到这里</span></div>
+      <div class="file-actions source-dropzone" id="source-dropzone"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON、完整工程、候选审阅或交接 ZIP" /><label for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，按像素位置建立新 WIF" /><button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button><span class="drop-hint">或拖放文件到这里</span></div>
+      <section id="bitmap-draft-controls" class="bitmap-import" aria-labelledby="bitmap-import-title" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">PIXEL TO CROSSING / 本机位图转 WIF</p><h3 id="bitmap-import-title">一像素，一处交点</h3></div><span class="delivery-tag">不上传 · 不自动缩放</span></div>
+        <p>仅接收不超过 512 × 512 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；默认灰度低于阈值为黑色，黑色＝经线在上。画布行从上往下是纬梭，列从左往右是经线；可明确反色或水平／垂直镜像，转换前确认预览。JPEG 抗锯齿等模糊边缘会归入所选阈值一侧。</p>
+        <div class="bitmap-import-grid"><figure><figcaption>按当前方向和阈值的二值预览</figcaption><canvas id="bitmap-preview" aria-label="位图二值交点预览"></canvas></figure><div class="bitmap-options">
+          <label for="bitmap-threshold">灰度阈值 <output id="bitmap-threshold-readout">128</output><input id="bitmap-threshold" type="range" min="0" max="255" value="128" /></label>
+          <label><input id="bitmap-invert" type="checkbox" /> 反转黑白归属</label>
+          <label><input id="bitmap-mirror" type="checkbox" /> 水平镜像（左右）</label>
+          <label><input id="bitmap-flip" type="checkbox" /> 垂直翻转（上下）</label>
+          <p id="bitmap-status" class="muted" role="status"></p>
+          <button id="bitmap-open" class="button primary" type="button" disabled>按当前预览生成并打开独立 WIF</button>
+        </div></div>
+        <p class="muted">每根经线的完整黑白历史决定穿入哪片综；完全一致的历史共用同一综，因此输出是此二值组织图的数学等价表示。生成稿保留全部像素交点，不做织物识别或颜色／材料推断。目标软件能否接受该 WIF、经纬方向和黑白正反含义仍须由你核对；这不是可直接上机的织造处方。</p>
+      </section>
       <details class="source-link"><summary>支持哪些文件？</summary><p>WIF 打开完整原稿；工程 JSON 或完整工程 ZIP 恢复原稿、当前稿、保护、设置和已有的一次撤销。候选审阅 ZIP 会重新计算两份织稿及报告，再打开未采用的对照；保留包内浮长上限、可改范围与保护，不恢复发送者的原稿历史或求解证书。当前稿与阅读单交接 ZIP 只重开 WIF、综位声明与浮长上限，不恢复工程历史；现场续织包 ZIP 还会在明确打开逐梭阅读台时核对并载入现场进度前缀。ZIP 须为本工具原样导出的格式（≤ 32 MiB），导入不执行包内 HTML。</p><p>另一个实作来源是 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a>，须自行取得来源 WIF；本页不捆绑该文件。蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>
       <p class="muted">单根经线修复交接 ZIP 包含修正前／后 WIF、旧现场进度与 SHA-256 清单；接收方须重新核验前缀，并明确选择是否绑定，包不证明实体修织或设备状态。</p>
       <section id="project-recovery" class="project-recovery" aria-labelledby="recovery-title" hidden>

@@ -20,6 +20,7 @@ import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
+import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -32,7 +33,7 @@ const state = {source: '', original: '', previous: '', threadingUndo: null, name
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
-  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
+  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null, bitmapDraft: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -145,6 +146,90 @@ async function loadSource(source, settings, operation) {
   return result;
 }
 
+function renderBitmapDraft() {
+  const draft = state.bitmapDraft;
+  const controlsPanel = byId('bitmap-draft-controls');
+  controlsPanel.hidden = !draft;
+  byId('bitmap-open').disabled = !draft || state.busy || Boolean(state.pending);
+  if (!draft) return;
+  const threshold = Number(byId('bitmap-threshold').value);
+  const cells = thresholdBitmapPixels({pixels: draft.pixels, columns: draft.columns, rows: draft.rows,
+    threshold, invert: byId('bitmap-invert').checked, mirrorHorizontal: byId('bitmap-mirror').checked,
+    flipVertical: byId('bitmap-flip').checked});
+  draft.cells = cells.cells;
+  const preview = byId('bitmap-preview');
+  preview.width = draft.columns; preview.height = draft.rows;
+  const context = preview.getContext('2d');
+  const image = context.createImageData(draft.columns, draft.rows);
+  for (let index = 0; index < cells.cells.length; index += 1) {
+    const value = cells.cells[index] ? 0 : 255;
+    image.data[index * 4] = value; image.data[index * 4 + 1] = value; image.data[index * 4 + 2] = value; image.data[index * 4 + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  byId('bitmap-threshold-readout').textContent = String(threshold);
+  byId('bitmap-status').textContent = draft.columns + ' 经 × ' + draft.rows + ' 梭 · 黑像素 ' + cells.blackPixels
+    + ' · 当前按行从上到下、按列从左到右读取。生成前可明确反色或镜像；不会自动猜测方向。';
+}
+
+async function readBitmapFile(file) {
+  if (!file || state.busy || state.pending) return;
+  const operation = begin('正在本机读取位图；当前稿暂不替换…');
+  try {
+    if (file.size > 16 * 1024 * 1024) throw new RangeError('位图文件超过 16 MiB；没有解码。');
+    if (!['image/png', 'image/jpeg', 'image/bmp', 'image/gif'].includes(file.type)
+      && !/[.](?:png|jpe?g|bmp|gif)$/iu.test(file.name)) {
+      throw new TypeError('只接受 PNG、JPEG、BMP 或 GIF 位图。');
+    }
+    const decoder = globalThis.createImageBitmap;
+    if (typeof decoder !== 'function') throw new Error('当前浏览器没有可用的本机位图解码器。');
+    const image = await decoder(file);
+    if (operation !== state.operation) return;
+    if (!Number.isSafeInteger(image.width) || !Number.isSafeInteger(image.height)
+      || image.width < 1 || image.height < 1 || image.width > 512 || image.height > 512) {
+      image.close?.();
+      throw new RangeError('位图宽高必须各在 1–512 像素内；不会静默缩放。');
+    }
+    const columns = image.width; const rows = image.height;
+    const canvas = document.createElement('canvas'); canvas.width = columns; canvas.height = rows;
+    const context = canvas.getContext('2d', {willReadFrequently: true});
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, columns, rows).data;
+    image.close?.();
+    state.bitmapDraft = {name: file.name, columns, rows, pixels: new Uint8ClampedArray(pixels), cells: null};
+    byId('bitmap-threshold').value = 128; byId('bitmap-invert').checked = false;
+    byId('bitmap-mirror').checked = false; byId('bitmap-flip').checked = false;
+    renderBitmapDraft();
+    say('已读取位图；当前稿未改变。请先检查黑白预览、方向和阈值，再生成 WIF。');
+  } catch (error) { say('位图未读取：' + error.message + ' 当前稿未改变。', true); }
+  finish(operation);
+}
+
+async function importBitmap() {
+  const draft = state.bitmapDraft;
+  if (!draft || state.busy || state.pending) return;
+  const operation = begin('正在生成并重读位图 WIF；当前稿暂不替换…');
+  try {
+    const generated = createBitmapWif({columns: draft.columns, rows: draft.rows, cells: draft.cells, sourceName: draft.name,
+      conversion: {threshold: Number(byId('bitmap-threshold').value), invert: byId('bitmap-invert').checked,
+        mirrorHorizontal: byId('bitmap-mirror').checked, flipVertical: byId('bitmap-flip').checked}});
+    const settings = {limit: 3, start: 0, end: generated.rows - 1, maxChanges: 8};
+    const result = await loadSource(generated.source, settings, operation);
+    if (operation !== state.operation) return;
+    const name = draft.name.replace(/[.][^.]+$/u, '') + '-bitmap.wif';
+    if (hasUnexportedWork()) {
+      state.pending = {result, source: generated.source, name, settings};
+      renderReplacement();
+      say('位图已生成并通过完整 WIF 重读；当前工程仍未保存，请先保留或明确替换。');
+      byId('replace-cancel').focus();
+      finish(operation);
+      return;
+    }
+    commit(result, generated.source, name, settings);
+    say('已打开位图 WIF：' + generated.columns + ' 经 × ' + generated.rows + ' 梭，共 ' + generated.shafts + ' 个等价经线历史。' + assessment(result.analysis));
+  } catch (error) { say('位图 WIF 未生成：' + error.message + ' 当前稿未改变。', true); }
+  finish(operation);
+}
+
 function resetReductionChoice() {
   byId('reduction-allow-plain-weave').checked = false;
   state.reduction = null;
@@ -156,6 +241,8 @@ function commit(result, source, name, settings) {
   resetReductionChoice();
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source;
+  state.bitmapDraft = null;
+  renderBitmapDraft();
   state.treadleDelivery = settings.treadlePlan ? {source: settings.originalSource ?? source, snapshot: result.treadleDelivery,
     record: result.treadleDelivery.record, baselineVerified: Boolean(settings.originalSource),
     sourceWif: settings.treadleSourceWif ?? null, verification: result.treadleDelivery?.verification ?? null,
@@ -642,6 +729,11 @@ function controls() {
     item.children[1].disabled = !idle; item.children[2].disabled = !idle;
   }
   byId('source-file').disabled = Boolean(state.pending);
+  byId('bitmap-file').disabled = state.busy || Boolean(state.pending);
+  for (const id of ['bitmap-threshold', 'bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) {
+    byId(id).disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
+  }
+  byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-atwater-sample').disabled = state.busy || Boolean(state.pending);
@@ -4072,6 +4164,10 @@ sourceDropzone.addEventListener('drop', event => {
   void openFile(event.dataTransfer?.files?.[0]);
 });
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
+byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
+byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
+for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
+byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
 byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });

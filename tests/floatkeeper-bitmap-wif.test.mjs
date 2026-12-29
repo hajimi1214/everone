@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createBitmapWif, thresholdBitmapPixels} from '../public/floatkeeper/bitmap-wif.mjs';
+import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+
+function rgba(values) {
+  return Uint8ClampedArray.from(values.flatMap(value => [value, value, value, 255]));
+}
+
+test('bitmap WIF preserves asymmetric pixels and groups identical warp histories', () => {
+  const cells = [1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0];
+  const result = createBitmapWif({columns: 4, rows: 3, cells, sourceName: 'draft[1].png',
+    conversion: {threshold: 128, invert: false, mirrorHorizontal: true, flipVertical: false}});
+  const parsed = parseWholeWif(result.source);
+  assert.equal(result.columns, 4);
+  assert.equal(result.rows, 3);
+  assert.equal(result.shafts, 3);
+  assert.deepEqual(parsed.threading, [1, 2, 1, 3]);
+  assert.deepEqual(parsed.cells, cells);
+  assert.deepEqual(parsed.effectiveLiftplan, [[1], [1, 2], [1]]);
+  assert.match(result.source, /Treadles=0/u);
+  assert.match(result.source, /Source Program=EVERDAY Lab pixel drawing draft1.png/u);
+  assert.match(result.source, /Grayscale threshold=128/u);
+  assert.match(result.source, /mirror horizontal=true/u);
+});
+
+test('thresholding composites transparency over white and applies explicit orientation controls', () => {
+  const pixels = rgba([0, 255, 255, 255]);
+  assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128}).cells], [1, 0, 0, 0]);
+  assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128, mirrorHorizontal: true}).cells], [0, 1, 0, 0]);
+  assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128, flipVertical: true}).cells], [0, 0, 1, 0]);
+  assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128, invert: true}).cells], [0, 1, 1, 1]);
+});
+
+test('bitmap WIF rejects malformed dimensions, cells, pixels and options', () => {
+  assert.throws(() => createBitmapWif({columns: 0, rows: 1, cells: []}));
+  assert.throws(() => createBitmapWif({columns: 2, rows: 2, cells: [0, 1, 2, 0]}));
+  assert.throws(() => createBitmapWif({columns: 2, rows: 2, cells: [0, 1, 0]}));
+  assert.throws(() => thresholdBitmapPixels({pixels: new Uint8Array(3), columns: 1, rows: 1, threshold: 128}));
+  assert.throws(() => thresholdBitmapPixels({pixels: rgba([0]), columns: 1, rows: 1, threshold: 256}));
+  assert.throws(() => thresholdBitmapPixels({pixels: rgba([0]), columns: 1, rows: 1, threshold: 128, invert: 1}));
+  assert.throws(() => createBitmapWif({columns: 513, rows: 1, cells: new Uint8Array(513)}));
+  assert.throws(() => createBitmapWif({columns: 1, rows: 1, cells: [0], sourceName: '',
+    conversion: {threshold: 128, invert: false, mirrorHorizontal: false}}));
+});
+
+test('bitmap WIF refuses output beyond the workbench file limit', () => {
+  const columns = 512;
+  const rows = 512;
+  const cells = new Uint8Array(columns * rows);
+  let seed = 0x12345678;
+  for (let index = 0; index < cells.length; index += 1) {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    cells[index] = Number((seed >>> 30) !== 0);
+  }
+  assert.throws(() => createBitmapWif({columns, rows, cells}), /512 KiB/u);
+});
+
+test('blank bitmap emits explicit zero actions and remains a valid WIF', () => {
+  const result = createBitmapWif({columns: 3, rows: 2, cells: [0, 0, 0, 0, 0, 0]});
+  const parsed = parseWholeWif(result.source);
+  assert.equal(result.shafts, 1);
+  assert.deepEqual(parsed.effectiveLiftplan, [[], []]);
+  assert.deepEqual(parsed.cells, [0, 0, 0, 0, 0, 0]);
+});

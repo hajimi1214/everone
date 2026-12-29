@@ -10,6 +10,7 @@ import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as handoffRecord from '../public/floatkeeper/handoff-record.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
+import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
@@ -139,6 +140,9 @@ class Element {
       'fillText', 'setLineDash', 'strokeRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke']
       .map(name => [name, () => {}]));
     this.context.createImageData = (width, height) => ({data: new Uint8ClampedArray(width * height * 4)});
+    this.context.getImageData = (_left, _top, width, height) => ({
+      data: this.context.bitmapPixels ? new Uint8ClampedArray(this.context.bitmapPixels)
+        : new Uint8ClampedArray(width * height * 4)});
     this.context.drawCommands ??= [];
     this.context.fillRect = (...rectangle) => {
       this.context.drawCommands.push({kind: 'fill', color: this.context.fillStyle, rectangle});
@@ -151,6 +155,7 @@ class Element {
       this.ownerDocument.rasters.push(new Uint8ClampedArray(image.data));
     };
     this.context.drawImage = (image, ...rectangle) => {
+      if (image.bitmapPixels) this.context.bitmapPixels = new Uint8ClampedArray(image.bitmapPixels);
       this.context.lastDrawnImage = image; this.context.lastDrawRectangle = rectangle;
     };
     return this.context;
@@ -267,6 +272,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/handoff-record\.mjs';\r?\n/mu, 'const {$1} = handoffRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/candidate-package\.mjs';\r?\n/mu, 'const {$1} = candidatePackage;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/bitmap-wif\.mjs';\r?\n/mu, 'const {$1} = bitmapWif;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace("import {parseReadingProgress} from './reading-progress.mjs';", 'const {parseReadingProgress} = window.readingProgress;')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
@@ -281,9 +287,9 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions}, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions}, bitmapWif, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -360,6 +366,48 @@ async function waitForUI(ui, predicate) {
 }
 
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+
+test('bitmap import previews the chosen threshold and orientation, then opens a verified editable WIF', async () => {
+  const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  let closedBitmaps = 0;
+  Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({width: 2, height: 2,
+    bitmapPixels: Uint8ClampedArray.from([0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255]),
+    close() { closedBitmaps += 1; }})});
+  try {
+    const protectedUi = createUI();
+    await protectedUi.open('existing.wif', openSampleWif);
+    protectedUi.get('float-limit').value = '4';
+    await protectedUi.dispatch('float-limit', 'input');
+    await protectedUi.open('pixels.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
+    await waitForUI(protectedUi, () => !protectedUi.get('bitmap-draft-controls').hidden);
+    assert.deepEqual([...protectedUi.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
+      [0, 255, 255, 0]);
+    assert.match(protectedUi.get('bitmap-status').textContent, /2 经 × 2 梭/u);
+    assert.equal(closedBitmaps, 1);
+    await protectedUi.click('bitmap-open');
+    assert.equal(protectedUi.get('replace-panel').hidden, false);
+    await protectedUi.click('replace-cancel');
+    assert.equal(await protectedUi.download('download-current'), openSampleWif);
+
+    const ui = createUI();
+    await ui.open('pixels.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
+    await waitForUI(ui, () => !ui.get('bitmap-draft-controls').hidden);
+    ui.get('bitmap-mirror').checked = true;
+    await ui.dispatch('bitmap-mirror', 'change');
+    await ui.click('bitmap-open');
+    await waitForUI(ui, () => ui.get('source-name').textContent === 'pixels-bitmap.wif'
+      && !ui.get('download-current').disabled);
+    const importedWif = await ui.download('download-current');
+    const parsed = parseWholeWif(importedWif);
+    assert.deepEqual(parsed.cells, [0, 1, 1, 0]);
+    assert.match(importedWif, /mirror horizontal=true/u);
+    assert.match(importedWif, /Grayscale threshold=128/u);
+    assert.equal(ui.get('bitmap-draft-controls').hidden, true);
+  } finally {
+    if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
 
 test('open licensed sample uses the real file workflow and supports explicit edits, adoption and saved handoff', async () => {
   const requests = [];

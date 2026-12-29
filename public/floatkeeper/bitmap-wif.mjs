@@ -1,0 +1,150 @@
+import {parseWholeWif} from './whole-wif.mjs';
+
+export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 512, pixels: 512 * 512, wifBytes: 512 * 1024});
+
+function dimension(value, label) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > BITMAP_IMPORT_LIMITS.dimension) {
+    throw new RangeError(label + ' 必须为 1–' + BITMAP_IMPORT_LIMITS.dimension + ' 的整数。');
+  }
+}
+
+function binaryDrawdown(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.getPrototypeOf(input) !== Object.prototype
+    || Reflect.ownKeys(input).length < 3 || Reflect.ownKeys(input).length > 5) {
+    throw new TypeError('二值画稿字段不完整或含未支持字段。');
+  }
+  if (Reflect.ownKeys(input).some(key => !['columns', 'rows', 'cells', 'sourceName', 'conversion'].includes(key))) {
+    throw new TypeError('二值画稿字段不完整或含未支持字段。');
+  }
+  for (const key of Reflect.ownKeys(input)) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new TypeError('二值画稿不能含访问器或不可枚举字段。');
+    }
+  }
+  const {columns, rows, cells} = input;
+  dimension(columns, '经线数'); dimension(rows, '梭数');
+  const cellCount = columns * rows;
+  let values;
+  if (cells instanceof Uint8Array) values = cells;
+  else if (Array.isArray(cells) && Object.getPrototypeOf(cells) === Array.prototype
+    && cells.length === cellCount && Reflect.ownKeys(cells).length === cellCount + 1) {
+    values = Uint8Array.from({length: cellCount}, (_unused, index) => {
+      const descriptor = Object.getOwnPropertyDescriptor(cells, String(index));
+      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+        throw new TypeError('交点不能含空格或访问器。');
+      }
+      if (descriptor.value !== 0 && descriptor.value !== 1) throw new RangeError('交点必须逐格为 0 或 1。');
+      return descriptor.value;
+    });
+  } else throw new TypeError('交点必须为完整的行优先二值矩阵。');
+  if (values.length !== cellCount || values.some(value => value !== 0 && value !== 1)) {
+    throw new RangeError('交点必须逐格为 0 或 1，且尺寸与矩阵一致。');
+  }
+  const sourceName = input.sourceName === undefined ? 'bitmap' : input.sourceName;
+  if (typeof sourceName !== 'string') throw new TypeError('来源名称必须为文本。');
+  const safeSourceName = [...sourceName]
+    .filter(character => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127
+      && character.charCodeAt(0) !== 92 && !['=', '[', ']', '/'].includes(character)).join('').trim().slice(0, 80) || 'bitmap';
+  const conversionInput = input.conversion;
+  let conversion = null;
+  if (conversionInput !== undefined) {
+    const keys = conversionInput && typeof conversionInput === 'object' && !Array.isArray(conversionInput)
+      ? Reflect.ownKeys(conversionInput) : [];
+    if (Object.getPrototypeOf(conversionInput) !== Object.prototype || keys.length !== 4
+      || keys.some(key => !['threshold', 'invert', 'mirrorHorizontal', 'flipVertical'].includes(key))) {
+      throw new TypeError('位图转换说明字段不完整或含未支持字段。');
+    }
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(conversionInput, key);
+      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+        throw new TypeError('位图转换说明不能含访问器或不可枚举字段。');
+      }
+    }
+    const {threshold, invert, mirrorHorizontal, flipVertical} = conversionInput;
+    if (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 255
+      || typeof invert !== 'boolean' || typeof mirrorHorizontal !== 'boolean' || typeof flipVertical !== 'boolean') {
+      throw new RangeError('位图阈值及方向说明无效。');
+    }
+    conversion = {threshold, invert, mirrorHorizontal, flipVertical};
+  }
+  return {columns, rows, cells: Uint8Array.from(values), sourceName: safeSourceName, conversion};
+}
+
+export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,
+  mirrorHorizontal = false, flipVertical = false}) {
+  dimension(columns, '位图宽度'); dimension(rows, '位图高度');
+  if (!(pixels instanceof Uint8ClampedArray || pixels instanceof Uint8Array) || pixels.length !== columns * rows * 4) {
+    throw new TypeError('位图像素必须为与宽高一致的 RGBA 字节。');
+  }
+  if (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 255) {
+    throw new RangeError('灰度阈值必须为 0–255 的整数。');
+  }
+  if (typeof invert !== 'boolean' || typeof mirrorHorizontal !== 'boolean' || typeof flipVertical !== 'boolean') {
+    throw new TypeError('反色及镜像选项必须明确为 true 或 false。');
+  }
+  const cells = new Uint8Array(columns * rows);
+  let blackPixels = 0;
+  for (let row = 0; row < rows; row += 1) {
+    const sourceRow = flipVertical ? rows - 1 - row : row;
+    for (let column = 0; column < columns; column += 1) {
+      const sourceColumn = mirrorHorizontal ? columns - 1 - column : column;
+      const source = (sourceRow * columns + sourceColumn) * 4;
+      const alpha = pixels[source + 3] / 255;
+      const red = pixels[source] * alpha + 255 * (1 - alpha);
+      const green = pixels[source + 1] * alpha + 255 * (1 - alpha);
+      const blue = pixels[source + 2] * alpha + 255 * (1 - alpha);
+      const dark = Number(0.2126 * red + 0.7152 * green + 0.0722 * blue < threshold);
+      const bit = invert ? 1 - dark : dark;
+      cells[row * columns + column] = bit;
+      blackPixels += bit;
+    }
+  }
+  return {cells, blackPixels, whitePixels: cells.length - blackPixels};
+}
+
+export function createBitmapWif(input) {
+  const drawdown = binaryDrawdown(input);
+  const {columns, rows, cells, sourceName, conversion} = drawdown;
+  const shaftForHistory = new Map();
+  const threading = new Array(columns);
+  for (let column = 0; column < columns; column += 1) {
+    let history = '';
+    for (let row = 0; row < rows; row += 1) history += cells[row * columns + column];
+    if (!shaftForHistory.has(history)) shaftForHistory.set(history, shaftForHistory.size + 1);
+    threading[column] = shaftForHistory.get(history);
+  }
+  const lifts = Array.from({length: rows}, (_unused, row) => {
+    const selected = new Set();
+    for (let column = 0; column < columns; column += 1) {
+      if (cells[row * columns + column]) selected.add(threading[column]);
+    }
+    return [...selected];
+  });
+  const source = [
+    '[WIF]', 'Version=1.1', 'Source Program=EVERDAY Lab pixel drawing ' + sourceName,
+    '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', 'NOTES=yes',
+    '[WEAVING]', 'Shafts=' + shaftForHistory.size, 'Treadles=0', 'Rising Shed=yes',
+    '[WARP]', 'Threads=' + columns,
+    '[WEFT]', 'Threads=' + rows,
+    '[THREADING]', ...threading.map((shaft, column) => (column + 1) + '=' + shaft),
+    '[LIFTPLAN]', ...lifts.map((shafts, row) => (row + 1) + '=' + (shafts.length ? shafts.join(',') : '0')),
+    '[NOTES]', '1=One source pixel per crossing; bit 1 means warp over under this rising-shed model.',
+    '2=Identical warp-end histories share the minimum shaft groups for this drawdown.',
+    '3=Derived binary WIF; no yarn, loom, or physical setup is specified.',
+    ...(conversion ? ['4=Grayscale threshold=' + conversion.threshold + '; black means luminance below threshold.',
+      '5=Invert=' + conversion.invert + '; mirror horizontal=' + conversion.mirrorHorizontal
+        + '; flip vertical=' + conversion.flipVertical + '.'] : [])
+  ].join('\n') + '\n';
+  if (new TextEncoder().encode(source).byteLength > BITMAP_IMPORT_LIMITS.wifBytes) {
+    throw new RangeError('生成的完整 WIF 超过 512 KiB；降低源图尺寸后重试。');
+  }
+  const parsed = parseWholeWif(source);
+  if (parsed.columns !== columns || parsed.rows !== rows || parsed.shafts !== shaftForHistory.size
+    || parsed.mode !== 'liftplan' || parsed.treadles !== 0
+    || parsed.threading.some((shaft, column) => shaft !== threading[column])
+    || parsed.cells.length !== cells.length || parsed.cells.some((bit, index) => bit !== cells[index])) {
+    throw new TypeError('生成的 WIF 未能与源二值交点逐格复核。');
+  }
+  return {source, columns, rows, shafts: shaftForHistory.size, blackPixels: cells.reduce((sum, bit) => sum + bit, 0)};
+}
