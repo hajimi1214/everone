@@ -36,7 +36,7 @@ const state = {source: '', original: '', previous: '', threadingUndo: null, name
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
-  bitmapDraft: null, bitmapReference: null, bitmapAudit: null,
+  bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null, bitmapAuditSourceSha256: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -185,7 +185,8 @@ function renderBitmapAudit() {
   byId('bitmap-audit-reference').textContent = reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
   const result = state.bitmapAudit;
   if (!result) {
-    byId('bitmap-audit-status').textContent = '尚未核验当前 WIF。打开目标 CAD 回导稿后，点击这里比较；本核验不替换稿件。';
+    byId('bitmap-audit-status').textContent = '尚未核验当前 WIF。打开目标 CAD 回导稿后，点击这里比较；本核验不替换稿件。'
+      + (state.bitmapAuditRecordSha256 ? ' 已载入记录的基准 WIF SHA-256 为 ' + state.bitmapAuditRecordSha256 + '。' : '');
     return;
   }
   const labels = {identity: '原方向', horizontal: '水平镜像', vertical: '垂直翻转', both: '水平 + 垂直翻转',
@@ -194,13 +195,18 @@ function renderBitmapAudit() {
   const best = result.bestTransforms.map(key => labels[key] ?? key).join('、');
   const witnesses = result.transforms[0].mismatches.map(mismatch => '第 ' + mismatch.row + ' 梭／第 '
     + mismatch.column + ' 经（基准 ' + mismatch.expected + ' → 回读 ' + mismatch.actual + '）').join('；');
-  byId('bitmap-audit-status').textContent = result.exact
+  const identity = state.bitmapAuditRecordSha256
+    ? state.bitmapAuditSourceSha256 === state.bitmapAuditRecordSha256
+      ? '当前 WIF 的 SHA-256 与记录一致。'
+      : '当前 WIF 的 SHA-256 与记录不同；下面是当前文件的新重算结果。'
+    : '';
+  byId('bitmap-audit-status').textContent = identity + (result.exact
     ? '逐格一致：当前 WIF 与位图基准在“' + best + '”变换下完全相同。'
     : '逐格不一致：原方向有 ' + result.identityMismatchCount + ' 处不同；有限变换中最少仍有 '
-      + result.bestMismatchCount + ' 处不同（' + best + '）。原方向首处交点见证：' + (witnesses || '无');
+      + result.bestMismatchCount + ' 处不同（' + best + '）。原方向首处交点见证：' + (witnesses || '无'));
 }
 
-function runBitmapAudit() {
+async function runBitmapAudit() {
   if (!state.bitmapReference || !state.model || state.busy || state.pending) return;
   if (state.model.columns !== state.bitmapReference.columns || state.model.rows !== state.bitmapReference.rows) {
     state.bitmapAudit = null;
@@ -208,8 +214,19 @@ function runBitmapAudit() {
       + state.bitmapReference.rows + ' 梭，当前 WIF 为 ' + state.model.columns + ' 经 × ' + state.model.rows + ' 梭。';
     return;
   }
-  state.bitmapAudit = compareBitmapCells({expected: state.bitmapReference.cells, actual: state.model.cells,
-    columns: state.model.columns, rows: state.model.rows});
+  const source = state.source;
+  const operation = state.operation;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(source));
+    if (source !== state.source || operation !== state.operation || !state.model || !state.bitmapReference) {
+      say('WIF 或位图基准在核验时改变；没有显示旧结果。', true); return;
+    }
+    state.bitmapAudit = compareBitmapCells({expected: state.bitmapReference.cells, actual: state.model.cells,
+      columns: state.model.columns, rows: state.model.rows});
+    state.bitmapAuditSourceSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch (error) {
+    say('位图核验未完成：' + error.message + ' 当前 WIF 未改变。', true); return;
+  }
   renderBitmapAudit();
   say(state.bitmapAudit.exact ? '位图回读核验逐格一致；当前 WIF 未改变。'
     : '位图回读核验发现差异；仅显示诊断，当前 WIF 未改变。', !state.bitmapAudit.exact);
@@ -239,6 +256,8 @@ async function loadBitmapAuditRecord(file) {
     const record = readBitmapAuditRecord(text);
     state.bitmapReference = record.reference;
     state.bitmapAudit = null;
+  state.bitmapAuditRecordSha256 = record.currentWifSha256;
+  state.bitmapAuditSourceSha256 = null;
     renderBitmapAudit();
     say('已载入位图核验基准；当前稿未改变。请点击“核验当前 WIF”重新计算。');
   } catch (error) { say('位图核验记录未载入：' + error.message + ' 当前稿未改变。', true); }
@@ -320,7 +339,9 @@ function commit(result, source, name, settings) {
   state.source = source; state.original = settings.originalSource ?? source;
   state.bitmapDraft = null;
   if (settings.bitmapReference) state.bitmapReference = settings.bitmapReference;
+  if (settings.bitmapReference) state.bitmapAuditRecordSha256 = null;
   state.bitmapAudit = null;
+  state.bitmapAuditSourceSha256 = null;
   renderBitmapDraft();
   renderBitmapAudit();
   state.treadleDelivery = settings.treadlePlan ? {source: settings.originalSource ?? source, snapshot: result.treadleDelivery,
@@ -4257,7 +4278,8 @@ byId('bitmap-audit-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void loadBitmapAuditRecord(file);
 });
 byId('bitmap-audit-clear').addEventListener('click', () => {
-  state.bitmapReference = null; state.bitmapAudit = null; renderBitmapAudit();
+  state.bitmapReference = null; state.bitmapAudit = null; state.bitmapAuditRecordSha256 = null; state.bitmapAuditSourceSha256 = null;
+  renderBitmapAudit();
   say('已清除本页位图核验基准；当前 WIF 未改变。');
 });
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
