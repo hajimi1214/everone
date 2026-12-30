@@ -20,6 +20,10 @@ The round-trip panel may offer a separate copy when every current thread has rea
 
 The batch form is node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json. It reads the return file only, refuses existing/colliding output paths, reopens the new copy with compare-wif, and reports file hashes without embedding WIF text. Reopen the copy and run the ordinary two-file comparison to see any remaining crossing, action, numbered-structure or RGB differences.
 
+## Export a standalone pure LIFTPLAN WIF
+
+The same structurally verified conversion used by the workbench and Megado delivery can be run in a local batch pipeline with `node bin/floatkeeper.mjs export-liftplan SOURCE.wif --output TARGET.wif --report REPORT.json --json`. It accepts a WIF 1.1 document that the regular parser can read, preserves the original non-action sections, and turns its effective treadle actions into numbered liftplan picks without changing the threading, shed or drawdown. Each output is fully reparsed; auxiliary private treadle metadata blocks conversion rather than being guessed. The input stays read-only, output and optional report paths must be new, and the JSON contains SHA-256 digests and numeric checks but no WIF text. This validates the file-level conversion only—not target software import, physical shaft order or weaving compatibility.
+
 ## 本机黑白位图导入
 
 在完整稿工作台的「导入黑白位图」可把栅格织稿带入已有 WIF 编辑、全稿分析和保护流程。入口接受 PNG、JPEG、BMP 与 GIF（首帧），文件上限 16 MiB，宽高各 1–1024 像素；不自动缩放、裁切或推断织物结构。透明像素先与白色合成，按可调整的 0–255 加权灰度阈值转为二值交点。黑像素默认表示该交点经线在上，白像素表示纬线在上；可在预览前明示反色、左右镜像或上下翻转。每个像素对应一根经线 × 一梭，图像 y 从上向下成为 WIF 梭号，x 从左向右成为 WIF 经线号。预览和后续完整稿读取遵循同一约定；遇到来源软件翻转或极性不确定时须自行核对，工具不会猜方向。

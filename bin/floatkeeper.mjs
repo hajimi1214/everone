@@ -17,10 +17,12 @@ import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs'
 import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries-repair.mjs';
+import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
   + '  node bin/floatkeeper.mjs repair-palette-entries INPUT.wif --output OUTPUT.wif [--json]\n\n'
+  + '  node bin/floatkeeper.mjs export-liftplan INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
@@ -66,6 +68,21 @@ function parseArgs(argv) {
       options.output = value;
     }
     if (!options.output) fail('repair-palette-entries 必须指定一个新输出路径。');
+    return options;
+  }
+  if (argv[0] === 'export-liftplan') {
+    if (!argv[1]) fail('export-liftplan 必须提供要另存的输入 WIF。');
+    const options = {command: argv[0], input: argv[1], output: null, report: null, json: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag !== '--output' && flag !== '--report') fail('未知选项：' + flag);
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+      if (flag === '--output') options.output = value;
+      else options.report = value;
+    }
+    if (!options.output) fail('export-liftplan 必须用 --output 指定独立 WIF；不会覆盖输入稿。');
     return options;
   }
   if (argv[0] === 'compare-wif') {
@@ -231,6 +248,33 @@ async function runPaletteEntriesRepair(options, stdout) {
   return report;
 }
 
+async function runLiftplanExport(options, stdout) {
+  const inputKey = pathKey(options.input); const outputKey = pathKey(options.output);
+  const reportKey = options.report ? pathKey(options.report) : null;
+  if (inputKey === outputKey) fail('--output 必须与输入 WIF 使用不同路径。');
+  if (reportKey && [inputKey, outputKey].includes(reportKey)) fail('--report 必须与输入和输出 WIF 使用不同路径。');
+  await ensureVacant(options.output, '--output');
+  if (options.report) await ensureVacant(options.report, '--report');
+  const bytes = await readFile(options.input);
+  if (bytes.byteLength > MAX_WIF_BYTES) fail('输入 WIF 超过 8 MiB 上限。');
+  const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+  const result = convertToLiftplan(source);
+  await writeFile(options.output, result.source, {encoding: 'utf8', flag: 'wx'});
+  const report = {format: 'everone-floatkeeper-liftplan-export-cli-result', formatVersion: 1,
+    command: options.command, status: 'written-unadopted-copy', containsWifText: false,
+    input: path.basename(options.input), output: path.basename(options.output),
+    inputSha256: hashBytes(bytes), outputSha256: hash(result.source),
+    columns: result.columns, picks: result.rows, shafts: result.shafts,
+    risingShed: result.risingShed, emptyPicks: result.emptyPicks,
+    sameInterlacementVerified: true, claims: ['The source WIF was read only and no project was adopted.',
+      'The exported WIF was fully reparsed and matched the source interlacement and effective liftplan.',
+      'This file-only conversion does not prove target CAD or loom compatibility.']};
+  if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('已另存独立纯 LIFTPLAN WIF：' + result.columns + ' 经×' + result.rows + ' 梭；完整交织已重读核对；原稿未改。不证明目标软件或织机兼容。\n');
+  return report;
+}
+
 async function runWifComparison(options, stdout) {
   if (options.report) {
     const reportKey = pathKey(options.report);
@@ -365,6 +409,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   }
   const options = parseArgs(argv);
   if (options.command === 'repair-palette-entries') return runPaletteEntriesRepair(options, stdout);
+  if (options.command === 'export-liftplan') return runLiftplanExport(options, stdout);
   if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {
     const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;

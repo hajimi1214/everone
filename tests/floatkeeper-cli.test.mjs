@@ -139,6 +139,40 @@ test('CLI exports a separately named minimum-treadle WIF and JSON provenance', a
   }
 });
 
+test('CLI exports a verified pure liftplan copy without replacing source or existing output', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const output = path.join(directory, 'pankratz-liftplan.wif');
+    const reportPath = path.join(directory, 'liftplan-report.json');
+    const originalBytes = await readFile(sample);
+    const original = parseWholeWif(originalBytes.toString('utf8'));
+    assert.notEqual(original.mode, 'liftplan');
+    const exported = await runCli(['export-liftplan', sample, '--output', output, '--report', reportPath, '--json']);
+    assert.equal(exported.code, 0, exported.stderr);
+    const convertedBytes = await readFile(output);
+    const converted = parseWholeWif(convertedBytes.toString('utf8'));
+    assert.equal(converted.mode, 'liftplan');
+    assert.deepEqual(converted.cells, original.cells);
+    assert.deepEqual(converted.threading, original.threading);
+    assert.deepEqual(converted.effectiveLiftplan, original.effectiveLiftplan);
+    assert.deepEqual(await readFile(sample), originalBytes);
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(report.status, 'written-unadopted-copy');
+    assert.equal(report.containsWifText, false);
+    assert.equal(report.inputSha256, hash(originalBytes));
+    assert.equal(report.outputSha256, hash(convertedBytes));
+    assert.equal(JSON.parse(exported.stdout).outputSha256, report.outputSha256);
+    const repeat = await runCli(['export-liftplan', sample, '--output', output, '--report', reportPath]);
+    assert.equal(repeat.code, 1);
+    assert.deepEqual(await readFile(output), convertedBytes);
+    const samePath = await runCli(['export-liftplan', sample, '--output', sample]);
+    assert.equal(samePath.code, 1);
+    assert.deepEqual(await readFile(sample), originalBytes);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI applies an explicit source-shaft order without changing pick order or drawdown', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {
