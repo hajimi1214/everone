@@ -197,11 +197,19 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     assert.deepEqual(merged.treadling.slice(1, 3), baseModel.treadling.slice(1, 3));
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
     assert.deepEqual(report.conflictRows, [1]);
-    assert.deepEqual(report.useReturnedRows, [1]);
+    assert.deepEqual(report.selectedReturnedRows, [1]);
     assert.deepEqual(report.automaticallyImportedRows, [4]);
     assert.equal(report.metrics.merged.limit, 3);
-    assert.equal(report.sameStructureVerified, true);
-    assert.equal(JSON.parse(command.stdout).outputWifSha256, report.outputWifSha256);
+    assert.equal(report.containsWifText, false);
+    assert.equal(JSON.parse(command.stdout).candidate.sha256, report.candidate.sha256);
+    const verified = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).verified, true);
+    const altered = {...report, metrics: {...report.metrics,
+      merged: {...report.metrics.merged, violationCount: report.metrics.merged.violationCount + 1}}};
+    await writeFile(reportPath, JSON.stringify(altered));
+    const rejected = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath]);
+    assert.equal(rejected.code, 1);
     const lockedOutput = path.join(directory, 'locked.wif');
     const locked = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', lockedOutput,
       '--use-returned', '1', '--locked-picks', '1']);

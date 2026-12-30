@@ -72,7 +72,7 @@ self.addEventListener('message', ({data}) => {
         localWif: data.localSource, returnedWif: data.returnedSource,
         returnedConflictRows: data.returnedConflictRows, lockedPicks: data.lockedPicks,
         protectedRegions: data.protectedRegions, floatLimit: data.limit}))
-        .then(record => workerSelf.postMessage({id: data.id, record}))
+        .then(({record}) => workerSelf.postMessage({id: data.id, record}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
     }

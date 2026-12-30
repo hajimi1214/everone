@@ -18,14 +18,14 @@ import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries-repair.mjs';
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
-import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from '../public/floatkeeper/three-way-handoff.mjs';
-import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
   + '  node bin/floatkeeper.mjs repair-palette-entries INPUT.wif --output OUTPUT.wif [--json]\n\n'
   + '  node bin/floatkeeper.mjs export-liftplan INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n\n'
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
+  + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
@@ -120,6 +120,14 @@ function parseArgs(argv) {
     }
     if (!options.output) fail('merge-wif 必须用 --output 指定独立输出 WIF；不会覆盖输入稿。');
     return options;
+  }
+  if (argv[0] === 'verify-merge-wif') {
+    if (argv.slice(1, 5).length !== 4 || argv.slice(1, 5).some(value => !value || value.startsWith('--'))) {
+      fail('verify-merge-wif 须提供基线、本机、回导三份 WIF 和合并记录 JSON。');
+    }
+    if (argv.slice(5).some(flag => flag !== '--json')) fail('verify-merge-wif 仅支持 --json。');
+    return {command: argv[0], base: argv[1], input: argv[2], returned: argv[3], record: argv[4],
+      json: argv.includes('--json')};
   }
   if (argv[0] === 'compare-wif') {
     if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
@@ -311,14 +319,6 @@ async function runLiftplanExport(options, stdout) {
   return report;
 }
 
-function scanRecord(model, limit) {
-  const scan = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
-  return {limit: scan.limit, periodic: scan.periodic, violationCount: scan.violationCount,
-    violatingCellCount: scan.violatingCellCount, longestWarp: scan.longestWarp,
-    longestWeft: scan.longestWeft, excessLengthSum: scan.violations.reduce(
-      (sum, violation) => sum + violation.length - scan.limit, 0)};
-}
-
 async function runThreeWayMerge(options, stdout) {
   const inputKeys = [options.base, options.input, options.returned].map(pathKey);
   const outputKey = pathKey(options.output); const reportKey = options.report ? pathKey(options.report) : null;
@@ -329,43 +329,40 @@ async function runThreeWayMerge(options, stdout) {
   const base = await readComparisonWif(options.base, '共同基线 WIF');
   const local = await readComparisonWif(options.input, '本机分支 WIF');
   const returned = await readComparisonWif(options.returned, '回导分支 WIF');
-  const review = reviewThreeWayWifHandoff(base.text, local.text, returned.text);
-  const merged = mergeThreeWayWifHandoff({baseWif: base.text, localWif: local.text, returnedWif: returned.text,
-    returnedConflictRows: options.useReturned, lockedPicks: options.lockedPicks,
-    protectedRegions: options.protectedRegions, floatLimit: options.floatLimit});
-  const mergedModel = parseWholeWif(merged.source);
-  const metrics = {base: scanRecord(parseWholeWif(base.text), options.floatLimit),
-    local: scanRecord(parseWholeWif(local.text), options.floatLimit),
-    returned: scanRecord(parseWholeWif(returned.text), options.floatLimit),
-    merged: scanRecord(mergedModel, options.floatLimit)};
-  await writeFile(options.output, merged.source, {encoding: 'utf8', flag: 'wx'});
-  const report = {format: 'everone-floatkeeper-three-way-merge-cli-result', formatVersion: 1,
-    command: options.command, status: 'written-unadopted-copy', containsWifText: false, adopted: false,
-    base: path.basename(options.base), input: path.basename(options.input), returned: path.basename(options.returned),
-    output: path.basename(options.output), baseWifSha256: base.sha256, localWifSha256: local.sha256,
-    returnedWifSha256: returned.sha256, outputWifSha256: hash(merged.source), columns: review.columns,
-    picks: review.rows, floatLimit: options.floatLimit, counts: review.counts,
-    conflictRows: review.conflictRows.map(row => row + 1),
-    useReturnedRows: merged.returnedConflictRows.map(row => row + 1),
-    keptLocalConflictRows: merged.keptLocalConflictRows.map(row => row + 1),
-    automaticallyImportedRows: merged.automaticallyImportedRows.map(row => row + 1),
-    skippedLockedRows: merged.skippedLockedRows.map(row => row + 1),
-    selectedRows: merged.selectedRows.map(row => row + 1), changedCells: merged.changedCells,
-    changedRows: merged.changedRows.map(entry => ({...entry, row: entry.row + 1})),
-    metrics, sameStructureVerified: merged.sameStructure,
-    claims: ['The common base was explicit; equal dimensions were not used as alignment.',
-      'Conflicts defaulted to the local branch unless listed with --use-returned.',
-      'The output was reparsed and the three drafts were scanned at the requested float limit.',
-      'This file-only merge does not prove target CAD or loom compatibility.']};
+  const {record, mergedSource} = await createThreeWayMergeRecord({baseWif: base.text, localWif: local.text,
+    returnedWif: returned.text, returnedConflictRows: options.useReturned,
+    lockedPicks: options.lockedPicks, protectedRegions: options.protectedRegions, floatLimit: options.floatLimit});
+  await writeFile(options.output, mergedSource, {encoding: 'utf8', flag: 'wx'});
+  const report = record;
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
-  else stdout.write('已另存三方合并 WIF：' + resultLabel(report) + '；已扫描基线、本机、回导和合并稿；输入未改。\n');
+  else stdout.write('已另存三方合并 WIF：' + report.columns + ' 经×' + report.picks
+    + ' 梭，选用 CAD 冲突 ' + report.selectedReturnedRows.length + ' 梭；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
   return report;
 }
 
-function resultLabel(report) {
-  return report.columns + ' 经×' + report.picks + ' 梭，采用 CAD 冲突 ' + report.useReturnedRows.length
-    + ' 梭，保留本机冲突 ' + report.keptLocalConflictRows.length + ' 梭';
+async function runThreeWayMergeVerification(options, stdout) {
+  const [base, local, returned] = await Promise.all([
+    readComparisonWif(options.base, '共同基线 WIF'), readComparisonWif(options.input, '本机分支 WIF'),
+    readComparisonWif(options.returned, '回导分支 WIF')]);
+  const recordBytes = await readFile(options.record);
+  if (recordBytes.byteLength > 1024 * 1024) fail('合并记录 JSON 超过 1 MiB 上限。');
+  const recordText = new TextDecoder('utf-8', {fatal: true}).decode(recordBytes);
+  const verified = await verifyThreeWayMergeRecord({baseWif: base.text, localWif: local.text,
+    returnedWif: returned.text, recordText});
+  const record = verified.record;
+  const report = {format: 'everone-floatkeeper-three-way-merge-verification', formatVersion: 1,
+    status: 'verified', verified: true, containsWifText: false, columns: record.columns, picks: record.picks,
+    floatLimit: record.floatLimit, baseSha256: record.base.sha256, localSha256: record.local.sha256,
+    returnedSha256: record.returned.sha256, candidateSha256: record.candidate.sha256,
+    selectedReturnedRows: record.selectedReturnedRows, keptLocalConflictRows: record.keptLocalConflictRows,
+    metrics: record.metrics,
+    claims: ['The record exactly matches a replay from the three supplied WIF files.',
+      'Verification does not authenticate authorship or prove target CAD/loom compatibility.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('三方合并记录核验通过：' + report.columns + ' 经×' + report.picks
+    + ' 梭；本机重放的四份指纹和全稿指标一致，未采用稿件。\n');
+  return report;
 }
 
 async function runWifComparison(options, stdout) {
@@ -504,6 +501,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'repair-palette-entries') return runPaletteEntriesRepair(options, stdout);
   if (options.command === 'export-liftplan') return runLiftplanExport(options, stdout);
   if (options.command === 'merge-wif') return runThreeWayMerge(options, stdout);
+  if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
   if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {
     const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;

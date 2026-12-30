@@ -41,7 +41,7 @@ export async function createThreeWayMergeRecord({baseWif, localWif, returnedWif,
     digest(baseWif), digest(localWif), digest(returnedWif), digest(merge.source)]);
   const metrics = {local: metric(localWif, floatLimit), returned: metric(returnedWif, floatLimit),
     merged: metric(merge.source, floatLimit)};
-  return {format: 'everone-floatkeeper-three-way-merge-record', formatVersion: 1,
+  const record = {format: 'everone-floatkeeper-three-way-merge-record', formatVersion: 1,
     status: 'reviewed-unadopted-candidate', containsWifText: false,
     base: {sha256: baseSha256}, local: {sha256: localSha256}, returned: {sha256: returnedSha256},
     candidate: {sha256: candidateSha256}, columns: review.columns, picks: review.rows, floatLimit,
@@ -64,6 +64,7 @@ export async function createThreeWayMergeRecord({baseWif, localWif, returnedWif,
       'The candidate was reparsed and each pick was checked against the selected branch.',
       'Local, returned and merged drafts were scanned at one float limit before adoption.',
       'This is a local handoff audit, not a CAD or loom compatibility certificate.']};
+  return {record, mergedSource: merge.source};
 }
 
 export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif, recordText}) {
@@ -84,7 +85,7 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
   const lockedPicks = supplied.lockedPicks.map(row => row - 1);
   const protectedRegions = supplied.protectedRegions.map(region => ({startRow: region.startRow - 1,
     endRow: region.endRow - 1, startColumn: region.startColumn - 1, endColumn: region.endColumn - 1}));
-  const expected = await createThreeWayMergeRecord({baseWif, localWif, returnedWif, returnedConflictRows,
+  const {record: expected} = await createThreeWayMergeRecord({baseWif, localWif, returnedWif, returnedConflictRows,
     lockedPicks, protectedRegions, floatLimit: supplied.floatLimit});
   if (!same(supplied, expected)) throw new TypeError('合并记录与这三份 WIF 的动作、选择、指纹或全稿复算不一致。');
   return {verified: true, record: expected};
