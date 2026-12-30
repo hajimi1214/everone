@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, readTc2HandoffPackage, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
-import {readStoredEntries} from '../public/floatkeeper/handoff-package.mjs';
+import {readStoredEntries, zipStored} from '../public/floatkeeper/handoff-package.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 function rgba(values) {
@@ -69,6 +69,23 @@ test('TC2 handoff package binds the final TIFF, binary rows, assumptions and has
   assert.deepEqual(Object.keys(manifest.files).sort(), ['README.txt', 'drawdown.json', 'tc2-pattern.tif']);
   assert.equal(manifest.files['tc2-pattern.tif'].bytes, entries.get('tc2-pattern.tif').length);
   assert.match(new TextDecoder().decode(entries.get('README.txt')), /does not certify/u);
+  const replayed = await readTc2HandoffPackage(archive);
+  assert.deepEqual([...replayed.drawdown.cells], [1, 0, 1, 0, 1, 0]);
+  assert.deepEqual([...replayed.tiff], [...entries.get('tc2-pattern.tif')]);
+  const changedTiff = Uint8Array.from(entries.get('tc2-pattern.tif'));
+  changedTiff[changedTiff.length - 1] ^= 0x80;
+  const tampered = zipStored([['tc2-pattern.tif', changedTiff], ['drawdown.json', entries.get('drawdown.json')],
+    ['README.txt', entries.get('README.txt')], ['manifest.json', entries.get('manifest.json')]]);
+  await assert.rejects(readTc2HandoffPackage(tampered), /SHA-256 不符/u);
+  const conversion = {threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false,
+    orientation: 'rotate-90-clockwise', resampling: {sourceColumns: 2, sourceRows: 3,
+      outputColumns: 3, outputRows: 2, method: 'area-majority'}};
+  const withConversion = await createTc2HandoffPackage({sourceName: 'converted bitmap', columns: 3, rows: 2,
+    cells: [1, 0, 1, 0, 1, 0], conversion});
+  const reloaded = await readTc2HandoffPackage(withConversion);
+  assert.deepEqual(reloaded.drawdown.conversion, conversion);
+  const repacked = await createTc2HandoffPackage({...reloaded.drawdown, conversion: reloaded.drawdown.conversion});
+  assert.deepEqual((await readTc2HandoffPackage(repacked)).drawdown.conversion, conversion);
 });
 
 test('text matrices preserve explicit row order and flat issue-grid input', () => {

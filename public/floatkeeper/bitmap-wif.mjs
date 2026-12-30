@@ -1,5 +1,5 @@
 import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
-import {zipStored} from './handoff-package.mjs';
+import {readHandoffBytes, readStoredEntries, zipStored} from './handoff-package.mjs';
 
 export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 1024, pixels: 1024 * 1024, wifBytes: MAX_WIF_BYTES});
 
@@ -305,6 +305,60 @@ export async function createTc2HandoffPackage(input) {
   const archive = zipStored([...payloads, ['manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n')]]);
   if (archive.length > 32 * 1024 * 1024) throw new RangeError('TC2 交接包超过 32 MiB。');
   return archive;
+}
+
+export async function readTc2HandoffPackage(input) {
+  const entries = readStoredEntries(await readHandoffBytes(input),
+    ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json']);
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+  let drawing; let manifest;
+  try {
+    drawing = JSON.parse(decoder.decode(entries.get('drawdown.json')));
+    manifest = JSON.parse(decoder.decode(entries.get('manifest.json')));
+  } catch { throw new TypeError('TC2 交接包的格网 JSON 或 manifest 不是有效 UTF-8 JSON。'); }
+  const drawingKeys = ['format', 'version', 'sourceName', 'columns', 'rows', 'rowOrder', 'black', 'white', 'conversion', 'cells'];
+  if (!drawing || typeof drawing !== 'object' || Array.isArray(drawing)
+    || Reflect.ownKeys(drawing).length !== drawingKeys.length || drawingKeys.some(key => !Object.hasOwn(drawing, key))
+    || drawing.format !== 'everday-floatkeeper-tc2-drawdown' || drawing.version !== 1
+    || drawing.rowOrder !== 'cells rows are preview picks 1..N; tc2-pattern.tif stores preview pick 1 at the image bottom'
+    || drawing.black !== 'warp raised' || drawing.white !== 'warp lowered') {
+    throw new TypeError('TC2 格网 JSON 格式、版本或行序说明无效。');
+  }
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+    || Reflect.ownKeys(manifest).length !== 4 || manifest.format !== 'everday-floatkeeper-tc2-handoff'
+    || manifest.version !== 1 || !Array.isArray(manifest.claims) || manifest.claims.length !== 2
+    || manifest.claims.some(claim => typeof claim !== 'string')) {
+    throw new TypeError('TC2 交接 manifest 格式或版本无效。');
+  }
+  const payloadNames = ['tc2-pattern.tif', 'drawdown.json', 'README.txt'];
+  if (!manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)
+    || Reflect.ownKeys(manifest.files).length !== payloadNames.length
+    || payloadNames.some(name => !Object.hasOwn(manifest.files, name))) {
+    throw new TypeError('TC2 交接 manifest.files 项目不符。');
+  }
+  await Promise.all(payloadNames.map(async name => {
+    const metadata = manifest.files[name]; const bytes = entries.get(name);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || Reflect.ownKeys(metadata).length !== 2 || !Number.isSafeInteger(metadata.bytes) || metadata.bytes !== bytes.length
+      || typeof metadata.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(metadata.sha256)
+      || metadata.sha256 !== await sha256(bytes)) {
+      throw new TypeError('TC2 交接 ZIP 文件长度或 SHA-256 不符：' + name);
+    }
+  }));
+  if (!Array.isArray(drawing.cells) || drawing.cells.length !== drawing.rows
+    || drawing.cells.some(row => typeof row !== 'string' || row.length !== drawing.columns || !/^[01]+$/u.test(row))) {
+    throw new TypeError('TC2 JSON 格网必须逐梭包含完整 0/1 行。');
+  }
+  const normalized = binaryDrawdown({columns: drawing.columns, rows: drawing.rows,
+    sourceName: drawing.sourceName, cells: Uint8Array.from(drawing.cells.join('').split('').map(Number)),
+    ...(drawing.conversion === null ? {} : {conversion: drawing.conversion})});
+  if (normalized.sourceName !== drawing.sourceName) throw new TypeError('TC2 来源标签未按安全文本规则规范化。');
+  const expectedTiff = createTc2BitmapTiff(normalized).bytes;
+  const actualTiff = entries.get('tc2-pattern.tif');
+  if (actualTiff.length !== expectedTiff.length || actualTiff.some((byte, index) => byte !== expectedTiff[index])) {
+    throw new TypeError('TC2 TIFF 不是包内格网按声明行序生成的逐字节 TIFF。');
+  }
+  return {name: drawing.sourceName, drawdown: normalized, tiff: actualTiff, manifest};
 }
 
 export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,

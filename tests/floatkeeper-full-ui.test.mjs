@@ -518,6 +518,40 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
   }
 });
 
+test('a TC2 handoff ZIP revalidates TIFF bytes and restores only the drawdown preview', async () => {
+  const ui = createUI();
+  await ui.open('existing.wif', openSampleWif);
+  await ui.click('workspace-deliver');
+  const current = await ui.download('download-current');
+  const conversion = {threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false,
+    orientation: 'original', resampling: {sourceColumns: 3, sourceRows: 2,
+      outputColumns: 3, outputRows: 2, method: 'area-majority'}};
+  const archive = await bitmapWif.createTc2HandoffPackage({sourceName: 'tc2-demo', columns: 3, rows: 2,
+    cells: [1, 0, 1, 0, 1, 0], conversion});
+  await ui.open('tc2-demo.zip', archive);
+  await waitForUI(ui, () => !ui.get('download-current').disabled && !ui.get('bitmap-draft-controls').hidden);
+  assert.equal(ui.get('source-name').textContent, 'existing.wif');
+  assert.equal(await ui.download('download-current'), current);
+  assert.equal(ui.get('bitmap-draft-controls').hidden, false);
+  assert.equal(ui.get('bitmap-preview').width, 3);
+  assert.equal(ui.get('bitmap-preview').height, 2);
+  assert.match(ui.get('drawdown-text-status').textContent, /manifest、SHA-256、TIFF 与格网一致/u);
+  assert.match(ui.get('drawdown-text-status').textContent, /阈值 128.*方向 original.*area-majority/u);
+  assert.match(ui.get('task-status').textContent, /完整 WIF 与工程未改变/u);
+  assert.deepEqual([...ui.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
+    [0, 255, 0, 255, 0, 255]);
+  assert.equal(ui.get('bitmap-tc2-package-download').disabled, false);
+  const repackedBytes = await downloadAfterAsyncAction(ui, 'bitmap-tc2-package-download', true);
+  const repacked = await bitmapWif.readTc2HandoffPackage(repackedBytes);
+  assert.deepEqual(repacked.drawdown.conversion, conversion);
+  ui.get('drawdown-text-orientation').value = 'rotate-180';
+  await ui.dispatch('drawdown-text-orientation', 'change');
+  const changedPreviewPackage = await downloadAfterAsyncAction(ui, 'bitmap-tc2-package-download', true);
+  const changedPreview = await bitmapWif.readTc2HandoffPackage(changedPreviewPackage);
+  assert.equal(changedPreview.drawdown.conversion, null, 'editing direction must discard the original source transform claim');
+  assert.deepEqual([...changedPreview.drawdown.cells], [0, 1, 0, 1, 0, 1]);
+});
+
 test('an explicit issue matrix enters the existing exact two-axis repair workflow without stale-input adoption', async () => {
   const ui = createUI();
   await ui.open('existing.wif', openSampleWif);

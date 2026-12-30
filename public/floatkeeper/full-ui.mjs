@@ -23,7 +23,7 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
-import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, readTc2HandoffPackage, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
@@ -286,13 +286,23 @@ function readDrawdownText() {
 function bitmapReference(draft) {
   const name = Array.from(draft.name).filter(character => character.charCodeAt(0) >= 32
     && character.charCodeAt(0) !== 127).join('').trim().slice(0, 80) || '未命名位图';
-  const reference = {name: draft.inputKind === 'matrix' ? 'text-matrix-' + draft.orientation : name,
+  const reference = {name: draft.inputKind === 'matrix'
+    ? draft.tc2SourceName ?? 'text-matrix-' + draft.orientation : name,
     columns: draft.columns, rows: draft.rows, cells: Uint8Array.from(draft.cells)};
-  if (draft.inputKind !== 'matrix') {
+  if (draft.inputKind === 'matrix' && draft.tc2Conversion) {
+    reference.conversion = draft.tc2Conversion;
+  } else if (draft.inputKind !== 'matrix') {
     reference.conversion = {...bitmapConversion(), resampling: {sourceColumns: draft.resamplingSourceColumns,
       sourceRows: draft.resamplingSourceRows, outputColumns: draft.columns, outputRows: draft.rows, method: draft.resamplingMethod}};
   }
   return reference;
+}
+
+function invalidateTc2PackageProvenance() {
+  if (state.bitmapDraft?.tc2SourceName) {
+    delete state.bitmapDraft.tc2SourceName;
+    delete state.bitmapDraft.tc2Conversion;
+  }
 }
 
 function useBitmapReference() {
@@ -684,6 +694,35 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
     const isZip = zipName || bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
     let settings; let checkedCandidate = null;
     if (isZip) {
+      let tc2Package;
+      try { tc2Package = await readTc2HandoffPackage(bytes); } catch { tc2Package = null; }
+      if (operation !== state.operation) return;
+      if (tc2Package) {
+        const sourceText = Array.from({length: tc2Package.drawdown.rows}, (_unused, row) =>
+          Array.from(tc2Package.drawdown.cells.slice(row * tc2Package.drawdown.columns,
+            (row + 1) * tc2Package.drawdown.columns)).join('')).join('\n');
+        byId('drawdown-text-columns').value = String(tc2Package.drawdown.columns);
+        byId('drawdown-text-value').value = sourceText;
+        byId('drawdown-text-orientation').value = 'original';
+        byId('drawdown-resample-mode').value = 'source';
+        state.bitmapDraft = {name: tc2Package.name, inputKind: 'matrix', columns: tc2Package.drawdown.columns,
+          rows: tc2Package.drawdown.rows, cells: Uint8Array.from(tc2Package.drawdown.cells),
+          sourceCells: Uint8Array.from(tc2Package.drawdown.cells), pixels: null, sourceText,
+          sourceColumns: tc2Package.drawdown.columns, sourceRows: tc2Package.drawdown.rows, orientation: 'original',
+          tc2SourceName: tc2Package.name, tc2Conversion: tc2Package.drawdown.conversion};
+        renderBitmapDraft();
+        byId('drawdown-text-status').textContent = '已核对 TC2 交接 ZIP：manifest、SHA-256、TIFF 与格网一致；'
+          + tc2Package.drawdown.columns + ' 经 × ' + tc2Package.drawdown.rows + ' 梭。'
+          + (tc2Package.drawdown.conversion
+            ? ' 来源像素转换：阈值 ' + tc2Package.drawdown.conversion.threshold
+              + '、方向 ' + tc2Package.drawdown.conversion.orientation + '、重采样 '
+              + (tc2Package.drawdown.conversion.resampling?.method ?? '未记录') + '。'
+            : ' 包中未声明位图阈值、源方向或重采样。')
+          + '可继续本机复核或另存。';
+        say('已核对 TC2 交接 ZIP 并还原最终格网预览；当前完整 WIF 与工程未改变。');
+        finish(operation);
+        return;
+      }
       let fullPackage;
       try { fullPackage = await readFullProjectPackage(bytes); } catch { fullPackage = null; }
       if (fullPackage) {
@@ -5104,6 +5143,7 @@ byId('bitmap-file').addEventListener('change', event => { const file = event.tar
 byId('drawdown-text-preview').addEventListener('click', readDrawdownText);
 for (const id of ['drawdown-text-columns', 'drawdown-text-value']) byId(id).addEventListener('input', () => {
   if (state.bitmapDraft?.inputKind !== 'matrix') return;
+  invalidateTc2PackageProvenance();
   byId('drawdown-text-status').textContent = '文本或经线数已修改；当前预览仍是上次解析结果，请重新解析后再生成。';
   renderBitmapDraft();
 });
@@ -5116,6 +5156,7 @@ byId('drawdown-text-orientation').addEventListener('change', () => {
     renderBitmapDraft();
     return;
   }
+  if (draft.orientation !== byId('drawdown-text-orientation').value) invalidateTc2PackageProvenance();
   draft.orientation = byId('drawdown-text-orientation').value;
   renderBitmapDraft();
   if (draft.inputKind === 'matrix') {
@@ -5124,6 +5165,7 @@ byId('drawdown-text-orientation').addEventListener('change', () => {
   }
 });
 byId('drawdown-resample-mode').addEventListener('change', () => {
+  invalidateTc2PackageProvenance();
   if (state.bitmapDraft && byId('drawdown-resample-mode').value === 'custom') {
     byId('drawdown-resample-columns').value = String(state.bitmapDraft.columns);
     byId('drawdown-resample-rows').value = String(state.bitmapDraft.rows);
@@ -5131,7 +5173,7 @@ byId('drawdown-resample-mode').addEventListener('change', () => {
   renderBitmapDraft();
 });
 for (const id of ['drawdown-resample-columns', 'drawdown-resample-rows', 'drawdown-resample-method']) {
-  byId(id).addEventListener('input', renderBitmapDraft);
+  byId(id).addEventListener('input', () => { invalidateTc2PackageProvenance(); renderBitmapDraft(); });
 }
 byId('drawdown-shaft-capacity').addEventListener('input', renderBitmapDraft);
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
