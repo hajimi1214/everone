@@ -89,7 +89,8 @@ test('未采用候选清单明确区分当前稿、候选和系综改动', () =>
   const originalSource = makeWif({mode: 'both'});
   const candidateSource = replaceTieupAction(originalSource, 2, [1]);
   const review = createCandidateReview({currentSource: originalSource, candidateSource, limit: 2}, '候选 <稿>',
-    {currentSha256: 'a'.repeat(64), candidateSha256: 'b'.repeat(64)});
+    {currentSha256: 'a'.repeat(64), candidateSha256: 'b'.repeat(64)},
+    {currentPng: 'data:image/png;base64,iVBORw0KGgoYQ==', candidatePng: 'data:image/png;base64,iVBORw0KGgoYg=='});
   assert.deepEqual(review.tieupChanges, [{treadle: 2, before: [2], after: [1]}]);
   assert.match(review.html, /未采用候选审阅清单/u);
   assert.match(review.html, /原稿 → 未采用候选/u);
@@ -97,10 +98,15 @@ test('未采用候选清单明确区分当前稿、候选和系综改动', () =>
   assert.match(review.html, /交接稿身份/u);
   assert.match(review.html, /a{64}/u);
   assert.match(review.html, /b{64}/u);
+  assert.match(review.html, /同坐标组织图/u);
+  assert.match(review.html, /data:image\/png;base64,iVBORw0KGgoYQ==/u);
   assert.match(review.html, /候选 &lt;稿&gt;/u);
-  assert.doesNotMatch(review.html, /PRIVATE_NOTES|<script|<img|<a\b/iu);
+  assert.doesNotMatch(review.html, /PRIVATE_NOTES|<script|<a\b/iu);
   assert.throws(() => createCandidateReview({currentSource: originalSource, candidateSource, limit: 2}, '候选',
     {currentSha256: 'invalid', candidateSha256: 'b'.repeat(64)}), /SHA-256/u);
+  assert.throws(() => createCandidateReview({currentSource: originalSource, candidateSource, limit: 2}, '候选',
+    {currentSha256: 'a'.repeat(64), candidateSha256: 'b'.repeat(64)},
+    {currentPng: 'data:image/svg+xml;base64,invalid', candidatePng: 'data:image/png;base64,iVBORw0KGgoYg=='}), /独立 PNG/u);
 });
 
 test('结构化修订记录只输出可核对的梭级数据和 WIF 身份，不泄露来源文本', () => {

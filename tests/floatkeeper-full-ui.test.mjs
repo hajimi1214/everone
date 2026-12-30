@@ -879,6 +879,9 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.match(sheet, /原稿 → 未采用候选/u);
   assert.match(sheet, /交接稿身份/u);
   assert.match(sheet, /[0-9a-f]{64}/u);
+  assert.match(sheet, /同坐标组织图/u);
+  assert.match(sheet, /data:image\/png;base64,iVBORw0KGgo/u);
+  assert.match(sheet, /暗色表示经线在上/u);
   assert.doesNotMatch(sheet, /\[WIF\]|Pattern fingerprint/u);
   const bundle = await candidatePackage.readCandidatePackage(
     await downloadAfterAsyncAction(ui, 'download-candidate-package', true));
@@ -887,6 +890,8 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.match(bundle.reviewText, /everone-floatkeeper-candidate-review/u);
   assert.match(bundle.reviewHtml, /未采用候选审阅清单/u);
   assert.equal(bundle.manifest.version, 2);
+  assert.equal((bundle.reviewHtml.match(/data:image\/png;base64,/gu) ?? []).length, 2);
+  assert.match(bundle.reviewHtml, /两图使用相同网格比例/u);
   const candidateWif = await ui.download('download-candidate');
   assert.equal(parseWholeWif(candidateWif).cells.length, 6 * 6);
   assert.equal(await ui.download('download-current'), source);

@@ -1,10 +1,11 @@
 import {parseWholeWif, planManualPickEdit, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
+import {createDrawdownPngDataUrl} from './candidate-drawdown.mjs';
 import {scanWholeDraft, scanWholeDraftProfile} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
 import {readWifColors} from './source-colors.mjs';
-import {createCandidateReview, createFullReview} from './full-review.mjs';
+import {createCandidateReview, createFullReview, readCandidateReviewDrawdowns} from './full-review.mjs';
 import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
@@ -202,7 +203,18 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     if (data.type === 'candidate-sheet') {
-      self.postMessage({id: data.id, review: createCandidateReview(data.project, data.name, data.identity)});
+      const workerSelf = self;
+      Promise.resolve().then(async () => {
+        const parsedDrawdowns = readCandidateReviewDrawdowns(data.project);
+        const [currentPng, candidatePng] = await Promise.all([
+          createDrawdownPngDataUrl({columns: parsedDrawdowns.current.columns, rows: parsedDrawdowns.current.rows,
+            cells: parsedDrawdowns.current.cells}),
+          createDrawdownPngDataUrl({columns: parsedDrawdowns.candidate.columns, rows: parsedDrawdowns.candidate.rows,
+            cells: parsedDrawdowns.candidate.cells})
+        ]);
+        return createCandidateReview(data.project, data.name, data.identity, {currentPng, candidatePng}, parsedDrawdowns);
+      }).then(review => workerSelf.postMessage({id: data.id, review}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
     }
     if (data.type === 'profile') {

@@ -128,7 +128,7 @@ function renderReview(review, name) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>补纬 · 累计修订清单 · ${title}</title>
 <style>
 @page { size: A4; margin: 14mm; }
@@ -153,6 +153,11 @@ thead { background: #edf2eb; }
 .range { white-space: normal; overflow-wrap: anywhere; }
 .float-changes { min-width: 46rem; }
 .float-worse { background: #fff3e8; }
+.drawdown-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.drawdown-panels figure { min-width: 0; margin: 0; }
+.drawdown-panels figcaption { margin: .5rem 0; font-weight: 700; }
+.drawdown-panels img { display: block; width: 100%; height: auto; image-rendering: pixelated; border: 1px solid #66746a; background: #f1eadb; }
+@media (max-width: 40rem) { .drawdown-panels { grid-template-columns: 1fr; } }
 @media (max-width: 40rem) { body { padding: 1rem; } h1 { font-size: 1.5rem; } }
 @media print {
   body { max-width: none; padding: 0; font-size: 10pt; color: #000; }
@@ -160,6 +165,7 @@ thead { background: #edf2eb; }
   .table-scroll { overflow: visible; }
   .changes { min-width: 0; font-size: 9pt; }
   .float-changes { min-width: 0; font-size: 9pt; }
+  .drawdown-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; }
   th, td { padding: 1.5mm; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }
@@ -230,7 +236,27 @@ export function createFullReview(project, name = '未命名织稿') {
   return {...review, html: renderReview(review, name)};
 }
 
-export function createCandidateReview(project, name = '未命名候选', identity) {
+const parsedCandidateDrawdowns = new WeakSet();
+
+export function readCandidateReviewDrawdowns(project) {
+  const currentSource = project?.currentSource ?? project?.originalSource;
+  const candidateSource = project?.candidateSource ?? project?.source;
+  if (typeof currentSource !== 'string' || typeof candidateSource !== 'string') {
+    throw new TypeError('候选审阅需要两份完整 WIF。');
+  }
+  const current = parseWholeWif(currentSource);
+  const candidate = parseWholeWif(candidateSource);
+  if (current.columns !== candidate.columns || current.rows !== candidate.rows || current.mode !== candidate.mode
+    || current.risingShed !== candidate.risingShed || current.shafts !== candidate.shafts || current.treadles !== candidate.treadles
+    || current.tieup?.length !== candidate.tieup?.length || !sameActions(current.threading, candidate.threading)) {
+    throw new RangeError('候选与当前稿的尺寸、穿综、升沉综方向和表示模式须一致。');
+  }
+  const result = {current, candidate};
+  parsedCandidateDrawdowns.add(result);
+  return result;
+}
+
+export function createCandidateReview(project, name = '未命名候选', identity, drawdowns = null, parsedModels = null) {
   const currentSource = project?.currentSource ?? project?.originalSource;
   const candidateSource = project?.candidateSource ?? project?.source;
   const limit = project?.limit;
@@ -243,13 +269,17 @@ export function createCandidateReview(project, name = '未命名候选', identit
     || typeof identity.candidateSha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(identity.candidateSha256)) {
     throw new TypeError('候选审阅清单需要当前稿与候选稿的完整 UTF-8 SHA-256。');
   }
-  const before = parseWholeWif(currentSource);
-  const after = parseWholeWif(candidateSource);
-  if (before.columns !== after.columns || before.rows !== after.rows || before.mode !== after.mode
-    || before.risingShed !== after.risingShed || before.shafts !== after.shafts || before.treadles !== after.treadles
-    || before.tieup?.length !== after.tieup?.length || !sameActions(before.threading, after.threading)) {
-    throw new RangeError('候选与当前稿的尺寸、穿综、升沉综方向和表示模式须一致。');
+  if (drawdowns !== null && (!drawdowns || typeof drawdowns.currentPng !== 'string'
+    || typeof drawdowns.candidatePng !== 'string'
+    || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/u.test(drawdowns.currentPng)
+    || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/u.test(drawdowns.candidatePng)
+    || drawdowns.currentPng.length > 12 * 1024 * 1024 || drawdowns.candidatePng.length > 12 * 1024 * 1024)) {
+    throw new TypeError('候选清单的两幅组织图必须是 12 MiB 以内的独立 PNG。');
   }
+  const {current: before, candidate: after} = parsedModels === null
+    ? readCandidateReviewDrawdowns(project)
+    : parsedCandidateDrawdowns.has(parsedModels) ? parsedModels
+      : (() => { throw new TypeError('候选审阅组织图需要由完整 WIF 解析生成。'); })();
   const drawdown = model => ({columns: model.columns, rows: model.rows, cells: model.cells});
   const comparison = compareFloatChanges(drawdown(before), drawdown(after), limit, {includeChangedRows: true});
   const lifting = after.mode === 'liftplan';
@@ -296,7 +326,14 @@ export function createCandidateReview(project, name = '未命名候选', identit
     + '<div class="table-scroll" tabindex="0" role="region" aria-label="当前稿与候选稿 WIF 字节指纹"><table><thead><tr><th scope="col">WIF</th><th scope="col">SHA-256</th></tr></thead><tbody>'
     + '<tr><th scope="row">当前稿／报告原稿</th><td class="range">' + identity.currentSha256 + '</td></tr>'
     + '<tr><th scope="row">未采用候选</th><td class="range">' + identity.candidateSha256 + '</td></tr></tbody></table></div>';
-  return {...review, tieupChanges, identity: {...identity}, html: html.replace('<h2>两稿全稿检查</h2>', identitySection + '<h2>两稿全稿检查</h2>')};
+  const drawdownSection = drawdowns === null ? ''
+    : '<section class="drawdown-review" aria-labelledby="drawdown-review-title"><h2 id="drawdown-review-title">同坐标组织图</h2>'
+      + '<p>每格对应一个经／纬交点；暗色为经线在上，浅色为纬线在上。两图使用相同网格比例和原 WIF 行列顺序，不另作缩放采样。图为有限二值交织，不包含纱线形貌或材料外观。</p>'
+      + '<div class="drawdown-panels"><figure><figcaption>当前稿 · 原始交接 WIF</figcaption><img src="' + drawdowns.currentPng
+      + '" alt="当前稿全稿二值交织图；暗色表示经线在上，浅色表示纬线在上。"></figure><figure><figcaption>未采用候选 · 审阅 WIF</figcaption><img src="'
+      + drawdowns.candidatePng + '" alt="未采用候选全稿二值交织图；暗色表示经线在上，浅色表示纬线在上。"></figure></div></section>';
+  return {...review, tieupChanges, identity: {...identity},
+    html: html.replace('<h2>两稿全稿检查</h2>', drawdownSection + identitySection + '<h2>两稿全稿检查</h2>')};
 }
 
 function scanRecord(scan) {
