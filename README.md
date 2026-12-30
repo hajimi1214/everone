@@ -11,6 +11,8 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 **三方 WIF 协作合并。** 以明确选择的共同基线对照本机当前稿与 CAD 回导稿，区分本机-only、CAD-only、双方同结果与同梭冲突；默认保留本机冲突，逐梭选择后再重算完整合并与三份浮长。只在三稿的编号结构／开口相同时合并动作，锁定梭会保留本机，保护花块不接受冲突；不猜同尺寸文件中的插梭／删梭、位移或历史来源。WIFWork 已有单稿版本保存／恢复，Louët Megado 手册记载设备端可编辑与另存 WIF；此工作流针对共同底稿上的分支逐梭核对，不能据两份公开资料宣称竞品缺少它或 Floatkeeper 已获采用。
 
+批处理也可使用 node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output MERGED.wif --report REPORT.json --use-returned 12 --locked-picks 4 --protected-region 3:6:1:24 --json。梭号和保护区域参数均为 1-based；未列冲突默认保留本机，输出会重解析并扫描基线、本机、回导及合并稿。它是显式共同基线下的文件交接，不恢复编辑历史，也不证明目标 CAD 或织机兼容。
+
 ## 合缝 / Matchseam — 两片纸，共用一行孔中心
 
 [打开合缝](https://hajimi1214.github.io/everone/matchseam/index.html) · [纸样输入与计算边界](docs/MATCHSEAM.md)

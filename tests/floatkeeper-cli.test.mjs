@@ -8,7 +8,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
-import {parseWholeWif, replaceTieupAction} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceTieupAction, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {createReadingProgressPackage, readReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
@@ -168,6 +168,50 @@ test('CLI exports a verified pure liftplan copy without replacing source or exis
     const samePath = await runCli(['export-liftplan', sample, '--output', sample]);
     assert.equal(samePath.code, 1);
     assert.deepEqual(await readFile(sample), originalBytes);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI merges three WIF branches from an explicit base, chooses conflicts, and scans all drafts', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const basePath = path.join(directory, 'base.wif');
+    const localPath = path.join(directory, 'local.wif');
+    const returnedPath = path.join(directory, 'returned.wif');
+    const output = path.join(directory, 'merged.wif');
+    const reportPath = path.join(directory, 'merge-report.json');
+    const baseText = await readFile(sample, 'utf8');
+    const baseModel = parseWholeWif(baseText);
+    const localActions = baseModel.treadling.map((action, row) => row === 0 ? [2] : action);
+    const returnedActions = baseModel.treadling.map((action, row) => row === 0 ? [3] : row === 3 ? [1] : action);
+    await writeFile(basePath, baseText);
+    await writeFile(localPath, replaceTreadling(baseText, localActions));
+    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions));
+    const command = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', output,
+      '--report', reportPath, '--use-returned', '1', '--float-limit', '3', '--json']);
+    assert.equal(command.code, 0, command.stderr);
+    const merged = parseWholeWif(await readFile(output, 'utf8'));
+    assert.deepEqual(merged.treadling[0], [3]);
+    assert.deepEqual(merged.treadling[3], [1]);
+    assert.deepEqual(merged.treadling.slice(1, 3), baseModel.treadling.slice(1, 3));
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.deepEqual(report.conflictRows, [1]);
+    assert.deepEqual(report.useReturnedRows, [1]);
+    assert.deepEqual(report.automaticallyImportedRows, [4]);
+    assert.equal(report.metrics.merged.limit, 3);
+    assert.equal(report.sameStructureVerified, true);
+    assert.equal(JSON.parse(command.stdout).outputWifSha256, report.outputWifSha256);
+    const lockedOutput = path.join(directory, 'locked.wif');
+    const locked = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', lockedOutput,
+      '--use-returned', '1', '--locked-picks', '1']);
+    assert.equal(locked.code, 1);
+    await assert.rejects(readFile(lockedOutput), error => error.code === 'ENOENT');
+    const protectedOutput = path.join(directory, 'protected.wif');
+    const protectedMerge = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', protectedOutput,
+      '--protected-region', '4:4:1:48']);
+    assert.equal(protectedMerge.code, 1);
+    await assert.rejects(readFile(protectedOutput), error => error.code === 'ENOENT');
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
