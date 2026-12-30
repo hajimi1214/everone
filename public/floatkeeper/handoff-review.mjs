@@ -3,6 +3,13 @@ import {scanWholeDraft} from './whole-analysis.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
 const reportRowLimit = 200;
+const colorRowLimit = 64;
+const colorReasonLabels = {
+  'missing-palette': '调色板或颜色表未启用／缺失', 'unsupported-form': '非 RGB 调色板',
+  'invalid-entries': '调色板 Entries 缺失或无效', 'invalid-range': '调色板 Range 缺失或无效',
+  unassigned: '未分配颜色', 'invalid-assignment': '颜色赋值无效',
+  'invalid-palette-reference': '引用颜色缺失或无效',
+};
 const modeLabels = {tieup: '踏法（TIEUP + TREADLING）', liftplan: '提综（LIFTPLAN）', both: '踏法与提综双表示'};
 const orientationHypotheses = [
   {id: 'source-order', label: '原梭／原经顺序', transposed: false, reversePicks: false, reverseEnds: false},
@@ -198,6 +205,71 @@ function unknownColors({warp, weft}) {
   return warp.filter(color => color === null).length + weft.filter(color => color === null).length;
 }
 
+function compareColors(before, after, currentColors, returnedColors) {
+  if (before.columns !== after.columns || before.rows !== after.rows) {
+    return {status: 'unavailable', counts: null, entries: [], omittedCount: 0};
+  }
+  const counts = {};
+  const entries = [];
+  let omittedCount = 0;
+  for (const axis of ['warp', 'weft']) {
+    const summary = {changed: 0, unknownCurrent: 0, unknownReturned: 0, known: 0};
+    const exceptions = [];
+    for (const [index, currentRgb] of currentColors[axis].entries()) {
+      const returnedRgb = returnedColors[axis][index];
+      let kind;
+      if (currentRgb && returnedRgb) {
+        summary.known += 1;
+        if (currentRgb.every((channel, channelIndex) => channel === returnedRgb[channelIndex])) continue;
+        kind = 'changed';
+        summary.changed += 1;
+      } else {
+        if (!currentRgb) summary.unknownCurrent += 1;
+        if (!returnedRgb) summary.unknownReturned += 1;
+        kind = currentRgb ? 'unknown-returned' : returnedRgb ? 'unknown-current' : 'unknown-both';
+      }
+      const describe = (rgb, colors) => ({status: rgb ? 'known' : 'unknown', rgb, reason: colors.reasons[axis][index]});
+      exceptions.push({axis, index, current: describe(currentRgb, currentColors), returned: describe(returnedRgb, returnedColors), kind});
+    }
+    counts[axis] = summary;
+    entries.push(...exceptions);
+    omittedCount += Math.max(0, exceptions.length - colorRowLimit);
+  }
+  const incomplete = Object.values(counts).some(axis => axis.unknownCurrent > 0 || axis.unknownReturned > 0);
+  return {status: incomplete ? 'incomplete' : 'compared', counts, entries, omittedCount};
+}
+
+export function handoffColorSummary(comparison) {
+  if (comparison.status === 'unavailable') return '稿件尺寸不同，不按编号截断核对颜色。';
+  const {warp, weft} = comparison.counts;
+  if (!comparison.entries.length) return '两稿逐线 RGB 均可解析，按原经号／梭号全部相同。';
+  const axisText = (label, values) => label + '色差 ' + values.changed + '，未知（当前／回导）'
+    + values.unknownCurrent + '／' + values.unknownReturned;
+  return axisText('经线', warp) + '；' + axisText('纬梭', weft) + '。'
+    + (comparison.status === 'incomplete' ? '未知位置不可判为相同或色差。' : '其余位置的显示 RGB 相同。');
+}
+
+export function formatHandoffColor(color) {
+  return color.rgb ? 'RGB ' + color.rgb.join(', ') : '未知：' + colorReasonLabels[color.reason];
+}
+
+function renderColorComparison(comparison) {
+  const listed = ['warp', 'weft'].flatMap(axis => {
+    const entries = comparison.entries.filter(entry => entry.axis === axis);
+    return [...entries.filter(entry => entry.kind === 'changed'), ...entries.filter(entry => entry.kind !== 'changed')]
+      .slice(0, colorRowLimit);
+  });
+  const rows = listed.map(entry => '<tr><th scope="row">第 ' + (entry.index + 1)
+    + (entry.axis === 'warp' ? ' 根经线' : ' 梭') + '</th><td>' + formatHandoffColor(entry.current)
+    + '</td><td>' + formatHandoffColor(entry.returned) + '</td></tr>').join('');
+  return '<section><h2>逐线颜色核对</h2><p>' + handoffColorSummary(comparison) + '</p>'
+    + '<p>仅比较 WIF 解析后的显示 RGB，不比较原色号、纱线材质或实物配色。</p>'
+    + (comparison.omittedCount ? '<p>打印清单每轴最多列 ' + colorRowLimit + ' 项，优先列已确认色差；另有 '
+      + comparison.omittedCount + ' 项请在工作台查看。</p>' : '')
+    + (listed.length ? '<table><thead><tr><th scope="col">原编号</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead><tbody>'
+      + rows + '</tbody></table>' : '') + '</section>';
+}
+
 function renderBaseReport(review, returnedShaftOrder) {
   const {before, after, sameText, sameCrossings, changedCells, changedRows, structure} = review;
   const conclusion = sameCrossings === null ? '尺寸不同，未逐格比较。' : sameCrossings
@@ -259,7 +331,7 @@ function renderOrientationHypotheses(review) {
     + rows + '</tbody></table></section>';
 }
 
-function renderReport(review, returnedShaftOrder) {
+export function renderLegacyHandoffHtml(review, returnedShaftOrder) {
   return renderBaseReport(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
     renderFloatComparison(review.floatComparison) + renderOrientationHypotheses(review) + '<section><h2>变化梭</h2>');
 }
@@ -272,15 +344,18 @@ export function createWifHandoffReview(source, returnedSource, limit = 3, {retur
   if (returnedShaftOrder !== null && (!Array.isArray(returnedShaftOrder) || returnedShaftOrder.length !== after.shafts
     || Array.from(returnedShaftOrder).some(shaft => !Number.isSafeInteger(shaft) || shaft < 1 || shaft > after.shafts)
     || new Set(returnedShaftOrder).size !== after.shafts)) throw new RangeError('报告须使用有效的回导综号置换。');
-  const beforeColors = readWifColors(source);
-  const afterColors = readWifColors(returnedSource);
+  const beforeColors = readWifColors(source, {includeReasons: true});
+  const afterColors = readWifColors(returnedSource, {includeReasons: true});
   const review = {
     before: summarizeDraft(before), after: summarizeDraft(after), sameText: source === returnedSource,
     afterCells: after.cells.slice(),
     ...compareCrossings(before, after), structure: compareStructure(before, after, beforeColors, afterColors),
+    colorComparison: compareColors(before, after, beforeColors, afterColors),
     shaftCorrespondence: inferShaftCorrespondence(before, after),
     orientationHypotheses: compareOrientationHypotheses(before, after),
     floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},
   };
-  return {...review, html: renderReport(review, returnedShaftOrder)};
+  const html = renderLegacyHandoffHtml(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
+    renderColorComparison(review.colorComparison) + '<section><h2>变化梭</h2>');
+  return {...review, html};
 }

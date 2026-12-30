@@ -172,6 +172,13 @@ footer{padding:1rem 0 1.45rem;border-top:1px solid var(--line);display:flex;just
 .motif-color-option{display:flex;align-items:center;gap:.55rem;font-size:.88rem;font-weight:650;margin-top:.75rem}.motif-color-option input{accent-color:#087e89;flex-shrink:0;width:1.1rem;height:1.1rem}#motif-color-note{font-size:.78rem;margin-top:.25rem}
 .motif-matches li{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label locate" "preview preview";align-items:start}.motif-matches label{grid-area:label}.motif-matches li>.button{grid-area:locate;align-self:start}.motif-preview-frame{grid-area:preview;max-width:100%;max-height:9rem;overflow:auto;overscroll-behavior:contain;border:1px solid #d7dfd2;background:#f5f4ed}.motif-preview-frame:focus-visible{outline:2px solid #087e89;outline-offset:2px}.motif-preview{display:block;image-rendering:pixelated}
 .handoff-workbench>#handoff-results{min-width:0}
+.handoff-colors{margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+.handoff-colors h3,.handoff-colors p{margin:.3rem 0}
+.handoff-colors [data-color-status="changed"],.handoff-colors [data-kind="changed"]{color:#8a3026}
+.handoff-colors [data-color-status="changed"],.handoff-colors [data-color-status="incomplete"]{font-weight:650}
+.handoff-colors details,.handoff-color-controls{margin-top:.6rem}
+.handoff-colors .change-table{margin:.4rem 0}
+.handoff-colors table{min-width:22rem}
 .source-link summary{cursor:pointer;font-weight:650;color:var(--accent)}.source-link details p{margin:.55rem 0 0}.source-link details p+p{margin-top:.35rem}
 .workspace-nav{position:sticky;top:0;z-index:5;margin:1rem 0 .9rem;padding:.6rem .7rem;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid #b9c9b8;border-radius:7px;box-shadow:0 8px 24px #233b2d12;backdrop-filter:blur(8px)}
 .update-notice{margin:.65rem 0;padding:.65rem .8rem;border-left:3px solid #98632a;background:#fff3df;color:#70491f;font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}

@@ -32,24 +32,28 @@ function integers(text, maximumLength) {
   return values.every(Number.isSafeInteger) ? values : null;
 }
 
-function readPalette(section, warnings) {
+function readPalette(section, warnings, diagnostics = {palette: null}) {
   const metadata = section('COLOR PALETTE');
   const table = section('COLOR TABLE');
   if (!metadata || !table) {
+    diagnostics.palette = 'missing-palette';
     warnings.push('缺少已启用的 [COLOR PALETTE] 或 [COLOR TABLE]，无法读取原稿颜色。');
     return null;
   }
   if ((metadata.get('FORM') ?? 'RGB').toUpperCase() !== 'RGB') {
+    diagnostics.palette = 'unsupported-form';
     warnings.push('[COLOR PALETTE].Form 不是 RGB，原稿颜色不予绘制。');
     return null;
   }
   const entryLimit = integers(metadata.get('ENTRIES'), 1)?.[0];
   if (!entryLimit) {
+    diagnostics.palette = 'invalid-entries';
     warnings.push('[COLOR PALETTE].Entries 须为正安全整数；原稿颜色保留为空。');
     return null;
   }
   const range = integers(metadata.get('RANGE'), 2);
   if (!range || range.length !== 2 || range[0] >= range[1]) {
+    diagnostics.palette = 'invalid-range';
     warnings.push('[COLOR PALETTE].Range 须明确给出递增的最小、最大整数；未猜测颜色范围。');
     return null;
   }
@@ -72,24 +76,29 @@ function readPalette(section, warnings) {
   return palette;
 }
 
-function resolvePaletteIndex(literal, label, palette, warnings) {
+function resolvePaletteIndex(literal, label, palette, warnings, onUnknown = () => {}) {
   const values = integers(literal, 4);
   if (!values || ![1, 4].includes(values.length) || values[0] < 1) {
+    onUnknown('invalid-assignment');
     warnings.push(label + ' 须为一个或四个整数，首项为正数调色板索引；对应颜色保留为空。');
     return null;
   }
   if (!palette.has(values[0])) {
+    onUnknown('invalid-palette-reference');
     warnings.push(label + ' 引用的调色板颜色 ' + values[0] + ' 缺失或无效；未使用旧式 RGB 补色。');
     return null;
   }
   return values[0];
 }
 
-function readThreads(direction, count, section, palette, warnings) {
+function readThreads(direction, count, section, palette, warnings, reasons) {
   const group = section(direction);
+  let groupReason = 'unassigned';
   const groupColor = group?.has('COLOR')
-    ? resolvePaletteIndex(group.get('COLOR'), '[' + direction + '].Color', palette, warnings) : null;
+    ? resolvePaletteIndex(group.get('COLOR'), '[' + direction + '].Color', palette, warnings,
+      reason => { groupReason = reason; }) : null;
   const indices = Array(count).fill(groupColor);
+  reasons?.fill(groupColor === null ? groupReason : null);
   const overrides = section(direction + ' COLORS');
   for (const [key, literal] of overrides ?? []) {
     const index = integers(key, 1)?.[0];
@@ -97,7 +106,9 @@ function readThreads(direction, count, section, palette, warnings) {
       warnings.push('[' + direction + ' COLORS] ' + key + ' 不在有效线程编号内，已忽略。');
       continue;
     }
-    indices[index - 1] = resolvePaletteIndex(literal, '[' + direction + ' COLORS] ' + key, palette, warnings);
+    if (reasons) reasons[index - 1] = null;
+    indices[index - 1] = resolvePaletteIndex(literal, '[' + direction + ' COLORS] ' + key, palette, warnings,
+      reason => { if (reasons) reasons[index - 1] = reason; });
   }
   const missing = indices.filter(index => index === null).length;
   if (missing) warnings.push((direction === 'WARP' ? '经线' : '纬线') + '有 ' + missing + ' 根缺少有效原稿颜色，以 null 保留。');
@@ -109,20 +120,28 @@ function readWifPalette(source) {
   const contents = sections.get('CONTENTS');
   const section = name => enabledValues.has(contents.get(name)?.toLowerCase()) ? sections.get(name) : undefined;
   const warnings = [];
-  const palette = readPalette(section, warnings);
-  return {section, warnings, palette};
+  const diagnostics = {palette: null};
+  const palette = readPalette(section, warnings, diagnostics);
+  return {section, warnings, palette, diagnostics};
 }
 
-export function readWifColors(source) {
+export function readWifColors(source, {includeReasons = false} = {}) {
   const {columns, rows} = parseWholeWif(source);
-  const {section, warnings, palette} = readWifPalette(source);
-  const colors = (direction, count) => palette === null ? Array(count).fill(null)
-    : readThreads(direction, count, section, palette, warnings).map(index => index === null ? null : [...palette.get(index)]);
-  const warp = colors('WARP', columns);
-  const weft = colors('WEFT', rows);
+  const {section, warnings, palette, diagnostics} = readWifPalette(source);
+  const reasons = includeReasons ? {warp: Array(columns), weft: Array(rows)} : null;
+  const colors = (direction, count, axis) => {
+    if (palette === null) {
+      reasons?.[axis].fill(diagnostics.palette);
+      return Array(count).fill(null);
+    }
+    return readThreads(direction, count, section, palette, warnings, reasons?.[axis])
+      .map(index => index === null ? null : [...palette.get(index)]);
+  };
+  const warp = colors('WARP', columns, 'warp');
+  const weft = colors('WEFT', rows, 'weft');
   const available = warp.some(color => color !== null) || weft.some(color => color !== null);
   const complete = warp.every(color => color !== null) && weft.every(color => color !== null);
-  return {available, complete, warp, weft, warnings};
+  return {available, complete, warp, weft, warnings, ...(reasons ? {reasons} : {})};
 }
 
 export function readWifWarpYarns(source) {

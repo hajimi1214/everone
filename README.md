@@ -43,7 +43,7 @@ CLI 还支持 node bin/floatkeeper.mjs threading-impact INPUT.wif --column 1 --o
 
 **一个持续创造、可以在本机亲手使用的作品集。**
 
-回导核对面板另可导出不含 WIF 文本的 everone-floatkeeper-handoff-review JSON：记录两份完整 WIF 的 SHA-256、同尺寸逐格变化、结构字段、有限方向假设计数和相同 F 下的浮线摘要。协作者可载入对应的两份 WIF，再选择 JSON 由独立 worker 按记录中的 F 全量复算对照；错稿、篡改指标或未支持字段均拒绝。它不是签名、CAD 兼容证书或织机结论，也不会替协作者采用回导稿。
+回导核对面板另可导出不含 WIF 文本的 everone-floatkeeper-handoff-review JSON：记录两份完整 WIF 的 SHA-256、同尺寸逐格变化、结构字段、方向假设、浮线摘要及逐线颜色的已知／未知位置。网格未变仍会指出原编号经线／纬梭色差，或告诉你哪一方颜色无法核实。HTML 和工作台按有界分页展示完整颜色对照；新 JSON v2 记录全量颜色证据，旧 v1 也仍可导入核验。协作者可载入对应的两份 WIF，再选择 JSON 由独立 worker 按记录中的 F 全量复算；错稿、篡改指标或未支持字段均拒绝。它不是签名、CAD 兼容证书或织机结论，也不会替协作者采用回导稿。
 
 ## 留个位 / A Place Held — 一把空椅，六个动作
 

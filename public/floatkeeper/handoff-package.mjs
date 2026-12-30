@@ -1,4 +1,4 @@
-import {createWifHandoffReview} from './handoff-review.mjs';
+import {createWifHandoffReview, renderLegacyHandoffHtml} from './handoff-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
 import {isMegadoFilename} from './megado-handoff.mjs';
 import {createReadingIdentity} from './reading-bookmark.mjs';
@@ -609,6 +609,8 @@ export async function readHandoffReviewPackage(input) {
   }
   const review = createWifHandoffReview(currentWif, returnedWif, verified.record.scope.floatLimit,
     {returnedShaftOrder: order});
-  if (review.html !== reviewHtml) throw new TypeError('复核包中的 HTML 与两份 WIF 重算报告不一致。');
+  if (review.html !== reviewHtml && renderLegacyHandoffHtml(review, order) !== reviewHtml) {
+    throw new TypeError('复核包中的 HTML 与两份 WIF 重算报告不一致。');
+  }
   return {currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder: order, review, record: verified.record, manifest};
 }

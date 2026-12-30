@@ -434,6 +434,8 @@ test('CLI compare-wif gates on crossings rather than text and hashes the origina
     const exact = await runCli(args);
     assert.equal(exact.code, 0, exact.stderr);
     assert.equal(JSON.parse(exact.stdout).sameText, true);
+    assert.equal(JSON.parse(exact.stdout).colorComparison.status, 'incomplete');
+    assert.equal(JSON.parse(exact.stdout).colorComparison.counts.warp.unknownCurrent, 48);
     const correspondence = JSON.parse(exact.stdout).shaftCorrespondence;
     assert.equal(correspondence.status, 'unique');
     assert.equal(correspondence.basis, 'threading');

@@ -6,6 +6,7 @@ import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from
 import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, readHandoffReviewPackage,
   readReadingProgressPackage, readThreadingRepairPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
+import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';
@@ -1730,6 +1731,52 @@ async function downloadMegadoMaterials(packaged) {
 let renderedHandoff = null;
 let renderedHandoffRows = 0;
 let renderedHandoffFocus = '';
+const handoffColorPageSize = 24;
+const handoffColorView = {comparison: null, page: 0};
+
+function renderHandoffColorPage() {
+  const {comparison} = handoffColorView;
+  const filter = byId('handoff-color-filter').value;
+  const entries = comparison.entries.filter(entry => filter === 'all'
+    || (filter === 'changed' ? entry.kind === 'changed' : entry.kind !== 'changed'));
+  const start = handoffColorView.page * handoffColorPageSize;
+  const visible = entries.slice(start, start + handoffColorPageSize);
+  const rows = byId('handoff-color-rows'); rows.replaceChildren();
+  for (const entry of visible) {
+    const row = document.createElement('tr');
+    row.dataset.kind = entry.kind;
+    const label = document.createElement('th'); label.setAttribute('scope', 'row');
+    label.textContent = '第 ' + (entry.index + 1) + (entry.axis === 'warp' ? ' 根经线' : ' 梭');
+    row.append(label);
+    for (const color of [entry.current, entry.returned]) {
+      const cell = document.createElement('td');
+      cell.textContent = formatHandoffColor(color);
+      row.append(cell);
+    }
+    rows.append(row);
+  }
+  byId('handoff-color-page').textContent = visible.length
+    ? '显示 ' + (start + 1) + '–' + (start + visible.length) + ' / ' + entries.length + ' 项'
+    : '此筛选没有记录。';
+  byId('handoff-color-prev').disabled = start === 0;
+  byId('handoff-color-next').disabled = start + visible.length >= entries.length;
+}
+
+function renderHandoffColors(comparison) {
+  if (handoffColorView.comparison === comparison) return;
+  handoffColorView.comparison = comparison;
+  handoffColorView.page = 0;
+  byId('handoff-colors').hidden = !comparison;
+  byId('handoff-color-details').hidden = !comparison?.entries.length;
+  byId('handoff-color-details').open = false;
+  if (!comparison) { byId('handoff-color-rows').replaceChildren(); return; }
+  const summary = byId('handoff-color-summary');
+  summary.textContent = handoffColorSummary(comparison);
+  summary.dataset.colorStatus = comparison.entries.some(entry => entry.kind === 'changed') ? 'changed' : comparison.status;
+  byId('handoff-color-filter').value = summary.dataset.colorStatus === 'changed' ? 'changed' : 'all';
+  renderHandoffColorPage();
+}
+
 function drawHandoffCompare(canvasId, cells, columns, rows, windowRow, windowColumn, focusRow, focusColumn) {
   const canvas = byId(canvasId);
   const context = canvas.getContext('2d');
@@ -1761,6 +1808,7 @@ function renderHandoff() {
   const snapshot = state.handoff;
   byId('handoff-results').hidden = !snapshot;
   byId('handoff-shaft-normalizer').hidden = !canNormalizeHandoff(snapshot);
+  renderHandoffColors(snapshot?.review.colorComparison ?? null);
   if (!snapshot) {
     if (renderedHandoff) {
       byId('handoff-rows').replaceChildren(); byId('handoff-structure').replaceChildren();
@@ -1854,6 +1902,7 @@ function renderHandoff() {
   }
   const structure = byId('handoff-structure'); structure.replaceChildren();
   for (const entry of review.structure) {
+    if (entry.id === 'colors' && review.colorComparison) continue;
     const item = document.createElement('li');
     item.textContent = entry.label + '：' + (entry.same ? '相同' : '不同');
     if (entry.detail && (!entry.same || entry.id === 'colors')) {
@@ -5465,6 +5514,20 @@ byId('handoff-clear').addEventListener('click', () => {
   byId('handoff-status').textContent = handoffPrompt;
   byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
 });
+byId('handoff-color-filter').addEventListener('change', () => {
+  if (!handoffColorView.comparison) return;
+  handoffColorView.page = 0;
+  renderHandoffColorPage();
+});
+for (const [direction, offset] of [['prev', -1], ['next', 1]]) {
+  const button = byId('handoff-color-' + direction);
+  button.addEventListener('click', () => {
+    if (button.disabled || !handoffColorView.comparison) return;
+    handoffColorView.page += offset;
+    renderHandoffColorPage();
+    if (button.disabled) byId('handoff-color-page').focus();
+  });
+}
 byId('download-handoff').addEventListener('click', () => {
   if (!state.busy && !state.pending && state.handoff?.source === state.source) {
     download(state.handoff.review.html, 'text/html;charset=utf-8', '-handoff.html');

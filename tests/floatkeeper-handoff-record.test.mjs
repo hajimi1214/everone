@@ -24,12 +24,27 @@ test('builds a detached, source-bound round-trip record and verifies it against 
   assert.equal(record.comparison.changedRows.length, 1);
   assert.equal(record.comparison.changedRows[0].row, 0);
   assert.equal(record.scope.floatLimit, 3);
+  assert.equal(record.version, 2);
+  assert.equal(record.comparison.colorComparison.status, 'incomplete');
+  assert.deepEqual(record.comparison.colorComparison.counts.warp,
+    {changed: 0, unknownCurrent: 48, unknownReturned: 48, known: 0});
   assert.equal(typeof record.identity.currentWifSha256, 'string');
   assert.doesNotMatch(JSON.stringify(record), /\[WIF\]|Source Program|pankratz|PRIVATE|https?:/iu);
 
   const verified = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText: JSON.stringify(record)});
   assert.equal(verified.verified, true);
   assert.deepEqual(verified.record, record);
+});
+
+test('continues to verify legacy v1 records without claiming unavailable per-line evidence', async () => {
+  const returnedWif = returnedDraft();
+  const record = await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: 3});
+  record.version = 1;
+  delete record.comparison.colorComparison;
+  const verified = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText: JSON.stringify(record)});
+  assert.equal(verified.verified, true);
+  assert.equal(verified.record.version, 2);
+  assert.equal(verified.record.comparison.colorComparison.status, 'incomplete');
 });
 
 test('rejects a false metric, unknown field, mismatched WIF and oversized report', async () => {

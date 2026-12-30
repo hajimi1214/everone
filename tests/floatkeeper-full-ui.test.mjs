@@ -9,6 +9,7 @@ import * as weavepointPreflight from '../public/floatkeeper/weavepoint-preflight
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as handoffRecord from '../public/floatkeeper/handoff-record.mjs';
+import * as handoffReview from '../public/floatkeeper/handoff-review.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
@@ -288,6 +289,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-record\.mjs';\r?\n/mu, 'const {$1} = handoffRecord;\n')
+    .replace("import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';",
+      'const {handoffColorSummary, formatHandoffColor} = handoffReview;')
     .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/candidate-package\.mjs';\r?\n/mu, 'const {$1} = candidatePackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-wif\.mjs';\r?\n/mu, 'const {$1} = bitmapWif;\n')
@@ -310,9 +313,9 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
     .replace("import {createWarpWindingSheet} from './warp-winding-sheet.mjs';", 'const {createWarpWindingSheet} = window.warpWinding;')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'handoffReview', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -2295,7 +2298,7 @@ test('returned WIF is checked without adopting it, and changing the current sour
   assert.equal(ui.get('workspace-content').dataset.view, 'compare');
   await ui.open('returned.wif', returned, 'handoff-file');
   assert.match(ui.get('handoff-summary').textContent, /24 个交点不同，涉及 1 梭/u);
-  assert.match(ui.get('handoff-structure').textContent, /未知线程：48 → 48/u);
+  assert.match(ui.get('handoff-color-summary').textContent, /未知（当前／回导）24／24/u);
   assert.match(ui.get('handoff-float-heading').textContent, /F = 3/u);
   assert.equal(ui.get('handoff-float-rows').children.length, 6);
   assert.deepEqual(ui.get('handoff-float-rows').children[0].children.map(cell => cell.textContent), ['超长浮线段', '0', '0']);
@@ -2361,6 +2364,66 @@ test('returned WIF is checked without adopting it, and changing the current sour
   await reopened.open('adopted.json', await ui.download('download-project'));
   assert.equal(await reopened.download('download-current'), returned);
   assert.equal(await reopened.download('download-original'), source);
+});
+
+test('same-crossing CAD color change appears as a per-warp warning without changing adoption state', async () => {
+  const ui = createUI();
+  const current = makeWif('Thread-color handoff', 6)
+    .replace('WARP=yes', 'WARP=yes\nWARP COLORS=yes\nCOLOR PALETTE=yes\nCOLOR TABLE=yes')
+    .replace('[WARP]\nThreads=6', '[WARP]\nThreads=6\nColor=1')
+    .replace('[WEFT]\nThreads=6', '[WEFT]\nThreads=6\nColor=2')
+    + '[WARP COLORS]\n3=1\n[COLOR PALETTE]\nEntries=2\nRange=0,255\n[COLOR TABLE]\n1=12,34,56\n2=210,180,90\n';
+  const returned = current.replace('[WARP COLORS]\n3=1', '[WARP COLORS]\n3=2');
+  assert.deepEqual(readWifColors(current).warp[2], [12, 34, 56]);
+  assert.deepEqual(readWifColors(returned).warp[2], [210, 180, 90]);
+  await ui.open('thread-color-current.wif', current);
+  await ui.open('thread-color-returned.wif', returned, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  assert.match(ui.get('handoff-color-summary').textContent, /经线色差 1/u);
+  assert.equal(ui.get('handoff-color-rows').children.length, 1);
+  assert.match(ui.get('handoff-color-rows').children[0].children[0].textContent, /第 3 根经线/u);
+  assert.equal(ui.get('handoff-color-details').hidden, false);
+  assert.equal(ui.get('adopt-handoff').disabled, false);
+  assert.equal(ui.get('handoff-structure').children.some(item => item.textContent.includes('颜色')), false);
+  assert.equal(await ui.download('download-current'), current);
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-handoff-record'));
+  assert.equal(record.comparison.colorComparison.counts.warp.changed, 1);
+  assert.equal(record.comparison.colorComparison.entries[0].index, 2);
+  await ui.open('thread-color-review.json', JSON.stringify(record), 'verify-handoff-record-file');
+  for (let attempt = 0; attempt < 100 && !ui.get('cancel-task').hidden; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(ui.get('handoff-record-status').textContent, /核对通过/u);
+  assert.equal(await ui.download('download-current'), current);
+});
+
+test('large color-change list pages complete same-crossing evidence by yarn direction', async () => {
+  const ui = createUI();
+  const size = 68;
+  const current = makeWif('Paged colors', size)
+    .replace('WARP=yes', 'WARP=yes\nCOLOR PALETTE=yes\nCOLOR TABLE=yes')
+    .replace('[WARP]\nThreads=' + size, '[WARP]\nThreads=' + size + '\nColor=1')
+    .replace('[WEFT]\nThreads=' + size, '[WEFT]\nThreads=' + size + '\nColor=1')
+    + '[COLOR PALETTE]\nEntries=2\nRange=0,255\n[COLOR TABLE]\n1=12,34,56\n2=210,180,90\n';
+  const returned = current.replace('[WARP]\nThreads=' + size + '\nColor=1',
+    '[WARP]\nThreads=' + size + '\nColor=2');
+  await ui.open('color-source.wif', current);
+  await ui.open('color-return.wif', returned, 'handoff-file');
+  assert.equal(ui.get('handoff-summary').dataset.match, 'true');
+  assert.equal(ui.get('handoff-color-rows').children.length, 24);
+  assert.ok(ui.get('handoff-color-page').textContent.includes('显示 1–24 / 68'));
+  assert.equal(ui.get('handoff-color-next').disabled, false);
+  await ui.click('handoff-color-next');
+  assert.ok(ui.get('handoff-color-page').textContent.includes('显示 25–48 / 68'));
+  ui.get('handoff-color-filter').value = 'unknown';
+  await ui.dispatch('handoff-color-filter', 'change');
+  assert.equal(ui.get('handoff-color-rows').children.length, 0);
+  assert.match(ui.get('handoff-color-page').textContent, /此筛选没有记录/u);
+  ui.get('handoff-color-filter').value = 'changed';
+  await ui.dispatch('handoff-color-filter', 'change');
+  assert.equal(ui.get('handoff-color-rows').children.length, 24);
+  assert.match(ui.get('handoff-color-rows').children[0].children[0].textContent, /第 1 根经线/u);
+  assert.equal(await ui.download('download-current'), current);
 });
 
 test('same-size CAD returns expose an exact same-coordinate two-grid preview without changing the adopted WIF', async () => {

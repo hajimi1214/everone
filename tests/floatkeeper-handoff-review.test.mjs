@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {applyHandoffPickPatch} from '../public/floatkeeper/handoff-patch.mjs';
 import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 
@@ -29,6 +30,21 @@ function makeWif({threading = [1, 1, 2, 2], tieup = [[1], [2]], treadling = [[1]
 
 function structureDiffs(result) {
   return result.structure.filter(item => !item.same).map(item => item.id);
+}
+
+function withYarnColors(source, section, assignments) {
+  return source.replace('[WEAVING]', section + '=yes\n[WEAVING]')
+    + '[' + section + ']\n' + assignments.join(lineBreak) + lineBreak;
+}
+
+function colorSection(html) {
+  const section = /<h2\b[^>]*>逐线颜色核对<\/h2>([\s\S]*?)<\/section>/u.exec(html);
+  assert.ok(section, '报告包含独立的逐线颜色核对区');
+  return section[1];
+}
+
+function htmlText(html) {
+  return html.replace(/<[^>]*>/gu, ' ').replace(/\s+/gu, ' ').trim();
 }
 
 function matrixWif(cells) {
@@ -313,6 +329,115 @@ test('尺寸不同返回 null 并拒绝按索引局部或截断对比', () => {
   assert.equal(result.floatComparison.before.violationCount, 0);
   assert.equal(result.floatComparison.returned.violationCount, 0);
   assert.match(result.html, /未逐格比较/u);
+});
+
+test('逐线比较按归一 RGB 对照显式覆盖和默认色，不按调色板编号', () => {
+  const source = makeWif();
+  const current = withYarnColors(withYarnColors(source, 'WARP COLORS', ['2=2']), 'WEFT COLORS', ['4=1']);
+  const renumbered = source.replace('Color=1', 'Color=2')
+    .replace(/(\[WEFT\]\nThreads=4\n)Color=2/u, '$1Color=1')
+    .replace('Range=0,255', 'Range=10,520')
+    .replace('1=12,34,56\n2=210,180,90', '1=430,370,190\n2=34,78,122');
+  const returned = withYarnColors(withYarnColors(renumbered, 'WARP COLORS', ['2=1']), 'WEFT COLORS', ['4=2']);
+  const {colorComparison} = createWifHandoffReview(current, returned);
+  const allKnown = {changed: 0, unknownCurrent: 0, unknownReturned: 0, known: 4};
+  assert.deepEqual(colorComparison, {status: 'compared', counts: {warp: allKnown, weft: allKnown},
+    entries: [], omittedCount: 0});
+});
+
+test('仅改一根经线或一梭颜色时定位原 WIF 编号，网格、综号与选梭采用依据不变', () => {
+  const current = makeWif();
+  const unchanged = createWifHandoffReview(current, current);
+  const changedPick = makeWif({treadling: [[1], [2], [], [1]]});
+  const expectedPatch = applyHandoffPickPatch(current, changedPick, [3]);
+  const known = rgb => ({status: 'known', rgb, reason: null});
+  for (const [axis, index, section, paletteId, beforeRgb, afterRgb, label] of [
+    ['warp', 2, 'WARP COLORS', 2, [12, 34, 56], [210, 180, 90], /第 ?3 ?根经线|经线 ?(?:第 ?)?3(?![0-9])/u],
+    ['weft', 3, 'WEFT COLORS', 1, [210, 180, 90], [12, 34, 56], /第 ?4 ?梭|纬线 ?(?:第 ?)?4(?![0-9])/u],
+  ]) {
+    const returned = withYarnColors(current, section, [(index + 1) + '=' + paletteId]);
+    const result = createWifHandoffReview(current, returned);
+    assert.equal(result.colorComparison.status, 'compared');
+    assert.deepEqual(result.colorComparison.entries, [{axis, index, kind: 'changed',
+      current: known(beforeRgb), returned: known(afterRgb)}]);
+    assert.deepEqual(result.colorComparison.counts, {
+      warp: {changed: axis === 'warp' ? 1 : 0, unknownCurrent: 0, unknownReturned: 0, known: 4},
+      weft: {changed: axis === 'weft' ? 1 : 0, unknownCurrent: 0, unknownReturned: 0, known: 4},
+    });
+    assert.match(htmlText(colorSection(result.html)), label);
+    for (const field of ['sameDimensions', 'sameCrossings', 'changedCells', 'changedRows', 'afterCells',
+      'shaftCorrespondence', 'orientationHypotheses']) assert.deepEqual(result[field], unchanged[field], field);
+    assert.deepEqual(structureDiffs(result), ['colors']);
+    assert.throws(() => applyHandoffPickPatch(current, returned, [index]), /没有回导交点变化/u);
+    const pickAndColor = withYarnColors(changedPick, section, [(index + 1) + '=' + paletteId]);
+    assert.deepEqual(applyHandoffPickPatch(current, pickAndColor, [3]), expectedPatch);
+  }
+});
+
+test('回导 COLOR PALETTE 缺少 Entries 时定位全部受影响经线和梭，不能误报色差', () => {
+  const current = makeWif({threading: [1, 2, 1, 2, 1], treadling: [[1], [2], []]});
+  const {colorComparison} = createWifHandoffReview(current, current.replace('Entries=2\n', ''));
+  assert.equal(colorComparison.status, 'incomplete');
+  assert.deepEqual(colorComparison.counts, {
+    warp: {changed: 0, unknownCurrent: 0, unknownReturned: 5, known: 0},
+    weft: {changed: 0, unknownCurrent: 0, unknownReturned: 3, known: 0},
+  });
+  assert.equal(colorComparison.omittedCount, 0);
+  assert.deepEqual(colorComparison.entries, [['warp', 5, [12, 34, 56]], ['weft', 3, [210, 180, 90]]]
+    .flatMap(([axis, count, rgb]) => Array.from({length: count}, (_unused, index) => ({axis, index,
+      kind: 'unknown-returned', current: {status: 'known', rgb, reason: null},
+      returned: {status: 'unknown', rgb: null, reason: 'invalid-entries'}}))));
+});
+
+test('一侧与双侧颜色未知独立计数，并保留各侧的失败原因', () => {
+  const current = withYarnColors(makeWif(), 'WARP COLORS', ['1=99', '3=not-a-color']);
+  const returned = withYarnColors(makeWif(), 'WARP COLORS', ['2=99', '3=99', '4=2']);
+  const {colorComparison} = createWifHandoffReview(current, returned);
+  assert.equal(colorComparison.status, 'incomplete');
+  assert.deepEqual(colorComparison.counts, {
+    warp: {changed: 1, unknownCurrent: 2, unknownReturned: 2, known: 1},
+    weft: {changed: 0, unknownCurrent: 0, unknownReturned: 0, known: 4},
+  });
+  assert.deepEqual(colorComparison.entries.map(({axis, index, kind, current, returned}) =>
+    [axis, index, kind, current.reason, returned.reason]), [
+    ['warp', 0, 'unknown-current', 'invalid-palette-reference', null],
+    ['warp', 1, 'unknown-returned', null, 'invalid-palette-reference'],
+    ['warp', 2, 'unknown-both', 'invalid-assignment', 'invalid-palette-reference'],
+    ['warp', 3, 'changed', null, null],
+  ]);
+});
+
+test('尺寸不同时逐线颜色比较不可用，不把共同前缀当成可比位置', () => {
+  const {colorComparison} = createWifHandoffReview(makeWif(), makeWif({threading: [1, 2]}));
+  assert.equal(colorComparison.status, 'unavailable');
+  assert.deepEqual(colorComparison.entries, []);
+  assert.equal(colorComparison.omittedCount, 0);
+});
+
+test('逐线颜色 HTML 在经纬各列首 64 个位置，结构化结果不截断', () => {
+  const current = makeWif({threading: Array.from({length: 67}, () => 1),
+    treadling: Array.from({length: 68}, () => [1])});
+  const returned = current.replace('1=12,34,56\n2=210,180,90', '1=1,2,3\n2=4,5,6');
+  const {html, colorComparison} = createWifHandoffReview(current, returned);
+  for (const [axis, count] of [['warp', 67], ['weft', 68]]) {
+    const entries = colorComparison.entries.filter(entry => entry.axis === axis);
+    assert.deepEqual(entries.map(entry => [entry.index, entry.kind]),
+      Array.from({length: count}, (_unused, index) => [index, 'changed']));
+  }
+  assert.equal(colorComparison.omittedCount, 7);
+  const report = colorSection(html);
+  const evidenceRows = [...report.matchAll(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/gu)]
+    .flatMap(([, body]) => [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gu)].map(([, row]) => row));
+  const positions = evidenceRows.map(row => {
+    const [, label] = /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/u.exec(row);
+    const match = /^第\s*(\d+)\s*(根经线|梭)$/u.exec(htmlText(label));
+    assert.ok(match, '证据行显示原 WIF 的方向与编号');
+    return {axis: match[2] === '根经线' ? 'warp' : 'weft', number: Number(match[1])};
+  });
+  for (const axis of ['warp', 'weft']) {
+    assert.deepEqual(positions.filter(position => position.axis === axis).map(position => position.number),
+      Array.from({length: 64}, (_unused, index) => index + 1), axis);
+  }
 });
 
 test('invalid float caps are rejected before returning a handoff review', () => {
