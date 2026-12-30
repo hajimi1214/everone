@@ -11,7 +11,7 @@ import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs
 import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {inspectCandidateReview} from '../public/floatkeeper/candidate-review.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from '../public/floatkeeper/threading-impact.mjs';
-import {readReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {readReadingProgressPackage, readThreeWayMergePackage} from '../public/floatkeeper/handoff-package.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
@@ -26,6 +26,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs export-liftplan INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n\n'
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
+  + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
@@ -128,6 +129,11 @@ function parseArgs(argv) {
     if (argv.slice(5).some(flag => flag !== '--json')) fail('verify-merge-wif 仅支持 --json。');
     return {command: argv[0], base: argv[1], input: argv[2], returned: argv[3], record: argv[4],
       json: argv.includes('--json')};
+  }
+  if (argv[0] === 'verify-merge-package') {
+    if (!argv[1] || argv[1].startsWith('--')) fail('verify-merge-package 须提供三方合并 ZIP。');
+    if (argv.slice(2).some(flag => flag !== '--json')) fail('verify-merge-package 仅支持 --json。');
+    return {command: argv[0], input: argv[1], json: argv.includes('--json')};
   }
   if (argv[0] === 'compare-wif') {
     if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
@@ -365,6 +371,31 @@ async function runThreeWayMergeVerification(options, stdout) {
   return report;
 }
 
+async function runThreeWayMergePackageVerification(options, stdout) {
+  const bytes = await readFile(options.input);
+  if (bytes.byteLength > 32 * 1024 * 1024) fail('三方合并 ZIP 超过 32 MiB 上限。');
+  const bundle = await readThreeWayMergePackage(new Uint8Array(bytes));
+  const record = bundle.record;
+  const report = {format: 'everone-floatkeeper-three-way-merge-package-verification', formatVersion: 1,
+    status: 'verified', verified: true, containsWifText: false,
+    package: path.basename(options.input), packageBytes: bytes.byteLength,
+    columns: record.columns, picks: record.picks, floatLimit: record.floatLimit,
+    baseSha256: record.base.sha256, localSha256: record.local.sha256,
+    returnedSha256: record.returned.sha256, candidateSha256: record.candidate.sha256,
+    selectedReturnedRows: record.selectedReturnedRows,
+    keptLocalConflictRows: record.keptLocalConflictRows,
+    metrics: record.metrics,
+    files: Object.fromEntries(Object.entries(bundle.manifest.files).map(([name, metadata]) =>
+      [name, {bytes: metadata.bytes, sha256: metadata.sha256}])),
+    claims: ['Every ZIP payload hash matched its manifest entry.',
+      'The three WIF inputs and bundled candidate were replayed against the bundled record.',
+      'Verification does not authenticate authorship or prove target CAD/loom compatibility.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('三方合并 ZIP 核验通过：' + report.columns + ' 经×' + report.picks
+    + ' 梭；文件哈希与合并记录重放一致，未写出候选。\n');
+  return report;
+}
+
 async function runWifComparison(options, stdout) {
   if (options.report) {
     const reportKey = pathKey(options.report);
@@ -502,6 +533,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'export-liftplan') return runLiftplanExport(options, stdout);
   if (options.command === 'merge-wif') return runThreeWayMerge(options, stdout);
   if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
+  if (options.command === 'verify-merge-package') return runThreeWayMergePackageVerification(options, stdout);
   if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {
     const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;

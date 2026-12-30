@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {parseWholeWif, replaceTieupAction, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
-import {createReadingProgressPackage, readReadingProgressPackage} from '../public/floatkeeper/handoff-package.mjs';
+import {createReadingProgressPackage, readReadingProgressPackage, createThreeWayMergePackage} from '../public/floatkeeper/handoff-package.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
@@ -205,6 +205,15 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     const verified = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json']);
     assert.equal(verified.code, 0, verified.stderr);
     assert.equal(JSON.parse(verified.stdout).verified, true);
+    const packagePath = path.join(directory, 'merge.zip');
+    const archive = await createThreeWayMergePackage({baseWif: baseText,
+      localWif: await readFile(localPath, 'utf8'), returnedWif: await readFile(returnedPath, 'utf8'),
+      recordText: JSON.stringify(report) + '\n'});
+    await writeFile(packagePath, archive);
+    const packageVerification = await runCli(['verify-merge-package', packagePath, '--json']);
+    assert.equal(packageVerification.code, 0, packageVerification.stderr);
+    assert.equal(JSON.parse(packageVerification.stdout).verified, true);
+    assert.equal(JSON.parse(packageVerification.stdout).files['merged.wif'].sha256, report.candidate.sha256);
     const altered = {...report, metrics: {...report.metrics,
       merged: {...report.metrics.merged, violationCount: report.metrics.merged.violationCount + 1}}};
     await writeFile(reportPath, JSON.stringify(altered));
