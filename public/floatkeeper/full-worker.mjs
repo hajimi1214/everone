@@ -4,7 +4,7 @@ import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
 import {readWifColors} from './source-colors.mjs';
-import {createFullReview} from './full-review.mjs';
+import {createCandidateReview, createFullReview} from './full-review.mjs';
 import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
@@ -199,6 +199,10 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'review') {
       self.postMessage({id: data.id, review: createFullReview(data.project, data.name)});
+      return;
+    }
+    if (data.type === 'candidate-sheet') {
+      self.postMessage({id: data.id, review: createCandidateReview(data.project, data.name)});
       return;
     }
     if (data.type === 'profile') {

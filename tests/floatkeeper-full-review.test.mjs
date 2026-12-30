@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createFullProject} from '../public/floatkeeper/full-project.mjs';
-import {createFullReview, createRevisionRecord, verifyRevisionRecord} from '../public/floatkeeper/full-review.mjs';
+import {createCandidateReview, createFullReview, createRevisionRecord, verifyRevisionRecord} from '../public/floatkeeper/full-review.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
-import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replaceTieupAction, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 function makeWif({threading = [[1], [2], [1], [2]], actions = [[1], [2], [1], [2]],
   shafts = 2, tieup = [[1], [2]], risingShed = true, mode = 'tieup'} = {}) {
@@ -83,6 +83,18 @@ test('累计两次采用相对原稿列全，并在撤回后排除已恢复的�
   assert.deepEqual(createFullReview({...project, source: originalSource}).rows, []);
   review.lockedPicks.push(2);
   assert.deepEqual(project, snapshot);
+});
+
+test('未采用候选清单明确区分当前稿、候选和系综改动', () => {
+  const originalSource = makeWif({mode: 'both'});
+  const candidateSource = replaceTieupAction(originalSource, 2, [1]);
+  const review = createCandidateReview({currentSource: originalSource, candidateSource, limit: 2}, '候选 <稿>');
+  assert.deepEqual(review.tieupChanges, [{treadle: 2, before: [2], after: [1]}]);
+  assert.match(review.html, /未采用候选审阅清单/u);
+  assert.match(review.html, /原稿 → 未采用候选/u);
+  assert.match(review.html, /系综改动/u);
+  assert.match(review.html, /候选 &lt;稿&gt;/u);
+  assert.doesNotMatch(review.html, /PRIVATE_NOTES|<script|<img|<a\b/iu);
 });
 
 test('结构化修订记录只输出可核对的梭级数据和 WIF 身份，不泄露来源文本', () => {

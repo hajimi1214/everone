@@ -871,6 +871,29 @@ async function downloadCandidatePackage() {
   } catch (error) { say('候选审阅 ZIP 下载失败：' + error.message, true); }
 }
 
+function candidateReviewProject(candidate) {
+  return {candidateSource: candidate.source, currentSource: state.source, limit: state.limit,
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions.map(region => ({...region}))};
+}
+
+async function downloadCandidateSheet() {
+  if (state.busy || state.pending || !state.candidate?.model || !state.candidate.source) return;
+  const candidate = state.candidate; const source = state.source;
+  const operation = begin('正在独立 worker 中生成未采用候选审阅清单；当前稿不变…');
+  try {
+    const {review} = await request({type: 'candidate-sheet', project: candidateReviewProject(candidate),
+      name: (state.name || '未命名织稿') + ' · 未采用候选'}, operation);
+    if (operation !== state.operation) return;
+    if (typeof review?.html !== 'string') throw new Error('候选审阅清单未完整返回。');
+    if (state.candidate !== candidate || state.source !== source) {
+      say('候选已改变，未导出旧候选清单。', true); return;
+    }
+    download(review.html, 'text/html;charset=utf-8', '-candidate-review.html');
+    say('已下载未采用候选审阅清单；不含 WIF 文本，当前稿未改变。');
+  } catch (error) { finish(operation, new Error('候选审阅清单未导出：' + error.message)); return; }
+  finish(operation);
+}
+
 function downloadCandidate() {
   if (!state.candidate?.source || state.busy || state.pending) return;
   download(state.candidate.source, 'text/plain;charset=utf-8', '-candidate.wif');
@@ -931,6 +954,7 @@ function controls() {
     || !state.candidate?.sequence?.complete;
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate-sheet').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate-package').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
@@ -4712,6 +4736,7 @@ byId('sequence-budget').addEventListener('input', () => {
 });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('download-candidate-report').addEventListener('click', () => { void downloadCandidateReport(); });
+byId('download-candidate-sheet').addEventListener('click', downloadCandidateSheet);
 byId('download-candidate').addEventListener('click', downloadCandidate);
 byId('download-candidate-package').addEventListener('click', () => { void downloadCandidatePackage(); });
 byId('sequence-tradeoff-choice').addEventListener('input', () => {

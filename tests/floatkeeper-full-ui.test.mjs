@@ -874,6 +874,10 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.equal(report.actions.length, 1);
   assert.equal(typeof report.identity.currentWifSha256, 'string');
   assert.doesNotMatch(JSON.stringify(report), /\[WIF\]|source=/u);
+  const sheet = await downloadAfterAsyncAction(ui, 'download-candidate-sheet');
+  assert.match(sheet, /未采用候选审阅清单/u);
+  assert.match(sheet, /原稿 → 未采用候选/u);
+  assert.doesNotMatch(sheet, /\[WIF\]|Pattern fingerprint/u);
   const bundle = await candidatePackage.readCandidatePackage(
     await downloadAfterAsyncAction(ui, 'download-candidate-package', true));
   assert.equal(bundle.currentWif, source);

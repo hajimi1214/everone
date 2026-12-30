@@ -52,13 +52,13 @@ function floatCoordinates(spans) {
   }).join('；') : '无超 F 段';
 }
 
-function floatEvidence(entry, index) {
+function floatEvidence(entry, index, afterLabel = '当前') {
   return '第 ' + (index + 1) + ' 组 · ' + floatLabel(entry) + '：原稿 ' + floatCoordinates(entry.before)
-    + ' → 当前 ' + floatCoordinates(entry.after) + '；组内罚分 '
+    + ' → ' + afterLabel + ' ' + floatCoordinates(entry.after) + '；组内罚分 '
     + entry.beforePenalty + ' → ' + entry.afterPenalty + '。';
 }
 
-function renderFloatChanges(comparison) {
+function renderFloatChanges(comparison, afterLabel = '当前') {
   const {entries, counts, beforeCount, afterCount} = comparison.floatChanges;
   const visible = entries.slice(0, 200);
   const omitted = entries.length - visible.length;
@@ -69,8 +69,8 @@ function renderFloatChanges(comparison) {
   const penaltyIndex = increasedIndex >= 0 ? increasedIndex
     : entries.findIndex(entry => entry.afterPenalty > entry.beforePenalty);
   const evidence = [
-    introducedIndex >= 0 ? '<p><strong>新出现证据：</strong>' + floatEvidence(entries[introducedIndex], introducedIndex) + '</p>' : '',
-    penaltyIndex >= 0 ? '<p><strong>罚分上升证据：</strong>' + floatEvidence(entries[penaltyIndex], penaltyIndex) + '</p>' : '',
+    introducedIndex >= 0 ? '<p><strong>新出现证据：</strong>' + floatEvidence(entries[introducedIndex], introducedIndex, afterLabel) + '</p>' : '',
+    penaltyIndex >= 0 ? '<p><strong>罚分上升证据：</strong>' + floatEvidence(entries[penaltyIndex], penaltyIndex, afterLabel) + '</p>' : '',
   ].join('');
   const tableRows = visible.map((entry, index) => '<tr data-float-change="' + entry.kind + '"'
     + (entry.afterPenalty > entry.beforePenalty ? ' class="float-worse"' : '')
@@ -81,10 +81,10 @@ function renderFloatChanges(comparison) {
     + entry.beforeLongest + ' → ' + entry.afterLongest + '</td></tr>').join('');
   return [
     '<h2>浮线变化与局部代价</h2>',
-    '<p>超 F 段：原稿 ' + beforeCount + ' 段 → 当前 ' + afterCount + ' 段。原段无超长后继 '
+    '<p>超 F 段：原稿 ' + beforeCount + ' 段 → ' + afterLabel + ' ' + afterCount + ' 段。原段无超长后继 '
       + counts.resolved + ' 组；新出现 ' + counts.introduced + ' 组；形状变化 ' + counts.reshaped
       + ' 组；完全未变 ' + counts.unchanged + ' 组。上述分类均按组计数，不是段数。</p>',
-    '<p class="muted">仅将同方向、同线、同值且区间严格相交的前后超 F 段连成一组，仅端点相接不匹配。原段无超长后继（resolved）表示原超 F 段不再与当前超 F 段相交，短残段仍可存在；新出现（introduced）表示当前超 F 段不与原超 F 段相交；形状变化（reshaped）表示前后都有超 F 段，但发生分裂、合并或伸缩。完全未变组不列明细。这些分类不表示浮线全部修完。</p>',
+    '<p class="muted">仅将同方向、同线、同值且区间严格相交的前后超 F 段连成一组，仅端点相接不匹配。原段无超长后继（resolved）表示原超 F 段不再与' + afterLabel + '超 F 段相交，短残段仍可存在；新出现（introduced）表示' + afterLabel + '超 F 段不与原超 F 段相交；形状变化（reshaped）表示前后都有超 F 段，但发生分裂、合并或伸缩。完全未变组不列明细。这些分类不表示浮线全部修完。</p>',
     '<p' + (counts.introduced || increased.length ? ' class="warning"' : '')
       + '>需核对：新出现超长段 ' + counts.introduced + ' 组；组内罚分上升 ' + increased.length
       + ' 组，两项可能重叠。全稿总罚分下降也不能排除局部变差。</p>',
@@ -92,7 +92,7 @@ function renderFloatChanges(comparison) {
     '<p class="muted">浮线坐标表按比较结果顺序显示前 ' + visible.length + ' 个变化组，共 ' + entries.length
       + ' 组，省略 ' + omitted + ' 组。坐标从 1 起，起止均含尾；同组全部超 F 段分别列出。最长段与罚分仅统计组内超 F 段，无超 F 段记为 0，不代表没有短残段。下方累计动作与交点变化表不受 200 组限制。</p>',
     '<div class="table-scroll" tabindex="0" role="region" aria-label="浮线变化坐标与罚分证据"><table class="float-changes">',
-    '<thead><tr><th scope="col">组号</th><th scope="col">变化／所在面与方向</th><th scope="col">原稿超 F 段坐标</th><th scope="col">当前超 F 段坐标</th><th scope="col">组内罚分</th><th scope="col">组内最长（格）</th></tr></thead>',
+    '<thead><tr><th scope="col">组号</th><th scope="col">变化／所在面与方向</th><th scope="col">原稿超 F 段坐标</th><th scope="col">' + afterLabel + '超 F 段坐标</th><th scope="col">组内罚分</th><th scope="col">组内最长（格）</th></tr></thead>',
     '<tbody>' + (tableRows || '<tr><td colspan="6">无超 F 段变化组；完全未变组不列坐标。</td></tr>') + '</tbody></table></div>',
   ].join('');
 }
@@ -228,6 +228,67 @@ export function createFullReview(project, name = '未命名织稿') {
     protectedRegions: (validated.protectedRegions ?? []).map(region => ({...region})),
     ...(after.mode === 'both' ? {dualRepresentation: true} : {})};
   return {...review, html: renderReview(review, name)};
+}
+
+export function createCandidateReview(project, name = '未命名候选') {
+  const currentSource = project?.currentSource ?? project?.originalSource;
+  const candidateSource = project?.candidateSource ?? project?.source;
+  const limit = project?.limit;
+  if (typeof currentSource !== 'string' || typeof candidateSource !== 'string'
+    || !Number.isSafeInteger(limit) || limit < 1 || limit > 64) {
+    throw new TypeError('候选审阅需要当前 WIF、候选 WIF 和 1–64 的浮长上限。');
+  }
+  if (typeof name !== 'string') throw new TypeError('候选名称必须是文本。');
+  const before = parseWholeWif(currentSource);
+  const after = parseWholeWif(candidateSource);
+  if (before.columns !== after.columns || before.rows !== after.rows || before.mode !== after.mode
+    || before.risingShed !== after.risingShed || before.shafts !== after.shafts || before.treadles !== after.treadles
+    || before.tieup?.length !== after.tieup?.length || !sameActions(before.threading, after.threading)) {
+    throw new RangeError('候选与当前稿的尺寸、穿综、升沉综方向和表示模式须一致。');
+  }
+  const drawdown = model => ({columns: model.columns, rows: model.rows, cells: model.cells});
+  const comparison = compareFloatChanges(drawdown(before), drawdown(after), limit, {includeChangedRows: true});
+  const lifting = after.mode === 'liftplan';
+  const beforeActions = lifting ? before.liftplan : before.treadling;
+  const afterActions = lifting ? after.liftplan : after.treadling;
+  const lockedPicks = Array.isArray(project?.lockedPicks) ? [...project.lockedPicks] : [];
+  const protectedRegions = Array.isArray(project?.protectedRegions)
+    ? project.protectedRegions.map(region => ({...region})) : [];
+  const protectedPicks = new Set(lockedPicks);
+  const rows = [];
+  for (let row = 0; row < after.rows; row += 1) {
+    const originalActions = [...beforeActions[row]].sort((left, right) => left - right);
+    const currentActions = [...afterActions[row]].sort((left, right) => left - right);
+    const {changedCells, changedEnds} = changedCrossings(before, after, row);
+    if (sameActions(originalActions, currentActions) && changedCells === 0) continue;
+    rows.push({pick: row + 1, before: originalActions, after: currentActions, changedCells, changedEnds,
+      protected: protectedPicks.has(row)});
+  }
+  const review = {comparison, rows, actionLabel: lifting ? '受动综片' : '踏板', risingShed: after.risingShed,
+    columns: after.columns, picks: after.rows, lockedPicks, protectedRegions,
+    ...(after.mode === 'both' ? {dualRepresentation: true} : {})};
+  const tieupChanges = ['tieup', 'both'].includes(after.mode)
+    ? after.tieup.map((action, index) => ({treadle: index + 1, before: [...before.tieup[index]], after: [...action]}))
+      .filter(change => !sameActions(change.before, change.after))
+    : [];
+  const tieupSection = tieupChanges.length
+    ? '<h2>系综改动</h2><p class="muted">以下是候选显式改动的原踏板系综；受影响梭仍在下方逐梭列出。这里不推断踏板含义，也不证明目标 CAD 或织机兼容。</p>'
+      + '<div class="table-scroll" tabindex="0" role="region" aria-label="候选系综改动"><table><thead><tr><th scope="col">原踏板</th><th scope="col">当前系综</th><th scope="col">候选系综</th></tr></thead><tbody>'
+      + tieupChanges.map(change => '<tr><th scope="row">' + change.treadle + '</th><td>' + actionsText(change.before) + '</td><td>'
+        + actionsText(change.after) + '</td></tr>').join('') + '</tbody></table></div>'
+    : '';
+  const html = renderReview({...review, tieupChanges}, name)
+    .replace('原稿和当前稿均已逐梭核对两份表示一致。', '原稿和候选稿均已逐梭核对两份表示一致。')
+    .replace('补纬 · 累计修订清单 · ', '补纬 · 候选审阅清单 · ')
+    .replace('<h1>补纬 · 累计修订清单</h1>', '<h1>补纬 · 未采用候选审阅清单</h1>')
+    .replace('<p><strong>原稿 → 已采用当前稿</strong>：累计对照，不是最近一步或尚未采用的候选；已撤回至原值的变化不计入。</p>', '<p><strong>原稿 → 未采用候选</strong>：这是一次未采用的候选对照，不会改变当前工程。</p>')
+    .replace('当前稿在 F = ', '候选在 F = ')
+    .replace('相对原稿累计修订 ', '相对当前稿候选改动 ')
+    .replace('已采用当前稿' + review.actionLabel, '未采用候选' + review.actionLabel)
+    .replaceAll('→ 当前 ', '→ 候选 ')
+    .replace('本清单不是所有 WIF 文本元数据的差异，不含原 WIF、作者、路径或 Notes 原文。它只记录二元交织模型的累计修订，不构成最优性、物理性能或机台适用证明。', '本清单不是所有 WIF 文本元数据的差异，不含原 WIF、作者、路径或 Notes 原文。它只记录二元交织模型的候选对照，不构成最优性、物理性能或机台适用证明。')
+    .replace(/<h2>累计动作与交点变化<\/h2>/u, tieupSection + '<h2>动作与交点变化</h2>');
+  return {...review, tieupChanges, html};
 }
 
 function scanRecord(scan) {
