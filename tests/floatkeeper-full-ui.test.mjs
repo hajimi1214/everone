@@ -420,11 +420,11 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.match(receiver.get('bitmap-audit-status').textContent, /逐格一致/u);
     assert.match(receiver.get('bitmap-audit-status').textContent, /SHA-256 与记录一致/u);
     const differentWif = bitmapWif.createBitmapWif({columns: 2, rows: 2, cells: [0, 0, 0, 1]}).source;
-    await receiver.open('different-return.wif', differentWif);
-    await receiver.click('bitmap-audit-run');
+    await receiver.open('different-return.wif', differentWif, 'bitmap-audit-wif');
     await waitForUI(receiver, () => receiver.get('bitmap-audit-status').textContent.includes('SHA-256 与记录不同'));
     assert.match(receiver.get('bitmap-audit-status').textContent, /SHA-256 与记录不同/u);
     assert.match(receiver.get('bitmap-audit-status').textContent, /当前文件的新重算结果/u);
+    assert.equal(await receiver.download('download-current'), importedWif);
     await ui.open('different-return.wif', differentWif);
     await ui.click('bitmap-audit-run');
     await waitForUI(ui, () => ui.get('bitmap-audit-status').textContent.includes('逐格不一致'));

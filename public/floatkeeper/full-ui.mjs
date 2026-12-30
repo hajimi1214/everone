@@ -37,6 +37,7 @@ const state = {source: '', original: '', previous: '', threadingUndo: null, name
   regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
   bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null, bitmapAuditSourceSha256: null,
+  bitmapAuditModel: null, bitmapAuditSource: '',
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -180,7 +181,8 @@ function renderBitmapAudit() {
   panel.hidden = !reference;
   drawBitmapAuditMap();
   byId('bitmap-audit-file').disabled = state.busy || Boolean(state.pending);
-  byId('bitmap-audit-run').disabled = !reference || !state.model || state.busy || Boolean(state.pending);
+  byId('bitmap-audit-wif').disabled = state.busy || Boolean(state.pending);
+  byId('bitmap-audit-run').disabled = !reference || !(state.bitmapAuditModel ?? state.model) || state.busy || Boolean(state.pending);
   byId('bitmap-audit-download').disabled = !reference || !state.bitmapAudit || state.busy || Boolean(state.pending);
   if (!reference) return;
   byId('bitmap-audit-reference').textContent = reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
@@ -210,7 +212,7 @@ function renderBitmapAudit() {
 function drawBitmapAuditMap() {
   const canvas = byId('bitmap-audit-preview');
   const reference = state.bitmapReference;
-  const model = state.model;
+  const model = state.bitmapAuditModel ?? state.model;
   const visible = Boolean(reference && state.bitmapAudit && model
     && reference.columns === model.columns && reference.rows === model.rows);
   canvas.hidden = !visible;
@@ -227,23 +229,24 @@ function drawBitmapAuditMap() {
 }
 
 async function runBitmapAudit() {
-  if (!state.bitmapReference || !state.model || state.busy || state.pending) return;
-  if (state.model.columns !== state.bitmapReference.columns || state.model.rows !== state.bitmapReference.rows) {
+  const model = state.bitmapAuditModel ?? state.model;
+  if (!state.bitmapReference || !model || state.busy || state.pending) return;
+  if (model.columns !== state.bitmapReference.columns || model.rows !== state.bitmapReference.rows) {
     state.bitmapAudit = null;
     drawBitmapAuditMap();
     byId('bitmap-audit-status').textContent = '尺寸不一致：位图基准为 ' + state.bitmapReference.columns + ' 经 × '
-      + state.bitmapReference.rows + ' 梭，当前 WIF 为 ' + state.model.columns + ' 经 × ' + state.model.rows + ' 梭。';
+      + state.bitmapReference.rows + ' 梭，当前 WIF 为 ' + model.columns + ' 经 × ' + model.rows + ' 梭。';
     return;
   }
-  const source = state.source;
+  const source = state.bitmapAuditSource || state.source;
   const operation = state.operation;
   try {
     const digest = await crypto.subtle.digest('SHA-256', encoder.encode(source));
-    if (source !== state.source || operation !== state.operation || !state.model || !state.bitmapReference) {
+    if (source !== (state.bitmapAuditSource || state.source) || operation !== state.operation || !model || !state.bitmapReference) {
       say('WIF 或位图基准在核验时改变；没有显示旧结果。', true); return;
     }
-    state.bitmapAudit = compareBitmapCells({expected: state.bitmapReference.cells, actual: state.model.cells,
-      columns: state.model.columns, rows: state.model.rows});
+    state.bitmapAudit = compareBitmapCells({expected: state.bitmapReference.cells, actual: model.cells,
+      columns: model.columns, rows: model.rows});
     state.bitmapAuditSourceSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   } catch (error) {
     say('位图核验未完成：' + error.message + ' 当前 WIF 未改变。', true); return;
@@ -282,6 +285,27 @@ async function loadBitmapAuditRecord(file) {
     renderBitmapAudit();
     say('已载入位图核验基准；当前稿未改变。请点击“核验当前 WIF”重新计算。');
   } catch (error) { say('位图核验记录未载入：' + error.message + ' 当前稿未改变。', true); }
+}
+
+async function auditBitmapWifFile(file) {
+  if (!file || state.busy || state.pending) return;
+  const operation = begin('正在只读读取回导 WIF；当前工程不会替换…');
+  let finished = false;
+  try {
+    if (file.size > MAX_BYTES) throw new RangeError('回导 WIF 超过 512 KiB；没有读取。');
+    const source = new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(await file.arrayBuffer()));
+    const result = await loadSource(source, {limit: state.limit, start: 0, end: null, maxChanges: state.maxChanges}, operation);
+    if (operation !== state.operation) return;
+    state.bitmapAuditModel = result.model;
+    state.bitmapAuditSource = source;
+    state.bitmapAudit = null;
+    finish(operation); finished = true;
+    await runBitmapAudit();
+  } catch (error) {
+    if (operation === state.operation) say('回导 WIF 未核验：' + error.message + ' 当前工程未改变。', true);
+  } finally {
+    if (!finished) finish(operation);
+  }
 }
 
 async function readBitmapFile(file) {
@@ -361,6 +385,8 @@ function commit(result, source, name, settings) {
   state.bitmapDraft = null;
   if (settings.bitmapReference) state.bitmapReference = settings.bitmapReference;
   if (settings.bitmapReference) state.bitmapAuditRecordSha256 = null;
+  state.bitmapAuditModel = null;
+  state.bitmapAuditSource = '';
   state.bitmapAudit = null;
   state.bitmapAuditSourceSha256 = null;
   renderBitmapDraft();
@@ -3889,6 +3915,8 @@ function scheduleRecoveryWrite() {
 
 function markProjectEdited() {
   state.editRevision += 1;
+  state.bitmapAuditModel = null;
+  state.bitmapAuditSource = '';
   state.bitmapAudit = null;
   scheduleRecoveryWrite();
   renderRecovery();
@@ -4297,6 +4325,9 @@ byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });
 byId('bitmap-audit-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void loadBitmapAuditRecord(file);
+});
+byId('bitmap-audit-wif').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void auditBitmapWifFile(file);
 });
 byId('bitmap-audit-clear').addEventListener('click', () => {
   state.bitmapReference = null; state.bitmapAudit = null; state.bitmapAuditRecordSha256 = null; state.bitmapAuditSourceSha256 = null;
