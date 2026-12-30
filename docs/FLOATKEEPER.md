@@ -64,6 +64,8 @@ The batch form is node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif -
 
 预检只核对本地 WIF 显式结构、所选综数和官方列出的文件名约束。它不测试 USB、Dobby 软件/固件、实体综序、控制器实际加载结果或织造流程；SHA-256 是文件字节标识，不认证来源。通过预检不能推出 Megado 会成功读取，也不证明元数据被 CAD 保留或稿件适合实际材料和织机。证据范围：[Louët Megado 机型](https://www.louetdobby.com/dobby-looms/megado-1)、[Dobby 2.0 WIF 读取排查（2025-01-21）](https://louet.zendesk.com/hc/en-us/articles/360059549013)。
 
+**公开软件问题与已有转换路径。** [AdaCAD-UI #231](https://github.com/UnstableDesign/AdaCAD-UI/issues/231) 于 2025-05-17 报告其 WIF 未显示在 Louët Dobby 界面；后续评论发现，两个导出选项写出的文件都采用 TIEUP/TREADLING，未包含所期待的 LIFTPLAN。维护者解释 “direct” 机织输出需在 draft editor 内选择，旧的 loom-details 路径默认是 TIEUP，并称随后要用测试分支与 Louët 支持核查。此 Issue 在 2026-12-30 仍显示 Open；它支持“出站表示与目标所需动作格式不匹配”这一真实工作流案例，但不能单独证明是控制器解析缺陷、其普遍发生率或某格式已被目标设备验证。本工作台已有的纯 LIFTPLAN 另存及 Megado 预检／交付包可为结构完整的 TIEUP/TREADLING 来源提供另一表示副本；转换重解析核对穿综、综片集合、升沉方向与每个交点，但这里没有实际 Louët 设备往返测试。
+
 **Megado 综丝库存现场对照。** WIF 只声明哪些经线穿进哪些 WIF 综号，既不描述实体综框上的库存，也不声明哪个编号在织者侧。Megado《Instruction Manual》V10 的装综指导提醒，按左到右穿经时要确保每片综有足够综丝，若穿到右侧才短缺会更难补入（[官方手册，PDF 页 51](https://louet.zendesk.com/hc/en-us/article_attachments/39466884168087#page=51)）。织者也报告过开始给整经上机后才发现若干综框缺综丝（[2023 首次整经求助](https://www.reddit.com/r/weaving/comments/116k8ql/)、[2025 综框短缺求助](https://www.reddit.com/r/weaving/comments/1k2jgnz)）。
 
 Megado 面板只从**当前已采用 WIF 的 THREADING**计数：多综穿入的同一经线在每一片受动综各记一根。对照实物前，在该面板逐个填写**来源 WIF 综 → 实体 Megado 位置**；不能只填前 N 综的内部顺序。4 综设计完全可以在 16 综 Megado 的非连续位置，例如 2、4、8、16。映射不允许重复位置；经线穿入的来源综不得留空，未用来源综可留空。缺映射时清单会停留在“需要物理综位”，不会比较库存。映射完整后才按实体位置填写已装综丝数，只有提交实数后才报短缺。额外预留量是用户自己声明的每轴数（默认 0），不是官方推荐。结构化 JSON 报告绑定源 WIF 和目标 WIF 的 SHA-256；一份独立无脚本的 A4 HTML 纸面清点单复用同一映射、库存、预留和结果，携带两份文件的字节指纹但不嵌 WIF 文本、本机路径或账号，可离线另存/打印。JSON 用来留数据，HTML 用于现场记录；纸上改写不会回写 JSON 或项目。
