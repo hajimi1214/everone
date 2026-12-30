@@ -454,7 +454,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.equal(ui.get('bitmap-resample-source-panel').hidden, true);
     ui.get('drawdown-shaft-capacity').value = '1';
     await ui.dispatch('drawdown-shaft-capacity', 'input');
-    assert.match(ui.get('bitmap-status').textContent, /共需 2 片独立综/u);
+    assert.match(ui.get('bitmap-status').textContent, /精确需要 2 片综/u);
     assert.match(ui.get('bitmap-status').textContent, /高于你填写的机台上限 1/u);
     assert.equal(ui.get('bitmap-open').disabled, false, 'the capacity warning does not silently block a separate WIF export');
     ui.get('bitmap-mirror').checked = true;

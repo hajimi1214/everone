@@ -232,7 +232,7 @@ function renderBitmapDraft() {
       : ' · ' + (resamplingMethod === 'nearest' ? '最近邻' : '面积多数') + ' · '
         + draft.resamplingSourceColumns + ' × ' + draft.resamplingSourceRows + ' → ' + draft.columns + ' × ' + draft.rows)
     + (matrixInput ? ' · 方向和分辨率都按明确选择；不会自动猜测。' : ' · 方向变换先于重采样。')
-    + ' · 固定该图样时，完全相同的整根经线历史共需 ' + draft.minimumShafts + ' 片独立综。'
+    + ' · 固定该图样时，按完整经线历史分组精确需要 ' + draft.minimumShafts + ' 片综。'
     + (draft.targetShaftCapacity === null ? ' 此数不代表具体机台适配。'
       : draft.minimumShafts > draft.targetShaftCapacity
         ? ' 高于你填写的机台上限 ' + draft.targetShaftCapacity + '；生成时不改组织也不压缩综数。'
