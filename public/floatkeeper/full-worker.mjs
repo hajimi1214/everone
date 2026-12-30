@@ -27,6 +27,7 @@ import {createTreadlePlanRecord, inspectTreadlePlan, verifyTreadlePlanSource} fr
 import {createTabbyPlan} from './tabby-sequence.mjs';
 import {exportTabbyWif} from './tabby-export.mjs';
 import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
+import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from './three-way-handoff.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -168,6 +169,29 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'handoff') {
       self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource, data.limit ?? 3)});
+      return;
+    }
+    if (data.type === 'review-three-way-handoff') {
+      self.postMessage({id: data.id, handoffMergeReview: reviewThreeWayWifHandoff(
+        data.baseSource, data.localSource, data.returnedSource)});
+      return;
+    }
+    if (data.type === 'merge-three-way-handoff') {
+      const result = mergeThreeWayWifHandoff({baseWif: data.baseSource, localWif: data.localSource,
+        returnedWif: data.returnedSource, returnedConflictRows: data.returnedConflictRows,
+        lockedPicks: data.lockedPicks, protectedRegions: data.protectedRegions, floatLimit: data.limit ?? 3});
+      const drafts = [data.localSource, data.returnedSource, result.source].map(source => parseWholeWif(source));
+      const metrics = drafts.map(model => {
+        const analysis = scanWholeDraft(drawdown(model), data.limit ?? 3);
+        const excessLengthSum = analysis.violations.reduce((sum, violation) => sum + violation.length - (data.limit ?? 3), 0);
+        return {violationCount: analysis.violationCount, excessLengthSum,
+          longestWarp: analysis.longestWarp, longestWeft: analysis.longestWeft,
+          warpViolationCount: analysis.violations.filter(violation => violation.axis === 'warp').length,
+          weftViolationCount: analysis.violations.filter(violation => violation.axis === 'weft').length,
+          valid: analysis.valid};
+      });
+      self.postMessage({id: data.id, handoffMerge: result,
+        handoffMergeMetrics: {local: metrics[0], returned: metrics[1], merged: metrics[2]}});
       return;
     }
     if (data.type === 'repair-handoff-palette-entries') {

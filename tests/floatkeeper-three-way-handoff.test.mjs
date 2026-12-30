@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from '../public/floatkeeper/three-way-handoff.mjs';
+import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+
+function source({actions = ['1=1', '2=2', '3=1', '4=2'], tieup = ['1=1', '2=2'],
+  treadles = 2, note = 'local notes'} = {}) {
+  return ['[WIF]', 'Version=1.1', 'Source Program=three-way test', '[CONTENTS]', 'WEAVING=yes',
+    'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', 'NOTES=yes',
+    '[WEAVING]', 'Shafts=2', 'Treadles=' + treadles, 'Rising Shed=yes', '[WARP]', 'Threads=4',
+    '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '2=1', '3=2', '4=2', '[TIEUP]',
+    ...tieup, '[TREADLING]', ...actions, '[NOTES]', '1=' + note, ''].join('\n');
+}
+
+function row(model, index) {
+  return model.cells.slice(index * model.columns, (index + 1) * model.columns);
+}
+
+test('three-way comparison identifies independent, converged and pick-level conflicting edits', () => {
+  const base = source();
+  const local = source({actions: ['1=2', '2=2', '3=1', '4=2']});
+  const returned = source({actions: ['1=1', '2=0', '3=1', '4=1']});
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.deepEqual(review.counts, {unchanged: 1, localOnly: 1, returnedOnly: 2, converged: 0, conflict: 0});
+  assert.deepEqual(review.automaticallyImportedRows, [1, 3]);
+  assert.deepEqual(review.conflictRows, []);
+  assert.deepEqual(review.entries.map(entry => [entry.row, entry.kind]), [[0, 'local-only'], [1, 'returned-only'], [3, 'returned-only']]);
+
+  const converged = reviewThreeWayWifHandoff(base,
+    source({actions: ['1=1', '2=0', '3=1', '4=2']}), returned);
+  assert.equal(converged.counts.converged, 1);
+  assert.equal(converged.entries.find(entry => entry.row === 1).kind, 'converged');
+
+  const conflict = reviewThreeWayWifHandoff(base, local,
+    source({actions: ['1=0', '2=2', '3=1', '4=2']}));
+  assert.equal(conflict.counts.conflict, 1);
+  assert.deepEqual(conflict.conflictRows, [0]);
+  assert.equal(conflict.entries.find(entry => entry.row === 0).branchDisagreementCells > 0, true);
+});
+
+test('merge applies returned-only picks, keeps local edits and preserves local non-action WIF text', () => {
+  const base = source({note: 'base note'});
+  const local = source({actions: ['1=2', '2=2', '3=1', '4=2'], note: 'private local note'});
+  const returned = source({actions: ['1=1', '2=0', '3=1', '4=1'], note: 'CAD return note'});
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  const result = parseWholeWif(merged.source);
+  assert.equal(result.cells.length, 16);
+  assert.deepEqual(row(result, 0), row(parseWholeWif(local), 0));
+  assert.deepEqual(row(result, 1), row(parseWholeWif(returned), 1));
+  assert.deepEqual(row(result, 3), row(parseWholeWif(returned), 3));
+  assert.match(merged.source, /1=private local note/u);
+  assert.doesNotMatch(merged.source, /CAD return note/u);
+  assert.deepEqual(merged.selectedRows, [1, 3]);
+  assert.deepEqual(merged.automaticallyImportedRows, [1, 3]);
+  assert.equal(merged.changedCells > 0, true);
+});
+
+test('conflict choices default to local and importing one is explicit and fully rechecked', () => {
+  const base = source();
+  const local = source({actions: ['1=2', '2=2', '3=1', '4=2']});
+  const returned = source({actions: ['1=0', '2=2', '3=1', '4=2']});
+  const kept = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  assert.equal(kept.source, local);
+  assert.deepEqual(kept.keptLocalConflictRows, [0]);
+  assert.deepEqual(kept.returnedConflictRows, []);
+  const chosen = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedConflictRows: [0]});
+  assert.deepEqual(row(parseWholeWif(chosen.source), 0), row(parseWholeWif(returned), 0));
+  assert.deepEqual(chosen.returnedConflictRows, [0]);
+  assert.deepEqual(chosen.keptLocalConflictRows, []);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedConflictRows: [1]}), /互相冲突/u);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedConflictRows: [0, 0]}), /不能重复/u);
+});
+
+test('protected picks, protected blocks and changed structure reject before returning a merge', () => {
+  const base = source();
+  const local = source();
+  const returned = source({actions: ['1=1', '2=2', '3=1', '4=1']});
+  const keptLocked = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    lockedPicks: [3]});
+  assert.deepEqual(keptLocked.skippedLockedRows, [3]);
+  assert.deepEqual(keptLocked.automaticallyImportedRows, []);
+  assert.equal(keptLocked.source, local);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    protectedRegions: [{startRow: 3, endRow: 3, startColumn: 0, endColumn: 3}]}), /保护花块/u);
+  assert.throws(() => reviewThreeWayWifHandoff(base, local,
+    source({actions: ['1=1', '2=2', '3=1', '4=1']}).replace('[TIEUP]\n1=1', '[TIEUP]\n1=2')),
+  /动作表示|系综/u);
+  assert.throws(() => reviewThreeWayWifHandoff(base, local,
+    source({actions: ['1=1', '2=2', '3=1', '4=1']}).replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=3')
+      .replace('3=1\n4=1', '3=1')),
+  /尺寸/u);
+});
+
+test('individually valid branch edits can create a new F violation only after merging', () => {
+  const make = actions => ['[WIF]', 'Version=1.1', 'Source Program=merge-boundary test', '[CONTENTS]',
+    'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes',
+    '[WEAVING]', 'Shafts=2', 'Treadles=2', 'Rising Shed=yes', '[WARP]', 'Threads=1',
+    '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '[TIEUP]', '1=1', '2=2', '[TREADLING]',
+    ...actions.map((action, index) => (index + 1) + '=' + action), ''].join('\n');
+  const base = make(['2', '1', '1', '2']);
+  const local = make(['2', '2', '1', '2']);
+  const returned = make(['2', '1', '2', '2']);
+  const merge = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned, floatLimit: 3});
+  const scan = draft => scanWholeDraft({columns: draft.columns, rows: draft.rows, cells: draft.cells}, 3);
+  assert.equal(scan(parseWholeWif(local)).violationCount, 0);
+  assert.equal(scan(parseWholeWif(returned)).violationCount, 0);
+  const merged = scan(parseWholeWif(merge.source));
+  assert.equal(merged.violationCount, 1);
+  assert.equal(merged.longestWarp, 4);
+  assert.equal(merge.changedRows.length, 1);
+});
+
+test('action-only branch changes are still merged when duplicate treadles leave the binary drawdown identical', () => {
+  const base = source({tieup: ['1=1', '2=1']});
+  const local = source({tieup: ['1=1', '2=1'], actions: ['1=2', '2=2', '3=1', '4=2']});
+  const returned = source({tieup: ['1=1', '2=1']});
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.equal(review.counts.localOnly, 1);
+  assert.equal(review.entries[0].localChangedCells, 0);
+  assert.equal(review.entries[0].localActionChanged, true);
+  const merge = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  assert.deepEqual(parseWholeWif(merge.source).treadling[0], [2]);
+  assert.equal(merge.source, local);
+});
+
+test('same-drawdown treadle choices still produce an explicit action conflict', () => {
+  const sharedTieup = ['1=1', '2=1', '3=1'];
+  const base = source({tieup: sharedTieup, treadles: 3});
+  const local = source({tieup: sharedTieup, treadles: 3, actions: ['1=2', '2=2', '3=1', '4=2']});
+  const returned = source({tieup: sharedTieup, treadles: 3, actions: ['1=3', '2=2', '3=1', '4=2']});
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.equal(review.counts.conflict, 1);
+  assert.equal(review.entries[0].branchDisagreementCells, 0);
+  assert.equal(review.entries[0].branchActionsDiffer, true);
+  const selected = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedConflictRows: [0]});
+  assert.deepEqual(parseWholeWif(selected.source).treadling[0], [3]);
+});
+
+test('dual-representation WIF merges treadle actions and synchronizes the corresponding liftplan', () => {
+  const addLiftplan = wif => {
+    const model = parseWholeWif(wif);
+    const source = wif.replace('TREADLING=yes', 'TREADLING=yes\nLIFTPLAN=yes')
+      + '[LIFTPLAN]\n' + model.effectiveLiftplan.map((action, row) => (row + 1) + '=' + action.join(',')).join('\n') + '\n';
+    return source;
+  };
+  const base = addLiftplan(source());
+  const baseModel = parseWholeWif(base);
+  const actions = baseModel.treadling.map(row => [...row]);
+  actions[0] = [2];
+  const local = replaceTreadling(base, actions);
+  const returned = base;
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  assert.equal(merged.source, local);
+  const parsed = parseWholeWif(merged.source);
+  assert.deepEqual(parsed.liftplan[0], parsed.effectiveLiftplan[0]);
+  assert.equal(parsed.mode, 'both');
+});

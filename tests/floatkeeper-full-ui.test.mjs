@@ -10,6 +10,7 @@ import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as handoffRecord from '../public/floatkeeper/handoff-record.mjs';
 import * as handoffReview from '../public/floatkeeper/handoff-review.mjs';
+import {applyHandoffPickPatch} from '../public/floatkeeper/handoff-patch.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
@@ -60,6 +61,12 @@ function makeWif(name, size = 24) {
     '[WEAVING]', 'Shafts=2', 'Treadles=2', 'Rising Shed=yes', '[WARP]', 'Threads=' + size,
     '[WEFT]', 'Threads=' + size, '[THREADING]', ...entries, '[TIEUP]', '1=1', '2=2',
     '[TREADLING]', ...entries, '[NOTES]', '1=retain this source note', ''].join('\n');
+}
+
+function replaceWifPick(sourceWif, row, treadles) {
+  const parsed = parseWholeWif(sourceWif);
+  const actions = parsed.treadling.map((action, index) => index === row ? treadles : action);
+  return replaceTreadling(sourceWif, actions);
 }
 
 function makeLiftplanWif(name = 'Budgeted liftplan', size = 8) {
@@ -2449,6 +2456,80 @@ test('round-trip workbench exposes per-end spacing and thickness changes without
   assert.match(report, /Inches.*Centimeters/u);
   assert.match(report, /第 3 梭/u);
   assert.equal(await ui.download('download-current'), current);
+});
+
+test('three-way handoff keeps independent edits, merges CAD-only picks and requires full recheck before adoption', async () => {
+  const ui = createUI();
+  const base = makeWif('Common weave base', 4);
+  const local = replaceWifPick(base, 0, [2]);
+  const returned = replaceWifPick(base, 3, [1]);
+  const expected = applyHandoffPickPatch(local, returned, [3]).source;
+  await ui.open('local-edits.wif', local);
+  await ui.open('device-return.wif', returned, 'handoff-file');
+  assert.equal(ui.get('handoff-three-way').hidden, false);
+  await ui.open('common-base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  assert.match(ui.get('handoff-merge-summary').textContent, /仅本机改 1.*仅 CAD 改 1/u);
+  assert.match(ui.get('handoff-merge-summary').textContent, /结果冲突 0/u);
+  assert.equal(ui.get('handoff-merge-adopt').disabled, true);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /CAD-only 1 梭/u);
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /自动纳入 CAD-only 1 梭/u);
+  assert.equal(ui.get('handoff-merge-adopt').disabled, false);
+  assert.equal(await ui.download('download-current'), local);
+  await ui.click('handoff-merge-adopt');
+  assert.equal(await ui.download('download-current'), expected);
+  assert.equal(ui.get('undo-adoption').disabled, false);
+  assert.equal(ui.get('handoff-three-way').hidden, true);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), local);
+});
+
+test('three-way conflict retains local by default, invalidates stale preview and adopts an explicit CAD choice', async () => {
+  const ui = createUI();
+  const base = makeWif('Conflict weave base', 4);
+  const local = replaceWifPick(base, 0, [2]);
+  const returned = replaceWifPick(base, 0, []);
+  await ui.open('conflicting-local.wif', local);
+  await ui.open('conflicting-return.wif', returned, 'handoff-file');
+  await ui.open('conflict-base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  assert.match(ui.get('handoff-merge-summary').textContent, /冲突 1/u);
+  assert.equal(ui.get('handoff-merge-conflict-rows').children.length, 1);
+  const conflictChoice = ui.get('handoff-merge-conflict-rows').children[0].children[5].children[0].children[0];
+  assert.equal(conflictChoice.checked, false);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /冲突保留本机 1 梭/u);
+  const localDefault = await ui.download('download-current');
+  assert.equal(localDefault, local);
+  conflictChoice.checked = true;
+  conflictChoice.dispatch('change');
+  assert.equal(ui.get('handoff-merge-preview-results').hidden, true);
+  assert.match(ui.get('handoff-merge-preview-status').textContent, /旧合并预览作废/u);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /显式采用 CAD 冲突 1 梭/u);
+  await ui.click('handoff-merge-adopt');
+  const expected = applyHandoffPickPatch(local, returned, [0]).source;
+  assert.equal(await ui.download('download-current'), expected);
+});
+
+test('three-way review pages independent changes even when there are no conflicts', async () => {
+  const ui = createUI();
+  const base = makeWif('Paged changes', 30);
+  let local = base;
+  for (let row = 0; row < 27; row += 1) local = replaceWifPick(local, row, [row % 2 ? 1 : 2]);
+  await ui.open('local.wif', local);
+  await ui.open('cad.wif', base, 'handoff-file');
+  await ui.open('base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  assert.equal(ui.get('handoff-merge-next').disabled, false, ui.get('handoff-merge-page').textContent);
+  assert.match(ui.get('handoff-merge-page').textContent, /1–24.*27 个改动梭 · 0 个冲突/u);
+  await ui.click('handoff-merge-next');
+  assert.match(ui.get('handoff-merge-page').textContent, /25–27.*27 个改动梭/u);
+  assert.equal(ui.get('handoff-merge-next').disabled, true);
 });
 
 test('large color-change list pages complete same-crossing evidence by yarn direction', async () => {

@@ -37,7 +37,7 @@ const INLINE_NUMBER_LIMIT = 8;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null, threadingRepairPackage: null,
-  review: null, handoff: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
+  review: null, handoff: null, handoffMerge: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
@@ -458,7 +458,7 @@ function commit(result, source, name, settings) {
   state.pickEditorModel = null;
   state.model = result.model; state.analysis = result.analysis;
   state.candidate = settings.candidatePackage ? result.candidate : null; state.preview = Boolean(state.candidate);
-  state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
+  state.colors = result.colors ?? null; state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
   byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
   byId('handoff-status').textContent = handoffPrompt;
   byId('handoff-shaft-order').value = '';
@@ -1033,6 +1033,17 @@ function controls() {
   byId('repair-handoff-palette-entries').disabled = !idle || paletteRepair?.status !== 'eligible';
   byId('download-handoff-palette-entries').disabled = !idle || paletteRepair?.status !== 'ready'
     || state.handoff?.source !== state.source;
+  const merge = state.handoffMerge;
+  const mergeCurrent = Boolean(state.handoff && merge && state.handoff.source === state.source
+    && merge.localSource === state.source && merge.returnedSource === state.handoff.returnedSource);
+  const mergePages = mergeCurrent ? Math.max(1, Math.ceil(merge.review.entries.length / handoffMergePageSize)) : 0;
+  byId('handoff-merge-previous').disabled = !idle || !mergeCurrent || merge.page <= 0;
+  byId('handoff-merge-next').disabled = !idle || !mergeCurrent || merge.page + 1 >= mergePages;
+  byId('handoff-merge-base-file').disabled = !idle || !state.handoff || state.handoff.source !== state.source;
+  byId('handoff-merge-base-label').setAttribute('aria-disabled', String(!idle || !state.handoff || state.handoff.source !== state.source));
+  byId('handoff-merge-preview').disabled = !idle || !mergeCurrent || !merge?.review;
+  byId('handoff-merge-adopt').disabled = !idle || !mergeCurrent || !merge?.preview
+    || merge.preview.source === state.source;
   const suggestedShaftOrder = uniqueHandoffShaftOrder(state.handoff);
   byId('fill-handoff-shaft-order').hidden = !suggestedShaftOrder;
   byId('fill-handoff-shaft-order').disabled = !idle || !suggestedShaftOrder;
@@ -1827,6 +1838,7 @@ function drawHandoffCompare(canvasId, cells, columns, rows, windowRow, windowCol
 function renderHandoff() {
   if (state.handoff && state.handoff.source !== state.source) {
     state.handoff = null;
+    state.handoffMerge = null;
     byId('handoff-status').textContent = '当前稿已改变，旧核对已清除。';
   }
   const snapshot = state.handoff;
@@ -1841,11 +1853,14 @@ function renderHandoff() {
       byId('handoff-float-rows').replaceChildren(); byId('handoff-count').textContent = '';
       byId('handoff-visual').hidden = true;
     }
+    renderThreeWayHandoff();
     renderedHandoff = null; renderedHandoffFocus = ''; return;
   }
   const {review, visible} = snapshot;
   if (renderedHandoff === snapshot && renderedHandoffRows === visible
-    && renderedHandoffFocus === (snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '')) return;
+    && renderedHandoffFocus === (snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '')) {
+    renderThreeWayHandoff(); return;
+  }
   renderedHandoff = snapshot; renderedHandoffRows = visible;
   renderedHandoffFocus = snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '';
   const mapped = Boolean(snapshot.shaftOrder || snapshot.mappedOrder);
@@ -1985,6 +2000,134 @@ function renderHandoff() {
   byId('handoff-count').textContent = '显示 ' + Math.min(visible, review.changedRows.length) + ' / '
     + review.changedRows.length + ' 个变化梭；范围含两端。选择“并排查看”可核对同坐标的两份实格。';
   byId('handoff-more').hidden = visible >= review.changedRows.length;
+  renderThreeWayHandoff();
+}
+
+const handoffMergePageSize = 24;
+
+function renderThreeWayHandoff() {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  if (merge?.preview && (merge.preview.limit !== state.limit
+    || JSON.stringify(merge.preview.lockedPicks) !== JSON.stringify([...state.lockedPicks].sort((left, right) => left - right))
+    || JSON.stringify(merge.preview.protectedRegions) !== JSON.stringify(state.protectedRegions))) {
+    merge.preview = null;
+    merge.message = '浮长上限或保护条件已改变；旧合并预览作废，请按新条件重新扫描全稿。';
+  }
+  const available = Boolean(handoff && handoff.source === state.source);
+  const current = Boolean(available && merge && merge.localSource === state.source
+    && merge.returnedSource === handoff.returnedSource);
+  byId('handoff-three-way').hidden = !available;
+  byId('handoff-merge-review').hidden = !current;
+  byId('handoff-merge-preview-results').hidden = !merge?.preview || !current;
+  if (!merge || !current) {
+    byId('handoff-merge-conflict-rows').replaceChildren();
+    byId('handoff-merge-summary').textContent = '';
+    byId('handoff-merge-preview-status').textContent = '';
+    byId('handoff-merge-result-summary').textContent = '';
+    byId('handoff-merge-metrics').replaceChildren();
+    if (available) byId('handoff-merge-status').textContent = '选择共同基线 WIF；基线只用于本机比较，不上传或替换当前稿。';
+    return;
+  }
+  const {review} = merge;
+  const counts = review.counts;
+  byId('handoff-merge-status').textContent = '共同基线：' + merge.baseName + ' · 已在本机重解析三份 WIF；当前稿与回导稿均未更改。';
+  byId('handoff-merge-summary').textContent = '总计 ' + review.rows + ' 梭：两边未改 ' + counts.unchanged
+    + '；仅本机改 ' + counts.localOnly + '；仅 CAD 改 ' + counts.returnedOnly + '；双方动作与交点一致 ' + counts.converged
+    + '；不同梭级结果冲突 ' + counts.conflict + '。仅 CAD 改的梭自动纳入（保护梭除外）；冲突默认保留本机。';
+  const entries = review.entries;
+  const pages = Math.max(1, Math.ceil(entries.length / handoffMergePageSize));
+  merge.page = Math.max(0, Math.min(merge.page, pages - 1));
+  const start = merge.page * handoffMergePageSize;
+  const visible = entries.slice(start, start + handoffMergePageSize);
+  const body = byId('handoff-merge-conflict-rows'); body.replaceChildren();
+  for (const entry of visible) {
+    const row = document.createElement('tr');
+    const number = document.createElement('th'); number.setAttribute('scope', 'row'); number.textContent = String(entry.row + 1);
+    row.append(number);
+    const relation = document.createElement('td');
+    relation.textContent = ({'local-only': '本机独有', 'returned-only': 'CAD 独有',
+      converged: '双方汇合', conflict: '梭级冲突'})[entry.kind];
+    relation.dataset.mergeKind = entry.kind;
+    row.append(relation);
+    const rangeText = ranges => ranges.length ? ranges.map(range => range.start === range.end
+      ? String(range.start + 1) : (range.start + 1) + '–' + (range.end + 1)).join('、') : '无';
+    const actionText = actions => [
+      actions.treadling === null ? '' : '踏板 [' + actions.treadling.join(',') + ']',
+      actions.liftplan === null ? '' : '提综 [' + actions.liftplan.join(',') + ']'
+    ].filter(Boolean).join(' / ') || '空动作';
+    const branchText = (count, ranges, changed, baseActions, branchActions) => count + ' 格 · ' + rangeText(ranges)
+      + (changed ? ' · 动作 ' + actionText(baseActions) + ' → ' + actionText(branchActions) : '');
+    for (const value of [branchText(entry.localChangedCells, entry.localRanges, entry.localActionChanged,
+      entry.baseActions, entry.localActions),
+    branchText(entry.returnedChangedCells, entry.returnedRanges, entry.returnedActionChanged,
+      entry.baseActions, entry.returnedActions),
+    branchText(entry.branchDisagreementCells, entry.branchDisagreementRanges, entry.branchActionsDiffer,
+      entry.localActions, entry.returnedActions)]) {
+      const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+    }
+    const choiceCell = document.createElement('td'); const label = document.createElement('label');
+    if (entry.kind === 'conflict') {
+      label.textContent = '使用 CAD 行';
+      const checkbox = document.createElement('input'); checkbox.type = 'checkbox';
+      checkbox.checked = merge.returnedConflictRows.has(entry.row);
+      checkbox.disabled = state.busy || state.pending || state.lockedPicks.has(entry.row);
+      checkbox.setAttribute('aria-label', '冲突梭第 ' + (entry.row + 1) + ' 梭使用 CAD 回导动作');
+      if (state.lockedPicks.has(entry.row)) label.textContent = '保护梭：保留本机';
+      checkbox.addEventListener('change', () => {
+        if (state.handoffMerge !== merge || state.handoff !== handoff || state.busy || state.pending) return;
+        if (checkbox.checked) merge.returnedConflictRows.add(entry.row);
+        else merge.returnedConflictRows.delete(entry.row);
+        merge.preview = null;
+        merge.message = '冲突选择已改；旧合并预览作废，请重新扫描全稿。';
+        renderThreeWayHandoff(); controls();
+      });
+      label.append(checkbox);
+    } else if (entry.kind === 'returned-only') {
+      label.textContent = state.lockedPicks.has(entry.row) ? '保护梭：保留本机' : '自动纳入 CAD';
+    } else if (entry.kind === 'local-only') label.textContent = '保留本机';
+    else label.textContent = '双方同结果：保留本机';
+    choiceCell.append(label); row.append(choiceCell); body.append(row);
+  }
+  byId('handoff-merge-page').textContent = entries.length
+    ? '显示 ' + (start + 1) + '–' + (start + visible.length) + ' / ' + entries.length + ' 个改动梭 · '
+      + review.conflictRows.length + ' 个冲突；未勾选的冲突梭保留本机'
+    : '两边没有逐梭动作／交点改动；无需合并。';
+  byId('handoff-merge-previous').disabled = state.busy || merge.page === 0;
+  byId('handoff-merge-next').disabled = state.busy || merge.page + 1 >= pages;
+  byId('handoff-merge-preview-status').textContent = merge.preview
+    ? '合并候选已重解析；来源和当前选择绑定，改变任一选项会清除这份预览。'
+    : merge.message ?? '先确认上方逐梭分歧，再运行全稿复核。此步骤不会采用候选。';
+  if (!merge.preview) {
+    byId('handoff-merge-result-summary').textContent = '';
+    byId('handoff-merge-metrics').replaceChildren();
+    return;
+  }
+  const preview = merge.preview;
+  byId('handoff-merge-result-summary').textContent = '已独立重算合并稿：写入 CAD 来源动作 ' + preview.selectedRows.length
+    + ' 梭；本机交点改 ' + preview.changedCells + ' 格、涉及 ' + preview.changedRows.length + ' 梭；自动纳入 CAD-only '
+    + preview.automaticallyImportedRows.length
+    + ' 梭，因本机保护梭跳过 ' + preview.skippedLockedRows.length + ' 梭；显式采用 CAD 冲突 '
+    + preview.returnedConflictRows.length + ' 梭，冲突保留本机 ' + preview.keptLocalConflictRows.length
+    + ' 梭。必须分别查看浮长变化，不能只凭“无冲突”推断组织安全。'
+    + (preview.metrics.merged.violationCount > Math.max(preview.metrics.local.violationCount, preview.metrics.returned.violationCount)
+      ? ' 注意：合并稿的超长段数量高于两份分支。' : '');
+  const metricFields = [
+    ['超长浮线段', metric => metric.violationCount],
+    ['超限段总超出交点数', metric => metric.excessLengthSum],
+    ['最长经向连续段', metric => metric.longestWarp],
+    ['最长纬向连续段', metric => metric.longestWeft],
+    ['超限经段 / 纬段', metric => metric.warpViolationCount + ' / ' + metric.weftViolationCount],
+    ['达到同一 F 上限', metric => metric.valid ? '是' : '否'],
+  ];
+  const metrics = byId('handoff-merge-metrics'); metrics.replaceChildren();
+  for (const [labelText, read] of metricFields) {
+    const row = document.createElement('tr');
+    for (const value of [labelText, ...['local', 'returned', 'merged'].map(key => read(preview.metrics[key]))]) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    metrics.append(row);
+  }
 }
 
 const handoffPrompt = '选择目标 CAD 重新导出的 WIF；当前稿不会被替换。';
@@ -2046,6 +2189,7 @@ async function normalizeHandoffShafts() {
     }
     state.handoff = {...handoff, returnedSource: normalized.source, review, visible: 25,
       selectedRows: new Set(), focus: null, shaftOrder: [...shaftOrder]};
+    state.handoffMerge = null;
     byId('handoff-record-status').textContent = '';
     byId('handoff-record-status').dataset.tone = 'normal';
     render();
@@ -2071,6 +2215,7 @@ async function checkHandoff(file) {
     if (operation !== state.operation) return;
     if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
       || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');
+    state.handoffMerge = null;
     state.handoff = {review: handoff, source: state.source, returnedSource, rawReturnedSource: returnedSource,
       returnedName: file.name, visible: 25, selectedRows: new Set()};
     byId('handoff-shaft-order').value = '';
@@ -4125,7 +4270,7 @@ async function restoreCheckpoint() {
     if (state.motifs) state.motifs.stale = true;
     state.previous = previous; state.threadingUndo = null; state.source = checkpoint.source;
     state.model = result.model; state.analysis = result.analysis;
-    state.colors = result.colors ?? null; markProjectEdited(); state.review = null; state.handoff = null;
+    state.colors = result.colors ?? null; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null;
     state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null; state.candidate = null; state.preview = false;
     if (state.treadleDelivery?.source !== checkpoint.source) state.treadleDelivery = null;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -4460,7 +4605,7 @@ async function acceptCandidate() {
     ensureProtected(result.model, '采用候选');
     resetReductionChoice();
     state.previous = state.source; state.threadingUndo = null; state.source = candidate.source;
-    state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null;
+    state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -4492,7 +4637,7 @@ async function undoAdoption() {
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
     state.source = source; state.previous = '';
-    state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
+    state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -4571,7 +4716,7 @@ async function adoptHandoffPicks() {
     }
     commit(result, source, name, settings);
     markProjectEdited();
-    state.review = null; state.handoff = null;
+    state.review = null; state.handoff = null; state.handoffMerge = null;
     render(); say('已选择性采用 ' + rows.length + ' 梭；其余梭保持当前版，保护区与结构已复核。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
@@ -5514,6 +5659,149 @@ byId('tabby-placement')?.addEventListener('change', invalidateTabbyPlan);
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });
+byId('handoff-merge-base-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void checkHandoffMergeBase(file);
+});
+async function checkHandoffMergeBase(file) {
+  const handoff = state.handoff;
+  if (!file || !handoff || state.busy || state.pending || handoff.source !== state.source) return;
+  const localSource = handoff.source;
+  const returnedSource = handoff.returnedSource;
+  const operation = begin('正在用共同基线核对三份 WIF；当前稿与回导稿不变…');
+  try {
+    if (file.size > MAX_BYTES) throw new RangeError('共同基线 WIF 超过 8 MiB；未截断读取。');
+    const baseSource = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
+    if (operation !== state.operation) return;
+    sourceSize(baseSource);
+    const {handoffMergeReview: review} = await request({type: 'review-three-way-handoff', baseSource,
+      localSource, returnedSource}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== localSource
+      || handoff.returnedSource !== returnedSource) return;
+    if (!review || review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
+      || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)
+      || !Array.isArray(review.automaticallyImportedRows)) throw new Error('三方分歧报告不完整。');
+    state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource, review,
+      returnedConflictRows: new Set(), page: 0, preview: null, message: null};
+    byId('handoff-merge-preview-status').textContent = '';
+    render();
+    say('共同基线已在本机核对；同一梭的分支分歧已单独标出，尚未合并或采用。');
+  } catch (error) {
+    if (operation === state.operation && state.handoff === handoff && state.source === localSource) {
+      byId('handoff-merge-status').textContent = '未建立共同基线对照：' + error.message
+        + ' 现有本机稿和 CAD 回导稿保持不变。';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+}
+
+function mergeRequest(merge) {
+  return {type: 'merge-three-way-handoff', baseSource: merge.baseSource, localSource: merge.localSource,
+    returnedSource: merge.returnedSource, returnedConflictRows: [...merge.returnedConflictRows].sort((left, right) => left - right),
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, limit: state.limit};
+}
+
+async function previewThreeWayHandoff() {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  if (!handoff || !merge?.review || state.busy || state.pending || handoff.source !== state.source
+    || merge.localSource !== state.source || merge.returnedSource !== handoff.returnedSource) return;
+  const operation = begin('正在按共同基线生成独立合并候选，并扫描本机、CAD 与合并后三份全稿…');
+  try {
+    const result = await request(mergeRequest(merge), operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
+      || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
+    const candidate = result?.handoffMerge;
+    if (typeof candidate?.source !== 'string' || candidate.sameStructure !== true
+      || !Array.isArray(candidate.selectedRows) || !Array.isArray(candidate.automaticallyImportedRows)
+      || !Array.isArray(candidate.skippedLockedRows) || !Array.isArray(candidate.returnedConflictRows)
+      || !Array.isArray(candidate.keptLocalConflictRows) || !Array.isArray(candidate.changedRows)
+      || !result.handoffMergeMetrics || ['local', 'returned', 'merged'].some(key =>
+        !Number.isSafeInteger(result.handoffMergeMetrics[key]?.violationCount)
+          || !Number.isSafeInteger(result.handoffMergeMetrics[key]?.excessLengthSum))) {
+      throw new Error('三方合并候选或全稿扫描结果不完整。');
+    }
+    sourceSize(candidate.source);
+    merge.preview = {...candidate, metrics: result.handoffMergeMetrics,
+      choices: [...mergeRequest(merge).returnedConflictRows],
+      limit: state.limit, lockedPicks: [...state.lockedPicks].sort((left, right) => left - right),
+      protectedRegions: state.protectedRegions.map(region => ({...region}))};
+    merge.message = null;
+    render();
+    say('三方合并候选已完整重读并扫描三份全稿；本机稿和 CAD 回导稿均未改。');
+  } catch (error) {
+    if (state.handoffMerge === merge) {
+      merge.preview = null;
+      merge.message = '未能完成三方合并复核：' + error.message + ' 原稿、保护设置与 CAD 回导稿未改变。';
+      renderThreeWayHandoff();
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+}
+
+async function adoptThreeWayHandoff() {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  const preview = merge?.preview;
+  if (!handoff || !merge || !preview || state.busy || state.pending || handoff.source !== state.source
+    || merge.localSource !== state.source || merge.returnedSource !== handoff.returnedSource
+    || preview.source === state.source) return;
+  const choices = [...merge.returnedConflictRows].sort((left, right) => left - right);
+  if (JSON.stringify(preview.choices) !== JSON.stringify(choices)) return;
+  const operation = begin('正在用共同基线和原始两份分支重算合并、逐梭与保护约束…');
+  try {
+    const result = await request(mergeRequest(merge), operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
+      || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
+    if (result?.handoffMerge?.source !== preview.source || result.handoffMerge.changedCells !== preview.changedCells
+      || JSON.stringify(result.handoffMerge.selectedRows) !== JSON.stringify(preview.selectedRows)) {
+      throw new Error('三方合并复算与已展示候选不一致。');
+    }
+    const source = result.handoffMerge.source;
+    const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint})), originalSource: state.original,
+      previousSource: state.source, ...sequenceBudgetState()};
+    const loaded = await loadSource(source, settings, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
+      || state.source !== merge.localSource) return;
+    ensureProtected(loaded.model, '三方回导合并');
+    createFullProject({source, originalSource: state.original, limit: state.limit,
+      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      previousSource: state.source,
+      ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
+      ...sequenceBudgetState()});
+    const name = state.name;
+    if (hasUnexportedWork()) {
+      state.pending = {result: loaded, source, name, settings, handoffAdoption: true};
+      renderReplacement();
+      say('三方合并已重算并通过现有保护检查，但工程有未导出工作。请先保留当前、下载工程或明确放弃。');
+      finish(operation); byId('replace-cancel').focus(); return;
+    }
+    const previous = state.source;
+    commit(loaded, source, name, settings);
+    state.previous = previous;
+    markProjectEdited();
+    state.review = null; state.handoff = null; state.handoffMerge = null;
+    render(); workspace.show('deliver', {focus: true});
+    say('已采用三方合并稿；本机单独修改与选用的 CAD 梭已完整重算，原本机稿可撤销恢复。' + assessment(state.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+byId('handoff-merge-preview').addEventListener('click', () => { void previewThreeWayHandoff(); });
+byId('handoff-merge-adopt').addEventListener('click', () => { void adoptThreeWayHandoff(); });
+byId('handoff-merge-previous').addEventListener('click', () => {
+  const merge = state.handoffMerge;
+  if (!merge || state.busy || state.pending || merge.page <= 0) return;
+  merge.page -= 1; renderThreeWayHandoff(); controls();
+});
+byId('handoff-merge-next').addEventListener('click', () => {
+  const merge = state.handoffMerge;
+  if (!merge || state.busy || state.pending || (merge.page + 1) * handoffMergePageSize >= merge.review.entries.length) return;
+  merge.page += 1; renderThreeWayHandoff(); controls();
+});
 byId('repair-handoff-palette-entries').addEventListener('click', () => { void repairHandoffPaletteEntries(); });
 async function repairHandoffPaletteEntries() {
   const handoff = state.handoff;
@@ -5582,7 +5870,7 @@ byId('handoff-more').addEventListener('click', () => {
 });
 byId('handoff-clear').addEventListener('click', () => {
   if (state.busy || state.pending) return;
-  state.handoff = null; renderHandoff(); controls();
+  state.handoff = null; state.handoffMerge = null; renderHandoff(); controls();
   byId('handoff-shaft-order').value = '';
   byId('handoff-status').textContent = handoffPrompt;
   byId('handoff-record-status').textContent = ''; byId('handoff-record-status').dataset.tone = 'normal';
