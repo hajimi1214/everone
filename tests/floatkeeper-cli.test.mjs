@@ -234,6 +234,51 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
   }
 });
 
+test('CLI composes disjoint same-pick actions and reports the replayed composition', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const basePath = path.join(directory, 'base.wif');
+    const localPath = path.join(directory, 'local.wif');
+    const returnedPath = path.join(directory, 'returned.wif');
+    const output = path.join(directory, 'merged.wif');
+    const reportPath = path.join(directory, 'merge-report.json');
+    const baseText = await readFile(sample, 'utf8');
+    const baseModel = parseWholeWif(baseText);
+    const localActions = baseModel.treadling.map((action, row) => row === 0 ? [1, 2] : action);
+    const returnedActions = baseModel.treadling.map((action, row) => row === 0 ? [1, 3] : action);
+    await writeFile(basePath, baseText);
+    await writeFile(localPath, replaceTreadling(baseText, localActions));
+    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions));
+
+    const command = await runCli(['merge-wif', basePath, localPath, returnedPath,
+      '--output', output, '--report', reportPath, '--json']);
+    assert.equal(command.code, 0, command.stderr);
+    const merged = parseWholeWif(await readFile(output, 'utf8'));
+    assert.deepEqual(merged.treadling[0], [1, 2, 3]);
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(report.formatVersion, 2);
+    assert.deepEqual(report.automaticallyComposedRows, [1]);
+    assert.equal(report.classifications[0].kind, 'composed');
+    assert.deepEqual(report.classifications[0].composedActions, [1, 2, 3]);
+    assert.deepEqual(JSON.parse(command.stdout).candidate, report.candidate);
+    const verification = await runCli(['verify-merge-wif', basePath, localPath, returnedPath,
+      reportPath]);
+    assert.equal(verification.code, 0, verification.stderr);
+    assert.match(verification.stdout, /自动汇合 1 梭/u);
+
+    const packagePath = path.join(directory, 'merge.zip');
+    const archive = await createThreeWayMergePackage({baseWif: baseText,
+      localWif: await readFile(localPath, 'utf8'), returnedWif: await readFile(returnedPath, 'utf8'),
+      recordText: JSON.stringify(report) + '\n'});
+    await writeFile(packagePath, archive);
+    const packageVerification = await runCli(['verify-merge-package', packagePath, '--json']);
+    assert.equal(packageVerification.code, 0, packageVerification.stderr);
+    assert.deepEqual(JSON.parse(packageVerification.stdout).automaticallyComposedRows, [1]);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI applies an explicit source-shaft order without changing pick order or drawdown', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {

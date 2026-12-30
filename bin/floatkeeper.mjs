@@ -343,7 +343,8 @@ async function runThreeWayMerge(options, stdout) {
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('已另存三方合并 WIF：' + report.columns + ' 经×' + report.picks
-    + ' 梭，选用 CAD 冲突 ' + report.selectedReturnedRows.length + ' 梭；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
+    + ' 梭，自动汇合独立动作 ' + report.automaticallyComposedRows.length + ' 梭，选用 CAD 冲突 '
+    + report.selectedReturnedRows.length + ' 梭；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
   return report;
 }
 
@@ -361,13 +362,15 @@ async function runThreeWayMergeVerification(options, stdout) {
     status: 'verified', verified: true, containsWifText: false, columns: record.columns, picks: record.picks,
     floatLimit: record.floatLimit, baseSha256: record.base.sha256, localSha256: record.local.sha256,
     returnedSha256: record.returned.sha256, candidateSha256: record.candidate.sha256,
+    automaticallyComposedRows: record.automaticallyComposedRows ?? [],
     selectedReturnedRows: record.selectedReturnedRows, keptLocalConflictRows: record.keptLocalConflictRows,
     metrics: record.metrics,
     claims: ['The record exactly matches a replay from the three supplied WIF files.',
       'Verification does not authenticate authorship or prove target CAD/loom compatibility.']};
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('三方合并记录核验通过：' + report.columns + ' 经×' + report.picks
-    + ' 梭；本机重放的四份指纹和全稿指标一致，未采用稿件。\n');
+    + ' 梭；重放确认自动汇合 ' + report.automaticallyComposedRows.length
+    + ' 梭，四份指纹和全稿指标一致，未采用稿件。\n');
   return report;
 }
 
@@ -382,6 +385,7 @@ async function runThreeWayMergePackageVerification(options, stdout) {
     columns: record.columns, picks: record.picks, floatLimit: record.floatLimit,
     baseSha256: record.base.sha256, localSha256: record.local.sha256,
     returnedSha256: record.returned.sha256, candidateSha256: record.candidate.sha256,
+    automaticallyComposedRows: record.automaticallyComposedRows ?? [],
     selectedReturnedRows: record.selectedReturnedRows,
     keptLocalConflictRows: record.keptLocalConflictRows,
     metrics: record.metrics,
@@ -392,7 +396,8 @@ async function runThreeWayMergePackageVerification(options, stdout) {
       'Verification does not authenticate authorship or prove target CAD/loom compatibility.']};
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('三方合并 ZIP 核验通过：' + report.columns + ' 经×' + report.picks
-    + ' 梭；文件哈希与合并记录重放一致，未写出候选。\n');
+    + ' 梭；重放确认自动汇合 ' + report.automaticallyComposedRows.length
+    + ' 梭，文件哈希与记录一致，未写出候选。\n');
   return report;
 }
 
