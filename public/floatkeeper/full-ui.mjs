@@ -39,7 +39,7 @@ const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const INLINE_NUMBER_LIMIT = 8;
 const encoder = new TextEncoder();
-const state = {source: '', original: '', previous: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
+const state = {source: '', original: '', previous: '', structuralPrevious: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null, threadingRepairPackage: null,
   review: null, handoff: null, handoffMerge: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
@@ -625,8 +625,11 @@ function commit(result, source, name, settings) {
   state.progressPackage = settings.importedProgressPackage ?? null;
   state.threadingRepairPackage = settings.importedThreadingRepairPackage ?? null;
   state.threadingUndo = settings.threadingUndo ?? null;
+  state.structuralPrevious = settings.structuralPreviousSource ?? '';
   state.previous = state.threadingUndo?.previousSource
-    ?? (settings.previousSource && settings.previousSource !== source ? settings.previousSource : ''); state.name = name;
+    ?? (settings.previousSource && settings.previousSource !== source ? settings.previousSource : '');
+  if (state.structuralPrevious) state.previous = '';
+  state.name = name;
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
@@ -1315,11 +1318,13 @@ function controls() {
   byId('download-review-record').disabled = !idle || !state.review;
   byId('verify-review-record-file').disabled = !idle || !state.review;
   byId('verify-review-record-label').setAttribute('aria-disabled', String(!idle || !state.review));
-  byId('undo-adoption').disabled = !idle || !state.previous;
-  byId('undo-adoption').textContent = state.threadingUndo ? '撤销单经穿综修正' : '撤销上次采用';
+  byId('undo-adoption').disabled = !idle || (!state.previous && !state.structuralPrevious);
+  byId('undo-adoption').textContent = state.threadingUndo ? '撤销单经穿综修正'
+    : state.structuralPrevious ? '撤销结构变更' : '撤销上次采用';
   byId('workspace-save').disabled = !idle;
-  byId('workspace-undo').disabled = !idle || !state.previous;
-  byId('workspace-undo').textContent = state.threadingUndo ? '撤销单经穿综修正' : '撤销采用';
+  byId('workspace-undo').disabled = !idle || (!state.previous && !state.structuralPrevious);
+  byId('workspace-undo').textContent = state.threadingUndo ? '撤销单经穿综修正'
+    : state.structuralPrevious ? '撤销结构变更' : '撤销采用';
   byId('download-project').disabled = !idle || Boolean(state.pendingProjectExport);
   byId('download-project-package').disabled = !idle || Boolean(state.pendingProjectExport || state.pending);
   byId('replace-save').disabled = state.busy || !state.pending || Boolean(state.pendingProjectExport);
@@ -4620,7 +4625,9 @@ function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
     protectedRegions: state.protectedRegions,
-    ...(state.threadingUndo ? {threadingUndo: state.threadingUndo} : {previousSource: state.previous || null}),
+    ...(state.threadingUndo ? {threadingUndo: state.threadingUndo}
+      : state.structuralPrevious ? {structuralPreviousSource: state.structuralPrevious}
+        : {previousSource: state.previous || null}),
     ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
     ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
       ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
@@ -4952,9 +4959,10 @@ async function acceptCandidate() {
 }
 
 async function undoAdoption() {
-  if (state.busy || state.pending || !state.previous) return;
+  if (state.busy || state.pending || (!state.previous && !state.structuralPrevious)) return;
   const threadingUndo = state.threadingUndo;
-  const source = state.previous;
+  const structuralUndo = Boolean(state.structuralPrevious && !state.previous);
+  const source = state.previous || state.structuralPrevious;
   const operation = begin('正在重读上一版完整 WIF…');
   try {
     const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
@@ -4973,10 +4981,12 @@ async function undoAdoption() {
     }
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
-    state.source = source; state.previous = '';
+    state.source = source; state.original = structuralUndo ? source : state.original;
+    state.previous = ''; state.structuralPrevious = '';
     state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
-    say('已撤销上次采用；当前保护梭不变。' + assessment(state.analysis));
+    say((structuralUndo ? '已撤销结构变更，恢复结构变更前稿。' : '已撤销上次采用；')
+      + '当前保护梭不变。' + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -6292,19 +6302,23 @@ async function adoptThreeWayHandoff() {
       throw new Error('三方合并复算与已展示候选不一致。');
     }
     const source = result.handoffMerge.source;
+    const structuralAdoption = Number.isSafeInteger(result.handoffMerge.returnedInsertedPick)
+      && result.handoffMerge.rows !== state.model.rows;
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
-      checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint})), originalSource: state.original,
-      previousSource: state.source, ...sequenceBudgetState()};
+      ...(structuralAdoption ? {} : {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))}),
+      ...(structuralAdoption ? {originalSource: source, structuralPreviousSource: state.source}
+        : {originalSource: state.original, previousSource: state.source}), ...sequenceBudgetState()};
     const loaded = await loadSource(source, settings, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
       || state.source !== merge.localSource) return;
     ensureProtected(loaded.model, '三方回导合并');
-    createFullProject({source, originalSource: state.original, limit: state.limit,
+    createFullProject({source, originalSource: structuralAdoption ? source : state.original, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
-      previousSource: state.source,
-      ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
+      ...(structuralAdoption ? {structuralPreviousSource: state.source} : {previousSource: state.source}),
+      ...(!structuralAdoption && state.checkpoints.length
+        ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
       ...sequenceBudgetState()});
     const name = state.name;
     if (hasUnexportedWork()) {
@@ -6315,11 +6329,12 @@ async function adoptThreeWayHandoff() {
     }
     const previous = state.source;
     commit(loaded, source, name, settings);
-    state.previous = previous;
+    state.previous = structuralAdoption ? '' : previous;
     markProjectEdited();
     state.review = null; state.handoff = null; state.handoffMerge = null;
     render(); workspace.show('deliver', {focus: true});
-    say('已采用三方合并稿；本机单独修改、显式选择与安全汇合的梭均已完整重算，原本机稿可撤销恢复。'
+    say((structuralAdoption ? '已采用含新增梭的三方合并稿；工程已切换到新梭序基准，结构变更前稿可撤销恢复。'
+      : '已采用三方合并稿；本机单独修改、显式选择与安全汇合的梭均已完整重算，原本机稿可撤销恢复。')
       + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);

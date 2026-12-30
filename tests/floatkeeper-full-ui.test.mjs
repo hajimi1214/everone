@@ -2732,6 +2732,17 @@ test('three-way handoff requires explicit one-pick insertion mapping and preserv
   assert.deepEqual(packageResult.record.alignment, {kind: 'one-returned-insertion', returnedInsertedPick: 3,
     basePicks: 4, returnedPicks: 5});
   assert.equal(await ui.download('download-current'), local);
+  await ui.click('handoff-merge-adopt');
+  const adopted = parseWholeWif(await ui.download('download-current'));
+  assert.equal(adopted.rows, 5);
+  assert.equal(ui.get('undo-adoption').disabled, false);
+  const structuralProject = JSON.parse(await ui.download('download-project'));
+  assert.equal(structuralProject.version, 10);
+  assert.equal(structuralProject.originalSource, packageResult.mergedWif);
+  assert.equal(structuralProject.structuralPreviousSource, local);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), local);
+  assert.equal(ui.get('undo-adoption').disabled, true);
 });
 
 test('three-way workbench surfaces CAD-only and divergent non-action section changes', async () => {

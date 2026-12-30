@@ -76,6 +76,21 @@ test('v1 migrates to v2 and repeated save/reopen preserves the untouched origina
   assert.deepEqual(reopened.lockedPicks, [4]);
 });
 
+test('v10 preserves a structural adoption undo source with a different pick count', () => {
+  const previousSource = makeWif({rows: 5});
+  const currentSource = makeWif({rows: 6});
+  const state = {...makeState(currentSource), originalSource: currentSource,
+    structuralPreviousSource: previousSource};
+  const record = createFullProject(state);
+  assert.equal(record.version, 10);
+  assert.equal(record.structuralPreviousSource, previousSource);
+  assert.deepEqual(readFullProject(record), record);
+  assert.deepEqual(readFullProject(JSON.stringify(record)), record);
+  assert.throws(() => createFullProject({...state, previousSource: previousSource}), /结构变更撤销/u);
+  assert.throws(() => createFullProject({...state, structuralPreviousSource: currentSource}), /不同结构/u);
+  assert.throws(() => createFullProject({...state, structuralPreviousSource: currentSource + ' '}), /不同结构/u);
+});
+
 test('pick protection is detached, unique, sorted and valid across the whole inclusive zero-based range', () => {
   const state = {...makeState(), startPick: 2, endPick: 2, lockedPicks: [4, 0, 2]};
   const saved = createFullProject(state);
