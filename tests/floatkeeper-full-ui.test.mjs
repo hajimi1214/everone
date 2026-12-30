@@ -494,6 +494,43 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
   }
 });
 
+test('an explicit issue matrix enters the existing exact two-axis repair workflow without stale-input adoption', async () => {
+  const ui = createUI();
+  await ui.open('existing.wif', openSampleWif);
+  ui.get('drawdown-text-value').value = '0 1 1 1 0 1 0 0 1';
+  await ui.dispatch('drawdown-text-value', 'input');
+  await ui.click('drawdown-text-preview');
+  assert.match(ui.get('drawdown-text-status').textContent, /3 经 × 3 梭/u);
+  assert.deepEqual([...ui.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
+    [255, 0, 0, 0, 255, 0, 255, 255, 0]);
+  ui.get('drawdown-text-value').value = '1 1 1';
+  await ui.dispatch('drawdown-text-value', 'input');
+  assert.equal(ui.get('bitmap-open').disabled, true);
+  assert.equal(await ui.download('download-current'), openSampleWif);
+
+  ui.get('drawdown-text-value').value = '0 1 1 1 0 1 0 0 1';
+  await ui.dispatch('drawdown-text-value', 'input');
+  await ui.click('drawdown-text-preview');
+  await ui.click('bitmap-open');
+  await waitForUI(ui, () => ui.get('source-name').textContent === '文本矩阵-matrix.wif');
+  const imported = await ui.download('download-current');
+  assert.deepEqual(parseWholeWif(imported).cells, [0, 1, 1, 1, 0, 1, 0, 0, 1]);
+  ui.get('float-limit').value = '2';
+  await ui.dispatch('float-limit', 'input');
+  await ui.click('analyze');
+  await waitForUI(ui, () => ui.get('task-status').textContent.includes('限制 2 格'));
+  assert.equal(ui.get('violation-count').textContent, '1');
+  assert.equal(ui.get('longest-warp').textContent, '3 格');
+  await ui.click('workspace-repair');
+  await ui.click('solve-sequence');
+  await waitForUI(ui, () => !ui.get('accept-candidate').disabled);
+  assert.match(ui.get('candidate-details').textContent, /罚分 1 → 0/u);
+  assert.equal(ui.get('sequence-minimum').textContent, '0');
+  assert.equal(ui.get('sequence-edits').textContent, '1');
+  assert.equal(ui.get('workspace-undo').disabled, true);
+  assert.match(ui.get('source-meta').textContent, /候选预览，尚未采用/u);
+});
+
 test('a published draft can be audited directly from a bitmap and replayed without opening an editable WIF', async () => {
   const original = parseWholeWif(openSampleWif);
   const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');

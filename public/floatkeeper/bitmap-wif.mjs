@@ -2,6 +2,42 @@ import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
 
 export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 1024, pixels: 1024 * 1024, wifBytes: MAX_WIF_BYTES});
 
+export function parseBinaryDrawdownText(text, columns) {
+  if (typeof text !== 'string' || !text.trim()) throw new TypeError('矩阵文本不能为空。');
+  if (text.length > 4 * 1024 * 1024 || new TextEncoder().encode(text).byteLength > 4 * 1024 * 1024) {
+    throw new RangeError('矩阵文本超过 4 MiB；没有读取。');
+  }
+  dimension(columns, '经线数');
+  const lines = text.replace(/\r\n?/gu, '\n').split('\n').map(line => line.trim()).filter(Boolean);
+  const parseLine = (line, index) => {
+    if (!/^[01\s,;|]+$/u.test(line)) throw new TypeError('矩阵第 ' + (index + 1) + ' 行只接受 0、1 和空格、逗号、分号或竖线。');
+    const values = /^[01]+$/u.test(line) ? [...line] : line.split(/[\s,;|]+/u).filter(Boolean);
+    if (!values.length || values.some(value => value !== '0' && value !== '1')) {
+      throw new TypeError('矩阵第 ' + (index + 1) + ' 行含无效交点。');
+    }
+    return values.map(Number);
+  };
+  const parsed = lines.map(parseLine);
+  let rows;
+  let cells;
+  if (parsed.length === 1) {
+    const values = parsed[0];
+    if (values.length % columns !== 0) throw new RangeError('扁平矩阵长度必须能被经线数整除。');
+    rows = values.length / columns;
+    dimension(rows, '梭数');
+    cells = values;
+  } else {
+    rows = parsed.length;
+    dimension(rows, '梭数');
+    if (parsed.some(values => values.length !== columns)) {
+      throw new RangeError('逐行矩阵的每行必须恰有 ' + columns + ' 个交点。');
+    }
+    cells = parsed.flat();
+  }
+  if (rows * columns > BITMAP_IMPORT_LIMITS.pixels) throw new RangeError('矩阵超过 1,048,576 个交点。');
+  return {columns, rows, cells: Uint8Array.from(cells)};
+}
+
 function dimension(value, label) {
   if (!Number.isSafeInteger(value) || value < 1 || value > BITMAP_IMPORT_LIMITS.dimension) {
     throw new RangeError(label + ' 必须为 1–' + BITMAP_IMPORT_LIMITS.dimension + ' 的整数。');
@@ -122,14 +158,14 @@ export function createBitmapWif(input) {
     return [...selected];
   });
   const source = [
-    '[WIF]', 'Version=1.1', 'Source Program=EVERDAY Lab pixel drawing ' + sourceName,
+    '[WIF]', 'Version=1.1', 'Source Program=EVERDAY Lab binary drawdown ' + sourceName,
     '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', 'NOTES=yes',
     '[WEAVING]', 'Shafts=' + shaftForHistory.size, 'Treadles=0', 'Rising Shed=yes',
     '[WARP]', 'Threads=' + columns,
     '[WEFT]', 'Threads=' + rows,
     '[THREADING]', ...threading.map((shaft, column) => (column + 1) + '=' + shaft),
     '[LIFTPLAN]', ...lifts.map((shafts, row) => (row + 1) + '=' + (shafts.length ? shafts.join(',') : '0')),
-    '[NOTES]', '1=One source pixel per crossing; bit 1 means warp over under this rising-shed model.',
+    '[NOTES]', '1=One source bit per crossing; bit 1 means warp over under this rising-shed model.',
     '2=Identical warp-end histories share the minimum shaft groups for this drawdown.',
     '3=Derived binary WIF; no yarn, loom, or physical setup is specified.',
     ...(conversion ? ['4=Grayscale threshold=' + conversion.threshold + '; black means luminance below threshold.',

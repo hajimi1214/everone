@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, thresholdBitmapPixels} from '../public/floatkeeper/bitmap-wif.mjs';
+import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels} from '../public/floatkeeper/bitmap-wif.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 function rgba(values) {
@@ -19,9 +19,21 @@ test('bitmap WIF preserves asymmetric pixels and groups identical warp histories
   assert.deepEqual(parsed.cells, cells);
   assert.deepEqual(parsed.effectiveLiftplan, [[1], [1, 2], [1]]);
   assert.match(result.source, /Treadles=0/u);
-  assert.match(result.source, /Source Program=EVERDAY Lab pixel drawing draft1.png/u);
+  assert.match(result.source, /Source Program=EVERDAY Lab binary drawdown draft1.png/u);
   assert.match(result.source, /Grayscale threshold=128/u);
   assert.match(result.source, /mirror horizontal=true/u);
+});
+
+test('text matrices preserve explicit row order and flat issue-grid input', () => {
+  const flat = parseBinaryDrawdownText('0 1 1 1 0 1 0 0 1', 3);
+  assert.equal(flat.rows, 3);
+  assert.deepEqual([...flat.cells], [0, 1, 1, 1, 0, 1, 0, 0, 1]);
+  const rows = parseBinaryDrawdownText('011\n1,0,1\n0|0|1', 3);
+  assert.deepEqual([rows.columns, rows.rows], [3, 3]);
+  assert.deepEqual([...rows.cells], [...flat.cells]);
+  const wif = createBitmapWif(flat);
+  assert.match(wif.source, /One source bit per crossing/u);
+  assert.deepEqual(parseWholeWif(wif.source).cells, [...flat.cells]);
 });
 
 test('thresholding composites transparency over white and applies explicit orientation controls', () => {
@@ -33,6 +45,11 @@ test('thresholding composites transparency over white and applies explicit orien
 });
 
 test('bitmap WIF rejects malformed dimensions, cells, pixels and options', () => {
+  assert.throws(() => parseBinaryDrawdownText('', 3));
+  assert.throws(() => parseBinaryDrawdownText('0 1 x', 3));
+  assert.throws(() => parseBinaryDrawdownText('0 1 0\n1 0', 3));
+  assert.throws(() => parseBinaryDrawdownText('0 1 0 1', 3));
+  assert.throws(() => parseBinaryDrawdownText('0 1', 0));
   assert.throws(() => createBitmapWif({columns: 0, rows: 1, cells: []}));
   assert.throws(() => createBitmapWif({columns: 2, rows: 2, cells: [0, 1, 2, 0]}));
   assert.throws(() => createBitmapWif({columns: 2, rows: 2, cells: [0, 1, 0]}));
