@@ -456,8 +456,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     await ui.dispatch('drawdown-shaft-capacity', 'input');
     assert.match(ui.get('bitmap-status').textContent, /共需 2 片独立综/u);
     assert.match(ui.get('bitmap-status').textContent, /高于你填写的机台上限 1/u);
-    ui.get('drawdown-shaft-capacity').value = '';
-    await ui.dispatch('drawdown-shaft-capacity', 'input');
+    assert.equal(ui.get('bitmap-open').disabled, false, 'the capacity warning does not silently block a separate WIF export');
     ui.get('bitmap-mirror').checked = true;
     await ui.dispatch('bitmap-mirror', 'change');
     await ui.click('bitmap-open');
@@ -465,6 +464,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
       && !ui.get('download-current').disabled);
     const importedWif = await ui.download('download-current');
     const parsed = parseWholeWif(importedWif);
+    assert.equal(parsed.shafts, 2, 'a declared 1-shaft limit does not alter the source-equivalent drawdown');
     assert.deepEqual(parsed.cells, [0, 1, 1, 0]);
     assert.match(importedWif, /mirror horizontal=true/u);
     assert.match(importedWif, /Grayscale threshold=128/u);
