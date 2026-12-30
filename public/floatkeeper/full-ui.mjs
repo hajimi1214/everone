@@ -21,6 +21,7 @@ import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
 import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
+import {compareBitmapCells} from './bitmap-audit.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -33,7 +34,8 @@ const state = {source: '', original: '', previous: '', threadingUndo: null, name
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
-  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null, bitmapDraft: null,
+  editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
+  bitmapDraft: null, bitmapReference: null, bitmapAudit: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -171,6 +173,45 @@ function renderBitmapDraft() {
     + ' · 当前按行从上到下、按列从左到右读取。生成前可明确反色或镜像；不会自动猜测方向。';
 }
 
+function renderBitmapAudit() {
+  const reference = state.bitmapReference;
+  const panel = byId('bitmap-audit');
+  panel.hidden = !reference;
+  if (!reference) return;
+  byId('bitmap-audit-run').disabled = !state.model || state.busy || Boolean(state.pending);
+  byId('bitmap-audit-reference').textContent = reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
+  const result = state.bitmapAudit;
+  if (!result) {
+    byId('bitmap-audit-status').textContent = '尚未核验当前 WIF。打开目标 CAD 回导稿后，点击这里比较；本核验不替换稿件。';
+    return;
+  }
+  const labels = {identity: '原方向', horizontal: '水平镜像', vertical: '垂直翻转', both: '水平 + 垂直翻转',
+    inverse: '反色', 'horizontal-inverse': '水平镜像 + 反色', 'vertical-inverse': '垂直翻转 + 反色',
+    'both-inverse': '水平 + 垂直翻转 + 反色'};
+  const best = result.bestTransforms.map(key => labels[key] ?? key).join('、');
+  const witnesses = result.transforms[0].mismatches.map(mismatch => '第 ' + mismatch.row + ' 梭／第 '
+    + mismatch.column + ' 经（基准 ' + mismatch.expected + ' → 回读 ' + mismatch.actual + '）').join('；');
+  byId('bitmap-audit-status').textContent = result.exact
+    ? '逐格一致：当前 WIF 与位图基准在“' + best + '”变换下完全相同。'
+    : '逐格不一致：原方向有 ' + result.identityMismatchCount + ' 处不同；有限变换中最少仍有 '
+      + result.bestMismatchCount + ' 处不同（' + best + '）。原方向首处交点见证：' + (witnesses || '无');
+}
+
+function runBitmapAudit() {
+  if (!state.bitmapReference || !state.model || state.busy || state.pending) return;
+  if (state.model.columns !== state.bitmapReference.columns || state.model.rows !== state.bitmapReference.rows) {
+    state.bitmapAudit = null;
+    byId('bitmap-audit-status').textContent = '尺寸不一致：位图基准为 ' + state.bitmapReference.columns + ' 经 × '
+      + state.bitmapReference.rows + ' 梭，当前 WIF 为 ' + state.model.columns + ' 经 × ' + state.model.rows + ' 梭。';
+    return;
+  }
+  state.bitmapAudit = compareBitmapCells({expected: state.bitmapReference.cells, actual: state.model.cells,
+    columns: state.model.columns, rows: state.model.rows});
+  renderBitmapAudit();
+  say(state.bitmapAudit.exact ? '位图回读核验逐格一致；当前 WIF 未改变。'
+    : '位图回读核验发现差异；仅显示诊断，当前 WIF 未改变。', !state.bitmapAudit.exact);
+}
+
 async function readBitmapFile(file) {
   if (!file || state.busy || state.pending) return;
   const operation = begin('正在本机读取位图；当前稿暂不替换…');
@@ -212,7 +253,11 @@ async function importBitmap() {
     const generated = createBitmapWif({columns: draft.columns, rows: draft.rows, cells: draft.cells, sourceName: draft.name,
       conversion: {threshold: Number(byId('bitmap-threshold').value), invert: byId('bitmap-invert').checked,
         mirrorHorizontal: byId('bitmap-mirror').checked, flipVertical: byId('bitmap-flip').checked}});
-    const settings = {limit: 3, start: 0, end: generated.rows - 1, maxChanges: 8};
+    const settings = {limit: 3, start: 0, end: generated.rows - 1, maxChanges: 8,
+      bitmapReference: {name: draft.name, columns: draft.columns, rows: draft.rows,
+        cells: Uint8Array.from(draft.cells), conversion: {threshold: Number(byId('bitmap-threshold').value),
+          invert: byId('bitmap-invert').checked, mirrorHorizontal: byId('bitmap-mirror').checked,
+          flipVertical: byId('bitmap-flip').checked}}};
     const result = await loadSource(generated.source, settings, operation);
     if (operation !== state.operation) return;
     const name = draft.name.replace(/[.][^.]+$/u, '') + '-bitmap.wif';
@@ -242,7 +287,10 @@ function commit(result, source, name, settings) {
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source;
   state.bitmapDraft = null;
+  if (settings.bitmapReference) state.bitmapReference = settings.bitmapReference;
+  state.bitmapAudit = null;
   renderBitmapDraft();
+  renderBitmapAudit();
   state.treadleDelivery = settings.treadlePlan ? {source: settings.originalSource ?? source, snapshot: result.treadleDelivery,
     record: result.treadleDelivery.record, baselineVerified: Boolean(settings.originalSource),
     sourceWif: settings.treadleSourceWif ?? null, verification: result.treadleDelivery?.verification ?? null,
@@ -734,6 +782,7 @@ function controls() {
     byId(id).disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
   }
   byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
+  renderBitmapAudit();
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-atwater-sample').disabled = state.busy || Boolean(state.pending);
@@ -3766,8 +3815,10 @@ function scheduleRecoveryWrite() {
 
 function markProjectEdited() {
   state.editRevision += 1;
+  state.bitmapAudit = null;
   scheduleRecoveryWrite();
   renderRecovery();
+  renderBitmapAudit();
 }
 
 async function writeRecovery() {
@@ -4168,6 +4219,11 @@ byId('bitmap-file').addEventListener('change', event => { const file = event.tar
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
+byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
+byId('bitmap-audit-clear').addEventListener('click', () => {
+  state.bitmapReference = null; state.bitmapAudit = null; renderBitmapAudit();
+  say('已清除本页位图核验基准；当前 WIF 未改变。');
+});
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
 byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });

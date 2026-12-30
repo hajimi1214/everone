@@ -1,4 +1,4 @@
-const VERSION = '539f949e7eea';
+const VERSION = '3a34bb76e74d';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -89,6 +89,7 @@ const ASSETS = [
   './floatkeeper/whole-repair.mjs',
   './floatkeeper/whole-wif.mjs',
   './floatkeeper/bitmap-wif.mjs',
+  './floatkeeper/bitmap-audit.mjs',
   './hysterprint/app.mjs',
   './hysterprint/engine.mjs',
   './hysterprint/index.html',
