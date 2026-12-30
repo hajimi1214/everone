@@ -66,6 +66,8 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 **TC2 单位图交付。** 同一最终预览还可另存 Baseline TIFF 6.0、未压缩、1 bit 白零黑一的 TIFF：图宽＝经线数、图高＝纬梭数，不写物理格距；为了符合 TC2 每行对应一梭且从图底行向上读的资料，文件底行对应预览第 1 梭。它独立于 WIF，不生成综片／踏板，不打开或替换全稿。依据是 AdaCAD 的 [TC2 bitmap glossary](https://docs.adacad.org/docs/reference/glossary/bitmap-image) 对尺寸、顺序与黑白含义的定义，以及 [TC2 导出教程](https://docs.adacad.org/docs/learn/tutorials/weave_tc2)：第 4 版可下载直接载入的 bitmap；教程的旧步骤仍描述 JPG 经 TC2 “Bilevel”导入或 Photoshop 转 TIFF。这个 TIFF 的 1-bit 精确编码与行序仍未经实体 TC2／驱动软件验证；也不证明织缩、布面比例或其他雅卡软件兼容。
 
+TIFF 旁还可另存**TC2 交接 ZIP**：固定含 tc2-pattern.tif、drawdown.json、README.txt 和 manifest.json。drawdown.json 记录最终逐梭二值行、来源标签和转换假设；manifest 绑定每个条目的字节数与 SHA-256，接收者可先核对 ZIP，再把 TIFF 与格网对照。它不嵌原图、不生成 WIF、不自动替换工程、不上传，也不认证作者或证明实体机台兼容。
+
 ## 动作完整性审阅
 
 载入完整 WIF 后，工作台会把 TIEUP、TREADLING 和 LIFTPLAN 的显式空值与缺失编号列成可定位清单。解析仍按零动作读取，不把空值判定为错误，也不从相邻花纹猜动作；点击“定位”只会跳到原编号的动作编辑器。原生 TIEUP／TREADLING 稿可对引用空踏板进行明确系综预览，缺失系综也会标为“按零动作”并允许同一安全流程；只有用户填写并预览后才会生成未采用候选。另存完整零动作副本会把显式空行和缺失编号都写成 WIF 零动作值 0，再重解析核对语义；旁边的兼容化记录 JSON 只含补零行、源／输出 SHA-256 和语义核验，不含 WIF 文本。还可直接下载兼容化交接 ZIP，内含源 WIF、完整零动作 WIF、记录 JSON 和逐项 manifest；接收者只需选择 ZIP 即可重算并核对，失败不会采用任何文件。Manifest 校验字节和声明但不是签名；任何人仍可重写 ZIP 并重算哈希。该流程不能认证来源、作者或目标 CAD，也不证明织机兼容。它不补完设计，原稿不变。此边界受 [WeaveDreamer issue #1](https://github.com/UnstableDesign/WeaveDreamer/issues/1) 报告的空系综导入问题启发；单一 Issue 不是普遍需求或用户采用证据。

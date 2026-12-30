@@ -38,10 +38,12 @@
           <p id="bitmap-status" class="muted" role="status"></p>
           <button id="bitmap-open" class="button primary" type="button" disabled>按当前预览生成并打开独立 WIF</button>
           <button id="bitmap-tc2-download" class="button secondary" type="button" disabled>另存 TC2 1-bit TIFF · 本机完整组织图</button>
+          <button id="bitmap-tc2-package-download" class="button secondary" type="button" disabled>打包 TC2 TIFF 交接 ZIP · 含格网与清单</button>
           <button id="bitmap-use-reference" class="button secondary" type="button" disabled>仅设为二值核验基准</button>
         </div></div>
         <p class="muted">每根经线的完整黑白历史决定穿入哪片综；完全一致的历史共用同一综，因此输出是此二值组织图的数学等价表示。生成稿保留全部像素交点，不做织物识别或颜色／材料推断。目标软件能否接受该 WIF、经纬方向和黑白正反含义仍须由你核对；这不是可直接上机的织造处方。</p>
         <p class="muted">TC2 TIFF 从同一最终预览另存，不生成综片或踏板；宽＝经线数、高＝梭数、1 bit 黑白，不写入物理格距或织物比例。按 TC2 文档的底行到顶行顺序，文件图像底行对应预览第 1 梭；黑格＝经线上提。未测试实体 TC2 或它的驱动软件。</p>
+        <p class="muted">交接 ZIP 另含最终二值格网 JSON、说明和逐文件 SHA-256 清单，便于接收者核对 TIFF 与预览是否还是同一份数据；它不嵌入原图，不认证作者，也不自动采用或上传。</p>
       </section>
       <section id="bitmap-audit" class="bitmap-audit" aria-labelledby="bitmap-audit-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow">ROUND-TRIP WITNESS / 二值图回读核验</p><h3 id="bitmap-audit-title" tabindex="-1">回导 WIF 与二值基准一致吗？</h3></div><span class="delivery-tag">只读诊断</span></div>

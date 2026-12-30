@@ -23,7 +23,7 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
-import {createBitmapWif, createTc2BitmapTiff, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
@@ -171,6 +171,7 @@ function renderBitmapDraft() {
     && draft.orientation === byId('drawdown-text-orientation').value));
   byId('bitmap-open').disabled = !current || state.busy || Boolean(state.pending);
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
+  byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
   if (!draft) return;
   const conversion = matrixInput ? null : bitmapConversion();
   const source = matrixInput
@@ -201,6 +202,7 @@ function renderBitmapDraft() {
   } catch (error) {
     byId('bitmap-open').disabled = true;
     byId('bitmap-tc2-download').disabled = true;
+    byId('bitmap-tc2-package-download').disabled = true;
     byId('bitmap-use-reference').disabled = true;
     byId('bitmap-status').textContent = '转换设置无效：' + error.message + ' 当前稿未改变。';
     return;
@@ -241,6 +243,7 @@ function renderBitmapDraft() {
         : ' 未超过你填写的数量上限 ' + draft.targetShaftCapacity + '；其他机构限制仍需核对。');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
+  byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
 }
 
 function renderBinaryGrid(canvas, drawdown) {
@@ -328,6 +331,30 @@ function downloadTc2Bitmap() {
       + ' 梭。TC2 按图像底行到顶行读取，因此文件图像底行对应预览第 1 梭；当前工程与 WIF 未改变。');
   } catch (error) {
     say('TC2 TIFF 未导出：' + error.message + ' 当前预览与工程未改变。', true);
+  }
+}
+
+async function downloadTc2Handoff() {
+  const draft = state.bitmapDraft;
+  if (!draft || state.busy || state.pending) return;
+  const matrixInput = draft.inputKind === 'matrix';
+  if (matrixInput && (draft.sourceText !== byId('drawdown-text-value').value
+    || draft.sourceColumns !== Number(byId('drawdown-text-columns').value)
+    || draft.orientation !== byId('drawdown-text-orientation').value)) {
+    say('矩阵内容、尺寸或方向已改变；请重新解析并核对预览。', true);
+    return;
+  }
+  try {
+    const reference = bitmapReference(draft);
+    const archive = await createTc2HandoffPackage({columns: reference.columns, rows: reference.rows,
+      cells: reference.cells, sourceName: reference.name,
+      ...(reference.conversion ? {conversion: reference.conversion} : {})});
+    const stem = (matrixInput ? 'text-matrix' : draft.name.replace(/[.][^.]+$/u, ''))
+      .normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/gu, '').slice(0, 96) || 'drawdown';
+    download(archive, 'application/zip', '', stem + '-tc2-handoff.zip');
+    say('已打包 TC2 交接 ZIP：TIFF、最终二值格网、说明和 SHA-256 清单；当前工程与 WIF 未改变。');
+  } catch (error) {
+    say('TC2 交接包未导出：' + error.message + ' 当前预览与工程未改变。', true);
   }
 }
 
@@ -1123,6 +1150,7 @@ function controls() {
   byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
+  byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
   renderBitmapAudit();
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
@@ -5110,6 +5138,7 @@ byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
 byId('bitmap-tc2-download').addEventListener('click', downloadTc2Bitmap);
+byId('bitmap-tc2-package-download').addEventListener('click', () => { void downloadTc2Handoff(); });
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });

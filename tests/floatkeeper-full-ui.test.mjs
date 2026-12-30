@@ -446,6 +446,13 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.equal(tiffDownload.name, 'pixels-tc2.tif');
     assert.equal(tiffDownload.blob.type, 'image/tiff');
     assert.deepEqual([...new Uint8Array(await tiffDownload.blob.arrayBuffer()).slice(0, 4)], [0x49, 0x49, 42, 0]);
+    const packageBytes = await downloadAfterAsyncAction(protectedUi, 'bitmap-tc2-package-download', true);
+    const packageDownload = protectedUi.downloads.at(-1);
+    assert.equal(packageDownload.name, 'pixels-tc2-handoff.zip');
+    const packageEntries = handoffPackage.readStoredEntries(new Uint8Array(packageBytes),
+      ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json']);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(packageEntries.get('drawdown.json'))).cells, ['10', '01']);
+    assert.match(new TextDecoder().decode(packageEntries.get('manifest.json')), /everday-floatkeeper-tc2-handoff/u);
     assert.equal(await protectedUi.download('download-current'), openSampleWif);
     assert.equal(closedBitmaps, 1);
     await protectedUi.click('bitmap-open');

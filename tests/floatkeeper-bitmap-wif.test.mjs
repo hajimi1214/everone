@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, createTc2BitmapTiff, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
+import {readStoredEntries} from '../public/floatkeeper/handoff-package.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 function rgba(values) {
@@ -53,6 +54,21 @@ test('TC2 TIFF is uncompressed bilevel and stores the first pick at the image bo
   assert.deepEqual([...result.bytes.slice(pixelOffset, pixelOffset + 3)], [0x28, 0x40, 0x98]);
   assert.equal(result.bytes.byteLength, pixelOffset + 3);
   assert.throws(() => createTc2BitmapTiff({columns: 2, rows: 2, cells: [0, 2, 0, 1]}));
+});
+
+test('TC2 handoff package binds the final TIFF, binary rows, assumptions and hashes', async () => {
+  const archive = await createTc2HandoffPackage({sourceName: 'Grid [1].png', columns: 3, rows: 2,
+    cells: [1, 0, 1, 0, 1, 0]});
+  const entries = readStoredEntries(archive, ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json']);
+  const drawing = JSON.parse(new TextDecoder().decode(entries.get('drawdown.json')));
+  const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')));
+  assert.deepEqual(drawing.cells, ['101', '010']);
+  assert.equal(drawing.sourceName, 'Grid 1.png');
+  assert.equal(drawing.rowOrder.includes('image bottom'), true);
+  assert.equal(manifest.format, 'everday-floatkeeper-tc2-handoff');
+  assert.deepEqual(Object.keys(manifest.files).sort(), ['README.txt', 'drawdown.json', 'tc2-pattern.tif']);
+  assert.equal(manifest.files['tc2-pattern.tif'].bytes, entries.get('tc2-pattern.tif').length);
+  assert.match(new TextDecoder().decode(entries.get('README.txt')), /does not certify/u);
 });
 
 test('text matrices preserve explicit row order and flat issue-grid input', () => {

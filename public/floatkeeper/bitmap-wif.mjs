@@ -1,4 +1,5 @@
 import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
+import {zipStored} from './handoff-package.mjs';
 
 export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 1024, pixels: 1024 * 1024, wifBytes: MAX_WIF_BYTES});
 
@@ -233,7 +234,8 @@ export function minimumShaftsForBinaryDrawdown(input) {
 }
 
 export function createTc2BitmapTiff(input) {
-  const {columns, rows, cells} = binaryDrawdown(input);
+  const normalizedInput = input.conversion === null ? {...input, conversion: undefined} : input;
+  const {columns, rows, cells} = binaryDrawdown(normalizedInput);
   const bytesPerRow = Math.ceil(columns / 8);
   const imageBytes = bytesPerRow * rows;
   const entryCount = 10;
@@ -267,6 +269,42 @@ export function createTc2BitmapTiff(input) {
     }
   }
   return {bytes, columns, rows, bitDepth: 1};
+}
+
+async function sha256(bytes) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function createTc2HandoffPackage(input) {
+  const drawdown = binaryDrawdown(input);
+  const tiff = createTc2BitmapTiff(drawdown).bytes;
+  const cells = [];
+  for (let row = 0; row < drawdown.rows; row += 1) {
+    cells.push(Array.from(drawdown.cells.slice(row * drawdown.columns, (row + 1) * drawdown.columns)).join(''));
+  }
+  const drawing = {format: 'everday-floatkeeper-tc2-drawdown', version: 1,
+    sourceName: drawdown.sourceName, columns: drawdown.columns, rows: drawdown.rows,
+    rowOrder: 'cells rows are preview picks 1..N; tc2-pattern.tif stores preview pick 1 at the image bottom',
+    black: 'warp raised', white: 'warp lowered', conversion: drawdown.conversion ?? null, cells};
+  const drawingBytes = new TextEncoder().encode(JSON.stringify(drawing, null, 2) + '\n');
+  const readme = 'EVERDAY Lab / Floatkeeper / TC2 bitmap handoff\n\n'
+    + 'Use tc2-pattern.tif as the image file. It is an uncompressed baseline TIFF with 1-bit WhiteIsZero pixels.\n'
+    + 'Image width is warp ends and image height is picks. The image bottom row is preview pick 1.\n'
+    + 'Black pixels mean warp raised; white pixels mean warp lowered under the stated TC2 workflow.\n\n'
+    + 'drawdown.json records the final binary grid, source label and explicit conversion assumptions.\n'
+    + 'manifest.json binds every package file with byte count and SHA-256.\n\n'
+    + 'This package does not certify a physical TC2, driver, sett, shrinkage, cloth result or loom compatibility.\n';
+  const readmeBytes = new TextEncoder().encode(readme);
+  const payloads = [['tc2-pattern.tif', tiff], ['drawdown.json', drawingBytes], ['README.txt', readmeBytes]];
+  const files = {};
+  await Promise.all(payloads.map(async ([name, bytes]) => { files[name] = {bytes: bytes.length, sha256: await sha256(bytes)}; }));
+  const manifest = {format: 'everday-floatkeeper-tc2-handoff', version: 1, files,
+    claims: ['The TIFF and binary drawdown are the same final preview under the recorded row order.',
+      'Hashes detect package byte disagreement but do not authenticate authorship or prove loom compatibility.']};
+  const archive = zipStored([...payloads, ['manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n')]]);
+  if (archive.length > 32 * 1024 * 1024) throw new RangeError('TC2 交接包超过 32 MiB。');
+  return archive;
 }
 
 export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,
