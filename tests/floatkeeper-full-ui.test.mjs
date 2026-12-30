@@ -655,7 +655,9 @@ test('warp winding preview keeps WIF color order, bout navigation, per-end total
   await ui.click('warp-winding-next');
   assert.ok(ui.get('warp-winding-position').textContent.includes('第 2 / 4 束 · 经线 22→15'));
   await ui.click('warp-winding-prev');
-  const sheet = await ui.download('download-warp-winding');
+  const sheet = await downloadAfterAsyncAction(ui, 'download-warp-winding');
+  assert.ok(sheet.includes('源稿文件名：<strong>weavedraft-diamond-liftplan.wif</strong>'));
+  assert.ok(sheet.includes('源 WIF 文本 SHA-256：<code>' + createHash('sha256').update(source).digest('hex') + '</code>'));
   assert.match(sheet, /第 1 束 · WIF 经线 30 → 23 · 8 根/u);
   assert.ok(sheet.includes('每根假定长度：<strong>2.75 米</strong>'));
   assert.equal(sheet.includes('<script'), false);

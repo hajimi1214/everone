@@ -5162,13 +5162,21 @@ for (const [id, delta] of [['warp-winding-prev', -1], ['warp-winding-next', 1]])
   warpWinding.index = Math.min(warpWinding.plan.bouts.length - 1, Math.max(0, warpWinding.index + delta));
   updateWarpWinding();
 });
-byId('download-warp-winding').addEventListener('click', () => {
+byId('download-warp-winding').addEventListener('click', async () => {
   updateWarpWinding();
   if (!warpWinding.plan || state.source !== warpWinding.source || state.busy || state.pending) return;
+  const source = state.source;
+  const sourceName = state.name;
+  const operation = state.operation;
+  byId('download-warp-winding').disabled = true;
   try {
-    download(createWarpWindingSheet(warpWinding.plan), 'text/html;charset=utf-8', '-warp-winding.html');
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(source)));
+    if (source !== state.source || sourceName !== state.name || operation !== state.operation || state.busy || state.pending) return;
+    const sourceWifSha256 = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+    download(createWarpWindingSheet(warpWinding.plan, {sourceName, sourceWifSha256}), 'text/html;charset=utf-8', '-warp-winding.html');
     say('已下载完整分束清单；未改变当前稿或工程。');
   } catch (error) { say(error.message, true); }
+  finally { if (source === state.source && operation === state.operation) updateWarpWinding(); }
 });
 
 async function downloadPickSheet(packaged = false) {

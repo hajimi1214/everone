@@ -34,7 +34,7 @@ const descending = {
 
 test('the offline A4 worksheet preserves descending WIF runs, distinct equal-RGB slots and blank paper fields', () => {
   const before = structuredClone(descending);
-  const html = createWarpWindingSheet(descending);
+  const html = createWarpWindingSheet(descending, {sourceName: 'example.wif', sourceWifSha256: 'a'.repeat(64)});
   assert.deepEqual(descending, before);
   assert.match(html, /^<!doctype html>\s*<html lang="zh-CN">/u);
   assert.match(html, /@page\s*\{\s*size:\s*A4 portrait\b/u);
@@ -42,6 +42,8 @@ test('the offline A4 worksheet preserves descending WIF runs, distinct equal-RGB
   assert.match(html, /@media screen and \(max-width:/u);
   assert.doesNotMatch(html, /<(?:script|link|img|iframe|form)\b|(?:https?:)?\/\/|\burl\s*\(/iu);
   assert.match(html, /WIF 编号降序/u);
+  assert.match(html, /源稿文件名：<strong>example.wif<\/strong>/u);
+  assert.match(html, new RegExp('源 WIF 文本 SHA-256：<code>' + 'a'.repeat(64) + '<\/code>', 'u'));
   assert.match(html, /每根假定长度：<strong>1\.255 米<\/strong>/u);
   assert.match(html, /计划总长度：<strong>10\.04 米<\/strong>/u);
   assert.match(html, /未分配色槽：<strong>3<\/strong> 根/u);
@@ -67,7 +69,10 @@ test('ascending runs use WIF end numbers and unset lengths remain unassigned', (
   const html = createWarpWindingSheet({endCount: 2, endsPerBout: 2, order: 'ascending',
     lengthPerEndMm: null, totalLengthMm: null, unknownEnds: 0, yarns: [yarn],
     bouts: [{number: 1, firstEnd: 1, lastEnd: 2, ends: 2, yarns: [yarn],
-      runs: [{paletteIndex: 4, rgb: [0, 0, 0], firstEnd: 1, lastEnd: 2, ends: 2}]}]});
+      runs: [{paletteIndex: 4, rgb: [0, 0, 0], firstEnd: 1, lastEnd: 2, ends: 2}]}]},
+    {sourceName: 'draft & <one>.wif', sourceWifSha256: 'b'.repeat(64)});
+  assert.ok(html.includes('draft &amp; &lt;one&gt;.wif'));
+  assert.equal(html.includes('draft & <one>.wif'), false);
   assert.match(html, /WIF 编号升序/u);
   assert.match(html, />1 → 2<\/th><td>WIF 色槽 #4/u);
   assert.match(html, /每根假定长度：<strong>未分配<\/strong>[\s\S]*?计划总长度：<strong>未分配<\/strong>/u);

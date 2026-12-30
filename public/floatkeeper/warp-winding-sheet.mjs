@@ -34,8 +34,13 @@ function boutSection({number, firstEnd, lastEnd, ends, runs, yarns}) {
   </section>`;
 }
 
-export function createWarpWindingSheet(plan) {
+export function createWarpWindingSheet(plan, {sourceName, sourceWifSha256}) {
   const {endCount, endsPerBout, order, lengthPerEndMm, totalLengthMm, unknownEnds, yarns, bouts} = plan;
+  if (typeof sourceName !== 'string' || typeof sourceWifSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(sourceWifSha256)) {
+    throw new TypeError('清单须绑定源 WIF 文件名和 SHA-256。');
+  }
+  const escapedSourceName = sourceName.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
   const direction = order === 'descending' ? '降序' : '升序';
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -88,6 +93,7 @@ export function createWarpWindingSheet(plan) {
   <header>
     <p class="eyebrow">补纬 / Floatkeeper · Warp Winding</p>
     <h1>分束整经单</h1>
+    <p class="facts"><span>源稿文件名：<strong>${escapedSourceName}</strong></span><span>源 WIF 文本 SHA-256：<code>${sourceWifSha256}</code></span></p>
     <p class="facts"><span>全稿 <strong>${endCount}</strong> 根</span><span>每束最多 <strong>${endsPerBout}</strong> 根</span><span>共 <strong>${bouts.length}</strong> 束</span><span>WIF 编号${direction}</span></p>
     <p class="facts"><span>每根假定长度：<strong>${lengthText(lengthPerEndMm)}</strong></span><span>计划总长度：<strong>${lengthText(totalLengthMm)}</strong></span><span>未分配色槽：<strong>${unknownEnds}</strong> 根</span></p>
     <p class="note">经线号是原 WIF 的数字编号，不表示实体左右。每根采用同一假定长度，所需余量由操作者自行计入。长度只合计线性长度，不换算重量；此单不确认实际整经。</p>
