@@ -766,3 +766,4 @@ The engine uses decimal-input rational arithmetic, strict whole-model validation
 2026-12-30：把色序分束单接入 Megado 上机 ZIP，针对同一目标 LIFTPLAN WIF 生成并在 manifest 中逐项校验；旧四／五项 Megado 包仍可读，缺失新纸单不会伪造补齐。UI 回归覆盖目标包重开与独立清单下载；不改变 WIF 或机台声明。
 2026-12-30：实测 Megado ZIP 下载／重开确认 warp-winding.html 已入包后，补正完成提示并加入成功提示回归。随后把整经方向、每束数与长度作为同次打包快照复核；生成期间锁住面板参数，测试以非默认倒序和长度验证纸单与目标 WIF 文本 SHA 对应一致。
 2026-12-30：依据 AdaCAD #22 的公开大草稿保存问题，解除补纬与相邻 WIF 报告路径的 512 KiB 瓶颈：通用 WIF 上限对齐解析器 8 MiB，完整工程 JSON 由 3 升至 32 MiB；Megado 独立预检阈值不变。工作台用 512×512／256 综、约 1 MiB 原生 LIFTPLAN WIF 实际打开、导出 WIF 和保存／重读工程；全尺寸 PNG 生成及大输出升综／候选／书签／CLI路径同步放宽。#22 描述的是 AdaCAD Firebase 保存失败，不代表 Floatkeeper 解决其 sparse loom 存储或普遍需求。
+2026-12-30：容量改造后用内置浏览器实际载入临时 512×512／256 综／943,186 字节 WIF；页面显示“完整载入、未截断”，列出 262,144 交点，成功下载 943,186 字节当前 WIF 与 1,890,787 字节工程 JSON，并在页面确认工程已落盘。临时文件未入仓库。该实测证明本机工作台容量路径，不证明第三方 CAD 或云端保存限制。
