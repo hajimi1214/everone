@@ -1,4 +1,5 @@
 import {validateProtectedRegions} from './protected-regions.mjs';
+import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 
 function integer(value, minimum, maximum, label) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
@@ -20,8 +21,8 @@ function readModel(input, spend) {
     }
     fields[key] = descriptor.value;
   }
-  const columns = integer(fields.columns, 1, 512, '经线列数');
-  const rows = integer(fields.rows, 1, 512, '纬线行数');
+  const columns = integer(fields.columns, 1, WHOLE_WIF_LIMITS.dimension, '经线列数');
+  const rows = integer(fields.rows, 1, WHOLE_WIF_LIMITS.dimension, '纬线行数');
   const source = fields.cells;
   const length = columns * rows;
   if (!Array.isArray(source) || Object.getPrototypeOf(source) !== Array.prototype || source.length !== length) {

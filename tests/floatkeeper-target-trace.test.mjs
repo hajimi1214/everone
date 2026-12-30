@@ -51,14 +51,14 @@ test('returns complete maximal runs including extensions beyond both ends of the
   }
 });
 
-test('keeps finite line boundaries separate and supports one cell and the 512 limit', () => {
+test('keeps finite line boundaries separate and supports one cell and the 1024 limit', () => {
   assert.deepEqual(traceFloatTarget({columns: 1, rows: 1, cells: [0]},
     {axis: 'warp', line: 0, start: 0, length: 1, value: 0}),
   {segments: [{axis: 'warp', line: 0, start: 0, length: 1, value: 0}], longest: 1});
   for (const axis of ['warp', 'weft']) {
-    const model = {columns: 512, rows: 512, cells: Array(512 * 512).fill(1)};
-    assert.deepEqual(traceFloatTarget(model, {axis, line: 511, start: 511, length: 1, value: 1}),
-      {segments: [{axis, line: 511, start: 0, length: 512, value: 1}], longest: 512});
+    const model = {columns: 1024, rows: 1024, cells: Array(1024 * 1024).fill(1)};
+    assert.deepEqual(traceFloatTarget(model, {axis, line: 1023, start: 1023, length: 1, value: 1}),
+      {segments: [{axis, line: 1023, start: 0, length: 1024, value: 1}], longest: 1024});
     const ends = draftLine([1, 1, 0, 0, 1, 1], axis);
     assert.deepEqual(traceFloatTarget(ends, {axis, line: 1, start: 0, length: 2, value: 1}),
       {segments: [{axis, line: 1, start: 0, length: 2, value: 1}], longest: 2});
@@ -68,7 +68,7 @@ test('keeps finite line boundaries separate and supports one cell and the 512 li
 test('rejects invalid dimensions, target ranges and non-binary cells on the selected line', () => {
   const model = draftLine([0, 1, 1, 0, 0]);
   const target = {axis: 'weft', line: 1, start: 1, length: 2, value: 1};
-  for (const invalid of [null, [], {...model, columns: 0}, {...model, rows: 513}, {...model, rows: 1.5},
+  for (const invalid of [null, [], {...model, columns: 0}, {...model, rows: 1025}, {...model, rows: 1.5},
     {...model, columns: '5'}, {...model, cells: null}, {...model, cells: model.cells.slice(1)}]) {
     assert.throws(() => traceFloatTarget(invalid, target));
   }

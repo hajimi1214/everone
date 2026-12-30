@@ -1,4 +1,4 @@
-import {parseWholeWif, MAX_WIF_BYTES, replaceLiftplan, replaceTreadling, replaceTieupAction} from './whole-wif.mjs';
+import {parseWholeWif, MAX_SHAFTS_AND_TREADLES, MAX_WIF_BYTES, WHOLE_WIF_LIMITS, replaceLiftplan, replaceTreadling, replaceTieupAction} from './whole-wif.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {readWifColors} from './source-colors.mjs';
 import {countProtectedChanges, validateProtectedRegions} from './protected-regions.mjs';
@@ -163,8 +163,8 @@ function readReport(reportText, columns, rows) {
   const identity = record(report.identity, ['currentWifSha256', 'candidateWifSha256', 'columns', 'picks', 'mode', 'risingShed'], 'report.identity');
   sha256Text(identity.currentWifSha256, 'report.identity.currentWifSha256');
   sha256Text(identity.candidateWifSha256, 'report.identity.candidateWifSha256');
-  integer(identity.columns, 1, 512, 'report.identity.columns');
-  integer(identity.picks, 1, 512, 'report.identity.picks');
+  integer(identity.columns, 1, WHOLE_WIF_LIMITS.dimension, 'report.identity.columns');
+  integer(identity.picks, 1, WHOLE_WIF_LIMITS.dimension, 'report.identity.picks');
   if (!['tieup', 'both', 'liftplan'].includes(identity.mode)) invalid('report.identity.mode 无效。');
   if (typeof identity.risingShed !== 'boolean') invalid('report.identity.risingShed 须为布尔值。');
   const scope = record(report.scope, ['floatLimit', 'editablePicks', 'lockedPicks', 'protectedRegions'], 'report.scope');
@@ -205,7 +205,8 @@ function readReport(reportText, columns, rows) {
     if (typeof claim !== 'string') invalid('report.claims[' + index + '] 须为字符串。');
     return claim;
   });
-  const tieupChanges = report.version === 2 ? readTieupChanges(report.tieupChanges, 512, 512) : [];
+  const tieupChanges = report.version === 2
+    ? readTieupChanges(report.tieupChanges, MAX_SHAFTS_AND_TREADLES, MAX_SHAFTS_AND_TREADLES) : [];
   return {version: report.version, identity, scope, editable, lockedPicks, protectedRegions, comparison,
     actions, tieupChanges, floatChanges, patternFingerprint};
 }

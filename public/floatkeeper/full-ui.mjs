@@ -42,7 +42,7 @@ const state = {source: '', original: '', previous: '', threadingUndo: null, name
   regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
   bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null,
-  actionNormalizationVerification: 0,
+  actionNormalizationVerification: 0, actionAuditPage: 0, actionAuditModel: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -1190,6 +1190,11 @@ function renderActionAudit() {
   const panel = byId('source-action-audit');
   const list = byId('source-action-audit-list');
   const model = state.model;
+  if (state.actionAuditModel !== model) {
+    state.actionAuditModel = model;
+    state.actionAuditPage = 0;
+  }
+  const pageSize = 48;
   if (!model) {
     panel.hidden = true;
     list.replaceChildren();
@@ -1211,7 +1216,16 @@ function renderActionAudit() {
   list.replaceChildren();
   if (!issues.length) return;
   byId('source-action-audit-summary').textContent = '发现 ' + issues.length + ' 条空值或缺失动作；解析按零动作保留，组织图因此可能不是原作者意图。';
-  for (const issue of issues) {
+  const pageCount = Math.ceil(issues.length / pageSize);
+  state.actionAuditPage = Math.max(0, Math.min(state.actionAuditPage, pageCount - 1));
+  const start = state.actionAuditPage * pageSize;
+  byId('source-action-audit-page-status').textContent = '第 ' + (state.actionAuditPage + 1) + ' / ' + pageCount + ' 页 · 显示 ' + (start + 1)
+    + '–' + Math.min(issues.length, start + pageSize) + ' / ' + issues.length + ' 项';
+  byId('source-action-audit-previous').hidden = pageCount < 2;
+  byId('source-action-audit-next').hidden = pageCount < 2;
+  byId('source-action-audit-previous').disabled = state.actionAuditPage === 0;
+  byId('source-action-audit-next').disabled = state.actionAuditPage + 1 >= pageCount;
+  for (const issue of issues.slice(start, start + pageSize)) {
     const item = document.createElement('li');
     const label = document.createElement('span');
     const kind = issue.kind === 'explicit' ? '显式空值' : '缺失项（按零动作）';
@@ -1239,6 +1253,16 @@ function renderActionAudit() {
     list.append(item);
   }
 }
+
+byId('source-action-audit-previous').addEventListener('click', () => {
+  if (state.actionAuditPage === 0) return;
+  state.actionAuditPage -= 1;
+  renderActionAudit();
+});
+byId('source-action-audit-next').addEventListener('click', () => {
+  state.actionAuditPage += 1;
+  renderActionAudit();
+});
 
 let checkedAdaCadModel = null;
 let checkedWeavePointModel = null;

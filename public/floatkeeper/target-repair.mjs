@@ -1,9 +1,11 @@
 import {protectedCellMask} from './protected-regions.mjs';
+import {MAX_SHAFTS_AND_TREADLES, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 
 export const TARGET_REPAIR_MAX_CANDIDATE_EVALUATIONS = 250000;
 export const TARGET_REPAIR_MAX_CROSSING_VISITS = 128000000;
 
-const maximumDimension = 512;
+const maximumDimension = WHOLE_WIF_LIMITS.dimension;
+const maximumActionCount = MAX_SHAFTS_AND_TREADLES;
 
 function integer(value, minimum, maximum, label) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
@@ -43,7 +45,7 @@ function readModel(input) {
   record(input, '织机模型');
   const columns = integer(input.columns, 1, maximumDimension, '经线列数');
   const rows = integer(input.rows, 1, maximumDimension, '纬线行数');
-  const shafts = integer(input.shafts, 1, maximumDimension, '综片数');
+  const shafts = integer(input.shafts, 1, maximumActionCount, '综片数');
   if (typeof input.risingShed !== 'boolean') throw new TypeError('必须明确升综或沉综方向。');
   if (!['tieup', 'both', 'liftplan'].includes(input.mode)) {
     throw new TypeError('定向搜索需要原生踏法或提综表示。');
@@ -56,7 +58,7 @@ function readModel(input) {
   const cells = input.cells;
   if (!Array.isArray(cells) || cells.length !== columns * rows) throw new TypeError('组织图长度与织稿尺寸不符。');
   if (input.mode !== 'liftplan') {
-    const treadles = integer(input.treadles, 1, maximumDimension, '踏板数');
+    const treadles = integer(input.treadles, 1, maximumActionCount, '踏板数');
     const tieup = denseArray(input.tieup, treadles, '系综', (value, index) =>
       selection(value, shafts, '第 ' + (index + 1) + ' 组系综'));
     const treadling = denseArray(input.treadling, rows, '踏法', (value, index) =>

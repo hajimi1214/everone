@@ -136,8 +136,8 @@ test('strict schemas reject unknown or missing fields, invalid identities and no
     assert.throws(() => readReadingBookmark({...record, pick}, identity), /阅读梭号/u);
   }
   const invalid = [{extra: true}, {wifSha256: 'a'.repeat(63)}, {wifSha256: 'A'.repeat(64)},
-    {wifSha256: 'g'.repeat(64)}, {wifSha256: 'a'.repeat(64) + '\n'}, {wifSha256: null}, {columns: 0}, {columns: 513}, {rows: 0},
-    {rows: 513}, {shafts: 0}, {shafts: 513}, {rows: '5'}, {columns: 1.5}, {shafts: Infinity}, {risingShed: 1}];
+    {wifSha256: 'g'.repeat(64)}, {wifSha256: 'a'.repeat(64) + '\n'}, {wifSha256: null}, {columns: 0}, {columns: 1025}, {rows: 0},
+    {rows: 1025}, {shafts: 0}, {shafts: 513}, {rows: '5'}, {columns: 1.5}, {shafts: Infinity}, {risingShed: 1}];
   for (const change of invalid) {
     const badIdentity = {...identity, ...change};
     assert.throws(() => createReadingBookmark(badIdentity, 1));
@@ -222,7 +222,7 @@ test('source, dimension and JSON byte boundaries are enforced with Chinese error
   for (const invalid of ['', null, [], 1]) {
     await assert.rejects(createReadingIdentity(invalid, sheet), /非空文本/u);
   }
-  for (const change of [{columns: 0}, {columns: 513}, {rows: 0}, {rows: 513}, {rows: '5'},
+  for (const change of [{columns: 0}, {columns: 1025}, {rows: 0}, {rows: 1025}, {rows: '5'},
     {shafts: 0}, {shafts: 513}, {risingShed: 'yes'}]) {
     await assert.rejects(createReadingIdentity(source, {...sheet, ...change}), /整数|布尔值/u);
   }
@@ -232,6 +232,8 @@ test('source, dimension and JSON byte boundaries are enforced with Chinese error
     const record = createReadingBookmark(bounded, size);
     assert.equal(readReadingBookmark(JSON.stringify(record), bounded), size);
   }
+  const maximumGrid = {...identity, columns: 1024, rows: 1024};
+  assert.equal(readReadingBookmark(JSON.stringify(createReadingBookmark(maximumGrid, 1024)), maximumGrid), 1024);
   const record = createReadingBookmark(identity, 1);
   const json = JSON.stringify(record);
   assert.equal(MAX_READING_BOOKMARK_BYTES, 32768);

@@ -53,8 +53,8 @@ function readShaftOrder(order) {
 }
 
 function readFloatLimit(limit) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 8) {
-    throw new RangeError('floatLimit 须为 1 至 8 的整数。');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 64) {
+    throw new RangeError('floatLimit 须为 1 至 64 的整数。');
   }
   return limit;
 }

@@ -71,13 +71,14 @@ function makeLiftplanWif(name = 'Budgeted liftplan', size = 8) {
     '[NOTES]', '1=keep the source text', ''].join('\n');
 }
 
-function makeLargeLiftplanWif() {
+function makeLargeLiftplanWif(size = 512) {
   const allShafts = Array.from({length: 256}, (_unused, index) => index + 1).join(',');
-  const threading = Array.from({length: 512}, (_unused, index) => (index + 1) + '=' + allShafts);
-  const liftplan = Array.from({length: 512}, (_unused, index) => (index + 1) + '=' + allShafts);
+  const threading = Array.from({length: size}, (_unused, index) => (index + 1) + '=' + allShafts);
+  const liftplan = Array.from({length: size}, (_unused, index) => (index + 1) + '='
+    + (index % 2 === 0 ? allShafts : ''));
   return ['[WIF]', 'Version=1.1', 'Source Program=Full-size structured liftplan', '[CONTENTS]',
     'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', '[WEAVING]',
-    'Shafts=256', 'Treadles=0', 'Rising Shed=yes', '[WARP]', 'Threads=512', '[WEFT]', 'Threads=512',
+    'Shafts=256', 'Treadles=0', 'Rising Shed=yes', '[WARP]', 'Threads=' + size, '[WEFT]', 'Threads=' + size,
     '[THREADING]', ...threading, '[LIFTPLAN]', ...liftplan, ''].join('\n');
 }
 
@@ -389,13 +390,18 @@ async function waitForUI(ui, predicate) {
 
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
-test('the whole-draft workbench edits and saves a full-size WIF above the former 512 KiB cap', async () => {
-  const source = makeLargeLiftplanWif();
+test('the whole-draft workbench imports and saves a 1024-square WIF', async () => {
+  const source = makeLargeLiftplanWif(1024);
   assert.ok(new TextEncoder().encode(source).byteLength > 512 * 1024);
   assert.ok(new TextEncoder().encode(source).byteLength <= 8 * 1024 * 1024);
   const ui = createUI();
   await ui.open('full-size-liftplan.wif', source);
-  assert.match(ui.get('source-meta').textContent, /512 根经线 × 512 梭/u);
+  assert.match(ui.get('source-meta').textContent, /1024 根经线 × 1024 梭/u);
+  assert.equal(ui.get('source-action-audit-list').children.length, 48);
+  assert.match(ui.get('source-action-audit-page-status').textContent, /显示 1–48 /u);
+  await ui.click('source-action-audit-next');
+  assert.match(ui.get('source-action-audit-list').textContent, /第 98 梭/u);
+  assert.match(ui.get('source-action-audit-page-status').textContent, /显示 49–96 /u);
   assert.ok(ui.get('bad-line').options.length <= 4, 'large drafts must not materialize hundreds of problem-line options');
   assert.equal(await ui.download('download-current'), source);
   const saved = JSON.parse(await ui.download('download-project'));

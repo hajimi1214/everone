@@ -189,17 +189,17 @@ test('round trips a detached treadle plan and rejects a generated-WIF hash confl
   await assert.rejects(readHandoffPackage(replaceManifest(archive, manifest)), /current\.wif SHA-256/u);
 });
 
-test('optionally round trips floatLimit 1..8 without changing legacy version or omitted metadata', async () => {
+test('optionally round trips floatLimit 1..64 without changing legacy version or omitted metadata', async () => {
   const legacy = await createHandoffPackage(options);
   assert.deepEqual(await createHandoffPackage({...options, floatLimit: undefined}), legacy);
-  for (const floatLimit of [1, 3, 8]) {
+  for (const floatLimit of [1, 3, 8, 64]) {
     const result = await readHandoffPackage(await createHandoffPackage({...options, floatLimit}));
     assert.equal(result.floatLimit, floatLimit);
     assert.equal(result.manifest.floatLimit, floatLimit);
     assert.equal(result.manifest.format, 'everone-floatkeeper-handoff');
     assert.equal(result.manifest.version, 1);
   }
-  for (const floatLimit of [null, false, '3', 0, -1, 1.5, 9, 64, NaN, Infinity]) {
+  for (const floatLimit of [null, false, '3', 0, -1, 1.5, 65, NaN, Infinity]) {
     await assert.rejects(createHandoffPackage({...options, floatLimit}), /floatLimit/u);
     await assert.rejects(readHandoffPackage(replaceManifest(legacy, {...manifestOf(legacy), floatLimit})), /floatLimit/u);
   }

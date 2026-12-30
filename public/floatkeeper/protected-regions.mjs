@@ -1,4 +1,6 @@
-const maximumDimension = 512;
+import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+
+const maximumDimension = WHOLE_WIF_LIMITS.dimension;
 const regionKeys = ['startRow', 'endRow', 'startColumn', 'endColumn'];
 
 function integer(value, minimum, maximum, label) {

@@ -83,15 +83,16 @@ test('pick protection is detached, unique, sorted and valid across the whole inc
   assert.deepEqual(state.lockedPicks, [4, 0, 2]);
   saved.lockedPicks[0] = 1;
   assert.deepEqual(state.lockedPicks, [4, 0, 2]);
-  for (const limit of [1, 8]) {
+  for (const limit of [1, 8, 64]) {
     for (const maxChanges of [0, 8]) {
       const bounded = createFullProject({...makeState(), limit, maxChanges, lockedPicks: [4, 3, 2, 1, 0]});
       assert.deepEqual(bounded.lockedPicks, [0, 1, 2, 3, 4]);
       assert.equal(bounded.limit, limit);
+      assert.equal(readFullProject(JSON.stringify(bounded)).limit, limit);
       assert.equal(bounded.maxChanges, maxChanges);
     }
   }
-  for (const change of [{limit: 0}, {limit: 9}, {limit: '3'}, {startPick: -1}, {startPick: 5},
+  for (const change of [{limit: 0}, {limit: 65}, {limit: '3'}, {startPick: -1}, {startPick: 5},
     {startPick: 3, endPick: 2}, {endPick: 5}, {endPick: 1.5}, {maxChanges: -1}, {maxChanges: 9},
     {lockedPicks: [1, 1]}, {lockedPicks: [-1]}, {lockedPicks: [5]}, {lockedPicks: [1.5]},
     {lockedPicks: ['1']}, {lockedPicks: [true]}, {lockedPicks: new Array(1)}, {lockedPicks: null}]) {

@@ -1,9 +1,10 @@
 export const MAX_READING_BOOKMARK_BYTES = 32768;
 
-import {MAX_WIF_BYTES} from './whole-wif.mjs';
+import {MAX_SHAFTS_AND_TREADLES, MAX_WIF_BYTES, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 
 const MAX_SOURCE_BYTES = MAX_WIF_BYTES;
-const MAX_DIMENSION = 512;
+const MAX_DIMENSION = WHOLE_WIF_LIMITS.dimension;
+const MAX_SHAFTS = MAX_SHAFTS_AND_TREADLES;
 const encoder = new TextEncoder();
 const schema = 'everone-floatkeeper-reading-bookmark';
 const identityFields = ['wifSha256', 'columns', 'rows', 'shafts', 'risingShed', 'shaftOrder'];
@@ -54,7 +55,7 @@ function shaftOrder(input, shafts) {
 function layout(source) {
   const columns = integer(source.columns, MAX_DIMENSION, '经线数');
   const rows = integer(source.rows, MAX_DIMENSION, '梭数');
-  const shafts = integer(source.shafts, MAX_DIMENSION, '综片数');
+  const shafts = integer(source.shafts, MAX_SHAFTS, '综片数');
   if (typeof source.risingShed !== 'boolean') throw new TypeError('升／沉综方向必须是布尔值。');
   return {columns, rows, shafts, risingShed: source.risingShed, shaftOrder: shaftOrder(source.shaftOrder, shafts)};
 }

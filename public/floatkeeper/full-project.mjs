@@ -199,7 +199,7 @@ function validateState(state, storedVersion) {
       throw new RangeError('上一版 WIF 须与当前稿机制一致，且不能是当前稿本身。');
     }
   }
-  const limit = integer(state.limit, 1, 8, '浮长上限');
+  const limit = integer(state.limit, 1, 64, '浮长上限');
   const startPick = integer(state.startPick, 0, current.rows - 1, '首个可改梭号');
   const endPick = integer(state.endPick, startPick, current.rows - 1, '最后可改梭号');
   const maxChanges = integer(state.maxChanges, 0, 8, '最大修改步数');

@@ -1,9 +1,10 @@
 import {protectedCellMask} from './protected-regions.mjs';
+import {MAX_SHAFTS_AND_TREADLES, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 
 export const WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS = 250000;
-const MAX_DIMENSION = 512;
-const MAX_SHAFTS = 512;
-const MAX_TREADLES = 512;
+const MAX_DIMENSION = WHOLE_WIF_LIMITS.dimension;
+const MAX_SHAFTS = MAX_SHAFTS_AND_TREADLES;
+const MAX_TREADLES = MAX_SHAFTS_AND_TREADLES;
 
 function record(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(label + ' 必须是对象。');

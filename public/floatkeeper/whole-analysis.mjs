@@ -1,4 +1,6 @@
-const maximumDimension = 512;
+import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+
+const maximumDimension = WHOLE_WIF_LIMITS.dimension;
 const draftKeys = ['columns', 'rows', 'cells'];
 
 function record(source, label, allowedKeys) {

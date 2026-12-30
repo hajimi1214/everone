@@ -123,7 +123,7 @@ test('complete binary model validation rejects malformed cells and accessors wit
   assert.throws(() => findMotifMatches({...model, cells}, region), /访问器/u);
   assert.throws(() => findMotifMatches(accessorModel, region), /访问器/u);
   assert.equal(invoked, false);
-  for (const invalid of [null, [], Object.create(model), {...model, columns: 0}, {...model, rows: 513},
+  for (const invalid of [null, [], Object.create(model), {...model, columns: 0}, {...model, rows: 1025},
     {...model, columns: 1.5}, {...model, rows: '2'}]) {
     assert.throws(() => findMotifMatches(invalid, region));
   }

@@ -61,7 +61,7 @@ test('malformed arrays, non-record rectangles, unknown fields and out-of-bounds 
     {endRow: Infinity}, {endRow: undefined}]) {
     assert.throws(() => validateProtectedRegions([{...region, ...patch}], 4, 3));
   }
-  for (const [columns, rows] of [[0, 3], [4, 0], [513, 3], [4, 513], [4.5, 3], [4, '3']]) {
+  for (const [columns, rows] of [[0, 3], [4, 0], [1025, 3], [4, 1025], [4.5, 3], [4, '3']]) {
     assert.throws(() => validateProtectedRegions([], columns, rows));
   }
 });

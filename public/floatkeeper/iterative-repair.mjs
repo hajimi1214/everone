@@ -1,4 +1,4 @@
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
 import {suggestTreadlingRepair, WHOLE_REPAIR_MAX_CANDIDATE_EVALUATIONS} from './whole-repair.mjs';
 import {suggestLiftplanRepair, WHOLE_LIFTPLAN_REPAIR_MAX_CANDIDATE_EVALUATIONS}
   from './whole-liftplan-repair.mjs';
@@ -346,7 +346,7 @@ function applyRecordedActions(original, current, entries, scope, protectedCells)
 export function replayRepairRound(source, limit, iterative, round, options = {}) {
   const original = parseWholeWif(source);
   if (!['tieup', 'both', 'liftplan'].includes(original.mode)) throw new TypeError('轮次回放需要原生踏法或提综 WIF。');
-  integer(limit, 1, 512, '浮长上限');
+  integer(limit, 1, WHOLE_WIF_LIMITS.dimension, '浮长上限');
   const {scope, checkpoints, trajectory, rounds} = readHistory(iterative, original, limit, options);
   integer(round, 0, rounds, '选择轮次');
   const current = {...original, cells: [...original.cells],

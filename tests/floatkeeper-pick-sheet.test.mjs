@@ -331,7 +331,7 @@ test('pick-sheet rejects invalid F and invalid/inconsistent full WIF instead of 
   for (const invalid of [null, undefined, {}, [], 1, '', '[WIF]\nVersion=1.1',
     source.replace('[THREADING]\n1=2,7\n', '[THREADING]\n'),
     makeWif({mode: 'both'}).replace('[LIFTPLAN]\n1=7,2\n', '[LIFTPLAN]\n1=5\n'),
-    makeWif({rows: 513}), source.replace('Rising Shed=yes', 'Rising Shed=guess')]) {
+    makeWif({rows: 1025}), source.replace('Rising Shed=yes', 'Rising Shed=guess')]) {
     assert.throws(() => createPickSheet(invalid));
   }
 });

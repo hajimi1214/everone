@@ -1,3 +1,5 @@
+import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+
 const MAX_INTERSECTION_PATTERNS = 1024;
 const MAX_PATTERN_ENUMERATIONS = 600000;
 const MAX_PAIR_COMBINATIONS = 100000;
@@ -13,7 +15,7 @@ function compareMasks(left, right) { return left < right ? -1 : left > right ? 1
 
 function readPatterns(model) {
   if (!model || typeof model !== 'object' || !Number.isSafeInteger(model.shafts) || model.shafts < 1 || model.shafts > 256
-    || !Number.isSafeInteger(model.rows) || model.rows < 1 || model.rows > 512
+    || !Number.isSafeInteger(model.rows) || model.rows < 1 || model.rows > WHOLE_WIF_LIMITS.dimension
     || !Array.isArray(model.effectiveLiftplan) || model.effectiveLiftplan.length !== model.rows) {
     throw new TypeError('完整 WIF 模型无效，不能重组成踏板。');
   }

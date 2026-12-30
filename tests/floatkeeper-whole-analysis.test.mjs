@@ -92,15 +92,15 @@ test('FWA-04: compare reports shared-axis change counts and optionally exact cha
   {changedRowCount: 2, exposesIndices: false});
 });
 
-test('FWA-05: scans a 512×512 uniform weave in both axes without the editor size cap', () => {
-  const source = {columns: 512, rows: 512, cells: Array(512 * 512).fill(1)};
+test('FWA-05: scans a 1024×1024 uniform weave in both axes without the editor size cap', () => {
+  const source = {columns: 1024, rows: 1024, cells: Array(1024 * 1024).fill(1)};
   const result = scanWholeDraft(source, 16, {periodic: true});
   assert.deepEqual({columns: result.columns, rows: result.rows, periodic: result.periodic,
     longestWarp: result.longestWarp, longestWeft: result.longestWeft, violationCount: result.violationCount,
     violatingCellCount: result.violatingCellCount, valid: result.valid},
-  {columns: 512, rows: 512, periodic: true, longestWarp: null, longestWeft: null,
-    violationCount: 1024, violatingCellCount: 512 * 512, valid: false});
-  assert.ok(result.violations.every(violation => violation.unbounded && violation.length === 512));
+  {columns: 1024, rows: 1024, periodic: true, longestWarp: null, longestWeft: null,
+    violationCount: 2048, violatingCellCount: 1024 * 1024, valid: false});
+  assert.ok(result.violations.every(violation => violation.unbounded && violation.length === 1024));
 });
 
 test('FWA-06: rejects malformed lines, limits and comparisons without mutating caller grids', () => {
