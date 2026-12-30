@@ -2514,6 +2514,34 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.equal(await ui.download('download-current'), local);
 });
 
+test('three-way workbench composes disjoint same-pick actions and records the exact merged selectors', async () => {
+  const ui = createUI();
+  const base = makeWif('Composed weave base', 4);
+  const local = replaceWifPick(base, 0, [1, 2]);
+  const returned = replaceWifPick(base, 0, []);
+  const expected = replaceWifPick(local, 0, [2]);
+  await ui.open('composed-local.wif', local);
+  await ui.open('composed-return.wif', returned, 'handoff-file');
+  await ui.open('composed-base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  assert.match(ui.get('handoff-merge-summary').textContent, /自动汇合 1/u);
+  assert.match(ui.get('handoff-merge-conflict-rows').children[0].children[5].textContent, /自动汇合 踏板 \[2\]/u);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /自动汇合独立动作差集 1 梭/u);
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-handoff-merge-record'));
+  assert.equal(record.formatVersion, 2);
+  assert.deepEqual(record.automaticallyComposedRows, [1]);
+  assert.equal(record.classifications[0].kind, 'composed');
+  assert.deepEqual(record.classifications[0].composedActions, [2]);
+  const archive = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
+  assert.equal((await handoffPackage.readThreeWayMergePackage(new Uint8Array(archive))).mergedWif, expected);
+  await ui.click('handoff-merge-adopt');
+  assert.equal(await ui.download('download-current'), expected);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), local);
+});
+
 test('received three-way ZIP replays into an unadopted candidate and rejects a mismatched local branch', async () => {
   const base = makeWif('Received base', 4);
   const local = replaceWifPick(base, 0, [2]);

@@ -22,7 +22,7 @@ test('three-way comparison identifies independent, converged and pick-level conf
   const local = source({actions: ['1=2', '2=2', '3=1', '4=2']});
   const returned = source({actions: ['1=1', '2=0', '3=1', '4=1']});
   const review = reviewThreeWayWifHandoff(base, local, returned);
-  assert.deepEqual(review.counts, {unchanged: 1, localOnly: 1, returnedOnly: 2, converged: 0, conflict: 0});
+  assert.deepEqual(review.counts, {unchanged: 1, localOnly: 1, returnedOnly: 2, converged: 0, conflict: 0, composed: 0});
   assert.deepEqual(review.automaticallyImportedRows, [1, 3]);
   assert.deepEqual(review.conflictRows, []);
   assert.deepEqual(review.entries.map(entry => [entry.row, entry.kind]), [[0, 'local-only'], [1, 'returned-only'], [3, 'returned-only']]);
@@ -127,6 +127,48 @@ test('action-only branch changes are still merged when duplicate treadles leave 
   assert.equal(merge.source, local);
 });
 
+test('disjoint same-pick action edits compose only when the recomputed row matches the binary three-way result', () => {
+  const base = source({actions: ['1=0', '2=0', '3=0', '4=0']});
+  const local = source({actions: ['1=1', '2=0', '3=0', '4=0']});
+  const returned = source({actions: ['1=2', '2=0', '3=0', '4=0']});
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.deepEqual(review.counts, {unchanged: 3, localOnly: 0, returnedOnly: 0, converged: 0, conflict: 0, composed: 1});
+  assert.deepEqual(review.automaticallyComposedRows, [0]);
+  assert.deepEqual(review.conflictRows, []);
+  assert.deepEqual(review.entries[0].composedActions, [1, 2]);
+
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  const parsed = parseWholeWif(merged.source);
+  assert.deepEqual(parsed.treadling[0], [1, 2]);
+  assert.deepEqual(parsed.cells.slice(0, 4), [1, 1, 1, 1]);
+  assert.deepEqual(merged.automaticallyComposedRows, [0]);
+  assert.deepEqual(merged.selectedRows, []);
+  assert.notEqual(merged.source, local);
+
+  const locked = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned, lockedPicks: [0]});
+  assert.equal(locked.source, local);
+  assert.deepEqual(locked.skippedLockedRows, [0]);
+  assert.deepEqual(locked.automaticallyComposedRows, []);
+
+  const shared = source({tieup: ['1=1', '2=1', '3=2'], treadles: 3,
+    actions: ['1=0', '2=0', '3=0', '4=0']});
+  const sharedLocal = source({tieup: ['1=1', '2=1', '3=2'], treadles: 3,
+    actions: ['1=1', '2=0', '3=0', '4=0']});
+  const sharedReturned = source({tieup: ['1=1', '2=1', '3=2'], treadles: 3,
+    actions: ['1=2', '2=0', '3=0', '4=0']});
+  assert.equal(reviewThreeWayWifHandoff(shared, sharedLocal, sharedReturned).entries[0].kind, 'composed');
+});
+
+test('overlapping action-selector changes remain conflicts', () => {
+  const base = source({actions: ['1=1', '2=0', '3=0', '4=0']});
+  const local = source({actions: ['1=0', '2=0', '3=0', '4=0']});
+  const returned = source({actions: ['1=2', '2=0', '3=0', '4=0']});
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.equal(review.counts.conflict, 1);
+  assert.deepEqual(review.automaticallyComposedRows, []);
+  assert.deepEqual(review.conflictRows, [0]);
+});
+
 test('same-drawdown treadle choices still produce an explicit action conflict', () => {
   const sharedTieup = ['1=1', '2=1', '3=1'];
   const base = source({tieup: sharedTieup, treadles: 3});
@@ -158,5 +200,22 @@ test('dual-representation WIF merges treadle actions and synchronizes the corres
   assert.equal(merged.source, local);
   const parsed = parseWholeWif(merged.source);
   assert.deepEqual(parsed.liftplan[0], parsed.effectiveLiftplan[0]);
+  assert.equal(parsed.mode, 'both');
+});
+
+test('dual-representation WIF composes disjoint treadles and synchronizes its liftplan', () => {
+  const addLiftplan = wif => {
+    const model = parseWholeWif(wif);
+    return wif.replace('TREADLING=yes', 'TREADLING=yes\nLIFTPLAN=yes')
+      + '[LIFTPLAN]\n' + model.effectiveLiftplan.map((action, row) => (row + 1) + '=' + action.join(',')).join('\n') + '\n';
+  };
+  const base = addLiftplan(source({actions: ['1=0', '2=0', '3=0', '4=0']}));
+  const local = replaceTreadling(base, [[1], [], [], []]);
+  const returned = replaceTreadling(base, [[2], [], [], []]);
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  const parsed = parseWholeWif(merged.source);
+  assert.deepEqual(parsed.treadling[0], [1, 2]);
+  assert.deepEqual(parsed.liftplan[0], [1, 2]);
+  assert.deepEqual(parsed.effectiveLiftplan[0], [1, 2]);
   assert.equal(parsed.mode, 'both');
 });

@@ -19,6 +19,7 @@ test('three-way merge records replay four hashes, pick choices, protection and f
       startColumn: 0, endColumn: 1}], floatLimit: 3});
   assert.equal(typeof mergedSource, 'string');
   assert.equal(record.containsWifText, false);
+  assert.equal(record.formatVersion, 2);
   assert.match(record.base.sha256, /^[0-9a-f]{64}$/u);
   assert.match(record.local.sha256, /^[0-9a-f]{64}$/u);
   assert.match(record.returned.sha256, /^[0-9a-f]{64}$/u);
@@ -35,4 +36,20 @@ test('three-way merge records replay four hashes, pick choices, protection and f
     returnedWif: returned, recordText: JSON.stringify(changed)}), /复算不一致/u);
   await assert.rejects(verifyThreeWayMergeRecord({baseWif: base, localWif: local + ' ',
     returnedWif: returned, recordText: JSON.stringify(record)}), /复算不一致/u);
+});
+
+test('version 1 audit records replay with their original pick-conflict policy', async () => {
+  const base = source(['1', '2', '1', '2'], 'base');
+  const local = source(['2', '2', '1', '2'], 'local');
+  const returned = source(['0', '2', '1', '1'], 'returned');
+  const {record} = await createThreeWayMergeRecord({baseWif: base, localWif: local, returnedWif: returned,
+    returnedConflictRows: [0], lockedPicks: [3], protectedRegions: [{startRow: 1, endRow: 1,
+      startColumn: 0, endColumn: 1}], floatLimit: 3});
+  const legacy = structuredClone(record);
+  legacy.formatVersion = 1;
+  delete legacy.counts.composed;
+  delete legacy.automaticallyComposedRows;
+  legacy.claims[1] = 'The candidate was reparsed and each pick was checked against the selected branch.';
+  assert.equal((await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(legacy)})).verified, true);
 });

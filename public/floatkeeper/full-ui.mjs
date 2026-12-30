@@ -2040,6 +2040,7 @@ function renderThreeWayHandoff() {
   byId('handoff-merge-status').textContent = '共同基线：' + merge.baseName + ' · 已在本机重解析三份 WIF；当前稿与回导稿均未更改。';
   byId('handoff-merge-summary').textContent = '总计 ' + review.rows + ' 梭：两边未改 ' + counts.unchanged
     + '；仅本机改 ' + counts.localOnly + '；仅 CAD 改 ' + counts.returnedOnly + '；双方动作与交点一致 ' + counts.converged
+    + '；差集不重叠且逐经线复算一致的动作自动汇合 ' + counts.composed
     + '；不同梭级结果冲突 ' + counts.conflict + '。仅 CAD 改的梭自动纳入（保护梭除外）；冲突默认保留本机。';
   const entries = review.entries;
   const pages = Math.max(1, Math.ceil(entries.length / handoffMergePageSize));
@@ -2053,7 +2054,7 @@ function renderThreeWayHandoff() {
     row.append(number);
     const relation = document.createElement('td');
     relation.textContent = ({'local-only': '本机独有', 'returned-only': 'CAD 独有',
-      converged: '双方汇合', conflict: '梭级冲突'})[entry.kind];
+      converged: '双方汇合', composed: '独立动作汇合', conflict: '梭级冲突'})[entry.kind];
     relation.dataset.mergeKind = entry.kind;
     row.append(relation);
     const rangeText = ranges => ranges.length ? ranges.map(range => range.start === range.end
@@ -2089,6 +2090,10 @@ function renderThreeWayHandoff() {
         renderThreeWayHandoff(); controls();
       });
       label.append(checkbox);
+    } else if (entry.kind === 'composed') {
+      const actionLabel = entry.baseActions.treadling === null ? '提综' : '踏板';
+      label.textContent = state.lockedPicks.has(entry.row) ? '保护梭：保留本机'
+        : '自动汇合 ' + actionLabel + ' [' + entry.composedActions.join(',') + ']';
     } else if (entry.kind === 'returned-only') {
       label.textContent = state.lockedPicks.has(entry.row) ? '保护梭：保留本机' : '自动纳入 CAD';
     } else if (entry.kind === 'local-only') label.textContent = '保留本机';
@@ -2114,7 +2119,8 @@ function renderThreeWayHandoff() {
     + ' 梭；本机交点改 ' + preview.changedCells + ' 格、涉及 ' + preview.changedRows.length + ' 梭；自动纳入 CAD-only '
     + preview.automaticallyImportedRows.length
     + ' 梭，因本机保护梭跳过 ' + preview.skippedLockedRows.length + ' 梭；显式采用 CAD 冲突 '
-    + preview.returnedConflictRows.length + ' 梭，冲突保留本机 ' + preview.keptLocalConflictRows.length
+    + preview.returnedConflictRows.length + ' 梭，自动汇合独立动作差集 ' + preview.automaticallyComposedRows.length
+    + ' 梭，冲突保留本机 ' + preview.keptLocalConflictRows.length
     + ' 梭。必须分别查看浮长变化，不能只凭“无冲突”推断组织安全。'
     + (preview.metrics.merged.violationCount > Math.max(preview.metrics.local.violationCount, preview.metrics.returned.violationCount)
       ? ' 注意：合并稿的超长段数量高于两份分支。' : '');
@@ -5899,7 +5905,8 @@ async function adoptThreeWayHandoff() {
     markProjectEdited();
     state.review = null; state.handoff = null; state.handoffMerge = null;
     render(); workspace.show('deliver', {focus: true});
-    say('已采用三方合并稿；本机单独修改与选用的 CAD 梭已完整重算，原本机稿可撤销恢复。' + assessment(state.analysis));
+    say('已采用三方合并稿；本机单独修改、显式选择与安全汇合的梭均已完整重算，原本机稿可撤销恢复。'
+      + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }

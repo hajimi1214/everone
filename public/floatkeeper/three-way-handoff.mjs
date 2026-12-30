@@ -32,6 +32,44 @@ function sameBranchRow(left, right, row) {
   return equalRow(left, right, row * left.columns, left.columns) && sameActionRow(left, right, row);
 }
 
+function actionDifference(base, branch) {
+  const baseSet = new Set(base);
+  const branchSet = new Set(branch);
+  return [...new Set([...base, ...branch])].filter(action => baseSet.has(action) !== branchSet.has(action)).sort((a, b) => a - b);
+}
+
+function composeActionRow(base, local, returned, row) {
+  const actionName = base.mode === 'liftplan' ? 'liftplan' : 'treadling';
+  const baseActions = base[actionName][row];
+  const localChanges = actionDifference(baseActions, local[actionName][row]);
+  const returnedChanges = actionDifference(baseActions, returned[actionName][row]);
+  if (localChanges.some(action => returnedChanges.includes(action))) return null;
+  const actions = new Set(baseActions);
+  for (const action of [...localChanges, ...returnedChanges]) {
+    if (actions.has(action)) actions.delete(action);
+    else actions.add(action);
+  }
+  const orderedActions = [...actions].sort((a, b) => a - b);
+  const offset = row * base.columns;
+  const cells = [];
+  for (let column = 0; column < base.columns; column += 1) {
+    const baseCell = base.cells[offset + column];
+    const localCell = local.cells[offset + column];
+    const returnedCell = returned.cells[offset + column];
+    if (localCell !== baseCell && returnedCell !== baseCell && localCell !== returnedCell) return null;
+    cells.push(localCell === baseCell ? returnedCell : localCell);
+  }
+  const shafts = base.mode === 'liftplan' ? orderedActions
+    : [...new Set(orderedActions.flatMap(treadle => base.tieup[treadle - 1]))].sort((a, b) => a - b);
+  const cellsFromActions = base.threading.map(threaded => {
+    const ends = Array.isArray(threaded) ? threaded : [threaded];
+    const raised = ends.some(shaft => shafts.includes(shaft));
+    return Number(base.risingShed ? raised : !raised);
+  });
+  if (cells.some((cell, column) => cell !== cellsFromActions[column])) return null;
+  return {actions: orderedActions, cells};
+}
+
 function actionRow(model, row) {
   return {treadling: model.treadling === null ? null : [...model.treadling[row]],
     liftplan: model.liftplan === null ? null : [...model.liftplan[row]]};
@@ -57,25 +95,30 @@ function sameLineage(base, local, returned) {
   }
 }
 
-function inspect(baseWif, localWif, returnedWif) {
+function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true} = {}) {
   const base = parseWholeWif(baseWif);
   const local = parseWholeWif(localWif);
   const returned = parseWholeWif(returnedWif);
   sameLineage(base, local, returned);
   const rows = [];
-  const counts = {unchanged: 0, localOnly: 0, returnedOnly: 0, converged: 0, conflict: 0};
+  const counts = {unchanged: 0, localOnly: 0, returnedOnly: 0, converged: 0, conflict: 0,
+    ...(composeIndependentActions ? {composed: 0} : {})};
+  const composedRows = [];
   for (let row = 0; row < base.rows; row += 1) {
     const offset = row * base.columns;
     const changedFromBase = !sameBranchRow(base, local, row);
     const returnedFromBase = !sameBranchRow(base, returned, row);
     let kind;
+    let composition = null;
     if (!changedFromBase && !returnedFromBase) kind = 'unchanged';
     else if (changedFromBase && !returnedFromBase) kind = 'local-only';
     else if (!changedFromBase && returnedFromBase) kind = 'returned-only';
     else if (sameBranchRow(local, returned, row)) kind = 'converged';
+    else if (composeIndependentActions && (composition = composeActionRow(base, local, returned, row))) kind = 'composed';
     else kind = 'conflict';
     counts[{unchanged: 'unchanged', 'local-only': 'localOnly', 'returned-only': 'returnedOnly',
-      converged: 'converged', conflict: 'conflict'}[kind]] += 1;
+      converged: 'converged', conflict: 'conflict', composed: 'composed'}[kind]] += 1;
+    if (kind === 'composed') composedRows.push({row, ...composition});
     if (kind === 'unchanged') continue;
     const localChanges = changedCells(base, local, offset, base.columns);
     const returnedChanges = changedCells(base, returned, offset, base.columns);
@@ -86,10 +129,13 @@ function inspect(baseWif, localWif, returnedWif) {
       localActionChanged: !sameActionRow(base, local, row),
       returnedActionChanged: !sameActionRow(base, returned, row),
       branchActionsDiffer: !sameActionRow(local, returned, row),
+      ...(kind === 'composed' ? {composedActions: composition.actions} : {}),
       baseActions: actionRow(base, row), localActions: actionRow(local, row), returnedActions: actionRow(returned, row)});
   }
   return {base, local, returned, counts, rows,
     automaticallyImportedRows: rows.filter(entry => entry.kind === 'returned-only').map(entry => entry.row),
+    composedRows,
+    automaticallyComposedRows: composedRows.map(entry => entry.row),
     conflictRows: rows.filter(entry => entry.kind === 'conflict').map(entry => entry.row)};
 }
 
@@ -123,35 +169,42 @@ function penalty(analysis, limit) {
   return analysis.violations.reduce((sum, violation) => sum + violation.length - limit, 0);
 }
 
-export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif) {
-  const result = inspect(baseWif, localWif, returnedWif);
+export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options) {
+  const result = inspect(baseWif, localWif, returnedWif, options);
   return {columns: result.base.columns, rows: result.base.rows, counts: result.counts,
     entries: result.rows, automaticallyImportedRows: result.automaticallyImportedRows,
+    automaticallyComposedRows: result.automaticallyComposedRows,
     conflictRows: result.conflictRows,
     claims: ['Rows compare both action selections and binary drawdowns against one explicit common base. Equal dimensions alone are not used to align revisions.',
       'A conflict is a pick changed differently in its recorded actions or drawdown by both branches; changes producing the same actions and row are converged.',
+      'Independent action-selector differences are composed only when disjoint and when their recomputed drawdown exactly matches the per-cell three-way result.',
       'The review does not infer insertions, deletions, rotations, translations, shaft remaps, or authorship.']};
 }
 
 export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows = [],
-  lockedPicks = [], protectedRegions = [], floatLimit = 3}) {
+  lockedPicks = [], protectedRegions = [], floatLimit = 3, composeIndependentActions = true}) {
   if (!Number.isSafeInteger(floatLimit) || floatLimit < 1 || floatLimit > 64) {
     throw new RangeError('浮长上限须为 1–64 格。');
   }
-  const inspected = inspect(baseWif, localWif, returnedWif);
+  const inspected = inspect(baseWif, localWif, returnedWif, {composeIndependentActions});
   const choices = readChoices(returnedConflictRows, inspected.conflictRows);
   const locks = readLockedPicks(lockedPicks, inspected.base.rows);
-  const skippedLockedRows = inspected.automaticallyImportedRows.filter(row => locks.has(row));
+  const skippedLockedRows = [...inspected.automaticallyImportedRows, ...inspected.automaticallyComposedRows]
+    .filter(row => locks.has(row));
   const automaticallyImportedRows = inspected.automaticallyImportedRows.filter(row => !locks.has(row));
+  const automaticallyComposedRows = inspected.automaticallyComposedRows.filter(row => !locks.has(row));
   const selectedRows = [...automaticallyImportedRows, ...choices].sort((left, right) => left - right);
+  const composedActions = new Map(inspected.composedRows.filter(entry => automaticallyComposedRows.includes(entry.row))
+    .map(entry => [entry.row, entry.actions]));
   const locked = selectedRows.find(row => locks.has(row));
   if (locked !== undefined) throw new RangeError('合并会改动已保护的第 ' + (locked + 1) + ' 梭；未生成候选。');
   let source = localWif;
-  if (selectedRows.length) {
+  if (selectedRows.length || automaticallyComposedRows.length) {
     const returnedActions = inspected.base.mode === 'liftplan' ? inspected.returned.liftplan : inspected.returned.treadling;
     const currentActions = inspected.local.mode === 'liftplan' ? inspected.local.liftplan : inspected.local.treadling;
     const selected = new Set(selectedRows);
-    const actions = currentActions.map((action, row) => [...(selected.has(row) ? returnedActions[row] : action)]);
+    const actions = currentActions.map((action, row) => [...(composedActions.get(row)
+      ?? (selected.has(row) ? returnedActions[row] : action))]);
     source = inspected.base.mode === 'liftplan'
       ? replaceLiftplan(localWif, actions) : replaceTreadling(localWif, actions);
   }
@@ -159,8 +212,12 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
   if (!sameStructure(inspected.base, merged)) throw new Error('合并后 WIF 的共同结构发生变化。');
   for (let row = 0; row < inspected.base.rows; row += 1) {
     const offset = row * inspected.base.columns;
+    const composition = inspected.composedRows.find(entry => entry.row === row && automaticallyComposedRows.includes(row));
     const expected = selectedRows.includes(row) ? inspected.returned : inspected.local;
-    if (!equalRow(merged, expected, offset, inspected.base.columns) || !sameActionRow(merged, expected, row)) {
+    const composedMatches = composition && composition.cells.every((cell, column) => merged.cells[offset + column] === cell)
+      && sameRows([merged[inspected.base.mode === 'liftplan' ? 'liftplan' : 'treadling'][row]], [composition.actions]);
+    if (composition ? !composedMatches
+      : !equalRow(merged, expected, offset, inspected.base.columns) || !sameActionRow(merged, expected, row)) {
       throw new Error('合并后第 ' + (row + 1) + ' 梭未复现选定分支的交点。');
     }
   }
@@ -181,6 +238,7 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
   }
   return {source, columns: merged.columns, rows: merged.rows, sameStructure: true,
     changedCells, changedRows, selectedRows, automaticallyImportedRows, skippedLockedRows,
+    automaticallyComposedRows,
     returnedConflictRows: choices, keptLocalConflictRows: inspected.conflictRows.filter(row => !choices.includes(row)),
     baseToLocal: inspected.counts.localOnly, baseToReturned: inspected.counts.returnedOnly,
     converged: inspected.counts.converged, conflicts: inspected.counts.conflict,
