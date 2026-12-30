@@ -85,8 +85,8 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
   const lockedPicks = supplied.lockedPicks.map(row => row - 1);
   const protectedRegions = supplied.protectedRegions.map(region => ({startRow: region.startRow - 1,
     endRow: region.endRow - 1, startColumn: region.startColumn - 1, endColumn: region.endColumn - 1}));
-  const {record: expected} = await createThreeWayMergeRecord({baseWif, localWif, returnedWif, returnedConflictRows,
+  const {record: expected, mergedSource} = await createThreeWayMergeRecord({baseWif, localWif, returnedWif, returnedConflictRows,
     lockedPicks, protectedRegions, floatLimit: supplied.floatLimit});
   if (!same(supplied, expected)) throw new TypeError('合并记录与这三份 WIF 的动作、选择、指纹或全稿复算不一致。');
-  return {verified: true, record: expected};
+  return {verified: true, record: expected, mergedSource};
 }

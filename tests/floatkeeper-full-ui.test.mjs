@@ -2493,6 +2493,12 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.deepEqual(record.selectedRows, [4]);
   assert.equal(JSON.stringify(record).includes(base), false);
   assert.equal(JSON.stringify(record).includes(returned), false);
+  const packageBytes = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
+  const packageResult = await handoffPackage.readThreeWayMergePackage(new Uint8Array(packageBytes));
+  assert.equal(packageResult.baseWif, base);
+  assert.equal(packageResult.localWif, local);
+  assert.equal(packageResult.returnedWif, returned);
+  assert.equal(packageResult.mergedWif, expected);
   await ui.open('merge-record.json', JSON.stringify(record), 'verify-handoff-merge-record-file');
   await waitForUI(ui, () => ui.get('handoff-merge-preview-status').textContent.includes('核验通过'));
   const altered = {...record, metrics: {...record.metrics,

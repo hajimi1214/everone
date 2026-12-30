@@ -1043,6 +1043,7 @@ function controls() {
   byId('handoff-merge-base-label').setAttribute('aria-disabled', String(!idle || !state.handoff || state.handoff.source !== state.source));
   byId('handoff-merge-preview').disabled = !idle || !mergeCurrent || !merge?.review;
   byId('download-handoff-merge-record').disabled = !idle || !mergeCurrent || !merge?.preview;
+  byId('download-handoff-merge-package').disabled = !idle || !mergeCurrent || !merge?.preview;
   byId('verify-handoff-merge-record-file').disabled = !idle || !mergeCurrent || !merge?.preview;
   byId('verify-handoff-merge-record-label').setAttribute('aria-disabled', String(!idle || !mergeCurrent || !merge?.preview));
   byId('handoff-merge-adopt').disabled = !idle || !mergeCurrent || !merge?.preview
@@ -5764,6 +5765,34 @@ async function downloadThreeWayMergeRecord() {
   finish(operation);
 }
 
+async function downloadThreeWayMergePackage() {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  const preview = merge?.preview;
+  if (!handoff || !merge || !preview || state.busy || state.pending || handoff.source !== state.source
+    || merge.localSource !== state.source || merge.returnedSource !== handoff.returnedSource) return;
+  const operation = begin('正在绑定共同基线、双方分支、已复核合并稿与审计记录…');
+  try {
+    const result = await request({...mergeRequest(merge), type: 'create-three-way-handoff-record'}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
+      || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
+    if (!result?.record || result.record.format !== 'everone-floatkeeper-three-way-merge-record') {
+      throw new Error('三方审计记录未能生成。');
+    }
+    const response = await request({type: 'create-three-way-handoff-package', baseSource: merge.baseSource,
+      localSource: merge.localSource, returnedSource: merge.returnedSource,
+      recordText: JSON.stringify(result.record, null, 2) + String.fromCharCode(10)}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
+      || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
+    if (!(response?.archive instanceof Uint8Array) || response.archive.length === 0) {
+      throw new Error('三方交接包未能完整打包。');
+    }
+    download(response.archive, 'application/zip', '-three-way-merge.zip');
+    say('已下载三方交接 ZIP：共同基线、双方分支、重放候选、SHA-256 清单与审计记录已绑定；未采用候选。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 byId('verify-handoff-merge-record-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void verifyThreeWayHandoffRecord(file);
 });
@@ -5848,6 +5877,7 @@ async function adoptThreeWayHandoff() {
 }
 byId('handoff-merge-preview').addEventListener('click', () => { void previewThreeWayHandoff(); });
 byId('download-handoff-merge-record').addEventListener('click', () => { void downloadThreeWayMergeRecord(); });
+byId('download-handoff-merge-package').addEventListener('click', () => { void downloadThreeWayMergePackage(); });
 byId('handoff-merge-adopt').addEventListener('click', () => { void adoptThreeWayHandoff(); });
 byId('handoff-merge-previous').addEventListener('click', () => {
   const merge = state.handoffMerge;

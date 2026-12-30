@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {createHandoffPackage, readHandoffPackage, createReadingProgressPackage, readReadingProgressPackage,
-  createThreadingRepairPackage, readThreadingRepairPackage, readTreadlePlan} from '../public/floatkeeper/handoff-package.mjs';
+  createThreadingRepairPackage, readThreadingRepairPackage, readTreadlePlan,
+  createThreeWayMergePackage, readThreeWayMergePackage} from '../public/floatkeeper/handoff-package.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {createThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
 
 const currentWif = '\ufeff[WIF]\r\nVersion=1.1\r\n; 补纬 🧵\r\n[WEAVING]\r\nShafts=3\r\nRising Shed=true\r\n';
 const sheetHtml = '<!doctype html>\n<html lang="zh-CN"><meta charset="utf-8"><title>逐梭单</title>\n<p>✓ — 🧵 e\u0301</p></html>\n';
@@ -19,6 +21,14 @@ const previousThreadingWif = [
   '[LIFTPLAN]', '1=3', '2=0', '3=1', '4=3,1,2', '5=2', '6=3', '[NOTES]', '1=原稿备注'
 ].join('\r\n');
 const currentThreadingWif = previousThreadingWif.replace('2=3,1', '2=3,2');
+
+function mergeBranch(actions, note) {
+  return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+    'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', '[WEAVING]', 'Shafts=2', 'Treadles=2',
+    'Rising Shed=yes', '[WARP]', 'Threads=2', '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '2=2',
+    '[TIEUP]', '1=1', '2=2', '[TREADLING]', ...actions.map((action, row) => (row + 1) + '=' + action),
+    '[NOTES]', '1=' + note, ''].join('\n');
+}
 
 async function threadingRepairProgress(source, completedThrough = 2, shaftOrder = [3, 1, 4, 2]) {
   const parsed = parseWholeWif(source);
@@ -314,6 +324,30 @@ test('retains a detached user-declared permutation and sinking-shed semantics', 
   assert.deepEqual(files.get('pick-sheet.html').data, Buffer.from(sheetHtml));
   const single = readManifest(parseArchive(await createHandoffPackage({...options, shaftOrder: [1]})));
   assert.deepEqual(single.shaftOrder, [1]);
+});
+
+test('three-way merge ZIP binds all three inputs, exact replayed candidate and audit record', async () => {
+  const baseWif = mergeBranch(['1', '2', '1', '2'], 'base');
+  const localWif = mergeBranch(['2', '2', '1', '2'], 'local');
+  const returnedWif = mergeBranch(['0', '2', '1', '1'], 'returned');
+  const {record} = await createThreeWayMergeRecord({baseWif, localWif, returnedWif,
+    returnedConflictRows: [0], lockedPicks: [3]});
+  const recordText = JSON.stringify(record, null, 2) + '\n';
+  const archive = await createThreeWayMergePackage({baseWif, localWif, returnedWif, recordText});
+  const reopened = await readThreeWayMergePackage(archive);
+  assert.equal(reopened.baseWif, baseWif);
+  assert.equal(reopened.localWif, localWif);
+  assert.equal(reopened.returnedWif, returnedWif);
+  assert.equal(reopened.record.candidate.sha256, record.candidate.sha256);
+  assert.deepEqual(parseWholeWif(reopened.mergedWif).treadling[0], []);
+  assert.equal(reopened.manifest.files['merged.wif'].bytes, Buffer.byteLength(reopened.mergedWif));
+  assert.equal(reopened.manifest.files['record.json'].sha256, sha256(Buffer.from(recordText)));
+  const altered = replaceStoredEntryByte(archive, 'merged.wif', bytes => { bytes[bytes.length - 1] ^= 1; });
+  await assert.rejects(readThreeWayMergePackage(altered), /SHA-256|重放/u);
+  const alteredRecord = structuredClone(record);
+  alteredRecord.metrics.merged.violationCount += 1;
+  const wrongRecord = JSON.stringify(alteredRecord);
+  await assert.rejects(createThreeWayMergePackage({baseWif, localWif, returnedWif, recordText: wrongRecord}), /复算不一致/u);
 });
 
 test('matches published CRC32 and SHA-256 vectors and accepts empty string payloads', async () => {

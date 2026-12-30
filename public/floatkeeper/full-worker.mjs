@@ -29,6 +29,7 @@ import {exportTabbyWif} from './tabby-export.mjs';
 import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
 import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from './three-way-handoff.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from './three-way-record.mjs';
+import {createThreeWayMergePackage} from './handoff-package.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -80,6 +81,14 @@ self.addEventListener('message', ({data}) => {
       const workerSelf = self;
       Promise.resolve().then(() => verifyThreeWayMergeRecord(data))
         .then(result => workerSelf.postMessage({id: data.id, ...result}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'create-three-way-handoff-package') {
+      const workerSelf = self;
+      Promise.resolve().then(() => createThreeWayMergePackage({baseWif: data.baseSource,
+        localWif: data.localSource, returnedWif: data.returnedSource, recordText: data.recordText}))
+        .then(archive => workerSelf.postMessage({id: data.id, archive}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
     }

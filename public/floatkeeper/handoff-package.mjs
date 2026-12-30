@@ -1,5 +1,6 @@
 import {createWifHandoffReview, renderLegacyHandoffHtml} from './handoff-review.mjs';
 import {verifyHandoffReviewRecord} from './handoff-record.mjs';
+import {verifyThreeWayMergeRecord} from './three-way-record.mjs';
 import {isMegadoFilename} from './megado-handoff.mjs';
 import {createReadingIdentity} from './reading-bookmark.mjs';
 import {parseReadingProgress, verifyReadingProgressThreadingRepair} from './reading-progress.mjs';
@@ -15,6 +16,7 @@ const megadoExtraName = name => isMegadoFilename(name) || name === 'threading-ch
 const reviewPackageNames = ['current.wif', 'returned.wif', 'review.html', 'review.json', 'manifest.json'];
 const readingProgressPackageNames = ['current.wif', 'reading-progress.json', 'reading-remaining.html', 'reading-continuation.html', 'manifest.json'];
 const threadingRepairPackageNames = ['previous.wif', 'current.wif', 'reading-progress.json', 'manifest.json'];
+const threeWayMergePackageNames = ['base.wif', 'local.wif', 'returned.wif', 'merged.wif', 'record.json', 'manifest.json'];
 
 export const MAX_HANDOFF_BYTES = 32 * 1024 * 1024;
 
@@ -613,4 +615,66 @@ export async function readHandoffReviewPackage(input) {
     throw new TypeError('复核包中的 HTML 与两份 WIF 重算报告不一致。');
   }
   return {currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder: order, review, record: verified.record, manifest};
+}
+
+export async function createThreeWayMergePackage({baseWif, localWif, returnedWif, recordText}) {
+  if ([baseWif, localWif, returnedWif, recordText].some(value => typeof value !== 'string' || !value.length)) {
+    throw new TypeError('三份 WIF 与三方合并记录须为非空文本。');
+  }
+  const verified = await verifyThreeWayMergeRecord({baseWif, localWif, returnedWif, recordText});
+  const payloads = [['base.wif', encoder.encode(baseWif)], ['local.wif', encoder.encode(localWif)],
+    ['returned.wif', encoder.encode(returnedWif)], ['merged.wif', encoder.encode(verified.mergedSource)],
+    ['record.json', encoder.encode(recordText)]];
+  const files = {};
+  await Promise.all(payloads.map(async ([name, bytes]) => {
+    files[name] = {bytes: bytes.length, sha256: await sha256(bytes)};
+  }));
+  const manifest = {format: 'everone-floatkeeper-three-way-merge-package', version: 1, files,
+    claims: ['The package binds the common base, both branches, replayed merged WIF and verified record.',
+      'SHA-256 and record replay detect byte disagreements but do not authenticate authorship or prove loom compatibility.']};
+  const archive = zipStored([...payloads,
+    ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + String.fromCharCode(10))]]);
+  checkHandoffSize(archive.length);
+  return archive;
+}
+
+export async function readThreeWayMergePackage(input) {
+  const entries = readStoredEntries(await readHandoffBytes(input), threeWayMergePackageNames);
+  let manifest;
+  try { manifest = JSON.parse(decoder.decode(entries.get('manifest.json'))); }
+  catch { throw new TypeError('三方合并包 manifest 不是有效 JSON。'); }
+  const manifestKeys = ['format', 'version', 'files', 'claims'];
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
+    || Reflect.ownKeys(manifest).length !== manifestKeys.length
+    || manifestKeys.some(key => !Object.hasOwn(manifest, key))
+    || manifest.format !== 'everone-floatkeeper-three-way-merge-package' || manifest.version !== 1
+    || !Array.isArray(manifest.claims) || manifest.claims.length !== 2
+    || manifest.claims.some(claim => typeof claim !== 'string')) {
+    throw new TypeError('三方合并包 manifest 格式、版本或声明无效。');
+  }
+  const payloadNames = threeWayMergePackageNames.slice(0, -1);
+  const files = manifest.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files)
+    || Reflect.ownKeys(files).length !== payloadNames.length || payloadNames.some(name => !Object.hasOwn(files, name))) {
+    throw new TypeError('三方合并包 manifest.files 条目不符。');
+  }
+  await Promise.all(payloadNames.map(async name => {
+    const metadata = files[name]; const bytes = entries.get(name);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || Reflect.ownKeys(metadata).length !== 2 || !Number.isSafeInteger(metadata.bytes) || metadata.bytes !== bytes.length) {
+      throw new TypeError('三方合并包 manifest 中 ' + name + ' 的字节数不符。');
+    }
+    if (typeof metadata.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(metadata.sha256)
+      || metadata.sha256 !== await sha256(bytes)) {
+      throw new TypeError('三方合并包 manifest 中 ' + name + ' 的 SHA-256 不符。');
+    }
+  }));
+  const baseWif = decoder.decode(entries.get('base.wif'));
+  const localWif = decoder.decode(entries.get('local.wif'));
+  const returnedWif = decoder.decode(entries.get('returned.wif'));
+  const recordText = decoder.decode(entries.get('record.json'));
+  const verified = await verifyThreeWayMergeRecord({baseWif, localWif, returnedWif, recordText});
+  const mergedWif = decoder.decode(entries.get('merged.wif'));
+  if (mergedWif !== verified.mergedSource) throw new TypeError('包内合并 WIF 与记录重放结果不一致。');
+  return {baseWif, localWif, returnedWif, mergedWif, recordText, record: verified.record, manifest};
 }
