@@ -4287,11 +4287,13 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   await ui.dispatch('megado-threading-segment', 'input');
   const packageBytes = await downloadAfterAsyncAction(ui, 'megado-download-package', true);
   const bundle = await handoffPackage.readHandoffPackage(packageBytes);
-  assert.deepEqual(Object.keys(bundle.manifest.files), ['Pankratz01.wif', 'pick-sheet.html', 'heddle-stock.html', 'threading-check.html']);
+  assert.deepEqual(Object.keys(bundle.manifest.files), ['Pankratz01.wif', 'pick-sheet.html', 'heddle-stock.html', 'threading-check.html', 'warp-winding.html']);
   assert.match(bundle.currentWif, /\[LIFTPLAN\]/u);
   assert.match(bundle.heddleStockHtml, /短缺合计 5 根/u);
   assert.match(bundle.threadingHtml, /第 1 段 · 经线 1–13 · 共 13 根/u);
   assert.match(bundle.threadingHtml, /第 4 段 · 经线 40–48 · 共 9 根/u);
+  assert.match(bundle.warpWindingHtml, /分束整经单/u);
+  assert.match(bundle.warpWindingHtml, /WIF 编号升序/u);
   assert.match(bundle.heddleStockHtml, /未知/u);
   assert.equal(bundle.manifest.floatLimit, 3);
   assert.doesNotMatch(worksheet, /<script/u);

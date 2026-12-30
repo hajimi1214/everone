@@ -11,7 +11,7 @@ const utf8Flag = 0x0800;
 const dosDate = 0x0021;
 const handoffNames = ['current.wif', 'pick-sheet.html', 'manifest.json'];
 const megadoNames = ['pick-sheet.html', 'heddle-stock.html', 'manifest.json'];
-const megadoExtraName = name => isMegadoFilename(name) || name === 'threading-check.html';
+const megadoExtraName = name => isMegadoFilename(name) || name === 'threading-check.html' || name === 'warp-winding.html';
 const reviewPackageNames = ['current.wif', 'returned.wif', 'review.html', 'review.json', 'manifest.json'];
 const readingProgressPackageNames = ['current.wif', 'reading-progress.json', 'reading-remaining.html', 'reading-continuation.html', 'manifest.json'];
 const threadingRepairPackageNames = ['previous.wif', 'current.wif', 'reading-progress.json', 'manifest.json'];
@@ -262,8 +262,8 @@ export function zipStored(payloads) {
   return output;
 }
 
-export async function createHandoffPackage({currentWif, sheetHtml, heddleStockHtml = null, threadingHtml = null, megadoFilename = null,
-  shaftOrder = null, risingShed, floatLimit, treadlePlan}) {
+export async function createHandoffPackage({currentWif, sheetHtml, heddleStockHtml = null, threadingHtml = null,
+  warpWindingHtml = null, megadoFilename = null, shaftOrder = null, risingShed, floatLimit, treadlePlan}) {
   if (typeof currentWif !== 'string' || typeof sheetHtml !== 'string') {
     throw new TypeError('currentWif 与 sheetHtml 必须是字符串。');
   }
@@ -273,9 +273,12 @@ export async function createHandoffPackage({currentWif, sheetHtml, heddleStockHt
   if (threadingHtml !== null && typeof threadingHtml !== 'string') {
     throw new TypeError('threadingHtml 必须为字符串或 null。');
   }
+  if (warpWindingHtml !== null && typeof warpWindingHtml !== 'string') {
+    throw new TypeError('warpWindingHtml 必须为字符串或 null。');
+  }
   const megado = heddleStockHtml !== null;
   if (megado ? !isMegadoFilename(megadoFilename) || shaftOrder !== null || treadlePlan !== undefined
-    : megadoFilename !== null || threadingHtml !== null) {
+    : megadoFilename !== null || threadingHtml !== null || warpWindingHtml !== null) {
     throw new TypeError('Megado 交接包须同时提供清点单和有效目标文件名，不混用通用综序或踏板配置。');
   }
   const wifName = megado ? megadoFilename : 'current.wif';
@@ -287,12 +290,15 @@ export async function createHandoffPackage({currentWif, sheetHtml, heddleStockHt
   const sheetBytes = encoder.encode(sheetHtml);
   const stockBytes = heddleStockHtml === null ? null : encoder.encode(heddleStockHtml);
   const threadingBytes = threadingHtml === null ? null : encoder.encode(threadingHtml);
-  const [wifHash, sheetHash, stockHash, threadingHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes),
-    stockBytes === null ? null : sha256(stockBytes), threadingBytes === null ? null : sha256(threadingBytes)]);
+  const warpWindingBytes = warpWindingHtml === null ? null : encoder.encode(warpWindingHtml);
+  const [wifHash, sheetHash, stockHash, threadingHash, warpWindingHash] = await Promise.all([sha256(wifBytes), sha256(sheetBytes),
+    stockBytes === null ? null : sha256(stockBytes), threadingBytes === null ? null : sha256(threadingBytes),
+    warpWindingBytes === null ? null : sha256(warpWindingBytes)]);
   const files = {[wifName]: {bytes: wifBytes.length, sha256: wifHash},
     'pick-sheet.html': {bytes: sheetBytes.length, sha256: sheetHash}};
   if (stockBytes !== null) files['heddle-stock.html'] = {bytes: stockBytes.length, sha256: stockHash};
   if (threadingBytes !== null) files['threading-check.html'] = {bytes: threadingBytes.length, sha256: threadingHash};
+  if (warpWindingBytes !== null) files['warp-winding.html'] = {bytes: warpWindingBytes.length, sha256: warpWindingHash};
   const manifest = {
     format: 'everone-floatkeeper-handoff', version: 1,
     files,
@@ -310,6 +316,7 @@ export async function createHandoffPackage({currentWif, sheetHtml, heddleStockHt
     ['pick-sheet.html', sheetBytes],
     ...(stockBytes === null ? [] : [['heddle-stock.html', stockBytes]]),
     ...(threadingBytes === null ? [] : [['threading-check.html', threadingBytes]]),
+    ...(warpWindingBytes === null ? [] : [['warp-winding.html', warpWindingBytes]]),
     ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + '\n')]
   ]);
 }
@@ -318,7 +325,7 @@ export async function readHandoffPackage(input) {
   const bytes = await readHandoffBytes(input);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const entryCount = bytes.length >= 22 ? view.getUint16(bytes.length - 12, true) : 0;
-  const megado = entryCount === 4 || entryCount === 5;
+  const megado = entryCount === 4 || entryCount === 5 || entryCount === 6;
   const entries = megado ? readStoredEntries(bytes, megadoNames, megadoExtraName, entryCount) : readStoredEntries(bytes);
   const manifest = JSON.parse(decoder.decode(entries.get('manifest.json')));
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
@@ -337,8 +344,12 @@ export async function readHandoffPackage(input) {
   if (megado && entries.has('threading-check.html') !== Object.hasOwn(files ?? {}, 'threading-check.html')) {
     throw new TypeError('ZIP 中的分段穿综单与 manifest 声明不一致。');
   }
+  if (megado && entries.has('warp-winding.html') !== Object.hasOwn(files ?? {}, 'warp-winding.html')) {
+    throw new TypeError('ZIP 中的整经分束单与 manifest 声明不一致。');
+  }
   const names = [wifName, 'pick-sheet.html', ...(megado ? ['heddle-stock.html'] : []),
     ...(entries.has('threading-check.html') ? ['threading-check.html'] : [])];
+  if (entries.has('warp-winding.html')) names.push('warp-winding.html');
   if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length !== names.length
     || names.some(name => !Object.hasOwn(files, name))) {
     throw new TypeError('manifest.files 与交接包条目不一致。');
@@ -361,6 +372,7 @@ export async function readHandoffPackage(input) {
     shaftOrder, risingShed: manifest.risingShed, floatLimit, manifest};
   if (entries.has('heddle-stock.html')) result.heddleStockHtml = decoder.decode(entries.get('heddle-stock.html'));
   if (entries.has('threading-check.html')) result.threadingHtml = decoder.decode(entries.get('threading-check.html'));
+  if (entries.has('warp-winding.html')) result.warpWindingHtml = decoder.decode(entries.get('warp-winding.html'));
   if (treadlePlan !== undefined) result.treadlePlan = treadlePlan;
   return result;
 }

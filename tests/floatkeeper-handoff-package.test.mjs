@@ -78,7 +78,7 @@ function parseArchive(archive) {
   assert.equal(bytes.readUInt16LE(endOffset + 6), 0);
   assert.equal(bytes.readUInt16LE(endOffset + 20), 0);
   const count = bytes.readUInt16LE(endOffset + 10);
-  assert.ok(count === 3 || count === 4 || count === 5);
+  assert.ok(count === 3 || count === 4 || count === 5 || count === 6);
   assert.equal(bytes.readUInt16LE(endOffset + 8), count);
   const centralSize = bytes.readUInt32LE(endOffset + 12);
   const centralStart = bytes.readUInt32LE(endOffset + 16);
@@ -280,6 +280,23 @@ test('Megado bundle binds its segmented threading check while reopening prior Me
   await assert.rejects(createHandoffPackage({...options, threadingHtml, megadoFilename}), /Megado/u);
   await assert.rejects(createHandoffPackage({...options, heddleStockHtml: '<p>库存</p>', megadoFilename,
     threadingHtml: 1}), /threadingHtml/u);
+});
+
+test('Megado bundle can carry the optional warp winding worksheet and still rejects mismatched declarations', async () => {
+  const megadoFilename = 'Pankratz01.wif';
+  const warpWindingHtml = '<!doctype html><title>整经</title><p>绑定目标 WIF 文本 SHA。</p>';
+  const archive = await createHandoffPackage({...options, heddleStockHtml: '<p>库存</p>',
+    threadingHtml: '<p>穿综</p>', warpWindingHtml, megadoFilename});
+  const files = parseArchive(archive);
+  assert.deepEqual([...files.keys()], [megadoFilename, 'pick-sheet.html', 'heddle-stock.html', 'threading-check.html', 'warp-winding.html', 'manifest.json']);
+  const manifest = readManifest(files);
+  assert.deepEqual(manifest.files['warp-winding.html'], {
+    bytes: Buffer.byteLength(warpWindingHtml), sha256: sha256(Buffer.from(warpWindingHtml))
+  });
+  const reopened = await readHandoffPackage(archive);
+  assert.equal(reopened.warpWindingHtml, warpWindingHtml);
+  assert.deepEqual(reopened.manifest, manifest);
+  await assert.rejects(createHandoffPackage({...options, warpWindingHtml, megadoFilename}), /Megado/u);
 });
 
 test('retains a detached user-declared permutation and sinking-shed semantics', async () => {

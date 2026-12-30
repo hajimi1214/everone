@@ -1586,6 +1586,21 @@ function readMegadoThreadingSegmentWidth() {
   return Number(raw);
 }
 
+function readWarpWindingOptions() {
+  const rawLength = byId('warp-winding-length').value.trim();
+  if (byId('warp-winding-length').validity?.badInput || (rawLength && !/^(?:\d{1,4}(?:\.\d{1,3})?|\.\d{1,3})$/u.test(rawLength))) {
+    throw new RangeError('单根整经长度须在 0.001–1000 米内，最多三位小数。');
+  }
+  return {endsPerBout: Number(byId('warp-winding-width').value), order: byId('warp-winding-order').value,
+    lengthPerEndMm: rawLength ? Math.round(Number(rawLength) * 1000) : null};
+}
+
+async function createWarpWindingHtml(source, sourceName) {
+  const plan = createWarpWindingPlanner(source)(readWarpWindingOptions());
+  const sourceWifSha256 = await megadoTextFingerprint(source);
+  return createWarpWindingSheet(plan, {sourceName, sourceWifSha256});
+}
+
 async function downloadMegadoMaterials(packaged) {
   const preflight = currentMegadoResult();
   if (preflight?.status !== 'ready' || !megadoStock || state.busy || state.pending) return;
@@ -1614,10 +1629,12 @@ async function downloadMegadoMaterials(packaged) {
       const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: floatLimit}, operation);
       if (operation !== state.operation) return;
       validatePickSheet(sheet, null);
+      const warpWindingHtml = await createWarpWindingHtml(currentWif, preflight.filename);
+      if (operation !== state.operation) return;
       const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html, heddleStockHtml: worksheet.html,
         threadingHtml: createMegadoThreadingWorksheet({filename: preflight.filename, source: currentWif,
           targetWifSha256: await megadoTextFingerprint(currentWif), capacity: preflight.shaftCapacity,
-          shaftPositions: JSON.parse(stockSnapshot).shaftPositions, segmentWidth}).html,
+          shaftPositions: JSON.parse(stockSnapshot).shaftPositions, segmentWidth}).html, warpWindingHtml,
         megadoFilename: preflight.filename, risingShed: sheet.risingShed, floatLimit});
       if (operation !== state.operation) return;
       checkCurrent();
