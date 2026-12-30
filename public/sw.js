@@ -521,23 +521,27 @@ function canonicalShellBytes(bytes) {
 async function cacheVerifiedShell() {
   let resources;
   try {
-    resources = await Promise.all(FILES.map(async (file) => {
-      const response = await fetch(new Request(new URL(file, SCOPE), { cache: 'reload' }));
-      if (!response.ok) throw new Error(`Shell request failed: ${file}`);
-      return { file, response, bytes: new Uint8Array(await response.clone().arrayBuffer()) };
-    }));
-    const encoder = new TextEncoder();
-    const parts = resources.flatMap(({ file, bytes }) => [
-      encoder.encode(`${file}\0`), canonicalShellBytes(bytes), new Uint8Array(1)
-    ]);
-    const input = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-    let offset = 0;
-    for (const part of parts) {
-      input.set(part, offset);
-      offset += part.length;
+    let version;
+    for (const cacheMode of ['no-cache', 'reload']) {
+      resources = await Promise.all(FILES.map(async (file) => {
+        const response = await fetch(new Request(new URL(file, SCOPE), { cache: cacheMode }));
+        if (!response.ok) throw new Error(`Shell request failed: ${file}`);
+        return { file, response, bytes: new Uint8Array(await response.clone().arrayBuffer()) };
+      }));
+      const encoder = new TextEncoder();
+      const parts = resources.flatMap(({ file, bytes }) => [
+        encoder.encode(`${file}\0`), canonicalShellBytes(bytes), new Uint8Array(1)
+      ]);
+      const input = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+      let offset = 0;
+      for (const part of parts) {
+        input.set(part, offset);
+        offset += part.length;
+      }
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+      version = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 12);
+      if (version === VERSION || cacheMode === 'reload') break;
     }
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
-    const version = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 12);
     if (version !== VERSION) return 'VERSION_UNAVAILABLE';
   } catch {
     return 'NETWORK_ERROR';

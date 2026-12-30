@@ -12,7 +12,8 @@ const workerSource = await readFile(path.join(publicRoot, 'sw.js'), 'utf8');
 const offlineUiSource = await readFile(path.join(publicRoot, 'offline.mjs'), 'utf8');
 const scopeUrl = 'https://example.test/commonshade/demo/';
 
-function createHarness({ scope = scopeUrl, installedAssets, version, cacheStores = new Map() } = {}) {
+function createHarness({ scope = scopeUrl, installedAssets, version, cacheStores = new Map(),
+  httpCache = new Map() } = {}) {
   const listeners = new Map();
   const stores = cacheStores;
   const networkCalls = [];
@@ -21,21 +22,28 @@ function createHarness({ scope = scopeUrl, installedAssets, version, cacheStores
   const deletions = [];
   const lifecycleCalls = [];
   const cacheReads = [];
-  const network = { online: true, edition: 'network', gate: null, modifiedFiles: new Map() };
+  const network = {online: true, edition: 'network', gate: null, modifiedFiles: new Map(),
+    staleRevalidatedFiles: new Set(), httpCache, transferredFiles: []};
   const assetResponses = installedAssets ?? new Set();
 
   async function fetchResource(request) {
     networkCalls.push(request);
-    if (request.cache === 'reload') installRequests.push(request);
+    if (request.cache === 'reload' || request.cache === 'no-cache') installRequests.push(request);
     if (!network.online) throw new TypeError('offline');
     if (network.gate) await network.gate;
     if (typeof network.fetchOverride === 'function') return network.fetchOverride(request);
     if (!assetResponses.has(request.url)) throw new Error(`missing shell asset: ${request.url}`);
     const scopePath = new URL(scope).pathname;
     const relativePath = decodeURIComponent(new URL(request.url).pathname.slice(scopePath.length));
-    const bytes = network.modifiedFiles.has(relativePath)
-      ? network.modifiedFiles.get(relativePath)
-      : await readFile(path.join(publicRoot, relativePath));
+    const priorBytes = network.httpCache.get(relativePath);
+    const usePriorBytes = request.cache === 'no-cache' && priorBytes !== undefined
+      && (!network.modifiedFiles.has(relativePath) || network.staleRevalidatedFiles.has(relativePath));
+    const bytes = usePriorBytes ? priorBytes : network.modifiedFiles.get(relativePath)
+      ?? await readFile(path.join(publicRoot, relativePath));
+    if (!usePriorBytes) {
+      network.httpCache.set(relativePath, bytes);
+      network.transferredFiles.push(relativePath);
+    }
     const response = {
       url: request.url,
       source: 'network',
@@ -138,7 +146,7 @@ function shellUrls(worker, scope = scopeUrl) {
   return worker.ASSETS.map((asset) => new URL(asset, scope).href);
 }
 
-async function shellDigest(worker) {
+async function shellDigest(worker, overrides = new Map()) {
   const files = [...new Set(worker.ASSETS.map((asset) => (
     asset === './' ? 'index.html' : asset.slice(2)
   )))].filter((relativePath) => relativePath !== 'sw.js').sort();
@@ -146,7 +154,7 @@ async function shellDigest(worker) {
   for (const relativePath of files) {
     digest.update(relativePath);
     digest.update('\0');
-    const bytes = await readFile(path.join(publicRoot, relativePath));
+    const bytes = overrides.get(relativePath) ?? await readFile(path.join(publicRoot, relativePath));
     const canonical = [];
     for (let index = 0; index < bytes.length; index += 1) {
       if (bytes[index] === 13 && bytes[index + 1] === 10) continue;
@@ -637,7 +645,7 @@ test('shell verification accepts Windows CRLF copies of text assets', async () =
   assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, setup.worker.ASSETS.length);
 });
 
-test('install caches the complete shell with reload requests', async () => {
+test('install revalidates the complete shell before writing the offline cache', async () => {
   const base = createHarness();
   const setup = createHarness({
     installedAssets: new Set(shellUrls(base.worker)),
@@ -655,9 +663,46 @@ test('install caches the complete shell with reload requests', async () => {
     setup.worker.ASSET_URLS.filter((url) => url !== new URL('./', scopeUrl).href).sort()
   );
   assert.equal(setup.networkCalls.length, setup.worker.ASSETS.length - 1, 'the root alias reuses index.html bytes');
-  assert.ok(setup.installRequests.every((item) => item.cache === 'reload'));
+  assert.ok(setup.installRequests.every((item) => item.cache === 'no-cache'));
   assert.equal(setup.cacheOpens.length, 1, 'verified bytes are written only after the shell digest matches');
   assert.deepEqual(setup.lifecycleCalls, []);
+});
+
+test('a normal update transfers only changed assets when the HTTP cache revalidates unchanged files', async () => {
+  const previous = createHarness({installedAssets: new Set(shellUrls(createHarness().worker))});
+  await previous.dispatch('install');
+  const changedFiles = new Map([['styles.css', Buffer.from('updated stylesheet')]]);
+  const version = await shellDigest(previous.worker, changedFiles);
+  const update = createHarness({installedAssets: new Set(shellUrls(previous.worker)),
+    version, cacheStores: previous.stores, httpCache: previous.network.httpCache});
+  update.network.modifiedFiles = changedFiles;
+
+  await update.dispatch('install');
+
+  assert.equal(update.installRequests.length, update.worker.ASSETS.length - 1);
+  assert.ok(update.installRequests.every(request => request.cache === 'no-cache'));
+  assert.deepEqual(update.network.transferredFiles, ['styles.css']);
+  assert.equal(update.stores.get(update.worker.CACHE_NAME).entries.size, update.worker.ASSETS.length);
+});
+
+test('a weak revalidation mismatch retries the complete shell with reload before accepting it', async () => {
+  const previous = createHarness({installedAssets: new Set(shellUrls(createHarness().worker))});
+  await previous.dispatch('install');
+  const changedFiles = new Map([['styles.css', Buffer.from('same-time replacement bytes')]]);
+  const version = await shellDigest(previous.worker, changedFiles);
+  const update = createHarness({installedAssets: new Set(shellUrls(previous.worker)),
+    version, cacheStores: previous.stores, httpCache: previous.network.httpCache});
+  update.network.modifiedFiles = changedFiles;
+  update.network.staleRevalidatedFiles.add('styles.css');
+
+  await update.dispatch('install');
+
+  const assetCount = update.worker.ASSETS.length - 1;
+  assert.equal(update.installRequests.length, 2 * assetCount);
+  assert.ok(update.installRequests.slice(0, assetCount).every(request => request.cache === 'no-cache'));
+  assert.ok(update.installRequests.slice(assetCount).every(request => request.cache === 'reload'));
+  assert.equal(update.network.transferredFiles.length, assetCount);
+  assert.equal(update.stores.get(update.worker.CACHE_NAME).entries.size, update.worker.ASSETS.length);
 });
 
 test('failed shell install rejects without removing the last good edition', async () => {
@@ -937,10 +982,12 @@ test('repair verifies all bytes before writes and can retry the same version', a
   });
   assert.equal(setup.cacheOpens.length, 0, 'a digest mismatch must not open or write a cache');
   assert.equal(setup.stores.size, 0);
-  assert.equal(setup.networkCalls.length, setup.worker.ASSETS.length - 1);
-  assert.ok(setup.networkCalls.every((item) => item.cache === 'reload'));
+  assert.equal(setup.networkCalls.length, 2 * (setup.worker.ASSETS.length - 1));
+  assert.ok(setup.networkCalls.slice(0, setup.worker.ASSETS.length - 1).every(item => item.cache === 'no-cache'));
+  assert.ok(setup.networkCalls.slice(setup.worker.ASSETS.length - 1).every(item => item.cache === 'reload'));
 
   setup.network.modifiedFiles.clear();
+  setup.network.httpCache.delete('styles.css');
   const retry = { value: null, postMessage(value) { this.value = structuredClone(value); } };
   await setup.dispatch('message', {
     data: { type: 'COMMONSHADE_OFFLINE_REPAIR' },
@@ -950,7 +997,7 @@ test('repair verifies all bytes before writes and can retry the same version', a
   assert.equal(retry.value.version, setup.worker.VERSION);
   assert.equal(setup.stores.get(setup.worker.CACHE_NAME).entries.size, setup.worker.ASSETS.length);
   assert.equal(setup.cacheOpens.length, 1);
-  assert.equal(setup.networkCalls.length, 2 * (setup.worker.ASSETS.length - 1));
+  assert.equal(setup.networkCalls.length, 3 * (setup.worker.ASSETS.length - 1));
 
   const cache = setup.stores.get(setup.worker.CACHE_NAME);
   const root = cache.entries.get(new URL('./', scopeUrl).href);
