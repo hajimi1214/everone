@@ -430,6 +430,8 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     await waitForUI(ui, () => ui.get('bitmap-audit-status').textContent.includes('逐格不一致'));
     assert.match(ui.get('bitmap-audit-status').textContent, /逐格不一致/u);
     assert.match(ui.get('bitmap-audit-status').textContent, /基准 1 → 回读 0/u);
+    assert.equal(ui.get('bitmap-audit-preview').hidden, false);
+    assert.ok(ui.get('bitmap-audit-preview').context.drawCommands.some(command => command.color === '#bc5934'));
     assert.equal(ui.get('bitmap-draft-controls').hidden, true);
   } finally {
     if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);

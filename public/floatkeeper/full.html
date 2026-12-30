@@ -40,6 +40,7 @@
         <p>本页保留最近一次已生成位图的二值基准。打开目标 CAD 重新导出的 WIF 后运行核验；系统比较完整交点，并分别报告原方向、水平／垂直翻转、反色及其组合的最小差异。它不自动改稿，也不证明 CAD 或织机的实际行为。</p>
         <p id="bitmap-audit-reference" class="muted"></p>
         <div class="bitmap-audit-actions"><button id="bitmap-audit-run" class="button secondary" type="button" disabled>核验当前 WIF</button><button id="bitmap-audit-download" class="button ghost" type="button" disabled>下载核验 JSON</button><label for="bitmap-audit-file" class="button ghost">载入核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入位图回读核验 JSON" disabled /><button id="bitmap-audit-clear" class="button ghost" type="button">清除位图基准</button></div>
+        <figure class="bitmap-audit-map"><figcaption>原方向差异热图：黑／白为当前 WIF，橙色为与位图基准不同的交点</figcaption><canvas id="bitmap-audit-preview" aria-label="位图回读原方向差异热图" hidden></canvas></figure>
         <p id="bitmap-audit-status" class="bitmap-audit-status" role="status" aria-live="polite"></p>
       </section>
       <details class="source-link"><summary>支持哪些文件？</summary><p>WIF 打开完整原稿；工程 JSON 或完整工程 ZIP 恢复原稿、当前稿、保护、设置和已有的一次撤销。候选审阅 ZIP 会重新计算两份织稿及报告，再打开未采用的对照；保留包内浮长上限、可改范围与保护，不恢复发送者的原稿历史或求解证书。当前稿与阅读单交接 ZIP 只重开 WIF、综位声明与浮长上限，不恢复工程历史；现场续织包 ZIP 还会在明确打开逐梭阅读台时核对并载入现场进度前缀。ZIP 须为本工具原样导出的格式（≤ 32 MiB），导入不执行包内 HTML。</p><p>另一个实作来源是 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a>，须自行取得来源 WIF；本页不捆绑该文件。蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>

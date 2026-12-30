@@ -178,6 +178,7 @@ function renderBitmapAudit() {
   const reference = state.bitmapReference;
   const panel = byId('bitmap-audit');
   panel.hidden = !reference;
+  drawBitmapAuditMap();
   byId('bitmap-audit-file').disabled = state.busy || Boolean(state.pending);
   byId('bitmap-audit-run').disabled = !reference || !state.model || state.busy || Boolean(state.pending);
   byId('bitmap-audit-download').disabled = !reference || !state.bitmapAudit || state.busy || Boolean(state.pending);
@@ -206,10 +207,30 @@ function renderBitmapAudit() {
       + result.bestMismatchCount + ' 处不同（' + best + '）。原方向首处交点见证：' + (witnesses || '无'));
 }
 
+function drawBitmapAuditMap() {
+  const canvas = byId('bitmap-audit-preview');
+  const reference = state.bitmapReference;
+  const model = state.model;
+  const visible = Boolean(reference && state.bitmapAudit && model
+    && reference.columns === model.columns && reference.rows === model.rows);
+  canvas.hidden = !visible;
+  if (!visible) return;
+  canvas.width = reference.columns; canvas.height = reference.rows;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, reference.columns, reference.rows);
+  for (let index = 0; index < reference.cells.length; index += 1) {
+    const row = Math.floor(index / reference.columns); const column = index % reference.columns;
+    const mismatch = reference.cells[index] !== model.cells[index];
+    context.fillStyle = mismatch ? '#bc5934' : (model.cells[index] ? '#222923' : '#ffffff');
+    context.fillRect(column, row, 1, 1);
+  }
+}
+
 async function runBitmapAudit() {
   if (!state.bitmapReference || !state.model || state.busy || state.pending) return;
   if (state.model.columns !== state.bitmapReference.columns || state.model.rows !== state.bitmapReference.rows) {
     state.bitmapAudit = null;
+    drawBitmapAuditMap();
     byId('bitmap-audit-status').textContent = '尺寸不一致：位图基准为 ' + state.bitmapReference.columns + ' 经 × '
       + state.bitmapReference.rows + ' 梭，当前 WIF 为 ' + state.model.columns + ' 经 × ' + state.model.rows + ' 梭。';
     return;
