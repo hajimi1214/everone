@@ -22,6 +22,7 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
 import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
+import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -177,8 +178,10 @@ function renderBitmapAudit() {
   const reference = state.bitmapReference;
   const panel = byId('bitmap-audit');
   panel.hidden = !reference;
+  byId('bitmap-audit-file').disabled = state.busy || Boolean(state.pending);
+  byId('bitmap-audit-run').disabled = !reference || !state.model || state.busy || Boolean(state.pending);
+  byId('bitmap-audit-download').disabled = !reference || !state.bitmapAudit || state.busy || Boolean(state.pending);
   if (!reference) return;
-  byId('bitmap-audit-run').disabled = !state.model || state.busy || Boolean(state.pending);
   byId('bitmap-audit-reference').textContent = reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
   const result = state.bitmapAudit;
   if (!result) {
@@ -210,6 +213,35 @@ function runBitmapAudit() {
   renderBitmapAudit();
   say(state.bitmapAudit.exact ? '位图回读核验逐格一致；当前 WIF 未改变。'
     : '位图回读核验发现差异；仅显示诊断，当前 WIF 未改变。', !state.bitmapAudit.exact);
+}
+
+async function downloadBitmapAuditRecord() {
+  if (!state.bitmapReference || !state.bitmapAudit || state.busy || state.pending) return;
+  const source = state.source;
+  try {
+    const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(source));
+    const sha256 = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (state.source !== source || !state.bitmapReference || !state.bitmapAudit) {
+      say('位图核验状态已改变，未导出旧记录。', true); return;
+    }
+    const record = createBitmapAuditRecord({reference: state.bitmapReference, audit: state.bitmapAudit,
+      currentWifSha256: sha256});
+    download(JSON.stringify(record, null, 2) + String.fromCharCode(10), 'application/json;charset=utf-8', '-bitmap-audit.json');
+    say('已下载位图回读核验 JSON；含二值基准、转换说明、当前 WIF 指纹和有限变换结果，不含 WIF 文本或原图字节。');
+  } catch (error) { say('位图核验记录未导出：' + error.message, true); }
+}
+
+async function loadBitmapAuditRecord(file) {
+  if (!file || state.busy || state.pending) return;
+  try {
+    if (file.size > 1024 * 1024) throw new RangeError('位图核验记录超过 1 MiB；没有读取。');
+    const text = new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(await file.arrayBuffer()));
+    const record = readBitmapAuditRecord(text);
+    state.bitmapReference = record.reference;
+    state.bitmapAudit = null;
+    renderBitmapAudit();
+    say('已载入位图核验基准；当前稿未改变。请点击“核验当前 WIF”重新计算。');
+  } catch (error) { say('位图核验记录未载入：' + error.message + ' 当前稿未改变。', true); }
 }
 
 async function readBitmapFile(file) {
@@ -4220,6 +4252,10 @@ byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
+byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });
+byId('bitmap-audit-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void loadBitmapAuditRecord(file);
+});
 byId('bitmap-audit-clear').addEventListener('click', () => {
   state.bitmapReference = null; state.bitmapAudit = null; renderBitmapAudit();
   say('已清除本页位图核验基准；当前 WIF 未改变。');

@@ -12,6 +12,7 @@ import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
+import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
@@ -275,6 +276,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/candidate-package\.mjs';\r?\n/mu, 'const {$1} = candidatePackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-wif\.mjs';\r?\n/mu, 'const {$1} = bitmapWif;\n')
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit\.mjs';\r?\n/mu, 'const {$1} = bitmapAudit;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit-record\.mjs';\r?\n/mu, 'const {$1} = bitmapAuditRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace("import {parseReadingProgress} from './reading-progress.mjs';", 'const {parseReadingProgress} = window.readingProgress;')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
@@ -289,9 +291,9 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions}, bitmapWif, bitmapAudit, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions}, bitmapWif, bitmapAudit, bitmapAuditRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -406,6 +408,15 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.match(importedWif, /Grayscale threshold=128/u);
     await ui.click('bitmap-audit-run');
     assert.match(ui.get('bitmap-audit-status').textContent, /逐格一致/u);
+    const auditRecordText = await downloadAfterAsyncAction(ui, 'bitmap-audit-download');
+    const auditRecord = JSON.parse(auditRecordText);
+    assert.equal(auditRecord.format, 'everday-floatkeeper-bitmap-roundtrip');
+    assert.equal(auditRecord.reference.columns, 2);
+    const receiver = createUI();
+    await receiver.open('roundtrip.wif', importedWif);
+    await receiver.open('audit.json', auditRecordText, 'bitmap-audit-file');
+    await receiver.click('bitmap-audit-run');
+    assert.match(receiver.get('bitmap-audit-status').textContent, /逐格一致/u);
     const differentWif = bitmapWif.createBitmapWif({columns: 2, rows: 2, cells: [0, 0, 0, 1]}).source;
     await ui.open('different-return.wif', differentWif);
     await ui.click('bitmap-audit-run');
