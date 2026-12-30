@@ -32,6 +32,7 @@ import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
+const INLINE_NUMBER_LIMIT = 8;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null, threadingRepairPackage: null,
@@ -2091,7 +2092,10 @@ function drawDetailChart(id, image, frame) {
     context.fillStyle = sourceColumn === state.column ? '#172f21' : '#697663';
     context.fillText(String(sourceColumn + 1), left + (column + .5) * scale, top - 24);
     const threading = image.model.threading[sourceColumn];
-    context.fillText(Array.isArray(threading) ? threading.join('+') : String(threading), left + (column + .5) * scale, top - 8, Math.max(4, scale * columnStride - 2));
+    const label = Array.isArray(threading)
+      ? threading.length > INLINE_NUMBER_LIMIT ? threading.length + '综' : threading.join('+')
+      : String(threading);
+    context.fillText(label, left + (column + .5) * scale, top - 8, Math.max(4, scale * columnStride - 2));
   }
   context.textAlign = 'left'; context.fillStyle = '#52624e'; context.fillText(image.model.treadling ? '踏板' : '提综', left + chartWidth + 7, top - 8);
   const rowStride = Math.max(1, Math.ceil(14 / scale));
@@ -2102,13 +2106,32 @@ function drawDetailChart(id, image, frame) {
     context.fillStyle = sourceRow === state.row ? '#172f21' : '#697663'; context.textAlign = 'right';
     context.fillText(String(sourceRow + 1), left - 9, top + (row + .5) * scale + 3);
     const picks = image.model.treadling?.[sourceRow] ?? image.model.effectiveLiftplan[sourceRow];
-    const label = picks.length ? picks.join('+') : '—';
+    const label = picks.length > INLINE_NUMBER_LIMIT ? picks.length + (image.model.treadling ? '踏' : '综') : picks.join('+') || '—';
     context.textAlign = 'left'; context.fillText(label.length > 7 ? label.slice(0, 6) + '…' : label, left + chartWidth + 7, top + (row + .5) * scale + 3);
   }
   const target = tracedTarget();
   const trace = target ? traceFloatTarget(image.model, target) : null;
   canvas.setAttribute('aria-label', (id === 'detail-current' ? '当前稿' : '候选') + '二维局部组织，第 ' + (frame.row + 1) + '–' + (frame.row + frame.rows) + ' 梭，第 ' + (frame.column + 1) + '–' + (frame.column + frame.columns) + ' 根经线；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。'
     + (trace ? '跟踪' + spanLabel(target) + '；同面最长剩余 ' + trace.longest + ' 格。' : ''));
+}
+
+function summarizeNumbers(numbers, empty = '无') {
+  if (numbers.length <= INLINE_NUMBER_LIMIT) return numbers.join(' + ') || empty;
+  return numbers.slice(0, 4).join(' + ') + ' … ' + numbers.slice(-2).join(' + ') + '（共 ' + numbers.length + ' 个）';
+}
+
+function selectedPickAction(model) {
+  const treadles = model.treadling?.[state.row];
+  return Array.isArray(treadles) ? ['踏板', treadles] : ['受动综片', model.effectiveLiftplan[state.row]];
+}
+
+function renderNumberDetails(prefix, entries) {
+  const details = byId(prefix + '-number-details');
+  details.hidden = !entries.some(([, numbers]) => numbers.length > INLINE_NUMBER_LIMIT);
+  if (details.hidden) details.open = false;
+  const values = byId(prefix + '-number-values');
+  const text = details.hidden ? '' : entries.map(([label, numbers]) => label + '：' + (numbers.join(' + ') || '无')).join('\n');
+  if (values.textContent !== text) values.textContent = text;
 }
 
 function drawDetail() {
@@ -2139,13 +2162,29 @@ function drawDetail() {
   }
   const index = state.row * state.model.columns + state.column;
   const crossing = value => Boolean(value) !== state.face ? '经上' : '纬上';
-  const action = model => {
-    const picks = model.treadling?.[state.row];
-    const lift = model.effectiveLiftplan[state.row];
-    return picks ? '踏板 ' + (picks.join(' + ') || '无') : '受动综片 ' + (lift.join(' + ') || '无');
-  };
-  byId('detail-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · ' + (state.face ? '背面' : '正面') + '：当前' + crossing(state.model.cells[index]) + '，' + action(state.model) + (candidate ? ' → 候选' + crossing(candidate.model.cells[index]) + '，' + action(candidate.model) : '') + (state.lockedPicks.has(state.row) ? '。这一梭已保护。' : '。');
+  const [currentLabel, currentNumbers] = selectedPickAction(state.model);
+  const actionEntries = [['当前' + currentLabel, currentNumbers]];
+  let comparison = '';
+  if (candidate) {
+    const [candidateLabel, candidateNumbers] = selectedPickAction(candidate.model);
+    actionEntries.push(['候选' + candidateLabel, candidateNumbers]);
+    comparison = ' → 候选' + crossing(candidate.model.cells[index]) + '，' + candidateLabel + ' ' + summarizeNumbers(candidateNumbers);
+    if (currentLabel === candidateLabel && Math.max(currentNumbers.length, candidateNumbers.length) > INLINE_NUMBER_LIMIT) {
+      const currentSet = new Set(currentNumbers);
+      const candidateSet = new Set(candidateNumbers);
+      const added = candidateNumbers.filter(number => !currentSet.has(number));
+      const removed = currentNumbers.filter(number => !candidateSet.has(number));
+      if (added.length || removed.length) {
+        comparison += '；增加 ' + summarizeNumbers(added) + '，移除 ' + summarizeNumbers(removed);
+        actionEntries.push(['增加', added], ['移除', removed]);
+      }
+    }
+  }
+  byId('detail-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · '
+    + (state.face ? '背面' : '正面') + '：当前' + crossing(state.model.cells[index]) + '，' + currentLabel + ' ' + summarizeNumbers(currentNumbers)
+    + comparison + (state.lockedPicks.has(state.row) ? '。这一梭已保护。' : '。');
   if (state.protectedMask[index]) byId('detail-readout').textContent += '此交点在保护块内。';
+  renderNumberDetails('detail', actionEntries);
 }
 
 function draw() {
@@ -2262,10 +2301,13 @@ function inspect() {
   const {model, analysis} = currentView(); const weft = state.axis === 'weft'; const line = weft ? state.row : state.column;
   byId('line-number').max = weft ? model.rows : model.columns; byId('line-number').value = line + 1;
   byId('line-label').textContent = weft ? '纬梭' : '经线'; byId('line-readout').textContent = (line + 1) + ' / ' + (weft ? model.rows : model.columns);
-  const value = model.cells[state.row * model.columns + state.column]; const raised = Boolean(value) !== state.face; const picks = model.treadling?.[state.row];
+  const value = model.cells[state.row * model.columns + state.column]; const raised = Boolean(value) !== state.face;
+  const threading = [model.threading?.[state.column]].flat().filter(number => number != null);
+  const [actionLabel, actionNumbers] = selectedPickAction(model);
   byId('selection-readout').textContent = '第 ' + (state.row + 1) + ' 梭 · 第 ' + (state.column + 1) + ' 根经线 · '
-    + (state.face ? '背面' : '正面') + (raised ? '经上' : '纬上') + '。来源综号 ' + ([model.threading?.[state.column]].flat().join(' + ') || '—')
-    + (Array.isArray(picks) ? '；踏板 ' + (picks.length ? picks.join(' + ') : '无') : '；受动综片 ' + (model.effectiveLiftplan[state.row].join(' + ') || '无'));
+    + (state.face ? '背面' : '正面') + (raised ? '经上' : '纬上') + '。来源综号 ' + summarizeNumbers(threading, '—')
+    + '；' + actionLabel + ' ' + summarizeNumbers(actionNumbers);
+  renderNumberDetails('selection', [['来源综号', threading], [actionLabel, actionNumbers]]);
   byId('full-grid').setAttribute('aria-label', '完整组织图，' + model.columns + ' 经线、' + model.rows + ' 梭；选中第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线。方向键移动。');
   const badLines = new Map();
   for (const span of analysis.violations) if (span.axis === state.axis) badLines.set(span.line, (badLines.get(span.line) ?? 0) + 1);
@@ -3373,7 +3415,23 @@ function renderCandidateChanges(candidate, focusRow = null) {
       state.detailWindow = null;
       render(); byId('detail-current').focus();
     }); cell.append(button); row.append(cell);
-    for (const value of [change.before.length ? change.before.join(' + ') : '无', change.after.length ? change.after.join(' + ') : '无', change.changedCells]) { const entry = document.createElement('td'); entry.textContent = String(value); row.append(entry); }
+    const before = document.createElement('td');
+    before.textContent = summarizeNumbers(change.before);
+    const after = document.createElement('td');
+    after.textContent = summarizeNumbers(change.after);
+    if (Math.max(change.before.length, change.after.length) > INLINE_NUMBER_LIMIT) {
+      const details = document.createElement('details');
+      details.className = 'number-details';
+      const summary = document.createElement('summary');
+      summary.textContent = '核对完整编号';
+      const values = document.createElement('p');
+      values.textContent = '当前：' + (change.before.join(' + ') || '无') + '\n候选：' + (change.after.join(' + ') || '无');
+      details.append(summary, values);
+      after.append(details);
+    }
+    const changedCells = document.createElement('td');
+    changedCells.textContent = String(change.changedCells);
+    row.append(before, after, changedCells);
     body.append(row);
     if (change.row === focusRow) button.focus();
   }
@@ -3653,12 +3711,14 @@ function renderProtectedRegions() {
 function renderPickEditor() {
   if (!state.model) return;
   const lifting = state.model.mode === 'liftplan';
-  const local = lifting ? state.model.liftplan[state.row] : state.model.treadling?.[state.row];
+  const local = (lifting ? state.model.liftplan[state.row] : state.model.treadling?.[state.row]) ?? [];
   if (state.pickEditorRow !== state.row || state.pickEditorModel !== state.model) {
-    byId('pick-treadles').value = local?.join(',') ?? '';
+    const input = byId('pick-treadles');
+    input.value = local.join(',');
+    input.rows = local.length > INLINE_NUMBER_LIMIT ? 4 : 1;
     state.pickEditorRow = state.row; state.pickEditorModel = state.model;
   }
-  byId('pick-edit-context').textContent = '第 ' + (state.row + 1) + ' 梭 · 当前' + (lifting ? '受动综片 ' : '踏板 ') + (local?.length ? local.join(' + ') : '无')
+  byId('pick-edit-context').textContent = '第 ' + (state.row + 1) + ' 梭 · 当前' + (lifting ? '受动综片 ' : '踏板 ') + summarizeNumbers(local)
     + (state.lockedPicks.has(state.row) ? ' · 已保护' : '');
   byId('locked-summary').textContent = '已保护 ' + state.lockedPicks.size + ' 梭；保护覆盖自动搜索选区。';
   const list = byId('locked-picks');

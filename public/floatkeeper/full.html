@@ -121,6 +121,7 @@
         <label class="slider-label" for="line-number"><span id="line-label">纬梭</span><output id="line-readout" for="line-number">—</output></label><input id="line-number" type="range" min="1" max="1" value="1" disabled />
         <label for="bad-line" class="stack-label">跳到有超长段的线<select id="bad-line" disabled><option value="">暂无诊断</option></select></label>
         <p id="selection-readout" class="selection-readout" aria-live="polite">未选择交点</p>
+        <details id="selection-number-details" class="number-details" hidden><summary>查看完整穿综与逐梭编号</summary><p id="selection-number-values"></p></details>
         <canvas class="line-grid" id="line-grid" tabindex="0" aria-label="选中行或列的局部组织" aria-describedby="local-readout"></canvas>
         <p id="local-readout" class="muted">局部格带跟随选中交点；可点选，也可用方向键沿当前线移动。</p>
         <h3>超长段 <span id="line-count"></span></h3>
@@ -147,7 +148,7 @@
           <h3 id="pick-edit-title">这一梭，由你决定</h3>
           <p id="pick-edit-context" class="muted">选中交点后，编辑它所在梭的踏法或提综。</p>
           <label id="pick-action-label" for="pick-treadles">踏板编号（逗号分隔，留空表示不踩）</label>
-          <input id="pick-treadles" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 1,3" disabled />
+          <textarea id="pick-treadles" rows="1" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="例如 1,3" disabled></textarea>
           <label for="pick-repeat-period">重复周期（可选，梭数）</label>
           <input id="pick-repeat-period" type="number" min="1" step="1" inputmode="numeric" placeholder="例如 6；留空只改这一梭" disabled />
           <button id="preview-pick" class="button secondary" type="button" disabled>预览这一梭的改变</button>
@@ -163,7 +164,9 @@
       <p id="detail-range" class="muted">打开 WIF 后，这里保留二维花块，而不只是一条格带。</p>
       <p id="target-trace-readout" class="target-trace-readout" role="status" hidden></p>
       <div id="detail-views" class="detail-views"><figure><figcaption><span>当前稿</span><small>仅比较，不在画布上改格</small></figcaption><canvas id="detail-current" tabindex="0" aria-label="当前稿二维局部组织" aria-describedby="detail-help detail-range"></canvas></figure><figure id="detail-candidate-panel" hidden><figcaption><span>候选 · 尚未采用</span><small>与左图使用同一坐标和比例</small></figcaption><canvas id="detail-candidate" tabindex="0" aria-label="候选二维局部组织" aria-describedby="detail-help detail-range"></canvas></figure></div>
-      <p id="detail-readout" class="selection-readout" aria-live="polite"></p><p id="color-readout" class="color-readout" hidden><span><i id="warp-color-swatch"></i>这根经线 <b id="warp-color-value"></b></span><span><i id="weft-color-swatch"></i>这一梭 <b id="weft-color-value"></b></span></p><p id="detail-help" class="muted">点选两图任意交点同步定位；方向键移动，Shift + 方向键每次 8 格。行从上向下为文件梭号，列从左向右为经线；上缘标综号（多综以 + 连接），右缘标踏板或受动综片。关闭标注查看原始平涂配色，不改变分析或 WIF。颜色不是纱线材质、光泽或成布模拟。</p>
+      <p id="detail-readout" class="selection-readout" aria-live="polite"></p>
+      <details id="detail-number-details" class="number-details" hidden><summary>查看完整逐梭编号对照</summary><p id="detail-number-values"></p></details>
+      <p id="color-readout" class="color-readout" hidden><span><i id="warp-color-swatch"></i>这根经线 <b id="warp-color-value"></b></span><span><i id="weft-color-swatch"></i>这一梭 <b id="weft-color-value"></b></span></p><p id="detail-help" class="muted">点选两图任意交点同步定位；方向键移动，Shift + 方向键每次 8 格。行从上向下为文件梭号，列从左向右为经线；上缘标综号，右缘标踏板或受动综片。长编号在图边显示项数，选中交点可查看完整编号。关闭标注查看原始平涂配色，不改变分析或 WIF。颜色不是纱线材质、光泽或成布模拟。</p>
     </section>
 
     <section id="region-panel" class="panel region-protection" aria-labelledby="region-title">

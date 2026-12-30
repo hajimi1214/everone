@@ -101,6 +101,10 @@ output{font-variant-numeric:tabular-nums;color:var(--accent)}
 input[type="range"]{width:100%;margin:.35rem 0;accent-color:var(--accent)}
 .stack-label{display:grid;gap:.28rem;margin:.75rem 0;font-size:.84rem}
 .selection-readout{font-weight:650;font-size:.9rem;margin:.65rem 0 .35rem}
+.number-details{margin:.35rem 0 .6rem;font-size:.83rem;color:var(--accent)}
+.number-details summary{cursor:pointer;width:fit-content;padding:.35rem 0}
+.number-details p{margin:.2rem 0 0;padding:.5rem .65rem;border-inline-start:2px solid var(--line);color:var(--ink);white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#pick-treadles{width:100%;min-height:2.75rem;padding:.65rem;background:#fff;border:1px solid #aeb8a9;border-radius:4px;color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;resize:vertical;overflow-wrap:anywhere}
 .line-grid{display:block;width:100%;height:46px;background:#e7eae0;border:1px solid #cfd5c9;border-radius:4px;cursor:crosshair;margin-bottom:.25rem}
 .inspection h3{margin:.85rem 0 .35rem}
 .inspection h3 span{color:var(--muted);font-weight:500}
@@ -123,6 +127,9 @@ input[type="range"]{width:100%;margin:.35rem 0;accent-color:var(--accent)}
 .candidate-changes-pagination .button,.candidate-changes-pagination input{min-height:2.75rem;padding:.35rem .65rem}
 .candidate-changes-pagination input{width:5.25rem;border:1px solid #bac6b9;border-radius:4px;background:var(--panel);color:var(--ink)}
 .change-table{overflow:auto;margin-top:.45rem}
+.change-table .number-details{margin:.15rem 0 0;font-size:.72rem}
+.change-table .number-details summary{padding:.15rem 0}
+.change-table .number-details p{padding:.3rem .4rem;font-size:.72rem}
 table{border-collapse:collapse;width:100%;font-size:.84rem;font-variant-numeric:tabular-nums}
 th,td{padding:.34rem .55rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{font-weight:600;color:var(--muted)}

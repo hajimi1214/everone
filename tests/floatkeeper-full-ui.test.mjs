@@ -2807,6 +2807,65 @@ test('multi-shaft source context survives manual adoption, protection and projec
   assert.equal(reopened.beforeUnload().defaultPrevented, false);
 });
 
+test('long threading and liftplan lists stay compact without losing editable source numbers', async () => {
+  const ui = createUI();
+  const threading = [64, 13, 61, 8, 58, 5, 55, 2, 52];
+  const longPick = Array.from({length: 64}, (_unused, index) => (index * 17) % 64 + 1);
+  const source = makeLiftplanWif('Long action lists', 4)
+    .replace('Shafts=2', 'Shafts=64')
+    .replace('[THREADING]\n1=1\n2=2', '[THREADING]\n1=' + threading.join(',') + '\n2=64')
+    .replace('[LIFTPLAN]\n1=1\n2=1', '[LIFTPLAN]\n1=' + longPick.join(',') + '\n2=7,3');
+  await ui.open('long-actions.wif', source);
+
+  const selection = ui.get('selection-readout');
+  const context = ui.get('pick-edit-context');
+  const details = ui.get('selection-number-details');
+  const values = ui.get('selection-number-values');
+  const actionInput = ui.get('pick-treadles');
+  const select = async (row, column) => {
+    ui.get('detail-row').value = String(row);
+    ui.get('detail-column').value = String(column);
+    await ui.dispatch('detail-locate', 'submit');
+  };
+
+  assert.match(selection.textContent, /共 9 个/u);
+  assert.match(selection.textContent, /共 64 个/u);
+  assert.match(context.textContent, /共 64 个/u);
+  assert.ok(!selection.textContent.includes(threading.join(' + ')));
+  assert.ok(!selection.textContent.includes(longPick.join(' + ')));
+  assert.ok(!context.textContent.includes(longPick.join(' + ')));
+  assert.equal(details.tagName, 'details');
+  assert.equal(details.hidden, false);
+  assert.ok(values.textContent.includes(threading.join(' + ')));
+  assert.ok(values.textContent.includes(longPick.join(' + ')));
+  assert.equal(actionInput.value, longPick.join(','));
+
+  await select(2, 1);
+  assert.equal(details.hidden, false, 'long threading alone should expose the disclosure');
+  await select(1, 2);
+  assert.equal(details.hidden, false, 'long liftplan alone should expose the disclosure');
+  assert.equal(actionInput.value, longPick.join(','));
+
+  const editedPick = longPick.filter(shaft => shaft !== 64).join(',');
+  actionInput.value = editedPick;
+  await ui.click('preview-pick');
+  assert.equal(ui.get('detail-candidate-panel').hidden, false, ui.get('task-status').textContent);
+  const candidateRows = ui.get('candidate-changes').children;
+  const candidateAction = candidateRows.flatMap(row => row.children).find(cell => cell.children.some(child => child.tagName === 'details'));
+  assert.ok(candidateAction);
+  assert.match(candidateAction.textContent, /核对完整编号/u);
+  assert.ok(candidateAction.textContent.includes(longPick.join(' + ')));
+  assert.ok(candidateAction.textContent.includes(editedPick.split(',').join(' + ')));
+  assert.equal(await ui.download('download-candidate'),
+    source.replace('[LIFTPLAN]\n1=' + longPick.join(','), '[LIFTPLAN]\n1=' + editedPick));
+
+  await select(2, 2);
+  assert.match(selection.textContent, /来源综号 64；受动综片 7 \+ 3/u);
+  assert.match(context.textContent, /当前受动综片 7 \+ 3/u);
+  assert.equal(actionInput.value, '7,3');
+  assert.equal(details.hidden, true);
+});
+
 test('opens and round-trips partially completed WIF action rows without mistaking them for completed weaving', async () => {
   const ui = createUI();
   const zeroActions = makeWif('Partial draft', 6)
