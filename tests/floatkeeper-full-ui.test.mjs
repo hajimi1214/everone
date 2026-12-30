@@ -2715,6 +2715,7 @@ test('three-way handoff requires explicit one-pick insertion mapping and preserv
   assert.equal(ui.get('handoff-merge-review').hidden, true);
   assert.match(ui.get('task-status').textContent, /没有猜测插入位置/u);
   const insertion = ui.get('handoff-merge-inserted-pick');
+  assert.equal(Boolean(insertion.disabled), false);
   assert.equal(insertion.options.length, 6);
   insertion.value = '2';
   await ui.dispatch('handoff-merge-inserted-pick', 'change');
@@ -2769,6 +2770,7 @@ test('three-way workbench maps a confirmed CAD deletion through project reopen a
   assert.equal(ui.get('handoff-merge-alignment').hidden, false);
   assert.match(ui.get('task-status').textContent, /少一梭/u);
   const selection = ui.get('handoff-merge-inserted-pick');
+  assert.equal(Boolean(selection.disabled), false);
   selection.value = '2';
   await ui.dispatch('handoff-merge-inserted-pick', 'change');
   await ui.click('handoff-merge-align-confirm');
