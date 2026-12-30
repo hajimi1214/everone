@@ -210,7 +210,8 @@ async function runWifComparison(options, stdout) {
     sameText: review.sameText, sameDimensions: review.sameDimensions, sameCrossings: review.sameCrossings,
     changedCellCount: review.changedCells, changedPickCount: review.sameDimensions ? review.changedRows.length : null,
     firstChangedCrossing: firstRow ? {pick: firstRow.row + 1, end: firstRow.ranges[0].start + 1} : null,
-    structure: review.structure, orientationHypotheses: review.orientationHypotheses, floatComparison: review.floatComparison,
+    structure: review.structure, shaftCorrespondence: review.shaftCorrespondence,
+    orientationHypotheses: review.orientationHypotheses, floatComparison: review.floatComparison,
     crossingGatePassed: options.requireSameCrossings ? review.sameCrossings === true : null};
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
   if (options.json) stdout.write(JSON.stringify(report) + '\n');

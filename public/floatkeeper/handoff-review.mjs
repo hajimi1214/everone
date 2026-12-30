@@ -90,6 +90,57 @@ function compareCrossings(before, after) {
   return {sameDimensions, sameCrossings: changedCells === 0, changedCells, changedRows};
 }
 
+function shaftMembership(sets, shaftCount) {
+  const memberships = Array.from({length: shaftCount}, () => []);
+  for (const [index, value] of sets.entries()) {
+    for (const shaft of Array.isArray(value) ? value : [value]) memberships[shaft - 1].push(index);
+  }
+  return memberships.map(indices => indices.join(','));
+}
+
+function matchShaftSignatures(current, returned) {
+  function groupBySignature(signatures) {
+    const groups = new Map();
+    for (const [index, signature] of signatures.entries()) {
+      if (!groups.has(signature)) groups.set(signature, []);
+      groups.get(signature).push(index + 1);
+    }
+    return groups;
+  }
+  const currentGroups = groupBySignature(current);
+  const returnedGroups = groupBySignature(returned);
+  const order = new Array(current.length);
+  const ambiguous = [];
+  for (const [signature, currentIds] of currentGroups) {
+    const returnedIds = returnedGroups.get(signature);
+    if (currentIds.length !== returnedIds?.length) return null;
+    if (currentIds.length === 1) order[currentIds[0] - 1] = returnedIds[0];
+    else ambiguous.push({current: currentIds, returned: returnedIds});
+  }
+  return {order: Array.from(order, shaft => shaft ?? null), ambiguous};
+}
+
+function inferShaftCorrespondence(before, after) {
+  const unavailable = {status: 'unavailable', basis: null, order: null, ambiguous: []};
+  if (before.columns !== after.columns || before.rows !== after.rows || before.shafts !== after.shafts) return unavailable;
+  const currentThreading = shaftMembership(before.threading, before.shafts);
+  const returnedThreading = shaftMembership(after.threading, after.shafts);
+  const threading = matchShaftSignatures(currentThreading, returnedThreading);
+  if (!threading) return {...unavailable, status: 'no-match', basis: 'threading'};
+  let matches = threading;
+  let basis = 'threading';
+  if (threading.ambiguous.length && before.risingShed === after.risingShed) {
+    const addActions = (model, threadSignatures) => shaftMembership(model.effectiveLiftplan, model.shafts)
+      .map((actions, index) => threadSignatures[index] + '|' + actions);
+    const joint = matchShaftSignatures(addActions(before, currentThreading), addActions(after, returnedThreading));
+    if (joint) {
+      matches = joint;
+      basis = 'threading-and-actions';
+    }
+  }
+  return {status: matches.ambiguous.length ? 'ambiguous' : 'unique', basis, ...matches};
+}
+
 function compareOrientationHypotheses(before, after) {
   return orientationHypotheses.map(hypothesis => {
     const expectedRows = hypothesis.transposed ? before.columns : before.rows;
@@ -227,6 +278,7 @@ export function createWifHandoffReview(source, returnedSource, limit = 3, {retur
     before: summarizeDraft(before), after: summarizeDraft(after), sameText: source === returnedSource,
     afterCells: after.cells.slice(),
     ...compareCrossings(before, after), structure: compareStructure(before, after, beforeColors, afterColors),
+    shaftCorrespondence: inferShaftCorrespondence(before, after),
     orientationHypotheses: compareOrientationHypotheses(before, after),
     floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},
   };

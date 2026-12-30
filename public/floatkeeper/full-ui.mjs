@@ -1028,6 +1028,9 @@ function controls() {
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('handoff-shaft-order').disabled = !idle || !state.handoff;
+  const suggestedShaftOrder = uniqueHandoffShaftOrder(state.handoff);
+  byId('fill-handoff-shaft-order').hidden = !suggestedShaftOrder;
+  byId('fill-handoff-shaft-order').disabled = !idle || !suggestedShaftOrder;
   byId('normalize-handoff-shafts').disabled = !idle || !canNormalizeHandoff(state.handoff);
   byId('download-normalized-handoff').disabled = !idle || !state.handoff?.shaftOrder;
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
@@ -1775,6 +1778,22 @@ function renderHandoff() {
   renderedHandoffFocus = snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '';
   const mapped = Boolean(snapshot.shaftOrder || snapshot.mappedOrder);
   const mappedOrder = snapshot.shaftOrder ?? snapshot.mappedOrder;
+  const suggestion = byId('handoff-shaft-suggestion');
+  const shaftMatch = mapped ? null : review.shaftCorrespondence;
+  suggestion.hidden = !shaftMatch || shaftMatch.status === 'unavailable';
+  const basis = shaftMatch?.basis === 'threading-and-actions' ? '原经线穿综位置与逐梭有效受动综片' : '原经线穿综位置';
+  const summarizeIds = ids => ids.length > 5 ? ids.slice(0, 4).join('、') + ' 等 ' + ids.length + ' 片' : ids.join('、');
+  if (shaftMatch?.status === 'unique') {
+    suggestion.textContent = '按' + basis + '找到唯一综号对应。填入后请核对再重排；这只对照数字稿件，不确定机台综框位置。';
+  } else if (shaftMatch?.status === 'ambiguous') {
+    const groups = shaftMatch.ambiguous.slice(0, 3).map(group => '当前 ' + summarizeIds(group.current)
+      + ' ↔ 回导 ' + summarizeIds(group.returned));
+    const omitted = shaftMatch.ambiguous.length - groups.length;
+    suggestion.textContent = '按' + basis + '仍不能唯一配对：' + groups.join('；')
+      + (omitted ? '；还有 ' + omitted + ' 组' : '') + '。不会填入猜测，请根据来源手填对应。';
+  } else if (shaftMatch?.status === 'no-match') {
+    suggestion.textContent = '找不到能让原坐标逐根经线穿综一致的置换。不同之处不能仅靠重编号消除。';
+  } else suggestion.textContent = '';
   byId('handoff-shaft-applied').hidden = !mapped;
   byId('handoff-shaft-applied').textContent = mapped ? '正在核对归一副本。按当前稿综号 1 起排列，对应回导综号：'
     + mappedOrder.join(', ') + '。'
@@ -1901,6 +1920,12 @@ function canNormalizeHandoff(handoff) {
   const shaftFields = new Set(['threading', 'tieup', 'effectiveLiftplan']);
   return Boolean(review?.sameDimensions && review.before.shafts === review.after.shafts
     && (handoff.shaftOrder || review.structure.some(item => shaftFields.has(item.id) && !item.same)));
+}
+
+function uniqueHandoffShaftOrder(handoff) {
+  return canNormalizeHandoff(handoff) && !handoff.shaftOrder && !handoff.mappedOrder
+    && handoff.review.shaftCorrespondence?.status === 'unique'
+    ? handoff.review.shaftCorrespondence.order : null;
 }
 
 function canAdoptHandoffPicks(handoff) {
@@ -5413,6 +5438,14 @@ byId('tabby-cadence')?.addEventListener('change', invalidateTabbyPlan);
 byId('tabby-placement')?.addEventListener('change', invalidateTabbyPlan);
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
+});
+byId('fill-handoff-shaft-order').addEventListener('click', () => {
+  const handoff = state.handoff;
+  const order = uniqueHandoffShaftOrder(handoff);
+  if (state.busy || state.pending || !order || handoff.source !== state.source) return;
+  const input = byId('handoff-shaft-order');
+  input.value = order.join(',');
+  input.focus();
 });
 byId('normalize-handoff-shafts').addEventListener('click', () => { void normalizeHandoffShafts(); });
 byId('download-normalized-handoff').addEventListener('click', () => {

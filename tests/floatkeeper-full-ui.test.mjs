@@ -2420,11 +2420,16 @@ test('declared returned-WIF shaft normalization restores coordinates without edi
   assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
   assert.equal(ui.get('handoff-shaft-normalizer').hidden, false);
   assert.equal(ui.get('handoff-structure').children.find(item => /原编号穿综/u.test(item.textContent)).dataset.match, 'false');
+  assert.match(ui.get('handoff-shaft-suggestion').textContent, /唯一综号对应/u);
+  assert.equal(ui.get('handoff-shaft-order').value, '');
+  assert.equal(ui.get('fill-handoff-shaft-order').disabled, false);
   ui.get('handoff-shaft-order').value = '2,2';
   await ui.click('normalize-handoff-shafts');
   assert.match(ui.get('task-status').textContent, /完整置换/u);
   assert.equal(await ui.download('download-current'), source);
-  ui.get('handoff-shaft-order').value = '2,1,3,4';
+  await ui.click('fill-handoff-shaft-order');
+  assert.equal(ui.get('handoff-shaft-order').value, '2,1,3,4');
+  assert.equal(ui.get('download-normalized-handoff').hidden, true);
   await ui.click('normalize-handoff-shafts');
   assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
   assert.equal(ui.get('handoff-structure').children.find(item => /原编号穿综/u.test(item.textContent)).dataset.match, 'true');
@@ -2432,6 +2437,7 @@ test('declared returned-WIF shaft normalization restores coordinates without edi
   assert.equal(ui.get('adopt-handoff-picks').disabled, true);
   assert.equal(await ui.download('download-current'), source);
   assert.match(ui.get('task-status').textContent, /显式映射重排/u);
+  assert.equal(ui.get('fill-handoff-shaft-order').hidden, true);
   const normalized = await ui.download('download-normalized-handoff');
   assert.match(normalized, /current-draft shaft-number order: 2,1,3,4/u);
   assert.match(await ui.download('download-handoff'), /回导归一副本（不是原始回导文件）/u);

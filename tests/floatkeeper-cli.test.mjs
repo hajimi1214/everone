@@ -434,6 +434,10 @@ test('CLI compare-wif gates on crossings rather than text and hashes the origina
     const exact = await runCli(args);
     assert.equal(exact.code, 0, exact.stderr);
     assert.equal(JSON.parse(exact.stdout).sameText, true);
+    const correspondence = JSON.parse(exact.stdout).shaftCorrespondence;
+    assert.equal(correspondence.status, 'unique');
+    assert.equal(correspondence.basis, 'threading');
+    assert.deepEqual(correspondence.order, [1, 2, 3, 4]);
     assert.deepEqual(await readFile(returned), sourceBefore);
 
     const returnedBefore = Buffer.from('\uFEFF' + sourceBefore.toString('utf8').replace(/^\uFEFF/u, '')

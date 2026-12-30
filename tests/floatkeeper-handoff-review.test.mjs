@@ -204,6 +204,70 @@ test('升沉综反向并逐梭补偿动作时组织相同但两项结构改动�
   assert.match(result.html, /升综 → 沉综/u);
 });
 
+test('shaft correspondence maps a unique same-grid threading permutation', () => {
+  const result = createWifHandoffReview(makeWif(), makeWif({threading: [2, 2, 1, 1]}));
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'unique', basis: 'threading', order: [2, 1], ambiguous: [],
+  });
+});
+
+test('consistent pick actions uniquely separate shared-threading and empty shafts', () => {
+  const shaftMap = [2, 1, 3, 5, 4];
+  const threading = [[1, 2], [1, 2], 3, 3];
+  const treadling = [[1], [2], [3], [4], [5]];
+  const source = makeWif({threading, shafts: 5, tieup: [[1], [2], [3], [4], [5]], treadling});
+  const returnedThreading = threading.map(shafts => (Array.isArray(shafts) ? shafts : [shafts])
+    .map(shaft => shaftMap[shaft - 1]));
+  const returned = makeWif({threading: returnedThreading, shafts: 5,
+    tieup: shaftMap.map(shaft => [shaft]), treadling});
+  const result = createWifHandoffReview(source, returned);
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'unique', basis: 'threading-and-actions', order: shaftMap, ambiguous: [],
+  });
+});
+
+test('identical threading and action signatures remain explicitly ambiguous', () => {
+  const threading = [[1, 2], [1, 2], 3, 3];
+  const source = makeWif({threading, shafts: 4, tieup: [[1, 2], [3]], treadling: [[1], [1], [2], [2]]});
+  const result = createWifHandoffReview(source, source);
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'ambiguous', basis: 'threading-and-actions', order: [null, null, 3, 4],
+    ambiguous: [{current: [1, 2], returned: [1, 2]}],
+  });
+});
+
+test('changed actions do not invent a shaft mapping for a shared threading group', () => {
+  const threading = [[1, 2], [1, 2], 3, 3];
+  const source = makeWif({threading, shafts: 4, tieup: [[1, 2], [3]], treadling: [[1], [1], [2], [2]]});
+  const returned = makeWif({threading, shafts: 4, tieup: [[1], [3]], treadling: [[1], [1], [2], [2]]});
+  const result = createWifHandoffReview(source, returned);
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'ambiguous', basis: 'threading', order: [null, null, 3, 4],
+    ambiguous: [{current: [1, 2], returned: [1, 2]}],
+  });
+});
+
+test('same dimensions and shaft count with different threading groups do not match', () => {
+  const result = createWifHandoffReview(makeWif(), makeWif({threading: [1, 2, 2, 2]}));
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'no-match', basis: 'threading', order: null, ambiguous: [],
+  });
+});
+
+test('shaft correspondence is unavailable when the drawdown dimensions differ', () => {
+  const result = createWifHandoffReview(makeWif(), makeWif({threading: [1, 2]}));
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'unavailable', basis: null, order: null, ambiguous: [],
+  });
+});
+
+test('shaft correspondence is unavailable when shaft counts differ at the same dimensions', () => {
+  const result = createWifHandoffReview(makeWif(), makeWif({shafts: 3}));
+  assert.deepEqual(result.shaftCorrespondence, {
+    status: 'unavailable', basis: null, order: null, ambiguous: [],
+  });
+});
+
 test('踏法回导为 LIFTPLAN 后逐格对照原组织且单独标出表示变化', () => {
   const source = makeWif();
   const {source: returned} = convertToLiftplan(source);

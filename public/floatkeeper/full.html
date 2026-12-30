@@ -427,8 +427,9 @@
         <ul id="handoff-structure" class="handoff-structure" aria-label="WIF 结构核对"></ul>
         <section id="handoff-shaft-normalizer" class="handoff-shaft-normalizer" hidden aria-labelledby="handoff-shaft-normalizer-title">
           <h3 id="handoff-shaft-normalizer-title">回导稿使用了不同的 WIF 综号？</h3>
-          <p class="muted">如果你知道回导综号如何对应当前稿，可按当前稿 WIF 综号 1–N 的顺序，填写各自对应的回导 WIF 综号。例：<code>2,1,3,4</code> 表示当前综 1 对应回导综 2，当前综 2 对应回导综 1。它只重排回导副本的穿综、系综与提综编号；不翻转、取补、改变梭序或自动猜映射。全部二值交点必须保持不变，当前稿不动。</p>
-          <div class="file-actions"><label for="handoff-shaft-order">回导综号置换</label><input id="handoff-shaft-order" type="text" autocomplete="off" placeholder="2,1,3,4" aria-describedby="handoff-shaft-normalizer-title"><button id="normalize-handoff-shafts" class="button secondary" type="button" disabled>按映射重排回导副本</button><button id="download-normalized-handoff" class="button ghost" type="button" hidden disabled>下载归一副本 WIF</button></div>
+          <p class="muted">按当前稿 WIF 综号 1–N 的顺序，填写各自对应的回导 WIF 综号。例：<code>2,1,3,4</code> 表示当前综 1 对应回导综 2，当前综 2 对应回导综 1。只重排回导副本的穿综、系综与提综编号，不翻转或改变梭序。归一前后所有交点必须相同，当前稿不动。</p>
+          <p id="handoff-shaft-suggestion" class="muted" role="status" hidden></p>
+          <div class="file-actions"><label for="handoff-shaft-order">回导综号置换</label><input id="handoff-shaft-order" type="text" autocomplete="off" placeholder="2,1,3,4" aria-describedby="handoff-shaft-normalizer-title handoff-shaft-suggestion"><button id="fill-handoff-shaft-order" class="button ghost" type="button" hidden disabled>填入唯一对应</button><button id="normalize-handoff-shafts" class="button secondary" type="button" disabled>按映射重排回导副本</button><button id="download-normalized-handoff" class="button ghost" type="button" hidden disabled>下载归一副本 WIF</button></div>
           <p id="handoff-shaft-applied" class="muted" role="status" hidden></p>
         </section>
         <h3 id="handoff-float-heading">同一浮长上限下的全稿对照</h3>
