@@ -362,7 +362,7 @@ async function downloadTc2Handoff() {
     const stem = (matrixInput ? 'text-matrix' : draft.name.replace(/[.][^.]+$/u, ''))
       .normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/gu, '').slice(0, 96) || 'drawdown';
     download(archive, 'application/zip', '', stem + '-tc2-handoff.zip');
-    say('已打包 TC2 交接 ZIP：TIFF、最终二值格网、说明和 SHA-256 清单；当前工程与 WIF 未改变。');
+    say('已打包 TC2 交接 ZIP：TIFF、逐梭人工复核页、最终二值格网、说明和 SHA-256 清单；当前工程与 WIF 未改变。');
   } catch (error) {
     say('TC2 交接包未导出：' + error.message + ' 当前预览与工程未改变。', true);
   }
@@ -711,7 +711,8 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
           sourceColumns: tc2Package.drawdown.columns, sourceRows: tc2Package.drawdown.rows, orientation: 'original',
           tc2SourceName: tc2Package.name, tc2Conversion: tc2Package.drawdown.conversion};
         renderBitmapDraft();
-        byId('drawdown-text-status').textContent = '已核对 TC2 交接 ZIP：manifest、SHA-256、TIFF 与格网一致；'
+        byId('drawdown-text-status').textContent = '已核对 TC2 交接 ZIP：manifest、SHA-256、TIFF 与格网一致'
+          + (tc2Package.reviewAvailable ? '、人工复核页一致；' : '；旧版包未附人工复核页；')
           + tc2Package.drawdown.columns + ' 经 × ' + tc2Package.drawdown.rows + ' 梭。'
           + (tc2Package.drawdown.conversion
             ? ' 来源像素转换：阈值 ' + tc2Package.drawdown.conversion.threshold

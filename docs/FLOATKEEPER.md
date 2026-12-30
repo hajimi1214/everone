@@ -66,7 +66,7 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 **TC2 单位图交付。** 同一最终预览还可另存 Baseline TIFF 6.0、未压缩、1 bit 白零黑一的 TIFF：图宽＝经线数、图高＝纬梭数，不写物理格距；为了符合 TC2 每行对应一梭且从图底行向上读的资料，文件底行对应预览第 1 梭。它独立于 WIF，不生成综片／踏板，不打开或替换全稿。依据是 AdaCAD 的 [TC2 bitmap glossary](https://docs.adacad.org/docs/reference/glossary/bitmap-image) 对尺寸、顺序与黑白含义的定义，以及 [TC2 导出教程](https://docs.adacad.org/docs/learn/tutorials/weave_tc2)：第 4 版可下载直接载入的 bitmap；教程的旧步骤仍描述 JPG 经 TC2 “Bilevel”导入或 Photoshop 转 TIFF。这个 TIFF 的 1-bit 精确编码与行序仍未经实体 TC2／驱动软件验证；也不证明织缩、布面比例或其他雅卡软件兼容。
 
-TIFF 旁还可另存**TC2 交接 ZIP**：固定含 tc2-pattern.tif、drawdown.json、README.txt 和 manifest.json。drawdown.json 记录最终逐梭二值行、来源标签和转换假设；manifest 绑定每个条目的字节数与 SHA-256。接收方可从工作台顶部打开此 ZIP：本机逐项复核 SHA-256，并按 JSON 格网重建 TIFF 逐字节核对；通过后只恢复可继续编辑／另存的二值预览，不替换已打开 WIF。原转换说明仍随这份未改预览保留；改变矩阵、方向或目标分辨率时则清除旧转换来历，避免伪称新结果仍是原包输出。它不嵌原图、不生成 WIF、不上传，也不认证作者或证明实体机台兼容。无效 ZIP 保留当前工程。
+TIFF 旁还可另存**TC2 交接 ZIP**：当前导出固定含 tc2-pattern.tif、drawdown.json、tc2-review.html、README.txt 和 manifest.json。drawdown.json 记录最终逐梭二值行、来源标签和转换假设；tc2-review.html 是无脚本的逐梭人工复核页；manifest 绑定每个条目的字节数与 SHA-256。接收方可从工作台顶部打开此 ZIP：本机逐项复核 SHA-256，并按 JSON 格网重建核对 TIFF；若含人工复核页，也逐字节重建核对。通过后只恢复可继续编辑／另存的二值预览，不替换已打开 WIF。此前导出的无 HTML 版本仍可打开并核对原有文件。原转换说明仍随这份未改预览保留；改变矩阵、方向或目标分辨率时则清除旧转换来历，避免伪称新结果仍是原包输出。它不嵌原图、不生成 WIF、不上传，也不认证作者或证明实体机台兼容。无效 ZIP 保留当前工程。
 
 ## 动作完整性审阅
 

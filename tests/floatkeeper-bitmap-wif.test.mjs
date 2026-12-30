@@ -59,23 +59,34 @@ test('TC2 TIFF is uncompressed bilevel and stores the first pick at the image bo
 test('TC2 handoff package binds the final TIFF, binary rows, assumptions and hashes', async () => {
   const archive = await createTc2HandoffPackage({sourceName: 'Grid [1].png', columns: 3, rows: 2,
     cells: [1, 0, 1, 0, 1, 0]});
-  const entries = readStoredEntries(archive, ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json']);
+  const entries = readStoredEntries(archive, ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'tc2-review.html', 'manifest.json']);
   const drawing = JSON.parse(new TextDecoder().decode(entries.get('drawdown.json')));
   const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')));
   assert.deepEqual(drawing.cells, ['101', '010']);
   assert.equal(drawing.sourceName, 'Grid 1.png');
   assert.equal(drawing.rowOrder.includes('image bottom'), true);
   assert.equal(manifest.format, 'everday-floatkeeper-tc2-handoff');
-  assert.deepEqual(Object.keys(manifest.files).sort(), ['README.txt', 'drawdown.json', 'tc2-pattern.tif']);
+  assert.deepEqual(Object.keys(manifest.files).sort(), ['README.txt', 'drawdown.json', 'tc2-pattern.tif', 'tc2-review.html']);
   assert.equal(manifest.files['tc2-pattern.tif'].bytes, entries.get('tc2-pattern.tif').length);
   assert.match(new TextDecoder().decode(entries.get('README.txt')), /does not certify/u);
+  assert.match(new TextDecoder().decode(entries.get('tc2-review.html')), /TC2 格网复核/u);
   const replayed = await readTc2HandoffPackage(archive);
   assert.deepEqual([...replayed.drawdown.cells], [1, 0, 1, 0, 1, 0]);
+  assert.equal(replayed.reviewAvailable, true);
   assert.deepEqual([...replayed.tiff], [...entries.get('tc2-pattern.tif')]);
+  const legacyManifest = {...manifest, files: Object.fromEntries(Object.entries(manifest.files)
+    .filter(([name]) => name !== 'tc2-review.html'))};
+  const legacyArchive = zipStored([['tc2-pattern.tif', entries.get('tc2-pattern.tif')],
+    ['drawdown.json', entries.get('drawdown.json')], ['README.txt', entries.get('README.txt')],
+    ['manifest.json', new TextEncoder().encode(JSON.stringify(legacyManifest, null, 2) + '\n')]]);
+  const legacyReplay = await readTc2HandoffPackage(legacyArchive);
+  assert.equal(legacyReplay.reviewAvailable, false);
+  assert.deepEqual([...legacyReplay.drawdown.cells], [1, 0, 1, 0, 1, 0]);
   const changedTiff = Uint8Array.from(entries.get('tc2-pattern.tif'));
   changedTiff[changedTiff.length - 1] ^= 0x80;
   const tampered = zipStored([['tc2-pattern.tif', changedTiff], ['drawdown.json', entries.get('drawdown.json')],
-    ['README.txt', entries.get('README.txt')], ['manifest.json', entries.get('manifest.json')]]);
+    ['README.txt', entries.get('README.txt')], ['tc2-review.html', entries.get('tc2-review.html')],
+    ['manifest.json', entries.get('manifest.json')]]);
   await assert.rejects(readTc2HandoffPackage(tampered), /SHA-256 不符/u);
   const conversion = {threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false,
     orientation: 'rotate-90-clockwise', resampling: {sourceColumns: 2, sourceRows: 3,

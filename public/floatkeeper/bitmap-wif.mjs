@@ -276,6 +276,36 @@ async function sha256(bytes) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function escapeHtml(value) {
+  return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+function createTc2ReviewHtml(drawing) {
+  const width = String(drawing.rows).length;
+  const rows = drawing.cells.map((row, index) => '<div class="row"><span>'
+    + String(index + 1).padStart(width, '0') + '</span><code>' + escapeHtml(row) + '</code></div>').join('');
+  const conversion = drawing.conversion === null ? '未声明像素转换参数。'
+    : escapeHtml(JSON.stringify(drawing.conversion, null, 2));
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>TC2 格网复核 · ' + escapeHtml(drawing.sourceName) + '</title><style>'
+    + 'body{margin:2rem;max-width:70rem;font:16px/1.5 system-ui,sans-serif;color:#172019;background:#f5f7f1}'
+    + 'main{background:#fff;padding:1.5rem;border:1px solid #cbd5c4;border-radius:8px}'
+    + 'h1{margin-top:0;font-size:1.4rem}.meta{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem}'
+    + 'dt{font-weight:700}.grid{margin-top:1.5rem;overflow:auto;background:#172019;color:#f4f7ef;padding:1rem;border-radius:6px}'
+    + '.row{white-space:pre}.row span{display:inline-block;width:4ch;color:#a7b5a2;margin-right:1rem;text-align:right}.row code{letter-spacing:.08em}'
+    + 'pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf1e9;padding:.75rem;border-radius:4px}'
+    + '</style></head><body><main><h1>TC2 格网复核</h1><dl class="meta">'
+    + '<dt>来源标签</dt><dd>' + escapeHtml(drawing.sourceName) + '</dd>'
+    + '<dt>尺寸</dt><dd>' + drawing.columns + ' 经 × ' + drawing.rows + ' 梭</dd>'
+    + '<dt>行序</dt><dd>下面第 1 行是预览第 1 梭；TIFF 图像底行对应它</dd>'
+    + '<dt>黑格</dt><dd>经线上提</dd><dt>白格</dt><dd>经线下沉</dd></dl>'
+    + '<p>这是与 ZIP 内 TIFF 绑定的逐梭二值格网，不是原图、WIF、织物比例或机台兼容证明。</p>'
+    + '<h2>转换说明</h2><pre>' + conversion + '</pre><h2>逐梭格网</h2><div class="grid">'
+    + rows + '</div></main></body></html>\n';
+}
+
 export async function createTc2HandoffPackage(input) {
   const drawdown = binaryDrawdown(input);
   const tiff = createTc2BitmapTiff(drawdown).bytes;
@@ -288,15 +318,17 @@ export async function createTc2HandoffPackage(input) {
     rowOrder: 'cells rows are preview picks 1..N; tc2-pattern.tif stores preview pick 1 at the image bottom',
     black: 'warp raised', white: 'warp lowered', conversion: drawdown.conversion ?? null, cells};
   const drawingBytes = new TextEncoder().encode(JSON.stringify(drawing, null, 2) + '\n');
+  const reviewBytes = new TextEncoder().encode(createTc2ReviewHtml(drawing));
   const readme = 'EVERDAY Lab / Floatkeeper / TC2 bitmap handoff\n\n'
     + 'Use tc2-pattern.tif as the image file. It is an uncompressed baseline TIFF with 1-bit WhiteIsZero pixels.\n'
     + 'Image width is warp ends and image height is picks. The image bottom row is preview pick 1.\n'
     + 'Black pixels mean warp raised; white pixels mean warp lowered under the stated TC2 workflow.\n\n'
     + 'drawdown.json records the final binary grid, source label and explicit conversion assumptions.\n'
+    + 'tc2-review.html is a script-free human-readable row-by-row review of that same grid.\n'
     + 'manifest.json binds every package file with byte count and SHA-256.\n\n'
     + 'This package does not certify a physical TC2, driver, sett, shrinkage, cloth result or loom compatibility.\n';
   const readmeBytes = new TextEncoder().encode(readme);
-  const payloads = [['tc2-pattern.tif', tiff], ['drawdown.json', drawingBytes], ['README.txt', readmeBytes]];
+  const payloads = [['tc2-pattern.tif', tiff], ['drawdown.json', drawingBytes], ['README.txt', readmeBytes], ['tc2-review.html', reviewBytes]];
   const files = {};
   await Promise.all(payloads.map(async ([name, bytes]) => { files[name] = {bytes: bytes.length, sha256: await sha256(bytes)}; }));
   const manifest = {format: 'everday-floatkeeper-tc2-handoff', version: 1, files,
@@ -308,8 +340,10 @@ export async function createTc2HandoffPackage(input) {
 }
 
 export async function readTc2HandoffPackage(input) {
-  const entries = readStoredEntries(await readHandoffBytes(input),
-    ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json']);
+  const archive = await readHandoffBytes(input);
+  const entryCount = new DataView(archive.buffer, archive.byteOffset, archive.byteLength).getUint16(archive.byteLength - 12, true);
+  const entries = readStoredEntries(archive, ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json'],
+    name => name === 'tc2-review.html', entryCount);
   const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
   let drawing; let manifest;
   try {
@@ -330,7 +364,8 @@ export async function readTc2HandoffPackage(input) {
     || manifest.claims.some(claim => typeof claim !== 'string')) {
     throw new TypeError('TC2 交接 manifest 格式或版本无效。');
   }
-  const payloadNames = ['tc2-pattern.tif', 'drawdown.json', 'README.txt'];
+  const payloadNames = ['tc2-pattern.tif', 'drawdown.json', 'README.txt',
+    ...(entries.has('tc2-review.html') ? ['tc2-review.html'] : [])];
   if (!manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)
     || Reflect.ownKeys(manifest.files).length !== payloadNames.length
     || payloadNames.some(name => !Object.hasOwn(manifest.files, name))) {
@@ -358,7 +393,14 @@ export async function readTc2HandoffPackage(input) {
   if (actualTiff.length !== expectedTiff.length || actualTiff.some((byte, index) => byte !== expectedTiff[index])) {
     throw new TypeError('TC2 TIFF 不是包内格网按声明行序生成的逐字节 TIFF。');
   }
-  return {name: drawing.sourceName, drawdown: normalized, tiff: actualTiff, manifest};
+  if (entries.has('tc2-review.html')) {
+    const expectedReview = new TextEncoder().encode(createTc2ReviewHtml(drawing));
+    const actualReview = entries.get('tc2-review.html');
+    if (actualReview.length !== expectedReview.length || actualReview.some((byte, index) => byte !== expectedReview[index])) {
+      throw new TypeError('TC2 人工复核 HTML 不是包内格网按声明生成的逐字节文件。');
+    }
+  }
+  return {name: drawing.sourceName, drawdown: normalized, tiff: actualTiff, manifest, reviewAvailable: entries.has('tc2-review.html')};
 }
 
 export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,

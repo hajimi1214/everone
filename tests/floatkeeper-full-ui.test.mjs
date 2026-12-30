@@ -450,9 +450,10 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     const packageDownload = protectedUi.downloads.at(-1);
     assert.equal(packageDownload.name, 'pixels-tc2-handoff.zip');
     const packageEntries = handoffPackage.readStoredEntries(new Uint8Array(packageBytes),
-      ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'manifest.json']);
+      ['tc2-pattern.tif', 'drawdown.json', 'README.txt', 'tc2-review.html', 'manifest.json']);
     assert.deepEqual(JSON.parse(new TextDecoder().decode(packageEntries.get('drawdown.json'))).cells, ['10', '01']);
     assert.match(new TextDecoder().decode(packageEntries.get('manifest.json')), /everday-floatkeeper-tc2-handoff/u);
+    assert.match(new TextDecoder().decode(packageEntries.get('tc2-review.html')), /TC2 格网复核/u);
     assert.equal(await protectedUi.download('download-current'), openSampleWif);
     assert.equal(closedBitmaps, 1);
     await protectedUi.click('bitmap-open');
@@ -535,7 +536,7 @@ test('a TC2 handoff ZIP revalidates TIFF bytes and restores only the drawdown pr
   assert.equal(ui.get('bitmap-draft-controls').hidden, false);
   assert.equal(ui.get('bitmap-preview').width, 3);
   assert.equal(ui.get('bitmap-preview').height, 2);
-  assert.match(ui.get('drawdown-text-status').textContent, /manifest、SHA-256、TIFF 与格网一致/u);
+  assert.match(ui.get('drawdown-text-status').textContent, /manifest、SHA-256、TIFF 与格网一致、人工复核页一致/u);
   assert.match(ui.get('drawdown-text-status').textContent, /阈值 128.*方向 original.*area-majority/u);
   assert.match(ui.get('task-status').textContent, /完整 WIF 与工程未改变/u);
   assert.deepEqual([...ui.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
