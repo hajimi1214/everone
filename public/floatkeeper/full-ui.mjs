@@ -1042,6 +1042,7 @@ function controls() {
   byId('handoff-merge-base-file').disabled = !idle || !state.handoff || state.handoff.source !== state.source;
   byId('handoff-merge-base-label').setAttribute('aria-disabled', String(!idle || !state.handoff || state.handoff.source !== state.source));
   byId('handoff-merge-preview').disabled = !idle || !mergeCurrent || !merge?.review;
+  byId('download-handoff-merge-record').disabled = !idle || !mergeCurrent || !merge?.preview;
   byId('handoff-merge-adopt').disabled = !idle || !mergeCurrent || !merge?.preview
     || merge.preview.source === state.source;
   const suggestedShaftOrder = uniqueHandoffShaftOrder(state.handoff);
@@ -5740,6 +5741,51 @@ async function previewThreeWayHandoff() {
   finish(operation);
 }
 
+async function downloadThreeWayMergeRecord() {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  const preview = merge?.preview;
+  if (!handoff || !merge || !preview || state.busy || state.pending || handoff.source !== state.source
+    || merge.localSource !== state.source || merge.returnedSource !== handoff.returnedSource) return;
+  const operation = begin('正在生成三方合并审计记录；不导出 WIF 文本…');
+  try {
+    const [baseSha256, localSha256, returnedSha256, mergedSha256] = await Promise.all([
+      megadoTextFingerprint(merge.baseSource), megadoTextFingerprint(merge.localSource),
+      megadoTextFingerprint(merge.returnedSource), megadoTextFingerprint(preview.source)]);
+    if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge) return;
+    const oneBased = rows => rows.map(row => row + 1);
+    const record = {format: 'everone-floatkeeper-three-way-merge-record', formatVersion: 1,
+      status: 'reviewed-unadopted-candidate', containsWifText: false,
+      base: {name: merge.baseName, sha256: baseSha256},
+      local: {name: state.name, sha256: localSha256},
+      returned: {name: handoff.returnedName, sha256: returnedSha256},
+      candidate: {sha256: mergedSha256}, columns: merge.review.columns, picks: merge.review.rows,
+      floatLimit: preview.limit, counts: merge.review.counts,
+      conflictRows: oneBased(merge.review.conflictRows), selectedReturnedRows: oneBased(preview.returnedConflictRows),
+      keptLocalConflictRows: oneBased(preview.keptLocalConflictRows),
+      automaticallyImportedRows: oneBased(preview.automaticallyImportedRows),
+      skippedLockedRows: oneBased(preview.skippedLockedRows), selectedRows: oneBased(preview.selectedRows),
+      lockedPicks: oneBased([...new Set(state.lockedPicks)].sort((left, right) => left - right)),
+      protectedRegions: state.protectedRegions.map(region => ({startRow: region.startRow + 1,
+        endRow: region.endRow + 1, startColumn: region.startColumn + 1, endColumn: region.endColumn + 1})),
+      changedCells: preview.changedCells,
+      changedRows: preview.changedRows.map(entry => ({...entry, row: entry.row + 1})),
+      classifications: merge.review.entries.map(entry => ({row: entry.row + 1, kind: entry.kind,
+        localChangedCells: entry.localChangedCells, returnedChangedCells: entry.returnedChangedCells,
+        branchDisagreementCells: entry.branchDisagreementCells, localActionChanged: entry.localActionChanged,
+        returnedActionChanged: entry.returnedActionChanged, branchActionsDiffer: entry.branchActionsDiffer})),
+      metrics: preview.metrics,
+      claims: ['The base, local and returned WIF identities are SHA-256 digests; WIF text is not embedded.',
+        'The candidate was reparsed and every row was checked against the selected branch.',
+        'The three full drafts were scanned at one float limit before adoption.',
+        'This record is a local handoff audit, not a CAD or loom compatibility certificate.']};
+    download(JSON.stringify(record, null, 2) + String.fromCharCode(10),
+      'application/json;charset=utf-8', '-three-way-merge.json');
+    say('已下载三方合并记录 JSON；仅含文件指纹、逐梭分类、选择与浮长指标，未含 WIF 文本。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 async function adoptThreeWayHandoff() {
   const handoff = state.handoff;
   const merge = state.handoffMerge;
@@ -5791,6 +5837,7 @@ async function adoptThreeWayHandoff() {
   finish(operation);
 }
 byId('handoff-merge-preview').addEventListener('click', () => { void previewThreeWayHandoff(); });
+byId('download-handoff-merge-record').addEventListener('click', () => { void downloadThreeWayMergeRecord(); });
 byId('handoff-merge-adopt').addEventListener('click', () => { void adoptThreeWayHandoff(); });
 byId('handoff-merge-previous').addEventListener('click', () => {
   const merge = state.handoffMerge;
