@@ -2270,8 +2270,14 @@ function inspect() {
   const badLines = new Map();
   for (const span of analysis.violations) if (span.axis === state.axis) badLines.set(span.line, (badLines.get(span.line) ?? 0) + 1);
   const select = byId('bad-line'); select.replaceChildren();
-  select.add(new Option(badLines.size ? '选择一条线（' + badLines.size + ' 条有问题）' : '此方向没有超长段', ''));
-  for (const [badLine, count] of [...badLines].sort((first, second) => first[0] - second[0])) select.add(new Option('第 ' + (badLine + 1) + (weft ? ' 梭' : ' 根经线') + ' · ' + count + ' 段', String(badLine)));
+  const orderedBadLines = [...badLines].sort((first, second) => first[0] - second[0]);
+  select.add(new Option(badLines.size
+    ? badLines.size > 100 ? '问题线过多（' + badLines.size + ' 条）；用滑块或上一段／下一段' : '选择一条线（' + badLines.size + ' 条有问题）'
+    : '此方向没有超长段', ''));
+  const visibleBadLines = orderedBadLines.length > 100
+    ? [...new Map([orderedBadLines[0], orderedBadLines.at(-1), ...(badLines.has(line) ? [[line, badLines.get(line)]] : [])].map(entry => [entry[0], entry])).values()]
+    : orderedBadLines;
+  for (const [badLine, count] of visibleBadLines) select.add(new Option('第 ' + (badLine + 1) + (weft ? ' 梭' : ' 根经线') + ' · ' + count + ' 段', String(badLine)));
   if (badLines.has(line)) select.value = String(line);
   const spans = analysis.violations.filter((span) => span.axis === state.axis && span.line === line);
   byId('line-count').textContent = '(' + spans.length + ')'; byId('line-empty').hidden = spans.length > 0;

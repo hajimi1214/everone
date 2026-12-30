@@ -396,6 +396,7 @@ test('the whole-draft workbench edits and saves a full-size WIF above the former
   const ui = createUI();
   await ui.open('full-size-liftplan.wif', source);
   assert.match(ui.get('source-meta').textContent, /512 根经线 × 512 梭/u);
+  assert.ok(ui.get('bad-line').options.length <= 4, 'large drafts must not materialize hundreds of problem-line options');
   assert.equal(await ui.download('download-current'), source);
   const saved = JSON.parse(await ui.download('download-project'));
   assert.equal(saved.source, source);
