@@ -558,6 +558,42 @@ test('direct bitmap import applies a chosen quarter-turn before WIF round-trip',
   }
 });
 
+test('bitmap import targets a declared loom grid with area-majority and records the resampling witness', async () => {
+  const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({width: 2, height: 2,
+    bitmapPixels: Uint8ClampedArray.from([0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+      255, 255, 255, 255]), close() {}})});
+  try {
+    const ui = createUI();
+    await ui.open('target-size.png', new Uint8Array([1]), 'bitmap-file');
+    await waitForUI(ui, () => !ui.get('bitmap-draft-controls').hidden);
+    ui.get('drawdown-resample-mode').value = 'custom';
+    await ui.dispatch('drawdown-resample-mode', 'change');
+    ui.get('drawdown-resample-columns').value = '1';
+    ui.get('drawdown-resample-rows').value = '1';
+    ui.get('drawdown-resample-method').value = 'area-majority';
+    await ui.dispatch('drawdown-resample-method', 'input');
+    assert.equal(ui.get('bitmap-preview').width, 1);
+    assert.equal(ui.get('bitmap-preview').height, 1);
+    assert.deepEqual([...ui.get('bitmap-preview').context.lastImage], [255, 255, 255, 255]);
+    await ui.click('bitmap-open');
+    await waitForUI(ui, () => ui.get('source-name').textContent === 'target-size-bitmap.wif');
+    const imported = await ui.download('download-current');
+    const parsed = parseWholeWif(imported);
+    assert.deepEqual([parsed.columns, parsed.rows, parsed.cells], [1, 1, [0]]);
+    assert.match(imported, /Resampling=area-majority; oriented input=2x2; output=1x1/u);
+    await ui.click('bitmap-audit-run');
+    await waitForUI(ui, () => ui.get('bitmap-audit-status').textContent.includes('逐格一致'));
+    const record = JSON.parse(await downloadAfterAsyncAction(ui, 'bitmap-audit-download'));
+    assert.equal(record.version, 3);
+    assert.deepEqual(record.reference.conversion.resampling, {sourceColumns: 2, sourceRows: 2,
+      outputColumns: 1, outputRows: 1, method: 'area-majority'});
+  } finally {
+    if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
 test('matrix import previews and exports an explicit quarter-turn with swapped dimensions', async () => {
   const ui = createUI();
   await ui.open('existing.wif', openSampleWif);

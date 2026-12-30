@@ -42,6 +42,7 @@ export const BINARY_DRAWDOWN_ORIENTATIONS = Object.freeze([
   'original', 'mirror-horizontal', 'mirror-vertical', 'rotate-180', 'transpose',
   'rotate-90-clockwise', 'rotate-90-counterclockwise', 'anti-transpose'
 ]);
+export const BINARY_DRAWDOWN_RESAMPLING_METHODS = Object.freeze(['nearest', 'area-majority']);
 
 export function transformBinaryDrawdown(input, orientation = 'original') {
   const drawdown = binaryDrawdown(input);
@@ -68,6 +69,53 @@ export function transformBinaryDrawdown(input, orientation = 'original') {
         sourceColumn = drawdown.columns - 1 - row;
       }
       cells[row * columns + column] = drawdown.cells[sourceRow * drawdown.columns + sourceColumn];
+    }
+  }
+  return {columns, rows, cells};
+}
+
+export function resampleBinaryDrawdown(input, columns, rows, method = 'nearest') {
+  const source = binaryDrawdown(input);
+  dimension(columns, '目标经线数'); dimension(rows, '目标梭数');
+  if (columns * rows > BITMAP_IMPORT_LIMITS.pixels) throw new RangeError('目标矩阵超过 1,048,576 个交点。');
+  if (!BINARY_DRAWDOWN_RESAMPLING_METHODS.includes(method)) throw new RangeError('不支持的矩阵重采样方法。');
+  const cells = new Uint8Array(columns * rows);
+  if (method === 'nearest') {
+    for (let row = 0; row < rows; row += 1) {
+      const sourceRow = Math.floor(row * source.rows / rows);
+      for (let column = 0; column < columns; column += 1) {
+        const sourceColumn = Math.floor(column * source.columns / columns);
+        cells[row * columns + column] = source.cells[sourceRow * source.columns + sourceColumn];
+      }
+    }
+    return {columns, rows, cells};
+  }
+  for (let row = 0; row < rows; row += 1) {
+    const yStart = row * source.rows;
+    const yEnd = (row + 1) * source.rows;
+    const firstSourceRow = Math.floor(yStart / rows);
+    const lastSourceRow = Math.ceil(yEnd / rows) - 1;
+    for (let column = 0; column < columns; column += 1) {
+      const xStart = column * source.columns;
+      const xEnd = (column + 1) * source.columns;
+      const firstSourceColumn = Math.floor(xStart / columns);
+      const lastSourceColumn = Math.ceil(xEnd / columns) - 1;
+      let darkWeight = 0;
+      for (let sourceRow = firstSourceRow; sourceRow <= lastSourceRow; sourceRow += 1) {
+        const rowWeight = Math.max(0, Math.min(yEnd, (sourceRow + 1) * rows) - Math.max(yStart, sourceRow * rows));
+        for (let sourceColumn = firstSourceColumn; sourceColumn <= lastSourceColumn; sourceColumn += 1) {
+          const columnWeight = Math.max(0, Math.min(xEnd, (sourceColumn + 1) * columns)
+            - Math.max(xStart, sourceColumn * columns));
+          if (source.cells[sourceRow * source.columns + sourceColumn]) darkWeight += rowWeight * columnWeight;
+        }
+      }
+      const totalWeight = source.columns * source.rows;
+      if (darkWeight * 2 > totalWeight) cells[row * columns + column] = 1;
+      else if (darkWeight * 2 === totalWeight) {
+        const centerRow = Math.min(source.rows - 1, Math.floor((row + 0.5) * source.rows / rows));
+        const centerColumn = Math.min(source.columns - 1, Math.floor((column + 0.5) * source.columns / columns));
+        cells[row * columns + column] = source.cells[centerRow * source.columns + centerColumn];
+      }
     }
   }
   return {columns, rows, cells};
@@ -122,8 +170,8 @@ function binaryDrawdown(input) {
   if (conversionInput !== undefined) {
     const keys = conversionInput && typeof conversionInput === 'object' && !Array.isArray(conversionInput)
       ? Reflect.ownKeys(conversionInput) : [];
-    if (Object.getPrototypeOf(conversionInput) !== Object.prototype || keys.length < 4 || keys.length > 5
-      || keys.some(key => !['threshold', 'invert', 'mirrorHorizontal', 'flipVertical', 'orientation'].includes(key))) {
+    if (Object.getPrototypeOf(conversionInput) !== Object.prototype || keys.length < 4 || keys.length > 6
+      || keys.some(key => !['threshold', 'invert', 'mirrorHorizontal', 'flipVertical', 'orientation', 'resampling'].includes(key))) {
       throw new TypeError('位图转换说明字段不完整或含未支持字段。');
     }
     for (const key of keys) {
@@ -132,13 +180,36 @@ function binaryDrawdown(input) {
         throw new TypeError('位图转换说明不能含访问器或不可枚举字段。');
       }
     }
-    const {threshold, invert, mirrorHorizontal, flipVertical, orientation = 'original'} = conversionInput;
+    const {threshold, invert, mirrorHorizontal, flipVertical, orientation = 'original', resampling = null} = conversionInput;
     if (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 255
       || typeof invert !== 'boolean' || typeof mirrorHorizontal !== 'boolean' || typeof flipVertical !== 'boolean'
       || !BINARY_DRAWDOWN_ORIENTATIONS.includes(orientation)) {
       throw new RangeError('位图阈值及方向说明无效。');
     }
-    conversion = {threshold, invert, mirrorHorizontal, flipVertical, orientation};
+    let resamplingRecord = null;
+    if (resampling !== null) {
+      if (!resampling || typeof resampling !== 'object' || Array.isArray(resampling)
+        || Object.getPrototypeOf(resampling) !== Object.prototype) throw new TypeError('重采样说明必须是普通对象。');
+      const resamplingKeys = Reflect.ownKeys(resampling);
+      if (resamplingKeys.length !== 5
+        || resamplingKeys.some(key => !['sourceColumns', 'sourceRows', 'outputColumns', 'outputRows', 'method'].includes(key))) {
+        throw new TypeError('重采样说明字段不完整或含未支持字段。');
+      }
+      for (const key of resamplingKeys) {
+        const descriptor = Object.getOwnPropertyDescriptor(resampling, key);
+        if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) throw new TypeError('重采样说明不能含访问器。');
+      }
+      const {sourceColumns, sourceRows, outputColumns, outputRows, method} = resampling;
+      dimension(sourceColumns, '重采样来源经线数'); dimension(sourceRows, '重采样来源梭数');
+      dimension(outputColumns, '重采样目标经线数'); dimension(outputRows, '重采样目标梭数');
+      if (outputColumns !== columns || outputRows !== rows
+        || !['none', ...BINARY_DRAWDOWN_RESAMPLING_METHODS].includes(method)
+        || (method === 'none' && (sourceColumns !== outputColumns || sourceRows !== outputRows))) {
+        throw new RangeError('重采样说明与输出矩阵不一致。');
+      }
+      resamplingRecord = {sourceColumns, sourceRows, outputColumns, outputRows, method};
+    }
+    conversion = {threshold, invert, mirrorHorizontal, flipVertical, orientation, resampling: resamplingRecord};
   }
   return {columns, rows, cells: Uint8Array.from(values), sourceName: safeSourceName, conversion};
 }
@@ -207,7 +278,10 @@ export function createBitmapWif(input) {
     ...(conversion ? ['4=Grayscale threshold=' + conversion.threshold + '; black means luminance below threshold.',
       '5=Invert=' + conversion.invert + '; mirror horizontal=' + conversion.mirrorHorizontal
         + '; flip vertical=' + conversion.flipVertical + '.',
-      '6=Binary-grid orientation=' + conversion.orientation + '.'] : [])
+      '6=Binary-grid orientation=' + conversion.orientation + '.',
+      '7=Resampling=' + (conversion.resampling?.method ?? 'none') + '; oriented input='
+        + (conversion.resampling?.sourceColumns ?? columns) + 'x' + (conversion.resampling?.sourceRows ?? rows)
+        + '; output=' + columns + 'x' + rows + '.'] : [])
   ].join('\n') + '\n';
   if (new TextEncoder().encode(source).byteLength > BITMAP_IMPORT_LIMITS.wifBytes) {
     throw new RangeError('生成的完整 WIF 超过 8 MiB；降低源图尺寸后重试。');

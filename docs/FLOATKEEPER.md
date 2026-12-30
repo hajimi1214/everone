@@ -54,7 +54,13 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 这条工作流以公开 [AdaCAD issue #26](https://github.com/UnstableDesign/AdaCAD/issues/26) 为现实需求线索：用户明确报告从 Photoshop 交付黑白图时不论 PNG、JPG、BMP 都出现错误白点且水平翻转；该 issue 仍开放，维护者只表示会查看。它不是本人上传的织稿，也没有证实问题根因。Floatkeeper 提供的是另一条本机、不上传的像素→WIF 编辑入口，不修复 AdaCAD，也未证明能代替它或已经通过任何 CAD／织机往返。
 
-纯文本矩阵和本机位图预览都提供原样、左右／上下镜像、180°旋转、转置、顺／逆时针 90° 和反转置八种明确方向选择；换轴时预览会同步交换经、梭尺寸。位图方向选择作用在阈值与反色／镜像之后。先用预览逐格核对，再生成独立 WIF；矩阵来源标记于 Source Program，位图转换次序写入 WIF NOTES 和 v2 可重放核验 JSON。读取旧版 v1 位图核验 JSON 时，未记录方向按原轴读取。该流程不从截图或 Issue 推断正确变换，也不会自动清除白点、推断颜色或验证 CAD／织机。
+纯文本矩阵和本机位图预览都提供原样、左右／上下镜像、180°旋转、转置、顺／逆时针 90° 和反转置八种明确方向选择；换轴时预览会同步交换经、梭尺寸。位图方向选择作用在阈值与反色／镜像之后。先用预览逐格核对，再生成独立 WIF；矩阵来源标记于 Source Program，位图转换次序写入 WIF NOTES 和 v3 可重放核验 JSON。读取旧版 v1／v2 核验 JSON 时，缺少的重采样信息按原尺寸读取；旧版 v1 未记录方向时按原轴读取。该流程不从截图或 Issue 推断正确变换，也不会自动清除白点、推断颜色或验证 CAD／织机。
+
+## 目标经梭数重采样
+
+导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。
+
+补纬默认不缩放；自定尺寸时可显式选择相同规则的最近邻，或面积多数：以输入二值像素和输出格真实矩形的精确重叠面积投票，平票由输出格中心所落像素裁决。二值化、镜像和方向变换先于重采样。预览显示最终格网；WIF NOTES 与位图核验记录 v3 绑定取样方法及导入／输出尺寸，v1／v2 记录仍可读取。两种输出都只是离散图样取样，不是图像复原、图样识别、纱线适配或织机验证。
 
 ## 动作完整性审阅
 

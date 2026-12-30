@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels, transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
+import {createBitmapWif, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+  transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 function rgba(values) {
@@ -57,6 +58,19 @@ test('binary matrix orientation transforms preserve every cell and swap dimensio
   assert.throws(() => transformBinaryDrawdown(source, 'guess'));
 });
 
+test('target-grid resampling offers AdaCAD-style floor sampling and exact area-majority with center tie-break', () => {
+  const source = {columns: 3, rows: 2, cells: [1, 0, 0, 0, 0, 1]};
+  const nearest = resampleBinaryDrawdown(source, 2, 1, 'nearest');
+  assert.deepEqual([nearest.columns, nearest.rows, [...nearest.cells]], [2, 1, [1, 0]]);
+  const majority = resampleBinaryDrawdown({columns: 2, rows: 2, cells: [1, 0, 0, 0]}, 1, 1, 'area-majority');
+  assert.deepEqual([...majority.cells], [0]);
+  const tie = resampleBinaryDrawdown({columns: 2, rows: 2, cells: [1, 0, 0, 1]}, 1, 1, 'area-majority');
+  assert.deepEqual([...tie.cells], [1]);
+  const expanded = resampleBinaryDrawdown({columns: 2, rows: 1, cells: [1, 0]}, 4, 1, 'nearest');
+  assert.deepEqual([...expanded.cells], [1, 1, 0, 0]);
+  assert.throws(() => resampleBinaryDrawdown(source, 2, 1, 'guess'));
+});
+
 test('thresholding composites transparency over white and applies explicit orientation controls', () => {
   const pixels = rgba([0, 255, 255, 255]);
   assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128}).cells], [1, 0, 0, 0]);
@@ -67,11 +81,16 @@ test('thresholding composites transparency over white and applies explicit orien
 
 test('bitmap WIF provenance accepts and preserves the selected binary-grid orientation', () => {
   const result = createBitmapWif({columns: 2, rows: 3, cells: [0, 1, 0, 0, 0, 0], conversion: {
-    threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false, orientation: 'rotate-90-clockwise'}});
+    threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false, orientation: 'rotate-90-clockwise',
+    resampling: {sourceColumns: 3, sourceRows: 2, outputColumns: 2, outputRows: 3, method: 'area-majority'}}});
   assert.match(result.source, /Binary-grid orientation=rotate-90-clockwise/u);
+  assert.match(result.source, /Resampling=area-majority; oriented input=3x2; output=2x3/u);
   assert.deepEqual([...parseWholeWif(result.source).cells], [0, 1, 0, 0, 0, 0]);
   assert.throws(() => createBitmapWif({columns: 2, rows: 3, cells: [0, 1, 0, 0, 0, 0], conversion: {
     threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false, orientation: 'guess'}}));
+  assert.throws(() => createBitmapWif({columns: 2, rows: 3, cells: [0, 1, 0, 0, 0, 0], conversion: {
+    threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false, resampling: {
+      sourceColumns: 3, sourceRows: 2, outputColumns: 3, outputRows: 2, method: 'nearest'}}}));
 });
 
 test('bitmap WIF rejects malformed dimensions, cells, pixels and options', () => {

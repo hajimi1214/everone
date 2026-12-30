@@ -23,7 +23,8 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
-import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels, transformBinaryDrawdown} from './bitmap-wif.mjs';
+import {createBitmapWif, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+  transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
@@ -175,18 +176,36 @@ function renderBitmapDraft() {
     ? {columns: draft.sourceColumns, rows: draft.sourceRows, cells: draft.sourceCells}
     : {columns: draft.sourceColumns, rows: draft.sourceRows,
       cells: thresholdBitmapPixels({pixels: draft.pixels, columns: draft.sourceColumns, rows: draft.sourceRows, ...conversion}).cells};
-  const cells = transformBinaryDrawdown(source, draft.orientation);
+  let cells;
+  let resamplingMethod = 'none';
+  try {
+    const oriented = transformBinaryDrawdown(source, draft.orientation);
+    if (byId('drawdown-resample-mode').value === 'custom') {
+      resamplingMethod = byId('drawdown-resample-method').value;
+      cells = resampleBinaryDrawdown(oriented, Number(byId('drawdown-resample-columns').value),
+        Number(byId('drawdown-resample-rows').value), resamplingMethod);
+    } else cells = oriented;
+    draft.resamplingSourceColumns = oriented.columns;
+    draft.resamplingSourceRows = oriented.rows;
+    draft.resamplingMethod = resamplingMethod;
+  } catch (error) {
+    byId('bitmap-open').disabled = true;
+    byId('bitmap-use-reference').disabled = true;
+    byId('bitmap-status').textContent = '目标网格无效：' + error.message + ' 当前稿未改变。';
+    return;
+  }
   draft.cells = cells.cells;
   draft.columns = cells.columns; draft.rows = cells.rows;
   byId('bitmap-import-eyebrow').textContent = matrixInput ? 'TEXT MATRIX / 文本矩阵转 WIF' : 'PIXEL TO CROSSING / 本机位图转 WIF';
   byId('bitmap-import-title').textContent = matrixInput ? '一位，一处交点' : '一像素，一处交点';
   byId('bitmap-import-description').textContent = matrixInput
-    ? '纯文本 0/1 不经猜测；可明确选择八种轴向／镜像变换并逐格检查预览。黑格对应经线在上，行是纬梭，列是经线。来源矩阵不包含实体穿综或织机信息。'
-    : '仅接收不超过 1024 × 1024 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；可按阈值、反色和镜像处理，再明确选择八种轴向变换。先看逐格预览再生成；JPEG 抗锯齿等模糊边缘仍由阈值决定，不会自动去除白点。';
+    ? '纯文本 0/1 不经猜测；方向和目标网格都要明确选择。黑格对应经线在上，行是纬梭，列是经线。来源矩阵不包含实体穿综或织机信息。'
+    : '仅接收不超过 1024 × 1024 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；可调阈值、反色和镜像，再明确选择方向、目标经／梭数和取样法。JPEG 抗锯齿仍由阈值决定，不会自动去除白点。';
   byId('bitmap-preview-caption').textContent = matrixInput
     ? '矩阵方向 · ' + DRAWDOWN_ORIENTATION_LABELS[draft.orientation]
-    : '按当前方向和阈值的二值预览';
+    : '方向与目标分辨率后的逐格结果';
   byId('drawdown-text-orientation-control').hidden = false;
+  byId('drawdown-resample-custom').hidden = byId('drawdown-resample-mode').value !== 'custom';
   for (const id of ['bitmap-threshold-control', 'bitmap-invert-control', 'bitmap-mirror-control', 'bitmap-flip-control']) {
     byId(id).hidden = matrixInput;
   }
@@ -202,8 +221,10 @@ function renderBitmapDraft() {
   byId('bitmap-threshold-readout').textContent = String(conversion?.threshold ?? 128);
   const blackPixels = matrixInput ? cells.cells.reduce((sum, value) => sum + value, 0) : cells.blackPixels;
   byId('bitmap-status').textContent = draft.columns + ' 经 × ' + draft.rows + ' 梭 · 黑格 ' + blackPixels
-    + (matrixInput ? ' · 变换仅按当前明确选择；不会自动翻转或猜测方向。'
-      : ' · 方向变换叠加在阈值／镜像之后；不会自动猜测方向。');
+    + (resamplingMethod === 'none' ? ' · 保留方向变换后的原网格尺寸。'
+      : ' · ' + (resamplingMethod === 'nearest' ? '最近邻' : '面积多数') + ' · '
+        + draft.resamplingSourceColumns + ' × ' + draft.resamplingSourceRows + ' → ' + draft.columns + ' × ' + draft.rows)
+    + (matrixInput ? ' · 方向和分辨率都按明确选择；不会自动猜测。' : ' · 方向变换先于重采样。');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
 }
 
@@ -219,6 +240,7 @@ function readDrawdownText() {
   const columns = Number(byId('drawdown-text-columns').value);
   try {
     const parsed = parseBinaryDrawdownText(text, columns);
+    byId('drawdown-resample-mode').value = 'source';
     state.bitmapDraft = {name: '文本矩阵', inputKind: 'matrix', columns: parsed.columns, rows: parsed.rows,
       cells: parsed.cells, sourceCells: Uint8Array.from(parsed.cells), pixels: null, sourceText: text,
       sourceColumns: columns, sourceRows: parsed.rows, orientation: byId('drawdown-text-orientation').value};
@@ -235,9 +257,13 @@ function readDrawdownText() {
 function bitmapReference(draft) {
   const name = Array.from(draft.name).filter(character => character.charCodeAt(0) >= 32
     && character.charCodeAt(0) !== 127).join('').trim().slice(0, 80) || '未命名位图';
-  return {name: draft.inputKind === 'matrix' ? 'text-matrix-' + draft.orientation : name,
-    columns: draft.columns, rows: draft.rows, cells: Uint8Array.from(draft.cells),
-    ...(draft.inputKind === 'matrix' ? {} : {conversion: bitmapConversion()})};
+  const reference = {name: draft.inputKind === 'matrix' ? 'text-matrix-' + draft.orientation : name,
+    columns: draft.columns, rows: draft.rows, cells: Uint8Array.from(draft.cells)};
+  if (draft.inputKind !== 'matrix') {
+    reference.conversion = {...bitmapConversion(), resampling: {sourceColumns: draft.resamplingSourceColumns,
+      sourceRows: draft.resamplingSourceRows, outputColumns: draft.columns, outputRows: draft.rows, method: draft.resamplingMethod}};
+  }
+  return reference;
 }
 
 function useBitmapReference() {
@@ -363,7 +389,7 @@ async function loadBitmapAuditRecord(file) {
   if (!file || state.busy || state.pending) return;
   const operation = begin('正在读取二值核验 JSON…');
   try {
-    if (file.size > 1024 * 1024) throw new RangeError('二值核验记录超过 1 MiB；没有读取。');
+    if (file.size > 2 * 1024 * 1024) throw new RangeError('二值核验记录超过 2 MiB；没有读取。');
     const text = new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(await file.arrayBuffer()));
     const record = readBitmapAuditRecord(text);
     if (operation !== state.operation) return;
@@ -419,6 +445,8 @@ async function readBitmapFile(file) {
     byId('bitmap-threshold').value = 128; byId('bitmap-invert').checked = false;
     byId('bitmap-mirror').checked = false; byId('bitmap-flip').checked = false;
     byId('drawdown-text-orientation').value = 'original';
+    byId('drawdown-resample-mode').value = 'source';
+    byId('drawdown-resample-method').value = 'nearest';
     renderBitmapDraft();
     say('已读取位图；检查预览后，可仅设为核验基准，或生成独立 WIF。');
   } catch (error) {
@@ -1018,7 +1046,8 @@ function controls() {
   }
   byId('source-file').disabled = Boolean(state.pending);
   byId('bitmap-file').disabled = state.busy || Boolean(state.pending);
-  for (const id of ['drawdown-text-columns', 'drawdown-text-value', 'drawdown-text-preview', 'drawdown-text-orientation']) {
+  for (const id of ['drawdown-text-columns', 'drawdown-text-value', 'drawdown-text-preview', 'drawdown-text-orientation',
+    'drawdown-resample-mode', 'drawdown-resample-columns', 'drawdown-resample-rows', 'drawdown-resample-method']) {
     byId(id).disabled = state.busy || Boolean(state.pending);
   }
   for (const id of ['bitmap-threshold', 'bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) {
@@ -4998,6 +5027,16 @@ byId('drawdown-text-orientation').addEventListener('change', () => {
       + '”更新逐格预览；可继续核对或生成独立 WIF。';
   }
 });
+byId('drawdown-resample-mode').addEventListener('change', () => {
+  if (state.bitmapDraft && byId('drawdown-resample-mode').value === 'custom') {
+    byId('drawdown-resample-columns').value = String(state.bitmapDraft.columns);
+    byId('drawdown-resample-rows').value = String(state.bitmapDraft.rows);
+  }
+  renderBitmapDraft();
+});
+for (const id of ['drawdown-resample-columns', 'drawdown-resample-rows', 'drawdown-resample-method']) {
+  byId(id).addEventListener('input', renderBitmapDraft);
+}
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
