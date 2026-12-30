@@ -100,11 +100,11 @@ F 优先 DP 默认排除将非棋盘交错输入精确压成完整棋盘交错�
 
 不打开浏览器也可在项目根目录复核 ZIP：
 node bin/floatkeeper.mjs review-candidate REVIEW.zip --report review-result.json --json
-该命令只读四个 ZIP 条目，验证 manifest／CRC／SHA-256，再按 v1 或 v2 报告完整重放；成功时输出 ZIP 本体 SHA-256、尺寸、模式、改动梭／格数、罚分和系综改动摘要，并明确标记 adopted=false、containsWifText=false；失败不生成报告，也不采用任一 WIF。输出报告不嵌入 WIF 文本，适合在交接前或 CI 中做确定性复核。
+该命令只读候选审阅 ZIP 的四或五个无压缩条目，验证 manifest／CRC／SHA-256，再按 v1 或 v2 报告完整重放；成功时输出 ZIP 本体 SHA-256、尺寸、模式、改动梭／格数、罚分和系综改动摘要，并明确标记 adopted=false、containsWifText=false；失败不生成报告，也不采用任一 WIF。v2 ZIP 还携带 review.html 静态清单，但 CLI 不执行它。输出报告不嵌入 WIF 文本，适合在交接前或 CI 中做确定性复核。
 
 同一候选区还可**另存未采用候选 WIF**。该导出只复制已验证的候选文本，不替换当前稿、不清除候选、不标记工程已保存，也不写入撤销历史；协作者可在另一份 Floatkeeper 或目标软件中打开它，再结合审阅 JSON 核对。WIF 仍可能含源 Notes 与元数据，分享前须检查；导出不证明 CAD 兼容或实织可行。
 
-候选区也可生成候选审阅 ZIP，固定包含 current.wif、candidate.wif、review.json 和 manifest.json。ZIP 是无压缩、32 MiB 上限的本机文件包，先校验条目、CRC32、字节数与 SHA-256；它不执行任何包内脚本，也不自动采用候选。该包把当前稿、候选稿和审阅证据绑定在一次导出中，适合交给协作者；来源 Notes 仍随 WIF 保留，分享前须检查。
+候选区也可生成候选审阅 ZIP。v1 旧包固定包含 current.wif、candidate.wif、review.json 和 manifest.json；当前导出为 v2，并额外包含由 Worker 重算的 review.html 静态清单。ZIP 是无压缩、32 MiB 上限的本机文件包，清单自身也列入 manifest，任何一处字节被改都会在 CRC32／SHA-256 校验时失败；它不执行任何包内脚本，也不自动采用候选。该包把当前稿、候选稿和机器／人类审阅证据绑定在一次导出中，适合交给协作者；来源 Notes 仍随 WIF 保留，分享前须检查。
 
 接收者可直接从顶部打开或拖入候选审阅 ZIP，无须先解压再配对两份 WIF。字节校验后，独立 worker 完整解析两稿，重建逐梭动作或 v2 明列的系综改动、受影响梭、全稿改格、浮长变化与二值结构指纹，并核对报告中的相应字段和保护约束。v1 不允许系综变更；v2 仅允许逐项记录并可重放的 TIEUP 变更；穿综、方向或非动作来源内容变化仍拒绝。成功后直接进入同坐标对照，包内 current.wif 是当前稿，candidate.wif 仍是未采用候选，浮长上限、可改范围、保护梭和保护块一并恢复。发送者的最初原稿、撤销历史、搜索过程及最优性结论不恢复。
 

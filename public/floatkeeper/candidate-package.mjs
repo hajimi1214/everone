@@ -1,6 +1,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
-const names = ['current.wif', 'candidate.wif', 'review.json', 'manifest.json'];
+const legacyNames = ['current.wif', 'candidate.wif', 'review.json', 'manifest.json'];
+const extendedNames = ['current.wif', 'candidate.wif', 'review.json', 'review.html', 'manifest.json'];
 export const MAX_CANDIDATE_PACKAGE_BYTES = 32 * 1024 * 1024;
 const utf8Flag = 0x0800;
 const dosDate = 0x0021;
@@ -68,10 +69,13 @@ async function inputBytes(input) {
 
 function readEntries(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); const end = bytes.length - 22;
+  const entryCount = end >= 0 ? view.getUint16(end + 8, true) : 0;
+  const names = entryCount === legacyNames.length ? legacyNames
+    : entryCount === extendedNames.length ? extendedNames : null;
   if (end < 0 || view.getUint32(end, true) !== 0x06054b50 || view.getUint16(end + 4, true) !== 0
-    || view.getUint16(end + 6, true) !== 0 || view.getUint16(end + 8, true) !== names.length
+    || view.getUint16(end + 6, true) !== 0 || !names || view.getUint16(end + 8, true) !== names.length
     || view.getUint16(end + 10, true) !== names.length || view.getUint16(end + 20, true) !== 0) {
-    throw new TypeError('候选审阅 ZIP 须为无注释、单磁盘、四个无压缩条目。');
+    throw new TypeError('候选审阅 ZIP 须为无注释、单磁盘、四个或五个无压缩条目。');
   }
   const centralSize = view.getUint32(end + 12, true); const centralStart = view.getUint32(end + 16, true);
   if (centralStart + centralSize !== end) throw new RangeError('候选审阅 ZIP 目录范围不符。');
@@ -109,36 +113,47 @@ function readEntries(bytes) {
   return entries;
 }
 
-export async function createCandidatePackage({currentWif, candidateWif, reviewText}) {
-  if (typeof currentWif !== 'string' || typeof candidateWif !== 'string' || typeof reviewText !== 'string') {
-    throw new TypeError('currentWif、candidateWif 与 reviewText 必须是字符串。');
+export async function createCandidatePackage({currentWif, candidateWif, reviewText, reviewHtml}) {
+  if (typeof currentWif !== 'string' || typeof candidateWif !== 'string' || typeof reviewText !== 'string'
+    || (reviewHtml !== undefined && typeof reviewHtml !== 'string')) {
+    throw new TypeError('currentWif、candidateWif、reviewText 与可选 reviewHtml 必须是字符串。');
   }
   const currentBytes = encoder.encode(currentWif); const candidateBytes = encoder.encode(candidateWif); const reviewBytes = encoder.encode(reviewText);
-  sizeOf(currentBytes.length + candidateBytes.length + reviewBytes.length);
-  const manifest = {format: 'everone-floatkeeper-candidate-package', version: 1,
+  const htmlBytes = reviewHtml === undefined ? null : encoder.encode(reviewHtml);
+  sizeOf(currentBytes.length + candidateBytes.length + reviewBytes.length + (htmlBytes?.length ?? 0));
+  const manifest = {format: 'everone-floatkeeper-candidate-package', version: htmlBytes ? 2 : 1,
     files: {['current.wif']: {bytes: currentBytes.length, sha256: await sha256(currentBytes)},
       ['candidate.wif']: {bytes: candidateBytes.length, sha256: await sha256(candidateBytes)},
       ['review.json']: {bytes: reviewBytes.length, sha256: await sha256(reviewBytes)}},
     semantics: 'current.wif and candidate.wif are the exact compared drafts; review.json is an unadopted finite review record.'};
-  return zipStored([['current.wif', currentBytes], ['candidate.wif', candidateBytes], ['review.json', reviewBytes],
-    ['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + '\n')]]);
+  const payloads = [['current.wif', currentBytes], ['candidate.wif', candidateBytes], ['review.json', reviewBytes]];
+  if (htmlBytes) {
+    manifest.files['review.html'] = {bytes: htmlBytes.length, sha256: await sha256(htmlBytes)};
+    manifest.semantics += ' review.html is a static, non-executed human review sheet.';
+    payloads.push(['review.html', htmlBytes]);
+  }
+  payloads.push(['manifest.json', encoder.encode(JSON.stringify(manifest, null, 2) + '\n')]);
+  return zipStored(payloads);
 }
 
 export async function readCandidatePackage(input) {
   const entries = readEntries(await inputBytes(input)); const manifest = JSON.parse(decoder.decode(entries.get('manifest.json')));
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
-    || manifest.format !== 'everone-floatkeeper-candidate-package' || manifest.version !== 1) throw new TypeError('候选审阅 ZIP manifest 格式或版本无效。');
+    || manifest.format !== 'everone-floatkeeper-candidate-package' || ![1, 2].includes(manifest.version)) throw new TypeError('候选审阅 ZIP manifest 格式或版本无效。');
   const files = manifest.files;
-  if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length !== 3
-    || !Object.hasOwn(files, 'current.wif') || !Object.hasOwn(files, 'candidate.wif') || !Object.hasOwn(files, 'review.json')) {
-    throw new TypeError('候选审阅 ZIP 须声明 current.wif、candidate.wif 与 review.json。');
+  const hasHtml = manifest.version === 2;
+  if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length !== (hasHtml ? 4 : 3)
+    || !Object.hasOwn(files, 'current.wif') || !Object.hasOwn(files, 'candidate.wif') || !Object.hasOwn(files, 'review.json')
+    || hasHtml !== Object.hasOwn(files, 'review.html')) {
+    throw new TypeError('候选审阅 ZIP 须声明 current.wif、candidate.wif、review.json 及版本 2 的 review.html。');
   }
-  for (const name of ['current.wif', 'candidate.wif', 'review.json']) {
+  const fileNames = ['current.wif', 'candidate.wif', 'review.json', ...(hasHtml ? ['review.html'] : [])];
+  for (const name of fileNames) {
     const data = entries.get(name); const metadata = files[name];
     if (!metadata || typeof metadata !== 'object' || metadata.bytes !== data.length
       || typeof metadata.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(metadata.sha256)
       || metadata.sha256 !== await sha256(data)) throw new TypeError('候选审阅 ZIP 中的 ' + name + ' 校验失败。');
   }
   return {currentWif: decoder.decode(entries.get('current.wif')), candidateWif: decoder.decode(entries.get('candidate.wif')),
-    reviewText: decoder.decode(entries.get('review.json')), manifest};
+    reviewText: decoder.decode(entries.get('review.json')), ...(hasHtml ? {reviewHtml: decoder.decode(entries.get('review.html'))} : {}), manifest};
 }

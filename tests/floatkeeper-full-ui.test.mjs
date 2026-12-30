@@ -885,6 +885,8 @@ test('candidate review exposes a binary structure fingerprint without pretending
   assert.equal(bundle.currentWif, source);
   assert.notEqual(bundle.candidateWif, source);
   assert.match(bundle.reviewText, /everone-floatkeeper-candidate-review/u);
+  assert.match(bundle.reviewHtml, /未采用候选审阅清单/u);
+  assert.equal(bundle.manifest.version, 2);
   const candidateWif = await ui.download('download-candidate');
   assert.equal(parseWholeWif(candidateWif).cells.length, 6 * 6);
   assert.equal(await ui.download('download-current'), source);

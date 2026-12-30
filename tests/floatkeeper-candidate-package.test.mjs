@@ -25,3 +25,20 @@ test('candidate package rejects CRC corruption and oversized input before readin
     async arrayBuffer() { read = true; return new ArrayBuffer(0); }}), /32 MiB/u);
   assert.equal(read, false);
 });
+
+test('v2 candidate package carries a static review sheet while retaining exact hashes', async () => {
+  const payloadV2 = {...payload, reviewHtml: '<!doctype html><title>候选</title><p>不执行</p>'};
+  const archive = await createCandidatePackage(payloadV2);
+  const result = await readCandidatePackage(archive);
+  assert.equal(result.reviewHtml, payloadV2.reviewHtml);
+  assert.equal(result.manifest.version, 2);
+  assert.deepEqual([...Object.keys(result.manifest.files)], ['current.wif', 'candidate.wif', 'review.json', 'review.html']);
+  assert.match(result.manifest.semantics, /review\.html/u);
+  assert.deepEqual(await readCandidatePackage(new Blob([archive])), result);
+  const changedHtml = new Uint8Array(archive);
+  const needle = new TextEncoder().encode('review sheet');
+  const htmlTextStart = [...changedHtml].findIndex((byte, index) => needle.every((value, offset) => changedHtml[index + offset] === value));
+  assert.ok(htmlTextStart >= 0);
+  changedHtml[htmlTextStart] ^= 1;
+  await assert.rejects(readCandidatePackage(changedHtml), /CRC32/u);
+});

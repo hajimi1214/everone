@@ -859,16 +859,30 @@ async function downloadCandidateReport() {
 
 async function downloadCandidatePackage() {
   if (state.busy || state.pending) return;
+  const result = await buildCandidateReport();
+  if (!result) return;
+  const candidate = state.candidate; const source = state.source;
+  let operation = null;
   try {
-    const result = await buildCandidateReport();
-    if (!result) return;
-    const archive = await createCandidatePackage(result);
+    const report = JSON.parse(result.reviewText);
+    operation = begin('正在把未采用候选审阅清单写入交接 ZIP；当前稿不变…');
+    const {review} = await request({type: 'candidate-sheet', project: candidateReviewProject(candidate),
+      name: (state.name || '未命名织稿') + ' · 未采用候选',
+      identity: {currentSha256: report.identity.currentWifSha256, candidateSha256: report.identity.candidateWifSha256}}, operation);
+    if (operation !== state.operation) return;
+    if (typeof review?.html !== 'string') throw new Error('候选审阅清单未完整返回。');
+    const archive = await createCandidatePackage({...result, reviewHtml: review.html});
     if (state.source !== result.currentWif || state.candidate?.source !== result.candidateWif) {
       say('候选已改变，未导出旧候选 ZIP。', true); return;
     }
     download(archive, 'application/zip', '-candidate-review.zip');
-    say('已打包当前稿、未采用候选与审阅 JSON；没有采用候选或标记工程已保存。');
-  } catch (error) { say('候选审阅 ZIP 下载失败：' + error.message, true); }
+    say('已打包当前稿、未采用候选、审阅 JSON 与静态清单 HTML；没有采用候选或标记工程已保存。');
+  } catch (error) {
+    if (operation === null) say('候选审阅 ZIP 下载失败：' + error.message, true);
+    else finish(operation, new Error('候选审阅 ZIP 下载失败：' + error.message));
+    return;
+  }
+  finish(operation);
 }
 
 function candidateReviewProject(candidate) {
