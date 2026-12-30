@@ -1,6 +1,6 @@
 # Creation journal
 
-2026-12-30：候选审阅 ZIP 当前导出升级至 v2，把机器 review.json 与同次 Worker 生成、含当前／候选 SHA-256 的静态 review.html 一并纳入 manifest、CRC32 和 SHA-256 校验；旧 v1 四条目 ZIP 仍兼容打开。候选 package／全稿 UI／Worker 定向回归 159/159 通过，含 v1/v2 往返与 v2 清单篡改拒绝。包内 HTML 不执行、候选仍非自动采用；本轮未声称新的真实浏览器 ZIP v2 下载已完成。
+2026-12-30：候选审阅 ZIP 当前导出升级至 v2，把机器 review.json 与同次 Worker 生成、含当前／候选 SHA-256 的静态 review.html 一并纳入 manifest、CRC32 和 SHA-256 校验；旧 v1 四条目 ZIP 仍兼容打开。候选 package／全稿 UI／Worker 定向回归 159/159 通过，含 v1/v2 往返与 v2 清单篡改拒绝。内置浏览器从 Pankratz 48×24 样稿实际生成 64,053 字节 v2 ZIP，CLI 回放 valid、adopted=false、改 1 梭／24 格、罚分 1056→1062；五项 manifest 中两份 WIF 字节与 HTML 双指纹一致，HTML 不含 WIF 头、脚本或外链。候选仍非自动采用。
 
 2026-12-30：候选审阅 HTML 现在同时打印当前稿及未采用候选的 UTF-8 WIF SHA-256，接收者可核对所持稿件是否配对。内置浏览器实际导出的 25,060 字节 Pankratz 候选清单经外部重算匹配当前样稿指纹；候选 hash 也与同一条 WIF 动作替换规则实际生成、完整重解析的候选字节一致。仅证明精确文本匹配，不认证 CAD 源文件、来源、作者或真实机台兼容。
 
