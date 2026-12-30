@@ -345,6 +345,54 @@ test('逐线比较按归一 RGB 对照显式覆盖和默认色，不按调色板
     entries: [], omittedCount: 0});
 });
 
+test('WIF 间距厚度缩放读取默认值与稀疏覆写并区分等值换单位', () => {
+  const base = makeWif().replace('[CONTENTS]', '[CONTENTS]\nWARP SPACING=yes\nWEFT THICKNESS ZOOM=yes')
+    .replace('[WARP]\nThreads=4\nColor=1', '[WARP]\nThreads=4\nColor=1\nUnits=Inches\nSpacing=1')
+    .replace('[WEFT]\nThreads=4\nColor=2', '[WEFT]\nThreads=4\nColor=2\nThickness Zoom=100')
+    + '[WARP SPACING]\n2=0.5\n[WEFT THICKNESS ZOOM]\n3=120\n';
+  const returned = base.replace('Units=Inches', 'Units=Centimeters').replace('Spacing=1', 'Spacing=2.54')
+    .replace('2=0.5', '2=1.27').replace('3=120', '3=130');
+  const result = createWifHandoffReview(base, returned);
+  assert.equal(result.physicalSettings.status, 'changed');
+  const spacing = result.physicalSettings.fields.find(field => field.id === 'warp-spacing');
+  assert.equal(spacing.status, 'changed');
+  assert.equal(spacing.default.comparison.status, 'same');
+  assert.equal(spacing.counts.changed, 0);
+  assert.match(spacing.detail, /单位 Inches → Centimeters/u);
+  const thicknessZoom = result.physicalSettings.fields.find(field => field.id === 'weft-thicknessZoom');
+  assert.equal(thicknessZoom.counts.changed, 1);
+  assert.deepEqual(thicknessZoom.examples.map(entry => [entry.index, entry.current.raw, entry.returned.raw]), [[2, '120', '130']]);
+  assert.deepEqual(structureDiffs(result), ['thread-settings']);
+  assert.match(result.html, /经线间距/u);
+  assert.match(result.html, /第 3 梭/u);
+  assert.doesNotThrow(() => JSON.stringify(result.physicalSettings));
+});
+
+test('unlisted, disabled and malformed thread metadata stays explicit rather than being guessed', () => {
+  const base = makeWif().replace('[WARP]\nThreads=4\nColor=1',
+    '[WARP]\nThreads=4\nColor=1\nUnits=unlisted-unit\nSpacing=not-a-number')
+    .replace('[CONTENTS]\n', '[CONTENTS]\nWARP SPACING=no\n')
+    + '[WARP SPACING]\n2=0.5\n';
+  const returned = base.replace('WARP SPACING=no', 'WARP SPACING=yes');
+  const result = createWifHandoffReview(base, returned).physicalSettings;
+  const spacing = result.fields.find(field => field.id === 'warp-spacing');
+  assert.equal(spacing.status, 'incomplete');
+  assert.equal(spacing.current.ignoredOverrides, 1);
+  assert.equal(spacing.default.comparison.status, 'unresolved');
+  assert.ok(spacing.counts.unresolved > 0);
+  assert.match(spacing.detail, /无法确认/u);
+  const zoom = result.fields.find(field => field.id === 'warp-spacingZoom');
+  assert.equal(zoom.current.flag, 'unlisted');
+  assert.equal(zoom.current.unit, null);
+});
+
+test('thread settings do not compare a common index prefix across unequal dimensions', () => {
+  const result = createWifHandoffReview(makeWif(), makeWif({threading: [1, 2]}));
+  assert.equal(result.physicalSettings.status, 'unavailable');
+  assert.deepEqual(result.physicalSettings.fields, []);
+  assert.match(result.html, /尺寸不同.*不按原经线／梭号比较/u);
+});
+
 test('仅改一根经线或一梭颜色时定位原 WIF 编号，网格、综号与选梭采用依据不变', () => {
   const current = makeWif();
   const unchanged = createWifHandoffReview(current, current);

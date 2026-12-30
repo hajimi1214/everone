@@ -24,7 +24,7 @@ test('builds a detached, source-bound round-trip record and verifies it against 
   assert.equal(record.comparison.changedRows.length, 1);
   assert.equal(record.comparison.changedRows[0].row, 0);
   assert.equal(record.scope.floatLimit, 3);
-  assert.equal(record.version, 2);
+  assert.equal(record.version, 3);
   assert.equal(record.comparison.colorComparison.status, 'incomplete');
   assert.deepEqual(record.comparison.colorComparison.counts.warp,
     {changed: 0, unknownCurrent: 48, unknownReturned: 48, known: 0});
@@ -41,10 +41,24 @@ test('continues to verify legacy v1 records without claiming unavailable per-lin
   const record = await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: 3});
   record.version = 1;
   delete record.comparison.colorComparison;
+  delete record.comparison.threadSettings;
+  record.comparison.structure = record.comparison.structure.filter(item => item.id !== 'thread-settings');
   const verified = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText: JSON.stringify(record)});
   assert.equal(verified.verified, true);
-  assert.equal(verified.record.version, 2);
+  assert.equal(verified.record.version, 3);
   assert.equal(verified.record.comparison.colorComparison.status, 'incomplete');
+});
+
+test('continues to verify legacy v2 records without omitting their original comparison fields', async () => {
+  const returnedWif = returnedDraft();
+  const record = await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: 3});
+  record.version = 2;
+  delete record.comparison.threadSettings;
+  record.comparison.structure = record.comparison.structure.filter(item => item.id !== 'thread-settings');
+  const verified = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText: JSON.stringify(record)});
+  assert.equal(verified.verified, true);
+  assert.equal(verified.record.version, 3);
+  assert.ok(verified.record.comparison.threadSettings);
 });
 
 test('rejects a false metric, unknown field, mismatched WIF and oversized report', async () => {

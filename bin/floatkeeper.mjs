@@ -251,7 +251,7 @@ async function runWifComparison(options, stdout) {
     sameText: review.sameText, sameDimensions: review.sameDimensions, sameCrossings: review.sameCrossings,
     changedCellCount: review.changedCells, changedPickCount: review.sameDimensions ? review.changedRows.length : null,
     firstChangedCrossing: firstRow ? {pick: firstRow.row + 1, end: firstRow.ranges[0].start + 1} : null,
-    structure: review.structure, colorComparison: review.colorComparison,
+    structure: review.structure, threadSettings: review.physicalSettings, colorComparison: review.colorComparison,
     shaftCorrespondence: review.shaftCorrespondence,
     orientationHypotheses: review.orientationHypotheses, floatComparison: review.floatComparison,
     crossingGatePassed: options.requireSameCrossings ? review.sameCrossings === true : null};
@@ -264,7 +264,8 @@ async function runWifComparison(options, stdout) {
     const differences = report.structure.filter(field => !field.same).map(field => field.label);
     const structure = differences.length ? '报告的结构／颜色差异：' + differences.join('、') + '。' : '';
     const gate = report.crossingGatePassed === false ? '未通过指定的逐格门槛。' : '';
-    stdout.write(conclusion + structure + gate + '两稿均未改写；结果不是 CAD 或机台兼容认证。\n');
+    stdout.write(conclusion + structure + (report.threadSettings.status === 'same' ? '' : report.threadSettings.detail)
+      + gate + '两稿均未改写；结果不是 CAD 或机台兼容认证。\n');
   }
   return report;
 }

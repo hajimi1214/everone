@@ -6,6 +6,8 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 **保守互操作副本。** 若回导 WIF 所有逐线颜色都因 COLOR PALETTE 的 Entries 声明缺失而不可读，可让工作台安全检查，单独生成“只补 Entries、不改当前稿”的候选副本；表中未被实际线程引用的行、失效引用和任何其他缺色都拒绝猜补。也可用 node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json 批量生成；随后再与原稿比较实际交点和逐线 RGB。它不是调色板重建、颜色变更建议或目标 CAD 兼容认证。
 
+**WIF 线程属性回导核对。** 除逐格组织、动作和 RGB 外，也比较经线／纬梭的间距、厚度及其缩放默认值和稀疏覆写。厘米、英寸和十分点按精确有理换算核对，等尺寸换单位与数值变化分开显示；缺项、坏值和未知单位不猜物理含义。公开 WIF 1.1 参考资料记录 Bower 不读取／写出这组属性，故其他 CAD 的回导可能丢失文件信息；这不证明每个 CAD 都会丢失，也不等于实物宽度或厚度。
+
 ## 合缝 / Matchseam — 两片纸，共用一行孔中心
 
 [打开合缝](https://hajimi1214.github.io/everone/matchseam/index.html) · [纸样输入与计算边界](docs/MATCHSEAM.md)

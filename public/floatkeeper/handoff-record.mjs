@@ -71,7 +71,7 @@ function colorSummary(review) {
 }
 
 function createRecord(review, currentWifSha256, returnedWifSha256, returnedShaftOrder) {
-  const record = {format: 'everone-floatkeeper-handoff-review', version: 2,
+  const record = {format: 'everone-floatkeeper-handoff-review', version: 3,
     identity: {currentWifSha256, returnedWifSha256, columns: review.before.columns, rows: review.before.rows},
     scope: {floatLimit: review.floatComparison.limit,
       current: {columns: review.before.columns, rows: review.before.rows},
@@ -79,6 +79,7 @@ function createRecord(review, currentWifSha256, returnedWifSha256, returnedShaft
     comparison: {sameText: review.sameText, sameDimensions: review.sameDimensions,
       sameCrossings: review.sameCrossings, changedCells: review.changedCells,
       changedRows: changedRows(review.changedRows), structure: structureRows(review.structure),
+      threadSettings: structuredClone(review.physicalSettings),
       colorComparison: colorSummary(review),
       orientationHypotheses: orientationRows(review.orientationHypotheses),
       floatComparison: floatSummaries(review)},
@@ -110,14 +111,18 @@ export async function verifyHandoffReviewRecord({currentWif, returnedWif, record
   catch { invalid('回导核对文件不是有效 JSON。'); }
   if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)
     || Object.getPrototypeOf(supplied) !== Object.prototype) invalid('回导核对记录须为普通 JSON 对象。');
-  if (supplied.format !== 'everone-floatkeeper-handoff-review' || ![1, 2].includes(supplied.version)) {
+  if (supplied.format !== 'everone-floatkeeper-handoff-review' || ![1, 2, 3].includes(supplied.version)) {
     invalid('回导核对记录格式或版本不支持。');
   }
   const expected = await createHandoffReviewRecord({currentWif, returnedWif, floatLimit: supplied.scope?.floatLimit,
     returnedShaftOrder: supplied.scope?.returnedShaftOrder ?? null});
-  const comparable = supplied.version === 1 ? structuredClone(expected) : expected;
+  const comparable = structuredClone(expected);
+  if (supplied.version < 3) {
+    comparable.version = supplied.version;
+    delete comparable.comparison.threadSettings;
+    comparable.comparison.structure = comparable.comparison.structure.filter(item => item.id !== 'thread-settings');
+  }
   if (supplied.version === 1) {
-    comparable.version = 1;
     delete comparable.comparison.colorComparison;
   }
   if (!same(supplied, comparable)) invalid('核对记录与这两份 WIF 的完整复算不一致。');

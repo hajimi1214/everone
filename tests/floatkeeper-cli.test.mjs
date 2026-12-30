@@ -436,6 +436,8 @@ test('CLI compare-wif gates on crossings rather than text and hashes the origina
     assert.equal(JSON.parse(exact.stdout).sameText, true);
     assert.equal(JSON.parse(exact.stdout).colorComparison.status, 'incomplete');
     assert.equal(JSON.parse(exact.stdout).colorComparison.counts.warp.unknownCurrent, 48);
+    assert.equal(JSON.parse(exact.stdout).threadSettings.status, 'same');
+    assert.equal(JSON.parse(exact.stdout).threadSettings.fields.length, 8);
     const correspondence = JSON.parse(exact.stdout).shaftCorrespondence;
     assert.equal(correspondence.status, 'unique');
     assert.equal(correspondence.basis, 'threading');
@@ -461,6 +463,34 @@ test('CLI compare-wif gates on crossings rather than text and hashes the origina
     assert.doesNotMatch(equivalent.stdout, /\[WIF\]/u);
     assert.deepEqual(await readFile(sample), sourceBefore);
     assert.deepEqual(await readFile(returned), returnedBefore);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI compare-wif reports changed WIF thread properties without treating them as crossing changes', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const sourcePath = path.join(directory, 'settings-source.wif');
+    const returned = path.join(directory, 'settings-return.wif');
+    const sourceText = (await readFile(sample, 'utf8')).replace(/\r\n?/gu, '\n')
+      .replace('WEAVING=yes\n', 'WEAVING=yes\nWARP SPACING=yes\n')
+      .replace(/(\[WARP\]\r?\nThreads=48\r?\n)/u, '$1Units=Inches\nSpacing=1\n')
+      + '[WARP SPACING]\n2=0.5\n';
+    const returnedText = sourceText.replace('Units=Inches', 'Units=Centimeters').replace('Spacing=1', 'Spacing=2.54')
+      .replace('2=0.5', '2=1.27');
+    await writeFile(sourcePath, sourceText);
+    await writeFile(returned, returnedText);
+    const result = await runCli(['compare-wif', sourcePath, returned, '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.sameCrossings, true);
+    assert.equal(report.threadSettings.status, 'changed');
+    const spacing = report.threadSettings.fields.find(field => field.id === 'warp-spacing');
+    assert.equal(spacing.default.comparison.status, 'same');
+    assert.equal(spacing.counts.changed, 0);
+    assert.match(spacing.detail, /单位 Inches → Centimeters/u);
+    assert.doesNotMatch(result.stdout, /\[WIF\]/u);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

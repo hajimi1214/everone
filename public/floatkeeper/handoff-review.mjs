@@ -1,5 +1,6 @@
 import {readWifColors} from './source-colors.mjs';
 import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
+import {compareWifThreadSettings, WIF_THREAD_SETTINGS_EXAMPLE_LIMIT} from './wif-thread-settings.mjs';
 import {scanWholeDraft} from './whole-analysis.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
@@ -285,6 +286,39 @@ function renderColorComparison(comparison) {
       + rows + '</tbody></table>' : '') + '</section>';
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/gu, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+}
+
+function settingDefault(field, side) {
+  const value = field.default[side];
+  if (value.state === 'missing') return '未指定';
+  if (value.state === 'invalid') return '无法判读：' + escapeHtml(value.raw);
+  const units = field[side].unit?.raw;
+  return escapeHtml(value.raw) + (units ? ' ' + escapeHtml(units) : '');
+}
+
+function renderWifThreadSettings(settings) {
+  if (settings.status === 'unavailable') return '<section><h2>逐线间距、厚度与缩放</h2><p>'
+    + escapeHtml(settings.detail) + ' 不代表任何推测值相同。</p></section>';
+  const rows = settings.fields.map(field => {
+    const differences = field.examples.map(entry => '<li>' + (entry.index === -1 ? '默认值' : '第 ' + (entry.index + 1)
+      + (field.label.startsWith('经') ? ' 根经线' : ' 梭')) + '：' + escapeHtml(entry.current.raw ?? '未指定')
+      + ' → ' + escapeHtml(entry.returned.raw ?? '未指定') + '</li>').join('');
+    const summary = field.counts.changed + ' 条有效线程值改变；' + field.counts.unresolved
+      + ' 条无法确认；默认值 ' + field.default.comparison.status + (field.omittedCount ? '；另省略 ' + field.omittedCount + ' 条差异' : '');
+    return '<tr><th scope="row">' + escapeHtml(field.label) + '</th><td>' + settingDefault(field, 'current')
+      + '</td><td>' + settingDefault(field, 'returned') + '</td><td>' + escapeHtml(summary)
+      + (field.detail === '有效值、单位和声明均相同' ? '' : '<ul>' + differences + '</ul><p>' + escapeHtml(field.detail) + '</p>')
+      + '</td></tr>';
+  }).join('');
+  return '<section><h2>逐线间距、厚度与缩放</h2><p>只读比较 WIF 声明的默认值、稀疏经线／梭覆盖、单位与节标志；'
+    + '数值单位按 WIF 明列的 Decipoints、Inches、Centimeters 精确对照。未写的值仍是未指定，不推断实际织物尺寸、纱线直径或 CAD／织机表现。'
+    + (settings.omittedCount ? ' 每项最多列 ' + WIF_THREAD_SETTINGS_EXAMPLE_LIMIT + ' 个位置，另省略 ' + settings.omittedCount + ' 项。' : '')
+    + '</p><table><thead><tr><th scope="col">设置</th><th scope="col">当前稿默认</th><th scope="col">回导稿默认</th><th scope="col">逐线对照</th></tr></thead><tbody>'
+    + rows + '</tbody></table></section>';
+}
+
 function renderBaseReport(review, returnedShaftOrder) {
   const {before, after, sameText, sameCrossings, changedCells, changedRows, structure} = review;
   const conclusion = sameCrossings === null ? '尺寸不同，未逐格比较。' : sameCrossings
@@ -370,8 +404,13 @@ export function createWifHandoffReview(source, returnedSource, limit = 3, {retur
     orientationHypotheses: compareOrientationHypotheses(before, after),
     floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},
   };
+  review.physicalSettings = compareWifThreadSettings(source, returnedSource, before, after);
+  if (review.physicalSettings.status !== 'unavailable') {
+    review.structure.push({id: 'thread-settings', label: '逐线间距、厚度与缩放声明',
+      same: review.physicalSettings.status === 'same', detail: review.physicalSettings.detail});
+  }
   const html = renderLegacyHandoffHtml(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
-    renderColorComparison(review.colorComparison) + '<section><h2>变化梭</h2>');
+    renderWifThreadSettings(review.physicalSettings) + renderColorComparison(review.colorComparison) + '<section><h2>变化梭</h2>');
   review.paletteRepair = inspectPaletteEntriesRepair(source, returnedSource, beforeColors, afterColors,
     review.colorComparison);
   return {...review, html};

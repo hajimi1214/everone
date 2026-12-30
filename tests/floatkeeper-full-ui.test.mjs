@@ -2429,6 +2429,28 @@ test('safe missing-Entries copy leaves both WIFs unchanged and restores same-pos
   assert.equal(await ui.download('download-current'), current);
 });
 
+test('round-trip workbench exposes per-end spacing and thickness changes without changing the current WIF', async () => {
+  const ui = createUI();
+  const current = makeWif('thread settings', 6)
+    .replace('WARP=yes', 'WARP=yes\nWARP SPACING=yes\nWEFT THICKNESS ZOOM=yes')
+    .replace('[WARP]\nThreads=6', '[WARP]\nThreads=6\nUnits=Inches\nSpacing=1')
+    .replace('[WEFT]\nThreads=6', '[WEFT]\nThreads=6\nThickness Zoom=100')
+    + '[WARP SPACING]\n2=0.5\n[WEFT THICKNESS ZOOM]\n3=120\n';
+  const returned = current.replace('Units=Inches', 'Units=Centimeters').replace('Spacing=1', 'Spacing=2.54')
+    .replace('2=0.5', '2=1.27').replace('3=120', '3=130');
+  await ui.open('settings-current.wif', current);
+  await ui.open('settings-returned.wif', returned, 'handoff-file');
+  assert.equal(ui.get('handoff-summary').dataset.match, 'true');
+  assert.match(ui.get('handoff-structure').children.find(item => item.textContent.includes('逐线间距')).textContent,
+    /设置存在变化/u);
+  assert.match(ui.get('handoff-status').textContent, /仅对照当前已采用稿，不含预览候选/u);
+  const report = await ui.download('download-handoff');
+  assert.match(report, /WIF 声明的默认值/u);
+  assert.match(report, /Inches.*Centimeters/u);
+  assert.match(report, /第 3 梭/u);
+  assert.equal(await ui.download('download-current'), current);
+});
+
 test('large color-change list pages complete same-crossing evidence by yarn direction', async () => {
   const ui = createUI();
   const size = 68;
