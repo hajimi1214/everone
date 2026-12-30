@@ -764,3 +764,4 @@ The engine uses decimal-input rational arithmetic, strict whole-model validation
 2026-12-30：位图回读增加“选择回导 WIF（不替换）”只读入口：目标 WIF 在 worker 中重解析为临时模型，直接交给位图比较；当前工程字节、原稿、保护和未保存状态不变。UI 实测回导差异后仍能下载原当前 WIF；覆盖尺寸／解析失败的保留当前稿路径。
 2026-12-30：补纬全稿工作台增加按 WIF 色序分束及打印清单；打印页绑定当前 WIF 文本 SHA-256。来源核验后确认 WeavePoint 和 iWeaveIt 已有成熟先例，故不宣称新颖或优于 CAD。范围不含纱线身份、重量、成本、余量或实绕识别；工作流与色槽分段仍未做用户采用验证。
 2026-12-30：把色序分束单接入 Megado 上机 ZIP，针对同一目标 LIFTPLAN WIF 生成并在 manifest 中逐项校验；旧四／五项 Megado 包仍可读，缺失新纸单不会伪造补齐。UI 回归覆盖目标包重开与独立清单下载；不改变 WIF 或机台声明。
+2026-12-30：实测 Megado ZIP 下载／重开确认 warp-winding.html 已入包后，补正完成提示并加入成功提示回归。随后把整经方向、每束数与长度作为同次打包快照复核；生成期间锁住面板参数，测试以非默认倒序和长度验证纸单与目标 WIF 文本 SHA 对应一致。

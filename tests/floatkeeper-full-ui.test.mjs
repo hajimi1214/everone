@@ -4285,6 +4285,12 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   assert.match(worksheet, /仅用于清点，不改写 WIF 综号或控制器设置/u);
   ui.get('megado-threading-segment').value = '13';
   await ui.dispatch('megado-threading-segment', 'input');
+  ui.get('warp-winding-width').value = '10';
+  await ui.dispatch('warp-winding-width', 'input');
+  ui.get('warp-winding-order').value = 'descending';
+  await ui.dispatch('warp-winding-order', 'input');
+  ui.get('warp-winding-length').value = '2.5';
+  await ui.dispatch('warp-winding-length', 'input');
   const packageBytes = await downloadAfterAsyncAction(ui, 'megado-download-package', true);
   assert.match(ui.get('task-status').textContent, /目标 WIF、逐梭阅读单、色序分束单、分段穿综单/u);
   const bundle = await handoffPackage.readHandoffPackage(packageBytes);
@@ -4294,7 +4300,10 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   assert.match(bundle.threadingHtml, /第 1 段 · 经线 1–13 · 共 13 根/u);
   assert.match(bundle.threadingHtml, /第 4 段 · 经线 40–48 · 共 9 根/u);
   assert.match(bundle.warpWindingHtml, /分束整经单/u);
-  assert.match(bundle.warpWindingHtml, /WIF 编号升序/u);
+  assert.match(bundle.warpWindingHtml, /WIF 编号降序/u);
+  assert.match(bundle.warpWindingHtml, /每根假定长度：<strong>2\.5 米<\/strong>/u);
+  assert.match(bundle.warpWindingHtml, new RegExp('源 WIF 文本 SHA-256：<code>'
+    + createHash('sha256').update(bundle.currentWif).digest('hex') + '<\/code>', 'u'));
   assert.match(bundle.heddleStockHtml, /未知/u);
   assert.equal(bundle.manifest.floatLimit, 3);
   assert.doesNotMatch(worksheet, /<script/u);

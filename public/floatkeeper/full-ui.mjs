@@ -1595,8 +1595,8 @@ function readWarpWindingOptions() {
     lengthPerEndMm: rawLength ? Math.round(Number(rawLength) * 1000) : null};
 }
 
-async function createWarpWindingHtml(source, sourceName) {
-  const plan = createWarpWindingPlanner(source)(readWarpWindingOptions());
+async function createWarpWindingHtml(source, sourceName, options) {
+  const plan = createWarpWindingPlanner(source)(options);
   const sourceWifSha256 = await megadoTextFingerprint(source);
   return createWarpWindingSheet(plan, {sourceName, sourceWifSha256});
 }
@@ -1611,13 +1611,18 @@ async function downloadMegadoMaterials(packaged) {
   const stockSnapshot = megadoStockSnapshot();
   const floatLimit = state.limit;
   let segmentWidth;
-  try { segmentWidth = readMegadoThreadingSegmentWidth(); }
+  let warpWindingOptions;
+  try {
+    segmentWidth = readMegadoThreadingSegmentWidth();
+    if (packaged) warpWindingOptions = readWarpWindingOptions();
+  }
   catch (error) { say(error.message + ' 当前工程与库存输入未变，未导出。', true); return; }
   const operation = begin(packaged ? '正在从同一目标 WIF 整理逐梭单与综丝清点单…' : '正在生成离线综丝清点单…');
   const checkCurrent = () => {
     if (currentMegadoResult() !== preflight || megadoStockSnapshot() !== stockSnapshot || state.limit !== floatLimit
-      || readMegadoThreadingSegmentWidth() !== segmentWidth) {
-      throw new Error('WIF、浮长上限、穿综分段或库存输入已变化，未下载。');
+      || readMegadoThreadingSegmentWidth() !== segmentWidth
+      || packaged && JSON.stringify(readWarpWindingOptions()) !== JSON.stringify(warpWindingOptions)) {
+      throw new Error('WIF、浮长上限、穿综／整经设置或库存输入已变化，未下载。');
     }
   };
   try {
@@ -1629,7 +1634,7 @@ async function downloadMegadoMaterials(packaged) {
       const {sheet} = await request({type: 'pick-sheet', source: currentWif, limit: floatLimit}, operation);
       if (operation !== state.operation) return;
       validatePickSheet(sheet, null);
-      const warpWindingHtml = await createWarpWindingHtml(currentWif, preflight.filename);
+      const warpWindingHtml = await createWarpWindingHtml(currentWif, preflight.filename, warpWindingOptions);
       if (operation !== state.operation) return;
       const archive = await createHandoffPackage({currentWif, sheetHtml: sheet.html, heddleStockHtml: worksheet.html,
         threadingHtml: createMegadoThreadingWorksheet({filename: preflight.filename, source: currentWif,
@@ -5102,14 +5107,14 @@ for (const id of ['threading-impact-column', 'threading-impact-observed']) byId(
 
 function renderWarpWinding(idle) {
   const panel = byId('warp-winding');
-  if (!panel.open) return;
-  const output = byId('warp-winding-preview');
-  const status = byId('warp-winding-status');
   const width = byId('warp-winding-width');
   const order = byId('warp-winding-order');
   const length = byId('warp-winding-length');
-  const button = byId('download-warp-winding');
   for (const control of [width, order, length]) control.disabled = !idle;
+  if (!panel.open) return;
+  const output = byId('warp-winding-preview');
+  const status = byId('warp-winding-status');
+  const button = byId('download-warp-winding');
   button.disabled = true;
   if (state.source !== warpWinding.source) {
     Object.assign(warpWinding, {source: state.source, planner: null, plan: null, options: null});
