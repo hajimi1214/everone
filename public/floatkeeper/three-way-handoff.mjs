@@ -121,6 +121,30 @@ function sourceSectionChanges(baseWif, localWif, returnedWif) {
   return changes;
 }
 
+const nonMergeableSections = new Set(['FILE PREFIX', 'WEAVING', 'THREADING', 'TIEUP', 'TREADLING', 'LIFTPLAN']);
+
+function applyReturnedSections(localWif, returnedWif, selectedNames) {
+  if (!selectedNames.length) return localWif;
+  const localDocument = readWholeWifSections(localWif);
+  const returnedDocument = readWholeWifSections(returnedWif);
+  const localSections = new Map(localDocument.sections.map(section => [section.name, section.raw]));
+  const returnedSections = new Map(returnedDocument.sections.map(section => [section.name, section.raw]));
+  const selected = new Set(selectedNames);
+  const chunks = [];
+  for (const section of localDocument.sections) {
+    if (!selected.has(section.name)) chunks.push(section.raw);
+    else if (returnedSections.has(section.name)) chunks.push(returnedSections.get(section.name));
+  }
+  const additions = returnedDocument.sections.filter(section => selected.has(section.name) && !localSections.has(section.name));
+  const separator = /\r\n/u.test(localWif) ? '\r\n' : /\r/u.test(localWif) ? '\r' : '\n';
+  let body = chunks.reduce((joined, chunk) => joined + (joined && !/[\r\n]$/u.test(joined) ? separator : '') + chunk, '');
+  for (const section of additions) {
+    if (body && !/[\r\n]$/u.test(body)) body += separator;
+    body += section.raw;
+  }
+  return localDocument.prefix + body;
+}
+
 function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true} = {}) {
   const base = parseWholeWif(baseWif);
   const local = parseWholeWif(localWif);
@@ -158,10 +182,13 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
       ...(kind === 'composed' ? {composedActions: composition.actions} : {}),
       baseActions: actionRow(base, row), localActions: actionRow(local, row), returnedActions: actionRow(returned, row)});
   }
-  return {base, local, returned, counts, rows, sourceSectionChanges: sourceSectionChanges(baseWif, localWif, returnedWif),
+  const sectionChanges = sourceSectionChanges(baseWif, localWif, returnedWif);
+  return {base, local, returned, counts, rows, sourceSectionChanges: sectionChanges,
     automaticallyImportedRows: rows.filter(entry => entry.kind === 'returned-only').map(entry => entry.row),
     composedRows,
     automaticallyComposedRows: composedRows.map(entry => entry.row),
+    selectableReturnedSections: [...new Set([...sectionChanges.returnedOnly, ...sectionChanges.divergent])]
+      .filter(name => !nonMergeableSections.has(name)).sort(),
     conflictRows: rows.filter(entry => entry.kind === 'conflict').map(entry => entry.row)};
 }
 
@@ -201,6 +228,7 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
     entries: result.rows, automaticallyImportedRows: result.automaticallyImportedRows,
     automaticallyComposedRows: result.automaticallyComposedRows,
     sourceSectionChanges: result.sourceSectionChanges,
+    selectableReturnedSections: result.selectableReturnedSections,
     conflictRows: result.conflictRows,
     claims: ['Rows compare both action selections and binary drawdowns against one explicit common base. Equal dimensions alone are not used to align revisions.',
       'A conflict is a pick changed differently in its recorded actions or drawdown by both branches; changes producing the same actions and row are converged.',
@@ -209,12 +237,20 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
 }
 
 export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows = [],
-  lockedPicks = [], protectedRegions = [], floatLimit = 3, composeIndependentActions = true}) {
+  lockedPicks = [], protectedRegions = [], returnedSections = [], floatLimit = 3, composeIndependentActions = true}) {
   if (!Number.isSafeInteger(floatLimit) || floatLimit < 1 || floatLimit > 64) {
     throw new RangeError('浮长上限须为 1–64 格。');
   }
   const inspected = inspect(baseWif, localWif, returnedWif, {composeIndependentActions});
   const choices = readChoices(returnedConflictRows, inspected.conflictRows);
+  if (!Array.isArray(returnedSections) || returnedSections.length > inspected.selectableReturnedSections.length
+    || Reflect.ownKeys(returnedSections).length !== returnedSections.length + 1
+    || returnedSections.some((name, index) => typeof name !== 'string' || !Object.hasOwn(returnedSections, index)
+      || !inspected.selectableReturnedSections.includes(name))
+    || new Set(returnedSections).size !== returnedSections.length) {
+    throw new RangeError('采用的非动作 WIF 节只能是不重复、实际发生变化且允许单独替换的回导节名。');
+  }
+  const selectedReturnedSections = [...returnedSections].sort();
   const locks = readLockedPicks(lockedPicks, inspected.base.rows);
   const skippedLockedRows = [...inspected.automaticallyImportedRows, ...inspected.automaticallyComposedRows]
     .filter(row => locks.has(row));
@@ -225,7 +261,7 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     .map(entry => [entry.row, entry.actions]));
   const locked = selectedRows.find(row => locks.has(row));
   if (locked !== undefined) throw new RangeError('合并会改动已保护的第 ' + (locked + 1) + ' 梭；未生成候选。');
-  let source = localWif;
+  let source = applyReturnedSections(localWif, returnedWif, selectedReturnedSections);
   if (selectedRows.length || automaticallyComposedRows.length) {
     const returnedActions = inspected.base.mode === 'liftplan' ? inspected.returned.liftplan : inspected.returned.treadling;
     const currentActions = inspected.local.mode === 'liftplan' ? inspected.local.liftplan : inspected.local.treadling;
@@ -233,7 +269,7 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     const actions = currentActions.map((action, row) => [...(composedActions.get(row)
       ?? (selected.has(row) ? returnedActions[row] : action))]);
     source = inspected.base.mode === 'liftplan'
-      ? replaceLiftplan(localWif, actions) : replaceTreadling(localWif, actions);
+      ? replaceLiftplan(source, actions) : replaceTreadling(source, actions);
   }
   const merged = parseWholeWif(source);
   if (!sameStructure(inspected.base, merged)) throw new Error('合并后 WIF 的共同结构发生变化。');
@@ -265,7 +301,7 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
   }
   return {source, columns: merged.columns, rows: merged.rows, sameStructure: true,
     changedCells, changedRows, selectedRows, automaticallyImportedRows, skippedLockedRows,
-    automaticallyComposedRows,
+    automaticallyComposedRows, selectedReturnedSections,
     returnedConflictRows: choices, keptLocalConflictRows: inspected.conflictRows.filter(row => !choices.includes(row)),
     baseToLocal: inspected.counts.localOnly, baseToReturned: inspected.counts.returnedOnly,
     converged: inspected.counts.converged, conflicts: inspected.counts.conflict,

@@ -19,7 +19,7 @@ test('three-way merge records replay four hashes, pick choices, protection and f
       startColumn: 0, endColumn: 1}], floatLimit: 3});
   assert.equal(typeof mergedSource, 'string');
   assert.equal(record.containsWifText, false);
-  assert.equal(record.formatVersion, 3);
+  assert.equal(record.formatVersion, 4);
   assert.match(record.base.sha256, /^[0-9a-f]{64}$/u);
   assert.match(record.local.sha256, /^[0-9a-f]{64}$/u);
   assert.match(record.returned.sha256, /^[0-9a-f]{64}$/u);
@@ -43,7 +43,7 @@ test('three-way merge records replay four hashes, pick choices, protection and f
     returnedWif: returned, recordText: JSON.stringify(record)}), /复算不一致/u);
 });
 
-test('version 1 and 2 audit records replay with their original section and pick policies', async () => {
+test('version 1, 2 and 3 audit records replay with their original section and pick policies', async () => {
   const base = source(['1', '2', '1', '2'], 'base');
   const local = source(['2', '2', '1', '2'], 'local');
   const returned = source(['0', '2', '1', '1'], 'returned');
@@ -53,9 +53,17 @@ test('version 1 and 2 audit records replay with their original section and pick 
   const versionTwo = structuredClone(record);
   versionTwo.formatVersion = 2;
   delete versionTwo.sourceSectionChanges;
-  versionTwo.claims.splice(2, 1);
+  delete versionTwo.selectedReturnedSections;
+  versionTwo.claims.splice(2, 2);
   assert.equal((await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
     returnedWif: returned, recordText: JSON.stringify(versionTwo)})).verified, true);
+
+  const versionThree = structuredClone(record);
+  versionThree.formatVersion = 3;
+  delete versionThree.selectedReturnedSections;
+  versionThree.claims.splice(3, 1);
+  assert.equal((await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(versionThree)})).verified, true);
 
   const versionOne = structuredClone(versionTwo);
   versionOne.formatVersion = 1;
@@ -64,4 +72,25 @@ test('version 1 and 2 audit records replay with their original section and pick 
   versionOne.claims[1] = 'The candidate was reparsed and each pick was checked against the selected branch.';
   assert.equal((await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
     returnedWif: returned, recordText: JSON.stringify(versionOne)})).verified, true);
+});
+
+test('version 4 record replays selected raw sections without embedding their text', async () => {
+  const base = source(['1', '2', '1', '2'], 'base');
+  const local = source(['2', '2', '1', '2'], 'local');
+  const returned = source(['0', '2', '1', '1'], 'returned');
+  const {record, mergedSource} = await createThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, returnedSections: ['NOTES'], lockedPicks: [3], floatLimit: 3});
+  assert.equal(record.formatVersion, 4);
+  assert.deepEqual(record.selectedReturnedSections, ['NOTES']);
+  assert.equal(mergedSource.includes('1=returned'), true);
+  assert.equal(mergedSource.includes('1=local'), false);
+  assert.equal(JSON.stringify(record).includes('1=returned'), false);
+  const verified = await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(record)});
+  assert.equal(verified.verified, true);
+  assert.equal(verified.mergedSource, mergedSource);
+  const altered = structuredClone(record);
+  altered.selectedReturnedSections = [];
+  await assert.rejects(verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(altered)}), /复算不一致/u);
 });

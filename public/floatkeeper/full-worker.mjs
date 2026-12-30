@@ -71,7 +71,8 @@ self.addEventListener('message', ({data}) => {
       const workerSelf = self;
       Promise.resolve().then(() => createThreeWayMergeRecord({baseWif: data.baseSource,
         localWif: data.localSource, returnedWif: data.returnedSource,
-        returnedConflictRows: data.returnedConflictRows, lockedPicks: data.lockedPicks,
+        returnedConflictRows: data.returnedConflictRows, returnedSections: data.returnedSections,
+        lockedPicks: data.lockedPicks,
         protectedRegions: data.protectedRegions, floatLimit: data.limit}))
         .then(({record}) => workerSelf.postMessage({id: data.id, record}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
@@ -246,7 +247,8 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'merge-three-way-handoff') {
       const result = mergeThreeWayWifHandoff({baseWif: data.baseSource, localWif: data.localSource,
         returnedWif: data.returnedSource, returnedConflictRows: data.returnedConflictRows,
-        lockedPicks: data.lockedPicks, protectedRegions: data.protectedRegions, floatLimit: data.limit ?? 3});
+        returnedSections: data.returnedSections, lockedPicks: data.lockedPicks,
+        protectedRegions: data.protectedRegions, floatLimit: data.limit ?? 3});
       const drafts = [data.localSource, data.returnedSource, result.source].map(source => parseWholeWif(source));
       const metrics = drafts.map(model => {
         const analysis = scanWholeDraft(drawdown(model), data.limit ?? 3);

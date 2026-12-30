@@ -2530,12 +2530,18 @@ test('three-way workbench surfaces CAD-only and divergent non-action section cha
   assert.match(sourceStatus, /双方不同 \[NOTES\]/u);
   assert.match(sourceStatus, /本机独有 \[WEFT\]/u);
   assert.match(sourceStatus, /不会隐式带入 CAD 文本/u);
+  const notesLabel = ui.get('handoff-merge-sections').children.find(label => label.textContent.includes('[NOTES]'));
+  assert.ok(notesLabel);
+  notesLabel.children[0].checked = true;
+  notesLabel.children[0].dispatch('change');
+  assert.match(ui.get('handoff-merge-preview-status').textContent, /旧候选作废/u);
   await ui.click('handoff-merge-preview');
   await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
   const packageBytes = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
   const packageResult = await handoffPackage.readThreeWayMergePackage(new Uint8Array(packageBytes));
-  assert.equal(packageResult.mergedWif, local);
-  assert.equal(packageResult.record.formatVersion, 3);
+  assert.equal(packageResult.mergedWif, local.replace('1=local source note', '1=CAD source note'));
+  assert.equal(packageResult.record.formatVersion, 4);
+  assert.deepEqual(packageResult.record.selectedReturnedSections, ['NOTES']);
   assert.deepEqual(packageResult.record.sourceSectionChanges, {localOnly: ['WEFT'], returnedOnly: ['WIF'],
     converged: [], divergent: ['NOTES']});
 });
@@ -2556,7 +2562,7 @@ test('three-way workbench composes disjoint same-pick actions and records the ex
   await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
   assert.match(ui.get('handoff-merge-result-summary').textContent, /自动汇合独立动作差集 1 梭/u);
   const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-handoff-merge-record'));
-  assert.equal(record.formatVersion, 3);
+  assert.equal(record.formatVersion, 4);
   assert.deepEqual(record.automaticallyComposedRows, [1]);
   assert.equal(record.classifications[0].kind, 'composed');
   assert.deepEqual(record.classifications[0].composedActions, [2]);

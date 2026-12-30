@@ -2049,6 +2049,32 @@ function renderThreeWayHandoff() {
     + sectionNames(sourceChanges.returnedOnly) + '；双方不同 ' + sectionNames(sourceChanges.divergent)
     + '；本机独有 ' + sectionNames(sourceChanges.localOnly) + '；双方相同 ' + sectionNames(sourceChanges.converged)
     + '。候选从本机稿保留这些章节，不会隐式带入 CAD 文本；踏法动作按逐梭表审阅（不比较动作行注释／排版）。';
+  const sectionPanel = byId('handoff-merge-section-panel');
+  const sectionControls = byId('handoff-merge-sections');
+  const returnableSections = review.selectableReturnedSections;
+  sectionPanel.hidden = returnableSections.length === 0;
+  sectionControls.replaceChildren();
+  for (const name of returnableSections) {
+    const inputLabel = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = merge.returnedSections.has(name);
+    checkbox.disabled = state.busy || state.pending;
+    const category = review.sourceSectionChanges.divergent.includes(name) ? '双方不同：替换为 CAD 原文'
+      : 'CAD 独有：从 CAD 加入';
+    const text = document.createElement('span');
+    text.textContent = ' [' + name + '] · ' + category;
+    inputLabel.append(checkbox, text);
+    checkbox.addEventListener('change', () => {
+      if (state.handoffMerge !== merge || state.handoff !== handoff || state.busy || state.pending) return;
+      if (checkbox.checked) merge.returnedSections.add(name);
+      else merge.returnedSections.delete(name);
+      merge.preview = null;
+      merge.message = '非动作 WIF 节选择已改变；旧候选作废，请重新复核全稿。';
+      renderThreeWayHandoff(); controls();
+    });
+    sectionControls.append(inputLabel);
+  }
   const entries = review.entries;
   const pages = Math.max(1, Math.ceil(entries.length / handoffMergePageSize));
   merge.page = Math.max(0, Math.min(merge.page, pages - 1));
@@ -2127,7 +2153,9 @@ function renderThreeWayHandoff() {
     + preview.automaticallyImportedRows.length
     + ' 梭，因本机保护梭跳过 ' + preview.skippedLockedRows.length + ' 梭；显式采用 CAD 冲突 '
     + preview.returnedConflictRows.length + ' 梭，自动汇合独立动作差集 ' + preview.automaticallyComposedRows.length
-    + ' 梭，冲突保留本机 ' + preview.keptLocalConflictRows.length
+    + ' 梭；显式采用 CAD 非动作节 '
+    + (preview.selectedReturnedSections.length ? preview.selectedReturnedSections.map(name => '[' + name + ']').join('、') : '无')
+    + '；冲突保留本机 ' + preview.keptLocalConflictRows.length
     + ' 梭。必须分别查看浮长变化，不能只凭“无冲突”推断组织安全。'
     + (preview.metrics.merged.violationCount > Math.max(preview.metrics.local.violationCount, preview.metrics.returned.violationCount)
       ? ' 注意：合并稿的超长段数量高于两份分支。' : '');
@@ -5702,7 +5730,7 @@ async function checkHandoffMergeBase(file) {
       || ['localOnly', 'returnedOnly', 'converged', 'divergent'].some(key =>
         !Array.isArray(review.sourceSectionChanges[key]))) throw new Error('三方分歧报告不完整。');
     state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource, review,
-      returnedConflictRows: new Set(), page: 0, preview: null, message: null};
+      returnedConflictRows: new Set(), returnedSections: new Set(), page: 0, preview: null, message: null};
     byId('handoff-merge-preview-status').textContent = '';
     render();
     say('共同基线已在本机核对；同一梭的分支分歧已单独标出，尚未合并或采用。');
@@ -5719,6 +5747,7 @@ async function checkHandoffMergeBase(file) {
 function mergeRequest(merge) {
   return {type: 'merge-three-way-handoff', baseSource: merge.baseSource, localSource: merge.localSource,
     returnedSource: merge.returnedSource, returnedConflictRows: [...merge.returnedConflictRows].sort((left, right) => left - right),
+    returnedSections: [...merge.returnedSections].sort(),
     lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, limit: state.limit};
 }
 
@@ -5745,6 +5774,7 @@ async function previewThreeWayHandoff() {
     sourceSize(candidate.source);
     merge.preview = {...candidate, metrics: result.handoffMergeMetrics,
       choices: [...mergeRequest(merge).returnedConflictRows],
+      returnedSections: [...mergeRequest(merge).returnedSections],
       limit: state.limit, lockedPicks: [...state.lockedPicks].sort((left, right) => left - right),
       protectedRegions: state.protectedRegions.map(region => ({...region}))};
     merge.message = null;
@@ -5877,6 +5907,7 @@ async function adoptThreeWayHandoff() {
     || preview.source === state.source) return;
   const choices = [...merge.returnedConflictRows].sort((left, right) => left - right);
   if (JSON.stringify(preview.choices) !== JSON.stringify(choices)) return;
+  if (JSON.stringify(preview.returnedSections) !== JSON.stringify([...merge.returnedSections].sort())) return;
   const operation = begin('正在用共同基线和原始两份分支重算合并、逐梭与保护约束…');
   try {
     const result = await request(mergeRequest(merge), operation);

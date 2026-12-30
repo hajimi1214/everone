@@ -187,7 +187,8 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     const returnedActions = baseModel.treadling.map((action, row) => row === 0 ? [3] : row === 3 ? [1] : action);
     await writeFile(basePath, baseText);
     await writeFile(localPath, replaceTreadling(baseText, localActions));
-    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions).replace('[WIF]', '[WIF]\n; CAD-only source note'));
+    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions)
+      .replace('Source Program=EVERDAY Lab parameter transcription', 'Source Program=CAD return'));
     const command = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', output,
       '--report', reportPath, '--use-returned', '1', '--float-limit', '3', '--json']);
     assert.equal(command.code, 0, command.stderr);
@@ -251,18 +252,20 @@ test('CLI composes disjoint same-pick actions and reports the replayed compositi
     const returnedActions = baseModel.treadling.map((action, row) => row === 0 ? [1, 3] : action);
     await writeFile(basePath, baseText);
     await writeFile(localPath, replaceTreadling(baseText, localActions));
-    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions).replace('[WIF]', '[WIF]\n; CAD-only source note'));
+    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions)
+      .replace('Source Program=EVERDAY Lab parameter transcription', 'Source Program=CAD return'));
 
     const command = await runCli(['merge-wif', basePath, localPath, returnedPath,
-      '--output', output, '--report', reportPath, '--json']);
+      '--output', output, '--report', reportPath, '--use-returned-section', 'WIF', '--json']);
     assert.equal(command.code, 0, command.stderr);
     const merged = parseWholeWif(await readFile(output, 'utf8'));
     assert.deepEqual(merged.treadling[0], [1, 2, 3]);
-    assert.doesNotMatch(await readFile(output, 'utf8'), /CAD-only source note/u);
+    assert.match(await readFile(output, 'utf8'), /Source Program=CAD return/u);
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
-    assert.equal(report.formatVersion, 3);
+    assert.equal(report.formatVersion, 4);
     assert.deepEqual(report.automaticallyComposedRows, [1]);
-    assert.deepEqual(report.sourceSectionChanges, {localOnly: [], returnedOnly: ['WIF'], converged: [], divergent: []});
+    assert.deepEqual(report.selectedReturnedSections, ['WIF']);
+    assert.deepEqual(report.sourceSectionChanges.returnedOnly, ['WIF']);
     assert.equal(report.classifications[0].kind, 'composed');
     assert.deepEqual(report.classifications[0].composedActions, [1, 2, 3]);
     assert.deepEqual(JSON.parse(command.stdout).candidate, report.candidate);
@@ -270,7 +273,12 @@ test('CLI composes disjoint same-pick actions and reports the replayed compositi
       reportPath]);
     assert.equal(verification.code, 0, verification.stderr);
     assert.match(verification.stdout, /自动汇合 1 梭/u);
-    assert.match(verification.stdout, /非动作节 1 个/u);
+    assert.match(verification.stdout, /显式采用 CAD 节 \[WIF\]/u);
+    const textOutput = path.join(directory, 'merged-text-summary.wif');
+    const textSummary = await runCli(['merge-wif', basePath, localPath, returnedPath,
+      '--output', textOutput, '--use-returned-section', 'WIF']);
+    assert.equal(textSummary.code, 0, textSummary.stderr);
+    assert.match(textSummary.stdout, /非动作节 0 个留在本机文本版本/u);
 
     const packagePath = path.join(directory, 'merge.zip');
     const archive = await createThreeWayMergePackage({baseWif: baseText,

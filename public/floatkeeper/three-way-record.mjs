@@ -33,12 +33,13 @@ function metric(wif, limit) {
 function oneBased(rows) { return rows.map(row => row + 1); }
 
 async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
-  returnedConflictRows = [], lockedPicks = [], protectedRegions = [], floatLimit = 3}, formatVersion) {
+  returnedConflictRows = [], returnedSections = [], lockedPicks = [], protectedRegions = [], floatLimit = 3}, formatVersion) {
   const composeIndependentActions = formatVersion >= 2;
   const reportSectionChanges = formatVersion >= 3;
+  const sectionAdoption = formatVersion >= 4;
   const review = reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, {composeIndependentActions});
   const merge = mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows,
-    lockedPicks, protectedRegions, floatLimit, composeIndependentActions});
+    lockedPicks, protectedRegions, returnedSections, floatLimit, composeIndependentActions});
   const [baseSha256, localSha256, returnedSha256, candidateSha256] = await Promise.all([
     digest(baseWif), digest(localWif), digest(returnedWif), digest(merge.source)]);
   const metrics = {local: metric(localWif, floatLimit), returned: metric(returnedWif, floatLimit),
@@ -53,6 +54,7 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
     automaticallyImportedRows: oneBased(merge.automaticallyImportedRows),
     ...(composeIndependentActions ? {automaticallyComposedRows: oneBased(merge.automaticallyComposedRows)} : {}),
     ...(reportSectionChanges ? {sourceSectionChanges: review.sourceSectionChanges} : {}),
+    ...(sectionAdoption ? {selectedReturnedSections: [...merge.selectedReturnedSections]} : {}),
     skippedLockedRows: oneBased(merge.skippedLockedRows), selectedRows: oneBased(merge.selectedRows),
     lockedPicks: oneBased([...new Set(lockedPicks)].sort((left, right) => left - right)),
     protectedRegions: protectedRegions.map(region => ({startRow: region.startRow + 1,
@@ -68,6 +70,7 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
     claims: ['The four SHA-256 digests identify the exact WIF texts; WIF text is not embedded.',
       'The candidate was reparsed and each pick was checked against the selected branch or explicitly recorded disjoint-action composition.',
       ...(reportSectionChanges ? ['Section names with non-action source-text changes are recorded; their WIF text is not embedded.'] : []),
+      ...(sectionAdoption ? ['Only explicitly selected, eligible non-action source sections are copied from the returned WIF; all remaining source text stays local.'] : []),
       'Local, returned and merged drafts were scanned at one float limit before adoption.',
       'This is a local handoff audit, not a CAD or loom compatibility certificate.']};
   if (!composeIndependentActions) {
@@ -77,7 +80,7 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
 }
 
 export function createThreeWayMergeRecord(options) {
-  return buildThreeWayMergeRecord(options, 3);
+  return buildThreeWayMergeRecord(options, 4);
 }
 
 export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif, recordText}) {
@@ -88,18 +91,20 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
   catch { throw new TypeError('合并记录文件不是有效 JSON。'); }
   if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)
     || Object.getPrototypeOf(supplied) !== Object.prototype
-    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || ![1, 2, 3].includes(supplied.formatVersion)
+    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || ![1, 2, 3, 4].includes(supplied.formatVersion)
     || supplied.status !== 'reviewed-unadopted-candidate' || supplied.containsWifText !== false
     || !Number.isSafeInteger(supplied.floatLimit) || !Array.isArray(supplied.selectedReturnedRows)
     || !Array.isArray(supplied.lockedPicks) || !Array.isArray(supplied.protectedRegions)) {
     throw new TypeError('合并记录格式、状态、保护或复算条件不受支持。');
   }
   const returnedConflictRows = supplied.selectedReturnedRows.map(row => row - 1);
+  const returnedSections = supplied.formatVersion >= 4 ? supplied.selectedReturnedSections : [];
+  if (!Array.isArray(returnedSections)) throw new TypeError('合并记录采用的回导节列表无效。');
   const lockedPicks = supplied.lockedPicks.map(row => row - 1);
   const protectedRegions = supplied.protectedRegions.map(region => ({startRow: region.startRow - 1,
     endRow: region.endRow - 1, startColumn: region.startColumn - 1, endColumn: region.endColumn - 1}));
   const {record: expected, mergedSource} = await buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
-    returnedConflictRows, lockedPicks, protectedRegions, floatLimit: supplied.floatLimit}, supplied.formatVersion);
+    returnedConflictRows, returnedSections, lockedPicks, protectedRegions, floatLimit: supplied.floatLimit}, supplied.formatVersion);
   if (!same(supplied, expected)) throw new TypeError('合并记录与这三份 WIF 的动作、选择、指纹或全稿复算不一致。');
   return {verified: true, record: expected, mergedSource};
 }

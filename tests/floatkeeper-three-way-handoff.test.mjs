@@ -58,6 +58,34 @@ test('review names non-action section changes while the merged WIF keeps all loc
   assert.doesNotMatch(merged.source, /CAD return|CAD note/u);
 });
 
+test('explicitly selected eligible CAD sections replace only those local source sections', () => {
+  const base = source({note: 'base note'});
+  const local = source({note: 'local note'});
+  const returned = source({note: 'CAD note'}).replace('Source Program=three-way test', 'Source Program=CAD return');
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.deepEqual(review.selectableReturnedSections, ['NOTES', 'WIF']);
+  const kept = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned});
+  assert.equal(kept.source, local);
+  const selected = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedSections: ['NOTES']});
+  assert.equal(selected.source.includes('1=CAD note'), true);
+  assert.equal(selected.source.includes('Source Program=three-way test'), true);
+  assert.deepEqual(selected.selectedReturnedSections, ['NOTES']);
+  assert.deepEqual(parseWholeWif(selected.source).cells, parseWholeWif(local).cells);
+  const returnedWithoutNotes = returned.replace('NOTES=yes', 'NOTES=no').replace('[NOTES]\n1=CAD note\n', '');
+  const removed = mergeThreeWayWifHandoff({baseWif: base, localWif: local,
+    returnedWif: returnedWithoutNotes, returnedSections: ['CONTENTS', 'NOTES']});
+  assert.doesNotMatch(removed.source, /1=local note/u);
+  const localWithFollowingSection = local + '[WARP COLORS]\n1=1\n';
+  const returnedWithoutFinalNewline = returned.replace(/\n$/u, '');
+  const replacedBeforeLocalSection = mergeThreeWayWifHandoff({baseWif: base, localWif: localWithFollowingSection,
+    returnedWif: returnedWithoutFinalNewline, returnedSections: ['NOTES']});
+  assert.match(replacedBeforeLocalSection.source, /1=CAD note\n\[WARP COLORS\]/u);
+  assert.deepEqual(parseWholeWif(replacedBeforeLocalSection.source).cells, parseWholeWif(local).cells);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedSections: ['WEAVING']}), /非动作 WIF 节/u);
+});
+
 test('merge applies returned-only picks, keeps local edits and preserves local non-action WIF text', () => {
   const base = source({note: 'base note'});
   const local = source({actions: ['1=2', '2=2', '3=1', '4=2'], note: 'private local note'});
