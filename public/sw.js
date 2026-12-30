@@ -1,4 +1,4 @@
-const VERSION = '9f38b6bd598e';
+const VERSION = 'f9ee0473032e';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -57,6 +57,7 @@ const ASSETS = [
   './floatkeeper/palette-entries-repair.mjs',
   './floatkeeper/wif-thread-settings.mjs',
   './floatkeeper/three-way-handoff.mjs',
+  './floatkeeper/three-way-record.mjs',
   './floatkeeper/handoff-patch.mjs',
   './floatkeeper/handoff-record.mjs',
   './floatkeeper/handoff-package.mjs',

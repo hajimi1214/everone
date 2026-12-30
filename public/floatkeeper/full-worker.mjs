@@ -28,6 +28,7 @@ import {createTabbyPlan} from './tabby-sequence.mjs';
 import {exportTabbyWif} from './tabby-export.mjs';
 import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
 import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from './three-way-handoff.mjs';
+import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from './three-way-record.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -61,6 +62,23 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'verify-handoff-record') {
       const workerSelf = self;
       Promise.resolve().then(() => verifyHandoffReviewRecord(data))
+        .then(result => workerSelf.postMessage({id: data.id, ...result}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'create-three-way-handoff-record') {
+      const workerSelf = self;
+      Promise.resolve().then(() => createThreeWayMergeRecord({baseWif: data.baseSource,
+        localWif: data.localSource, returnedWif: data.returnedSource,
+        returnedConflictRows: data.returnedConflictRows, lockedPicks: data.lockedPicks,
+        protectedRegions: data.protectedRegions, floatLimit: data.limit}))
+        .then(record => workerSelf.postMessage({id: data.id, record}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'verify-three-way-handoff-record') {
+      const workerSelf = self;
+      Promise.resolve().then(() => verifyThreeWayMergeRecord(data))
         .then(result => workerSelf.postMessage({id: data.id, ...result}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;

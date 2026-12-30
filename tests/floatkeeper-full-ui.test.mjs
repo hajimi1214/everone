@@ -9,6 +9,7 @@ import * as weavepointPreflight from '../public/floatkeeper/weavepoint-preflight
 import * as protectedRegions from '../public/floatkeeper/protected-regions.mjs';
 import * as handoffPackage from '../public/floatkeeper/handoff-package.mjs';
 import * as handoffRecord from '../public/floatkeeper/handoff-record.mjs';
+import * as threeWayRecord from '../public/floatkeeper/three-way-record.mjs';
 import * as handoffReview from '../public/floatkeeper/handoff-review.mjs';
 import {applyHandoffPickPatch} from '../public/floatkeeper/handoff-patch.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
@@ -296,6 +297,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/protected-regions\.mjs';\r?\n/mu, 'const {$1} = protectedRegions;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-package\.mjs';\r?\n/mu, 'const {$1} = handoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/handoff-record\.mjs';\r?\n/mu, 'const {$1} = handoffRecord;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/three-way-record\.mjs';\r?\n/mu, 'const {$1} = threeWayRecord;\n')
     .replace("import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';",
       'const {handoffColorSummary, formatHandoffColor} = handoffReview;')
     .replace(/^import \{([^}]+)\} from '\.\/full-package\.mjs';\r?\n/mu, 'const {$1} = fullPackage;\n')
@@ -2491,6 +2493,12 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.deepEqual(record.selectedRows, [4]);
   assert.equal(JSON.stringify(record).includes(base), false);
   assert.equal(JSON.stringify(record).includes(returned), false);
+  await ui.open('merge-record.json', JSON.stringify(record), 'verify-handoff-merge-record-file');
+  await waitForUI(ui, () => ui.get('handoff-merge-preview-status').textContent.includes('核验通过'));
+  const altered = {...record, metrics: {...record.metrics,
+    merged: {...record.metrics.merged, violationCount: record.metrics.merged.violationCount + 1}}};
+  await ui.open('tampered-merge-record.json', JSON.stringify(altered), 'verify-handoff-merge-record-file');
+  await waitForUI(ui, () => ui.get('handoff-merge-preview-status').textContent.includes('核验未通过'));
   assert.equal(await ui.download('download-current'), local);
   await ui.click('handoff-merge-adopt');
   assert.equal(await ui.download('download-current'), expected);

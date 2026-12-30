@@ -1043,6 +1043,8 @@ function controls() {
   byId('handoff-merge-base-label').setAttribute('aria-disabled', String(!idle || !state.handoff || state.handoff.source !== state.source));
   byId('handoff-merge-preview').disabled = !idle || !mergeCurrent || !merge?.review;
   byId('download-handoff-merge-record').disabled = !idle || !mergeCurrent || !merge?.preview;
+  byId('verify-handoff-merge-record-file').disabled = !idle || !mergeCurrent || !merge?.preview;
+  byId('verify-handoff-merge-record-label').setAttribute('aria-disabled', String(!idle || !mergeCurrent || !merge?.preview));
   byId('handoff-merge-adopt').disabled = !idle || !mergeCurrent || !merge?.preview
     || merge.preview.source === state.source;
   const suggestedShaftOrder = uniqueHandoffShaftOrder(state.handoff);
@@ -5749,40 +5751,48 @@ async function downloadThreeWayMergeRecord() {
     || merge.localSource !== state.source || merge.returnedSource !== handoff.returnedSource) return;
   const operation = begin('正在生成三方合并审计记录；不导出 WIF 文本…');
   try {
-    const [baseSha256, localSha256, returnedSha256, mergedSha256] = await Promise.all([
-      megadoTextFingerprint(merge.baseSource), megadoTextFingerprint(merge.localSource),
-      megadoTextFingerprint(merge.returnedSource), megadoTextFingerprint(preview.source)]);
+    const response = await request({...mergeRequest(merge), type: 'create-three-way-handoff-record'}, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge) return;
-    const oneBased = rows => rows.map(row => row + 1);
-    const record = {format: 'everone-floatkeeper-three-way-merge-record', formatVersion: 1,
-      status: 'reviewed-unadopted-candidate', containsWifText: false,
-      base: {name: merge.baseName, sha256: baseSha256},
-      local: {name: state.name, sha256: localSha256},
-      returned: {name: handoff.returnedName, sha256: returnedSha256},
-      candidate: {sha256: mergedSha256}, columns: merge.review.columns, picks: merge.review.rows,
-      floatLimit: preview.limit, counts: merge.review.counts,
-      conflictRows: oneBased(merge.review.conflictRows), selectedReturnedRows: oneBased(preview.returnedConflictRows),
-      keptLocalConflictRows: oneBased(preview.keptLocalConflictRows),
-      automaticallyImportedRows: oneBased(preview.automaticallyImportedRows),
-      skippedLockedRows: oneBased(preview.skippedLockedRows), selectedRows: oneBased(preview.selectedRows),
-      lockedPicks: oneBased([...new Set(state.lockedPicks)].sort((left, right) => left - right)),
-      protectedRegions: state.protectedRegions.map(region => ({startRow: region.startRow + 1,
-        endRow: region.endRow + 1, startColumn: region.startColumn + 1, endColumn: region.endColumn + 1})),
-      changedCells: preview.changedCells,
-      changedRows: preview.changedRows.map(entry => ({...entry, row: entry.row + 1})),
-      classifications: merge.review.entries.map(entry => ({row: entry.row + 1, kind: entry.kind,
-        localChangedCells: entry.localChangedCells, returnedChangedCells: entry.returnedChangedCells,
-        branchDisagreementCells: entry.branchDisagreementCells, localActionChanged: entry.localActionChanged,
-        returnedActionChanged: entry.returnedActionChanged, branchActionsDiffer: entry.branchActionsDiffer})),
-      metrics: preview.metrics,
-      claims: ['The base, local and returned WIF identities are SHA-256 digests; WIF text is not embedded.',
-        'The candidate was reparsed and every row was checked against the selected branch.',
-        'The three full drafts were scanned at one float limit before adoption.',
-        'This record is a local handoff audit, not a CAD or loom compatibility certificate.']};
+    if (!response?.record || response.record.format !== 'everone-floatkeeper-three-way-merge-record') {
+      throw new Error('三方合并审计记录生成结果不完整。');
+    }
+    const record = response.record;
     download(JSON.stringify(record, null, 2) + String.fromCharCode(10),
       'application/json;charset=utf-8', '-three-way-merge.json');
     say('已下载三方合并记录 JSON；仅含文件指纹、逐梭分类、选择与浮长指标，未含 WIF 文本。');
   } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+byId('verify-handoff-merge-record-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void verifyThreeWayHandoffRecord(file);
+});
+
+async function verifyThreeWayHandoffRecord(file) {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  const preview = merge?.preview;
+  if (!file || !handoff || !merge || !preview || state.busy || state.pending
+    || handoff.source !== state.source || merge.localSource !== state.source
+    || merge.returnedSource !== handoff.returnedSource) return;
+  const operation = begin('正在用三份原始 WIF 重放合并记录；当前稿不变…');
+  try {
+    if (file.size > 1024 * 1024) throw new RangeError('三方合并记录 JSON 超过 1 MiB。');
+    const recordText = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+    if (operation !== state.operation) return;
+    const result = await request({type: 'verify-three-way-handoff-record', baseWif: merge.baseSource,
+      localWif: merge.localSource, returnedWif: merge.returnedSource, recordText}, operation);
+    if (operation !== state.operation) return;
+    if (state.handoff !== handoff || state.handoffMerge !== merge || state.source !== merge.localSource
+      || result?.verified !== true) throw new Error('工作稿、共同基线或合并预览已改变；记录无法绑定当前分支。');
+    byId('handoff-merge-preview-status').textContent = '三方合并记录核验通过：四份文件指纹、梭级选择与全稿浮长均与本机重放一致；候选仍未采用。';
+    say('三方合并记录与三份当前 WIF 的完整本机重放一致；没有采用或改写稿件。');
+  } catch (error) {
+    if (state.handoff === handoff && state.handoffMerge === merge) {
+      byId('handoff-merge-preview-status').textContent = '三方合并记录核验未通过：' + error.message + ' 原稿和候选保持不变。';
+    }
+    finish(operation, error); return;
+  }
   finish(operation);
 }
 

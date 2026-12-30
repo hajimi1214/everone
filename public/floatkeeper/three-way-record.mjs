@@ -1,0 +1,91 @@
+import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from './three-way-handoff.mjs';
+import {scanWholeDraft} from './whole-analysis.mjs';
+import {parseWholeWif} from './whole-wif.mjs';
+
+const encoder = new TextEncoder();
+const maximumRecordBytes = 1024 * 1024;
+
+function digest(source) {
+  return crypto.subtle.digest('SHA-256', encoder.encode(source)).then(bytes =>
+    Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+}
+
+function same(left, right) {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
+    && left.length === right.length && left.every((value, index) => same(value, right[index]));
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  const firstKeys = Reflect.ownKeys(left);
+  const secondKeys = Reflect.ownKeys(right);
+  return firstKeys.length === secondKeys.length && firstKeys.every(key => Object.hasOwn(right, key)
+    && same(left[key], right[key]));
+}
+
+function metric(wif, limit) {
+  const model = parseWholeWif(wif);
+  const analysis = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  return {limit: analysis.limit, periodic: analysis.periodic, violationCount: analysis.violationCount,
+    violatingCellCount: analysis.violatingCellCount, longestWarp: analysis.longestWarp,
+    longestWeft: analysis.longestWeft, excessLengthSum: analysis.violations.reduce(
+      (sum, violation) => sum + violation.length - analysis.limit, 0)};
+}
+
+function oneBased(rows) { return rows.map(row => row + 1); }
+
+export async function createThreeWayMergeRecord({baseWif, localWif, returnedWif,
+  returnedConflictRows = [], lockedPicks = [], protectedRegions = [], floatLimit = 3}) {
+  const review = reviewThreeWayWifHandoff(baseWif, localWif, returnedWif);
+  const merge = mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows,
+    lockedPicks, protectedRegions, floatLimit});
+  const [baseSha256, localSha256, returnedSha256, candidateSha256] = await Promise.all([
+    digest(baseWif), digest(localWif), digest(returnedWif), digest(merge.source)]);
+  const metrics = {local: metric(localWif, floatLimit), returned: metric(returnedWif, floatLimit),
+    merged: metric(merge.source, floatLimit)};
+  return {format: 'everone-floatkeeper-three-way-merge-record', formatVersion: 1,
+    status: 'reviewed-unadopted-candidate', containsWifText: false,
+    base: {sha256: baseSha256}, local: {sha256: localSha256}, returned: {sha256: returnedSha256},
+    candidate: {sha256: candidateSha256}, columns: review.columns, picks: review.rows, floatLimit,
+    counts: review.counts, conflictRows: oneBased(review.conflictRows),
+    selectedReturnedRows: oneBased(merge.returnedConflictRows),
+    keptLocalConflictRows: oneBased(merge.keptLocalConflictRows),
+    automaticallyImportedRows: oneBased(merge.automaticallyImportedRows),
+    skippedLockedRows: oneBased(merge.skippedLockedRows), selectedRows: oneBased(merge.selectedRows),
+    lockedPicks: oneBased([...new Set(lockedPicks)].sort((left, right) => left - right)),
+    protectedRegions: protectedRegions.map(region => ({startRow: region.startRow + 1,
+      endRow: region.endRow + 1, startColumn: region.startColumn + 1, endColumn: region.endColumn + 1})),
+    changedCells: merge.changedCells,
+    changedRows: merge.changedRows.map(entry => ({...entry, row: entry.row + 1})),
+    classifications: review.entries.map(entry => ({row: entry.row + 1, kind: entry.kind,
+      localChangedCells: entry.localChangedCells, returnedChangedCells: entry.returnedChangedCells,
+      branchDisagreementCells: entry.branchDisagreementCells, localActionChanged: entry.localActionChanged,
+      returnedActionChanged: entry.returnedActionChanged, branchActionsDiffer: entry.branchActionsDiffer})),
+    metrics,
+    claims: ['The four SHA-256 digests identify the exact WIF texts; WIF text is not embedded.',
+      'The candidate was reparsed and each pick was checked against the selected branch.',
+      'Local, returned and merged drafts were scanned at one float limit before adoption.',
+      'This is a local handoff audit, not a CAD or loom compatibility certificate.']};
+}
+
+export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif, recordText}) {
+  if (typeof recordText !== 'string' || !recordText.length) throw new TypeError('合并记录须为非空 JSON 文本。');
+  if (encoder.encode(recordText).byteLength > maximumRecordBytes) throw new RangeError('合并记录 JSON 超过 1 MiB。');
+  let supplied;
+  try { supplied = JSON.parse(recordText); }
+  catch { throw new TypeError('合并记录文件不是有效 JSON。'); }
+  if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)
+    || Object.getPrototypeOf(supplied) !== Object.prototype
+    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || supplied.formatVersion !== 1
+    || supplied.status !== 'reviewed-unadopted-candidate' || supplied.containsWifText !== false
+    || !Number.isSafeInteger(supplied.floatLimit) || !Array.isArray(supplied.selectedReturnedRows)
+    || !Array.isArray(supplied.lockedPicks) || !Array.isArray(supplied.protectedRegions)) {
+    throw new TypeError('合并记录格式、状态、保护或复算条件不受支持。');
+  }
+  const returnedConflictRows = supplied.selectedReturnedRows.map(row => row - 1);
+  const lockedPicks = supplied.lockedPicks.map(row => row - 1);
+  const protectedRegions = supplied.protectedRegions.map(region => ({startRow: region.startRow - 1,
+    endRow: region.endRow - 1, startColumn: region.startColumn - 1, endColumn: region.endColumn - 1}));
+  const expected = await createThreeWayMergeRecord({baseWif, localWif, returnedWif, returnedConflictRows,
+    lockedPicks, protectedRegions, floatLimit: supplied.floatLimit});
+  if (!same(supplied, expected)) throw new TypeError('合并记录与这三份 WIF 的动作、选择、指纹或全稿复算不一致。');
+  return {verified: true, record: expected};
+}
