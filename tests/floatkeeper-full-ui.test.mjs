@@ -2804,6 +2804,12 @@ test('a collaborator can independently replay the action-normalization record wi
   await waitForUI(ui, () => ui.get('action-normalization-verify-status').textContent.includes('复核未通过'));
   assert.match(ui.get('action-normalization-verify-status').textContent, /没有采用文件或更改当前工程/u);
   assert.equal(await ui.download('download-current'), currentBefore);
+
+  const archive = await actionNormalizationRecord.createActionNormalizationPackage({sourceWif: source, normalizedWif: normalized});
+  await ui.open('normalization.zip', archive, 'action-normalization-package-file');
+  await waitForUI(ui, () => ui.get('action-normalization-verify-status').textContent.includes('ZIP 复核通过'));
+  assert.match(ui.get('action-normalization-verify-status').textContent, /manifest、三份文件指纹/u);
+  assert.equal(await ui.download('download-current'), currentBefore);
 });
 
 test('explicitly fills a referenced empty tie-up, previews all downstream picks and adopts a synchronized WIF', async () => {

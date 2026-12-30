@@ -118,7 +118,7 @@ function checkHandoffSize(size) {
   }
 }
 
-async function readHandoffBytes(input) {
+export async function readHandoffBytes(input) {
   if (!(input instanceof Uint8Array) && !(input instanceof ArrayBuffer)) {
     if (!input || typeof input.arrayBuffer !== 'function') {
       throw new TypeError('交接包须为 Uint8Array、ArrayBuffer 或提供 arrayBuffer() 的文件对象。');
@@ -132,7 +132,7 @@ async function readHandoffBytes(input) {
   return new Uint8Array(input instanceof Uint8Array ? input : new Uint8Array(input));
 }
 
-function readStoredEntries(bytes, expectedNames = handoffNames, extraNameAllowed = null, expectedCount = null) {
+export function readStoredEntries(bytes, expectedNames = handoffNames, extraNameAllowed = null, expectedCount = null) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const endOffset = bytes.length - 22;
   expectedCount ??= expectedNames.length + Number(extraNameAllowed !== null);
@@ -215,7 +215,7 @@ async function sha256(bytes) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function zipStored(payloads) {
+export function zipStored(payloads) {
   const entries = payloads.map(([name, bytes]) => ({name: encoder.encode(name), bytes, checksum: crc32(bytes)}));
   const localSize = entries.reduce((size, entry) => size + 30 + entry.name.length + entry.bytes.length, 0);
   const centralSize = entries.reduce((size, entry) => size + 46 + entry.name.length, 0);

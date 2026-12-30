@@ -20,7 +20,8 @@ import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
-import {createActionNormalizationRecord, verifyActionNormalizationRecord} from './action-normalization-record.mjs';
+import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
+  readActionNormalizationPackage} from './action-normalization-record.mjs';
 import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
@@ -964,6 +965,7 @@ function controls() {
     .some(diagnostics => diagnostics.explicitEmptyRows.length > 0 || diagnostics.missingRows.length > 0);
   byId('normalize-empty-actions').disabled = !idle || state.preview || !hasIncompleteActionRows;
   byId('download-action-normalization-report').disabled = !idle || state.preview || !hasIncompleteActionRows;
+  byId('download-action-normalization-package').disabled = !idle || state.preview || !hasIncompleteActionRows;
   byId('verify-action-normalization').disabled = !idle || !byId('action-normalization-record-file').files?.length
     || !byId('action-normalization-source-file').files?.length || !byId('action-normalization-output-file').files?.length;
   byId('download-liftplan').disabled = !idle;
@@ -4338,6 +4340,19 @@ async function downloadActionNormalizationReport() {
   } catch (error) { say('兼容化记录未导出：' + error.message + ' 当前稿未改变。', true); }
 }
 
+async function downloadActionNormalizationPackage() {
+  if (!state.source || state.busy || state.pending || state.preview) return;
+  const source = state.source;
+  try {
+    const normalized = normalizeExplicitEmptyActions(source);
+    if (normalized === source) { say('当前稿没有显式空值或缺失动作行；没有生成兼容化交接包。'); return; }
+    const archive = await createActionNormalizationPackage({sourceWif: source, normalizedWif: normalized});
+    if (state.source !== source) { say('当前稿已改变，未导出旧的兼容化交接包。', true); return; }
+    download(archive, 'application/zip', '', 'floatkeeper-action-normalization.zip');
+    say('已打包源 WIF、完整零动作 WIF、兼容化记录和 manifest；原稿未改变。');
+  } catch (error) { say('兼容化交接包未导出：' + error.message + ' 当前稿未改变。', true); }
+}
+
 async function verifyActionNormalizationFiles() {
   const recordFile = byId('action-normalization-record-file').files?.[0];
   const sourceFile = byId('action-normalization-source-file').files?.[0];
@@ -4364,6 +4379,26 @@ async function verifyActionNormalizationFiles() {
   } catch (error) {
     if (operation === state.actionNormalizationVerification) {
       byId('action-normalization-verify-status').textContent = '复核未通过：' + error.message
+        + ' 没有采用文件或更改当前工程。';
+    }
+  }
+}
+
+async function verifyActionNormalizationPackageFile() {
+  const file = byId('action-normalization-package-file').files?.[0];
+  if (!file || state.busy || state.pending) return;
+  const operation = ++state.actionNormalizationVerification;
+  byId('action-normalization-verify-status').textContent = '正在读取 ZIP 并重算其中三份文件；不替换当前工程…';
+  try {
+    const verified = await readActionNormalizationPackage(file);
+    if (operation !== state.actionNormalizationVerification) return;
+    const count = Object.values(verified.record.sections).reduce((total, section) => total
+      + section.zeroedRows.length + section.insertedRows.length, 0);
+    byId('action-normalization-verify-status').textContent = 'ZIP 复核通过：manifest、三份文件指纹和完整动作语义一致；'
+      + count + ' 条空值或缺失行按零动作处理。当前工程未改变；不认证文件来源、CAD 或织机兼容性。';
+  } catch (error) {
+    if (operation === state.actionNormalizationVerification) {
+      byId('action-normalization-verify-status').textContent = 'ZIP 复核未通过：' + error.message
         + ' 没有采用文件或更改当前工程。';
     }
   }
@@ -4718,6 +4753,7 @@ byId('normalize-empty-actions').addEventListener('click', () => {
   } catch (error) { say('未能生成零动作副本：' + error.message + ' 当前稿未改变。', true); }
 });
 byId('download-action-normalization-report').addEventListener('click', () => { void downloadActionNormalizationReport(); });
+byId('download-action-normalization-package').addEventListener('click', () => { void downloadActionNormalizationPackage(); });
 for (const id of ['action-normalization-record-file', 'action-normalization-source-file', 'action-normalization-output-file']) {
   byId(id).addEventListener('change', () => {
     state.actionNormalizationVerification += 1;
@@ -4726,6 +4762,11 @@ for (const id of ['action-normalization-record-file', 'action-normalization-sour
   });
 }
 byId('verify-action-normalization').addEventListener('click', () => { void verifyActionNormalizationFiles(); });
+byId('action-normalization-package-file').addEventListener('change', () => {
+  state.actionNormalizationVerification += 1;
+  byId('action-normalization-verify-status').textContent = '';
+  void verifyActionNormalizationPackageFile();
+});
 byId('download-liftplan').addEventListener('click', async () => {
   if (!state.source || state.busy || state.pending) return;
   const operation = begin('正在将已采用当前稿转换为单一提综表示；原稿与当前稿不变…');
