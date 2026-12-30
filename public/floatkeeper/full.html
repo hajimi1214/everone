@@ -480,7 +480,7 @@
             <p id="handoff-merge-source-status" class="muted" role="status" aria-live="polite"></p>
             <section id="handoff-merge-section-panel" class="handoff-section-panel" hidden aria-labelledby="handoff-merge-section-title">
               <h4 id="handoff-merge-section-title">可单独采用的 CAD 非动作节</h4>
-              <p class="muted">默认全部保留本机文本。勾选只会对该 WIF 节逐字采用回导版本；缺失节会加入，CAD 已删除的节会移除。每个所选节都会完整重解析，穿综、动作表示、方向、尺寸或任何交点改变即拒绝。FILE PREFIX、WEAVING、THREADING、TIEUP、TREADLING、LIFTPLAN 不在此处替换；CONTENTS 只有在整份稿重解析后保持同一核心结构和全部交点时才可采用。踏法动作仍在上方按梭审阅。</p>
+              <p class="muted">默认全部保留本机文本。每节可展开并排查看本机与 CAD 的原文，再显式决定是否逐字采用；这不是字段语义合并。勾选只会对该 WIF 节采用回导版本；缺失节会加入，CAD 已删除的节会移除。每个所选节都会完整重解析，穿综、动作表示、方向、尺寸或任何交点改变即拒绝。FILE PREFIX、WEAVING、THREADING、TIEUP、TREADLING、LIFTPLAN 不在此处替换；CONTENTS 只有在整份稿重解析后保持同一核心结构和全部交点时才可采用。踏法动作仍在上方按梭审阅。</p>
               <div id="handoff-merge-sections" class="handoff-section-options" role="group" aria-label="显式采用 CAD 非动作 WIF 节"></div>
             </section>
             <div class="change-table" role="region" aria-label="三方合并全部改动梭，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号</th><th scope="col">分支关系</th><th scope="col">本机相对基线改格／动作</th><th scope="col">CAD 相对基线改格／动作</th><th scope="col">两支不同格／动作</th><th scope="col">处理</th></tr></thead><tbody id="handoff-merge-conflict-rows"></tbody></table></div>

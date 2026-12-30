@@ -245,6 +245,16 @@ export function readWholeWifSections(text) {
     sections: [...document.sections.values()].map(section => ({name: section.name, raw: section.raw}))};
 }
 
+export function readRawWifSections(text) {
+  const document = scan(text);
+  return new Map([...document.sections].map(([name, section]) => [name, section.raw]));
+}
+
+export function readRawWifSection(text, name) {
+  if (typeof name !== 'string' || !name.trim()) throw new TypeError('WIF 节名称不能为空。');
+  return readRawWifSections(text).get(name.trim().toUpperCase()) ?? null;
+}
+
 export function replaceThreading(text, oneBasedColumn, shafts) {
   const {parsed, lines, sections} = readWhole(text);
   if (!Number.isSafeInteger(oneBasedColumn) || oneBasedColumn < 1 || oneBasedColumn > parsed.columns) {

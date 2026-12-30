@@ -20,7 +20,7 @@ import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './meg
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, MAX_WIF_BYTES} from './whole-wif.mjs';
+import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
 import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
@@ -2045,7 +2045,7 @@ function renderThreeWayHandoff() {
     + '；不同梭级结果冲突 ' + counts.conflict + '。仅 CAD 改的梭自动纳入（保护梭除外）；冲突默认保留本机。';
   const sourceChanges = review.sourceSectionChanges;
   const sectionNames = values => values.length ? values.map(name => name === 'FILE PREFIX' ? '文件节前缀' : '[' + name + ']').join('、') : '无';
-  byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（只列节名，不复制内容）：CAD 独有 '
+  byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（概览只列节名；可展开逐字原文）：CAD 独有 '
     + sectionNames(sourceChanges.returnedOnly) + '；双方不同 ' + sectionNames(sourceChanges.divergent)
     + '；本机独有 ' + sectionNames(sourceChanges.localOnly) + '；双方相同 ' + sectionNames(sourceChanges.converged)
     + '。候选从本机稿保留这些章节，不会隐式带入 CAD 文本；踏法动作按逐梭表审阅（不比较动作行注释／排版）。';
@@ -2073,7 +2073,31 @@ function renderThreeWayHandoff() {
       merge.message = '非动作 WIF 节选择已改变；旧候选作废，请重新复核全稿。';
       renderThreeWayHandoff(); controls();
     });
-    sectionControls.append(inputLabel);
+    const details = document.createElement('details');
+    details.className = 'handoff-section-raw';
+    const summary = document.createElement('summary');
+    summary.textContent = '展开本机／CAD 原文';
+    details.append(summary);
+    details.addEventListener('toggle', () => {
+      if (!details.open || details.dataset.loaded === 'true' || state.handoffMerge !== merge
+        || state.handoff !== handoff || state.busy || state.pending) return;
+      merge.sectionTexts ??= {
+        local: readRawWifSections(merge.localSource),
+        returned: readRawWifSections(merge.returnedSource)
+      };
+      for (const [headingText, raw] of [['本机当前稿', merge.sectionTexts.local.get(name)],
+        ['CAD 回导稿', merge.sectionTexts.returned.get(name)]]) {
+        const column = document.createElement('section');
+        const heading = document.createElement('h5');
+        heading.textContent = headingText;
+        const content = document.createElement('pre');
+        content.textContent = raw ?? '（此版本没有该节）';
+        column.append(heading, content);
+        details.append(column);
+      }
+      details.dataset.loaded = 'true';
+    });
+    sectionControls.append(inputLabel, details);
   }
   const entries = review.entries;
   const pages = Math.max(1, Math.ceil(entries.length / handoffMergePageSize));

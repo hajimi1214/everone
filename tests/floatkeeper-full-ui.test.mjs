@@ -27,7 +27,7 @@ import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, parseWholeWif, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
@@ -324,7 +324,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'handoffReview', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -2532,6 +2532,15 @@ test('three-way workbench surfaces CAD-only and divergent non-action section cha
   assert.match(sourceStatus, /不会隐式带入 CAD 文本/u);
   const notesLabel = ui.get('handoff-merge-sections').children.find(label => label.textContent.includes('[NOTES]'));
   assert.ok(notesLabel);
+  assert.equal(notesLabel.children[0].checked, false);
+  const notesPreview = ui.get('handoff-merge-sections').children.find(control => control.tagName === 'details');
+  assert.ok(notesPreview);
+  notesPreview.open = true;
+  notesPreview.dispatch('toggle');
+  assert.match(notesPreview.textContent, /本机当前稿/u);
+  assert.match(notesPreview.textContent, /CAD 回导稿/u);
+  assert.match(notesPreview.textContent, /1=local source note/u);
+  assert.match(notesPreview.textContent, /1=CAD source note/u);
   notesLabel.children[0].checked = true;
   notesLabel.children[0].dispatch('change');
   assert.match(ui.get('handoff-merge-preview-status').textContent, /旧候选作废/u);
