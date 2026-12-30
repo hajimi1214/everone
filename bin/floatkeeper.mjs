@@ -27,6 +27,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
   + '  merge-wif 可重复指定 --use-returned-section WIF_SECTION，显式采用已审阅的 CAD 非动作节\n'
   + '  merge-wif --inserted-pick N 仅在 CAD 回导稿恰好多一梭时使用；N 是操作者确认的 1-based 新梭号\n'
+  + '  merge-wif --deleted-pick N 仅在 CAD 回导稿恰少一梭时使用；N 是操作者确认被删的 1-based 基线梭号\n'
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
@@ -97,7 +98,7 @@ function parseArgs(argv) {
     }
     const options = {command: argv[0], base: argv[1], input: argv[2], returned: argv[3], output: null,
       report: null, json: false, floatLimit: 3, useReturned: [], lockedPicks: [], protectedRegions: [], returnedSections: [],
-      returnedInsertionIndex: null};
+      returnedInsertionIndex: null, returnedDeletionIndex: null};
     for (let index = 4; index < argv.length; index += 1) {
       const flag = argv[index];
       if (flag === '--json') { options.json = true; continue; }
@@ -107,6 +108,7 @@ function parseArgs(argv) {
       else if (flag === '--report') options.report = value;
       else if (flag === '--float-limit') options.floatLimit = integer(value, flag, 1, 64);
       else if (flag === '--inserted-pick') options.returnedInsertionIndex = integer(value, flag, 1, 1024) - 1;
+      else if (flag === '--deleted-pick') options.returnedDeletionIndex = integer(value, flag, 1, 1024) - 1;
       else if (flag === '--use-returned-section') options.returnedSections.push(value.trim().toUpperCase());
       else if (flag === '--use-returned' || flag === '--locked-picks') {
         const rows = value.split(',').map(token => token.trim());
@@ -344,7 +346,7 @@ async function runThreeWayMerge(options, stdout) {
     returnedWif: returned.text, returnedConflictRows: options.useReturned,
     returnedSections: options.returnedSections, lockedPicks: options.lockedPicks,
     protectedRegions: options.protectedRegions, floatLimit: options.floatLimit,
-    returnedInsertionIndex: options.returnedInsertionIndex});
+    returnedInsertionIndex: options.returnedInsertionIndex, returnedDeletionIndex: options.returnedDeletionIndex});
   await writeFile(options.output, mergedSource, {encoding: 'utf8', flag: 'wx'});
   const report = record;
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});

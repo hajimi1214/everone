@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
+import {parseWholeWif, replacePickSequence} from '../public/floatkeeper/whole-wif.mjs';
 
 function source(actions, note) {
   return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
@@ -112,4 +113,18 @@ test('version 5 replay record binds the explicitly selected inserted pick positi
   altered.alignment.returnedInsertedPick = 2;
   await assert.rejects(verifyThreeWayMergeRecord({baseWif: base, localWif: local,
     returnedWif: returned, recordText: JSON.stringify(altered)}), /复算不一致/u);
+});
+
+test('version 6 replay record binds the explicitly selected deleted base pick position', async () => {
+  const base = source(['1', '2', '1', '2'], 'base');
+  const local = source(['2', '2', '1', '2'], 'local');
+  const returned = replacePickSequence(base, parseWholeWif(base).treadling.filter((_pick, row) => row !== 2));
+  const {record, mergedSource} = await createThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, returnedDeletionIndex: 2, floatLimit: 3});
+  assert.equal(record.formatVersion, 6);
+  assert.deepEqual(record.alignment, {kind: 'one-returned-deletion', baseDeletedPick: 3, basePicks: 4, returnedPicks: 3});
+  const verified = await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(record)});
+  assert.equal(verified.verified, true);
+  assert.equal(verified.mergedSource, mergedSource);
 });

@@ -284,6 +284,50 @@ test('CLI keeps one explicitly identified inserted CAD pick and verifies its rep
   }
 });
 
+test('CLI keeps one explicitly mapped CAD deletion, preserves other local edits, and replays v6 package', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const basePath = path.join(directory, 'base.wif');
+    const localPath = path.join(directory, 'local.wif');
+    const returnedPath = path.join(directory, 'returned.wif');
+    const outputPath = path.join(directory, 'merged.wif');
+    const reportPath = path.join(directory, 'merge.json');
+    const baseText = await readFile(sample, 'utf8');
+    const baseModel = parseWholeWif(baseText);
+    const localActions = baseModel.treadling.map((pick, row) => row === 0 ? [pick[0] === 1 ? 2 : 1] : [...pick]);
+    const returnedActions = baseModel.treadling.map(pick => [...pick]);
+    returnedActions.splice(5, 1);
+    await writeFile(basePath, baseText);
+    await writeFile(localPath, replaceTreadling(baseText, localActions));
+    await writeFile(returnedPath, replacePickSequence(baseText, returnedActions));
+    const missingMapping = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', outputPath]);
+    assert.equal(missingMapping.code, 1);
+    await assert.rejects(readFile(outputPath), error => error.code === 'ENOENT');
+    const command = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', outputPath,
+      '--report', reportPath, '--deleted-pick', '6', '--json']);
+    assert.equal(command.code, 0, command.stderr);
+    const record = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(record.formatVersion, 6);
+    assert.deepEqual(record.alignment, {kind: 'one-returned-deletion', baseDeletedPick: 6,
+      basePicks: baseModel.rows, returnedPicks: baseModel.rows - 1});
+    const merged = parseWholeWif(await readFile(outputPath, 'utf8'));
+    assert.equal(merged.rows, baseModel.rows - 1);
+    assert.deepEqual(merged.treadling[0], localActions[0]);
+    const verify = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json']);
+    assert.equal(verify.code, 0, verify.stderr);
+    assert.equal(JSON.parse(verify.stdout).verified, true);
+    const bundlePath = path.join(directory, 'merge.zip');
+    await writeFile(bundlePath, await createThreeWayMergePackage({baseWif: baseText,
+      localWif: await readFile(localPath, 'utf8'), returnedWif: await readFile(returnedPath, 'utf8'),
+      recordText: JSON.stringify(record) + '\n'}));
+    const verifyPackage = await runCli(['verify-merge-package', bundlePath, '--json']);
+    assert.equal(verifyPackage.code, 0, verifyPackage.stderr);
+    assert.equal(JSON.parse(verifyPackage.stdout).verified, true);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI composes disjoint same-pick actions and reports the replayed composition', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {

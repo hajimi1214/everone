@@ -39,7 +39,8 @@ const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const INLINE_NUMBER_LIMIT = 8;
 const encoder = new TextEncoder();
-const state = {source: '', original: '', previous: '', structuralPrevious: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
+const state = {source: '', original: '', previous: '', structuralPrevious: '', structuralPreviousPickChange: null,
+  threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null, threadingRepairPackage: null,
   review: null, handoff: null, handoffMerge: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
@@ -626,6 +627,7 @@ function commit(result, source, name, settings) {
   state.threadingRepairPackage = settings.importedThreadingRepairPackage ?? null;
   state.threadingUndo = settings.threadingUndo ?? null;
   state.structuralPrevious = settings.structuralPreviousSource ?? '';
+  state.structuralPreviousPickChange = settings.structuralPreviousPickChange ?? null;
   state.previous = state.threadingUndo?.previousSource
     ?? (settings.previousSource && settings.previousSource !== source ? settings.previousSource : '');
   if (state.structuralPrevious) state.previous = '';
@@ -2269,18 +2271,20 @@ function renderThreeWayHandoff() {
     const candidates = merge.alignmentCandidates;
     const best = candidates.reduce((maximum, candidate) => Math.max(maximum, candidate.exactAnchorRows), 0);
     const bestCount = candidates.filter(candidate => candidate.exactAnchorRows === best).length;
+    const deletion = merge.alignmentKind === 'deletion';
     byId('handoff-merge-alignment-summary').textContent = '共同基线 ' + merge.reviewRows + ' 梭，CAD 回导 ' + merge.returnedRows
-      + ' 梭。每种可能插入位置均列出与基线可精确对应的锚点数；最高分 ' + best + ' / ' + merge.reviewRows
+      + ' 梭。每种可能' + (deletion ? '删除的基线梭' : '插入的回导梭') + '均列出与基线可精确对应的锚点数；最高分 ' + best + ' / ' + merge.reviewRows
       + '，有 ' + bestCount + ' 个并列位置。分数仅作参照，不能确定梭身份。';
     const select = byId('handoff-merge-inserted-pick');
     const selectedValue = merge.insertionSelection ?? '';
     select.replaceChildren();
-    const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = '先选择插入位置';
+    const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = deletion ? '先选择被删除的基线梭' : '先选择插入位置';
     select.append(placeholder);
     for (const candidate of candidates) {
       const option = document.createElement('option');
-      option.value = String(candidate.returnedInsertedPick - 1);
-      option.textContent = '回导第 ' + candidate.returnedInsertedPick + ' 梭为新增梭 · 精确锚点 '
+      const pick = deletion ? candidate.baseDeletedPick : candidate.returnedInsertedPick;
+      option.value = String(pick - 1);
+      option.textContent = (deletion ? '基线第 ' + pick + ' 梭被删除' : '回导第 ' + pick + ' 梭为新增梭') + ' · 精确锚点 '
         + candidate.exactAnchorRows + (candidate.best ? ' · 并列最高' : '');
       select.append(option);
     }
@@ -2313,7 +2317,8 @@ function renderThreeWayHandoff() {
     + (review.insertedPick ? ' 新增梭：CAD 第 ' + review.insertedPick.returnedPick + ' 梭 · '
       + (review.insertedPick.mode === 'liftplan' ? '提综 ' : '踏板 ')
       + (review.insertedPick.actions.length ? review.insertedPick.actions.join('、') : '空动作')
-      + ' · ' + review.insertedPick.raisedCrossings + ' 根经线为经上；其后的梭按对应关系移动。' : '');
+      + ' · ' + review.insertedPick.raisedCrossings + ' 根经线为经上；其后的梭按对应关系移动。' : '')
+    + (review.returnedDeletedPick ? ' 删除梭：基线第 ' + review.returnedDeletedPick + ' 梭已按确认位置移除；其后的梭按对应关系移动。' : '');
   const sourceChanges = review.sourceSectionChanges;
   const sectionNames = values => values.length ? values.map(name => name === 'FILE PREFIX' ? '文件节前缀' : '[' + name + ']').join('、') : '无';
   byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（概览只列节名；可展开逐字原文）：CAD 独有 '
@@ -2758,11 +2763,12 @@ function drawDetailChart(id, image, frame) {
   const rowStride = Math.max(1, Math.ceil(14 / scale));
   for (let row = 0; row < frame.rows; row += 1) {
     const sourceRow = row + frame.row;
+    if (sourceRow >= image.model.rows) continue;
     if (state.lockedPicks.has(sourceRow)) { context.fillStyle = '#254cf1'; context.fillRect(left - 5, top + row * scale, 3, Math.max(2, scale)); }
     if (row % rowStride !== 0 && sourceRow !== state.row && row !== frame.rows - 1) continue;
     context.fillStyle = sourceRow === state.row ? '#172f21' : '#697663'; context.textAlign = 'right';
     context.fillText(String(sourceRow + 1), left - 9, top + (row + .5) * scale + 3);
-    const picks = image.model.treadling?.[sourceRow] ?? image.model.effectiveLiftplan[sourceRow];
+    const picks = image.model.treadling?.[sourceRow] ?? image.model.effectiveLiftplan[sourceRow] ?? [];
     const label = picks.length > INLINE_NUMBER_LIMIT ? picks.length + (image.model.treadling ? '踏' : '综') : picks.join('+') || '—';
     context.textAlign = 'left'; context.fillText(label.length > 7 ? label.slice(0, 6) + '…' : label, left + chartWidth + 7, top + (row + .5) * scale + 3);
   }
@@ -4061,7 +4067,8 @@ function renderCandidateChanges(candidate, focusRow = null) {
   candidateChangeControls(Boolean(state.model) && !state.busy && !state.pending);
   body.replaceChildren();
   for (const change of page.items) {
-    const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.textContent = String(change.row + 1);
+    const row = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button';
+    button.textContent = change.deleted ? (change.row + 1) + ' · 删除' : change.inserted ? (change.row + 1) + ' · 新增' : String(change.row + 1);
     button.addEventListener('click', () => {
       if (state.busy || state.pending) return;
       state.preview = true; setRegionDragMode(false, false); state.axis = 'weft'; state.row = change.row; state.selectedViolation = -1;
@@ -4626,12 +4633,33 @@ function projectRecord() {
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
     protectedRegions: state.protectedRegions,
     ...(state.threadingUndo ? {threadingUndo: state.threadingUndo}
-      : state.structuralPrevious ? {structuralPreviousSource: state.structuralPrevious}
+      : state.structuralPrevious ? {structuralPreviousSource: state.structuralPrevious,
+        structuralPreviousPickChange: state.structuralPreviousPickChange}
         : {previousSource: state.previous || null}),
     ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
     ...(state.treadleDelivery ? {treadlePlan: state.treadleDelivery.record,
       ...(state.treadleDelivery.sourceWif ? {treadleSourceWif: state.treadleDelivery.sourceWif} : {})} : {}),
     ...sequenceBudgetState()});
+}
+
+function remapStructuralPicks(picks, change, reverse = false) {
+  if (!change) return [...picks];
+  return picks.flatMap(row => {
+    const delta = change.kind === 'insertion'
+      ? reverse ? row === change.pick ? [] : [row - Number(row > change.pick)]
+        : [row + Number(row >= change.pick)]
+      : reverse ? [row + Number(row >= change.pick)]
+        : row === change.pick ? [] : [row - Number(row > change.pick)];
+    return delta;
+  });
+}
+
+function remapStructuralRegions(regions, change, reverse = false) {
+  if (!change) return regions.map(region => ({...region}));
+  const mapRow = row => change.kind === 'insertion'
+    ? reverse ? row - Number(row > change.pick) : row + Number(row >= change.pick)
+    : reverse ? row + Number(row >= change.pick) : row - Number(row > change.pick);
+  return regions.map(region => ({...region, startRow: mapRow(region.startRow), endRow: mapRow(region.endRow)}));
 }
 
 function renderRecovery() {
@@ -4943,17 +4971,47 @@ async function acceptCandidate() {
   if (state.busy || !candidate?.model || !candidate.source || !candidate.changes.length || candidate.status === 'liftplan-only') return;
   const operation = begin('正在重新读取候选完整 WIF，成功后才采用…');
   try {
-    const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges};
+    const structuralPickChange = candidate.structuralPickChange ?? null;
+    const structuralAdoption = Boolean(structuralPickChange);
+    const structuralLocks = remapStructuralPicks([...state.lockedPicks], structuralPickChange);
+    const structuralRegions = remapStructuralRegions(state.protectedRegions, structuralPickChange);
+    const settings = {limit: state.limit, start: structuralAdoption ? 0 : state.start,
+      end: structuralAdoption ? candidate.model.rows - 1 : state.end, maxChanges: state.maxChanges,
+      lockedPicks: structuralLocks, protectedRegions: structuralRegions,
+      ...(structuralAdoption ? {originalSource: candidate.source, structuralPreviousSource: state.source,
+        structuralPreviousPickChange: structuralPickChange} : {})};
+    if (structuralAdoption) settings.checkpoints = [];
     const result = await loadSource(candidate.source, settings, operation);
     if (operation !== state.operation) return;
-    ensureProtected(result.model, '采用候选');
+    if (!structuralAdoption) ensureProtected(result.model, '采用候选');
+    if (structuralAdoption && Number.isSafeInteger(settings.maxChangedCells)) {
+      settings.maxChangedCells = Math.min(settings.maxChangedCells, result.model.cells.length);
+    }
+    const projectBudget = structuralAdoption && Number.isSafeInteger(settings.maxChangedCells)
+      ? {maxChangedCells: settings.maxChangedCells} : sequenceBudgetState();
+    if (structuralAdoption) {
+      createFullProject({source: candidate.source, originalSource: candidate.source, limit: state.limit,
+        startPick: settings.start, endPick: settings.end, maxChanges: state.maxChanges,
+        lockedPicks: structuralLocks, protectedRegions: structuralRegions,
+        structuralPreviousSource: state.source, structuralPreviousPickChange: structuralPickChange, ...projectBudget});
+    }
     resetReductionChoice();
-    state.previous = state.source; state.threadingUndo = null; state.source = candidate.source;
+    state.previous = structuralAdoption ? '' : state.source; state.structuralPrevious = structuralAdoption ? settings.structuralPreviousSource : '';
+    state.structuralPreviousPickChange = structuralAdoption ? structuralPickChange : null;
+    state.threadingUndo = null; state.source = candidate.source;
+    if (structuralAdoption) state.treadleDelivery = null;
+    if (structuralAdoption) {
+      state.original = candidate.source; state.start = 0; state.end = result.model.rows - 1;
+      state.lockedPicks = new Set(structuralLocks); state.protectedRegions = structuralRegions;
+      state.protectedMask = protectedCellMask(structuralRegions, result.model.columns, result.model.rows);
+      state.checkpoints = [];
+    }
     state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null;
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
-    say('已采用候选；最初载入原稿仍单独保留。' + assessment(state.analysis));
+    say((structuralAdoption ? '已采用含梭序变更的交接候选；工程已切换到新梭序基准，变更前稿可撤销恢复。'
+      : '已采用候选；最初载入原稿仍单独保留。') + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -4962,12 +5020,14 @@ async function undoAdoption() {
   if (state.busy || state.pending || (!state.previous && !state.structuralPrevious)) return;
   const threadingUndo = state.threadingUndo;
   const structuralUndo = Boolean(state.structuralPrevious && !state.previous);
+  const structuralPickChange = state.structuralPreviousPickChange;
   const source = state.previous || state.structuralPrevious;
   const operation = begin('正在重读上一版完整 WIF…');
   try {
-    const result = await loadSource(source, {limit: state.limit, end: state.end}, operation);
+    const restoredRows = structuralUndo ? state.model.rows + (structuralPickChange.kind === 'insertion' ? -1 : 1) : null;
+    const result = await loadSource(source, {limit: state.limit, end: structuralUndo ? restoredRows - 1 : state.end}, operation);
     if (operation !== state.operation) return;
-    ensureProtected(result.model, '撤销');
+    if (!structuralUndo) ensureProtected(result.model, '撤销');
     if (threadingUndo) {
       const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
         lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
@@ -4982,7 +5042,14 @@ async function undoAdoption() {
     resetReductionChoice();
     if (state.motifs) state.motifs.stale = true;
     state.source = source; state.original = structuralUndo ? source : state.original;
-    state.previous = ''; state.structuralPrevious = '';
+    state.previous = ''; state.structuralPrevious = ''; state.structuralPreviousPickChange = null;
+    if (structuralUndo) {
+      state.start = 0; state.end = result.model.rows - 1;
+      state.lockedPicks = new Set(remapStructuralPicks([...state.lockedPicks], structuralPickChange, true));
+      state.protectedRegions = validateProtectedRegions(
+        remapStructuralRegions(state.protectedRegions, structuralPickChange, true), result.model.columns, result.model.rows);
+      state.protectedMask = protectedCellMask(state.protectedRegions, result.model.columns, result.model.rows);
+    }
     state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null; state.traceTarget = null;
     state.candidate = null; state.preview = false; invalidateRaster(); render();
     say((structuralUndo ? '已撤销结构变更，恢复结构变更前稿。' : '已撤销上次采用；')
@@ -6071,13 +6138,18 @@ async function checkHandoffMergeBase(file) {
     if (review?.status === 'alignment-required') {
       if (review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
         || review.returnedRows !== handoff.review.after.rows || !Array.isArray(review.alignmentCandidates)
-        || review.alignmentCandidates.length !== review.returnedRows) throw new Error('梭序对齐候选不完整。');
+        || review.alignmentCandidates.length !== Math.max(review.returnedRows, review.rows)) throw new Error('梭序对齐候选不完整。');
       state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource,
-        alignmentCandidates: review.alignmentCandidates, reviewRows: review.rows, returnedRows: review.returnedRows,
-        insertionSelection: '', returnedInsertionIndex: null};
+        alignmentCandidates: review.alignmentCandidates, alignmentKind: review.alignmentKind,
+        reviewRows: review.rows, returnedRows: review.returnedRows,
+        insertionSelection: '', returnedInsertionIndex: null, returnedDeletionIndex: null};
       render();
-      say('CAD 回导稿比共同基线多一梭；没有猜测插入位置。请按修改记录确认回导稿新增梭号。');
-      finish(operation); return;
+      say(review.alignmentKind === 'deletion'
+        ? 'CAD 回导稿比共同基线少一梭；没有猜测删除位置。请按修改记录确认被删的原梭号。'
+        : 'CAD 回导稿比共同基线多一梭；没有猜测插入位置。请按修改记录确认回导稿新增梭号。');
+      finish(operation);
+      render();
+      return;
     }
     if (!review || review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
       || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)
@@ -6105,19 +6177,24 @@ async function confirmHandoffMergeAlignment() {
   const selected = byId('handoff-merge-inserted-pick').value;
   if (!handoff || !merge?.alignmentCandidates || !selected || !/^(?:0|[1-9]\d*)$/u.test(selected)
     || state.busy || state.pending || merge.localSource !== state.source || handoff.returnedSource !== merge.returnedSource) return;
-  const returnedInsertionIndex = Number(selected);
-  const operation = begin('正在按你指定的插入梭映射重算三方对应；不自动推断同名梭…');
+  const selectedIndex = Number(selected);
+  const deletion = merge.alignmentKind === 'deletion';
+  const operation = begin(deletion ? '正在按你指定的被删基线梭映射重算三方对应…' : '正在按你指定的插入梭映射重算三方对应…');
   try {
     const {handoffMergeReview: review} = await request({type: 'review-three-way-handoff', baseSource: merge.baseSource,
-      localSource: merge.localSource, returnedSource: merge.returnedSource, returnedInsertionIndex}, operation);
+      localSource: merge.localSource, returnedSource: merge.returnedSource,
+      ...(deletion ? {returnedDeletionIndex: selectedIndex} : {returnedInsertionIndex: selectedIndex})}, operation);
     if (operation !== state.operation || state.handoffMerge !== merge || state.handoff !== handoff
       || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
-    if (!review || review.status === 'alignment-required' || review.returnedInsertedPick !== returnedInsertionIndex + 1
+    if (!review || review.status === 'alignment-required'
+      || (deletion ? review.returnedDeletedPick !== selectedIndex + 1 : review.returnedInsertedPick !== selectedIndex + 1)
       || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)) throw new Error('逐梭映射后的三方复核结果不完整。');
-    state.handoffMerge = {...merge, review, returnedInsertionIndex, alignmentCandidates: null,
+    state.handoffMerge = {...merge, review, returnedInsertionIndex: deletion ? null : selectedIndex,
+      returnedDeletionIndex: deletion ? selectedIndex : null, alignmentCandidates: null,
       returnedConflictRows: new Set(), returnedSections: new Set(), page: 0, preview: null, message: null};
     render();
-    say('已按你确认的回导第 ' + (returnedInsertionIndex + 1) + ' 梭建立映射；原梭和插入梭逐行核对，尚未生成或采用候选。');
+    say(deletion ? '已按你确认的基线第 ' + (selectedIndex + 1) + ' 梭建立删除映射；未改动本机稿，尚未生成或采用候选。'
+      : '已按你确认的回导第 ' + (selectedIndex + 1) + ' 梭建立插入映射；未改动本机稿，尚未生成或采用候选。');
   } catch (error) {
     if (operation === state.operation && state.handoffMerge === merge) {
       byId('handoff-merge-status').textContent = '梭序映射复核失败：' + error.message + ' 当前稿不变。';
@@ -6132,7 +6209,8 @@ function mergeRequest(merge) {
     returnedSource: merge.returnedSource, returnedConflictRows: [...merge.returnedConflictRows].sort((left, right) => left - right),
     returnedSections: [...merge.returnedSections].sort(),
     lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, limit: state.limit,
-    returnedInsertionIndex: merge.returnedInsertionIndex ?? null};
+    returnedInsertionIndex: merge.returnedInsertionIndex ?? null,
+    returnedDeletionIndex: merge.returnedDeletionIndex ?? null};
 }
 
 async function previewThreeWayHandoff() {
@@ -6234,9 +6312,16 @@ async function receiveThreeWayMergePackage(file) {
     if (bundle.localWif !== currentSource) {
       throw new Error('当前已采用 WIF 与交接包的本机分支字节不一致；请先载入完全相同的本机稿后再接收候选。');
     }
+    const alignment = bundle.record.formatVersion >= 5 ? bundle.record.alignment : null;
+    const structuralMerge = alignment ? {baseSource: bundle.baseWif, returnedSource: bundle.returnedWif,
+      returnedConflictRows: bundle.record.selectedReturnedRows.map(row => row - 1),
+      returnedSections: bundle.record.selectedReturnedSections ?? [], floatLimit: state.limit,
+      returnedInsertedPick: alignment.kind === 'one-returned-insertion' ? alignment.returnedInsertedPick : null,
+      returnedDeletedPick: alignment.kind === 'one-returned-deletion' ? alignment.baseDeletedPick : null,
+      rows: alignment.returnedPicks} : null;
     const result = await request({type: 'inspect-received-three-way-candidate', source: currentSource,
       candidateSource: bundle.mergedWif, limit: state.limit, lockedPicks: [...state.lockedPicks],
-      protectedRegions: state.protectedRegions}, operation);
+      protectedRegions: state.protectedRegions, ...(structuralMerge ? {structuralMerge} : {})}, operation);
     if (operation !== state.operation) return;
     if (state.source !== currentSource || !result?.candidate?.source
       || result.candidate.source !== bundle.mergedWif) throw new Error('交接核验期间当前稿改变；未载入候选。');
@@ -6302,24 +6387,41 @@ async function adoptThreeWayHandoff() {
       throw new Error('三方合并复算与已展示候选不一致。');
     }
     const source = result.handoffMerge.source;
-    const structuralAdoption = Number.isSafeInteger(result.handoffMerge.returnedInsertedPick)
-      && result.handoffMerge.rows !== state.model.rows;
+    const structuralPickChange = Number.isSafeInteger(result.handoffMerge.returnedInsertedPick)
+      ? {kind: 'insertion', pick: result.handoffMerge.returnedInsertedPick - 1}
+      : Number.isSafeInteger(result.handoffMerge.returnedDeletedPick)
+        ? {kind: 'deletion', pick: result.handoffMerge.returnedDeletedPick - 1} : null;
+    const structuralAdoption = Boolean(structuralPickChange);
+    const structuralLocks = remapStructuralPicks([...state.lockedPicks], structuralPickChange);
+    const structuralRegions = remapStructuralRegions(state.protectedRegions, structuralPickChange);
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
-      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
+      lockedPicks: structuralLocks, protectedRegions: structuralRegions,
       ...(structuralAdoption ? {} : {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))}),
       ...(structuralAdoption ? {originalSource: source, structuralPreviousSource: state.source}
         : {originalSource: state.original, previousSource: state.source}), ...sequenceBudgetState()};
+    if (structuralAdoption) {
+      settings.start = 0;
+      settings.end = result.handoffMerge.rows - 1;
+      settings.structuralPreviousPickChange = structuralPickChange;
+    }
     const loaded = await loadSource(source, settings, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
       || state.source !== merge.localSource) return;
-    ensureProtected(loaded.model, '三方回导合并');
+    if (!structuralAdoption) ensureProtected(loaded.model, '三方回导合并');
+    if (structuralAdoption && Number.isSafeInteger(settings.maxChangedCells)) {
+      settings.maxChangedCells = Math.min(settings.maxChangedCells, loaded.model.cells.length);
+    }
+    const projectBudget = structuralAdoption && Number.isSafeInteger(settings.maxChangedCells)
+      ? {maxChangedCells: settings.maxChangedCells} : sequenceBudgetState();
     createFullProject({source, originalSource: structuralAdoption ? source : state.original, limit: state.limit,
-      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
-      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
-      ...(structuralAdoption ? {structuralPreviousSource: state.source} : {previousSource: state.source}),
+      startPick: structuralAdoption ? 0 : state.start,
+      endPick: structuralAdoption ? result.handoffMerge.rows - 1 : state.end, maxChanges: state.maxChanges,
+      lockedPicks: structuralLocks, protectedRegions: structuralRegions,
+      ...(structuralAdoption ? {structuralPreviousSource: state.source, structuralPreviousPickChange: structuralPickChange}
+        : {previousSource: state.source}),
       ...(!structuralAdoption && state.checkpoints.length
         ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
-      ...sequenceBudgetState()});
+      ...projectBudget});
     const name = state.name;
     if (hasUnexportedWork()) {
       state.pending = {result: loaded, source, name, settings, handoffAdoption: true};
@@ -6333,7 +6435,7 @@ async function adoptThreeWayHandoff() {
     markProjectEdited();
     state.review = null; state.handoff = null; state.handoffMerge = null;
     render(); workspace.show('deliver', {focus: true});
-    say((structuralAdoption ? '已采用含新增梭的三方合并稿；工程已切换到新梭序基准，结构变更前稿可撤销恢复。'
+    say((structuralAdoption ? '已采用含梭序变更的三方合并稿；工程已切换到新梭序基准，结构变更前稿可撤销恢复。'
       : '已采用三方合并稿；本机单独修改、显式选择与安全汇合的梭均已完整重算，原本机稿可撤销恢复。')
       + assessment(state.analysis));
   } catch (error) { finish(operation, error); return; }

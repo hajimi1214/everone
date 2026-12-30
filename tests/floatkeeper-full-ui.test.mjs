@@ -27,7 +27,7 @@ import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections, replacePickSequence, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
@@ -2732,17 +2732,78 @@ test('three-way handoff requires explicit one-pick insertion mapping and preserv
   assert.deepEqual(packageResult.record.alignment, {kind: 'one-returned-insertion', returnedInsertedPick: 3,
     basePicks: 4, returnedPicks: 5});
   assert.equal(await ui.download('download-current'), local);
+  const receiver = createUI();
+  await receiver.open('insert-local-receiver.wif', local);
+  await receiver.open('insert-merge-receiver.zip', await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true),
+    'open-handoff-merge-package-file');
+  await waitForUI(receiver, () => receiver.get('candidate-panel').hidden === false);
+  await receiver.click('accept-candidate');
+  assert.equal(parseWholeWif(await receiver.download('download-current')).rows, 5);
+  await receiver.click('undo-adoption');
+  assert.equal(await receiver.download('download-current'), local);
   await ui.click('handoff-merge-adopt');
   const adopted = parseWholeWif(await ui.download('download-current'));
-  assert.equal(adopted.rows, 5);
+  assert.equal(adopted.rows, 5, ui.get('task-status').textContent);
   assert.equal(ui.get('undo-adoption').disabled, false);
   const structuralProject = JSON.parse(await ui.download('download-project'));
   assert.equal(structuralProject.version, 10);
   assert.equal(structuralProject.originalSource, packageResult.mergedWif);
   assert.equal(structuralProject.structuralPreviousSource, local);
+  assert.deepEqual(structuralProject.structuralPreviousPickChange, {kind: 'insertion', pick: 2});
   await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), local);
   assert.equal(ui.get('undo-adoption').disabled, true);
+});
+
+test('three-way workbench maps a confirmed CAD deletion through project reopen and structural undo', async () => {
+  const ui = createUI();
+  const base = makeWif('Sequence deletion base', 4);
+  const local = replaceWifPick(base, 0, [2]);
+  const baseActions = parseWholeWif(base).treadling.map(pick => [...pick]);
+  const returnedActions = baseActions.filter((_pick, row) => row !== 2);
+  returnedActions[2] = [1];
+  const returned = replacePickSequence(base, returnedActions);
+  await ui.open('delete-local.wif', local);
+  await ui.open('delete-return.wif', returned, 'handoff-file');
+  await ui.open('delete-base.wif', base, 'handoff-merge-base-file');
+  assert.equal(ui.get('handoff-merge-alignment').hidden, false);
+  assert.match(ui.get('task-status').textContent, /少一梭/u);
+  const selection = ui.get('handoff-merge-inserted-pick');
+  selection.value = '2';
+  await ui.dispatch('handoff-merge-inserted-pick', 'change');
+  await ui.click('handoff-merge-align-confirm');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  assert.match(ui.get('handoff-merge-summary').textContent, /删除梭：基线第 3 梭/u);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  const archive = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
+  const pkg = await handoffPackage.readThreeWayMergePackage(new Uint8Array(archive));
+  assert.equal(pkg.record.formatVersion, 6);
+  assert.deepEqual(pkg.record.alignment, {kind: 'one-returned-deletion', baseDeletedPick: 3,
+    basePicks: 4, returnedPicks: 3});
+  assert.equal(parseWholeWif(pkg.mergedWif).rows, 3);
+  const receiver = createUI();
+  await receiver.open('delete-local-receiver.wif', local);
+  await receiver.open('delete-merge-receiver.zip', archive, 'open-handoff-merge-package-file');
+  await waitForUI(receiver, () => receiver.get('candidate-panel').hidden === false);
+  assert.match(receiver.get('candidate-summary').textContent, /已改/u);
+  await receiver.click('accept-candidate');
+  assert.equal(parseWholeWif(await receiver.download('download-current')).rows, 3, receiver.get('task-status').textContent);
+  const receivedProject = JSON.parse(await receiver.download('download-project'));
+  assert.equal(receivedProject.version, 10);
+  assert.deepEqual(receivedProject.structuralPreviousPickChange, {kind: 'deletion', pick: 2});
+  await receiver.click('undo-adoption');
+  assert.equal(await receiver.download('download-current'), local);
+  await ui.click('handoff-merge-adopt');
+  assert.equal(parseWholeWif(await ui.download('download-current')).rows, 3);
+  const record = JSON.parse(await ui.download('download-project'));
+  assert.equal(record.version, 10);
+  assert.deepEqual(record.structuralPreviousPickChange, {kind: 'deletion', pick: 2});
+  const reopened = createUI();
+  await reopened.open('structural-project.json', JSON.stringify(record));
+  assert.equal(reopened.get('undo-adoption').disabled, false);
+  await reopened.click('undo-adoption');
+  assert.equal(await reopened.download('download-current'), local);
 });
 
 test('three-way workbench surfaces CAD-only and divergent non-action section changes', async () => {

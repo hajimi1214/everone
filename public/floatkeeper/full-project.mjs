@@ -106,6 +106,32 @@ function structureKey(model) {
     model.tieup?.map(tie => [...tie].sort((left, right) => left - right)) ?? null, model.risingShed, model.mode]);
 }
 
+function sameCoreStructure(left, right) {
+  return left.columns === right.columns && left.shafts === right.shafts && left.treadles === right.treadles
+    && left.risingShed === right.risingShed && left.mode === right.mode && sameThreading(left.threading, right.threading)
+    && samePicks(left.tieup ?? [], right.tieup ?? []);
+}
+
+function structuralPickChange(value, current, previous) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype
+    || Reflect.ownKeys(value).length !== 2 || !Object.hasOwn(value, 'kind') || !Object.hasOwn(value, 'pick')) {
+    throw new TypeError('结构变更撤销映射必须恰含 kind 和 pick。');
+  }
+  const kind = Object.getOwnPropertyDescriptor(value, 'kind');
+  const pick = Object.getOwnPropertyDescriptor(value, 'pick');
+  if (!kind?.enumerable || !Object.hasOwn(kind, 'value') || !pick?.enumerable || !Object.hasOwn(pick, 'value')) {
+    throw new TypeError('结构变更撤销映射必须使用自有数据字段。');
+  }
+  if (!['insertion', 'deletion'].includes(kind.value) || !Number.isSafeInteger(pick.value) || pick.value < 0) {
+    throw new RangeError('结构变更撤销映射的 kind 或零基梭号无效。');
+  }
+  if (!sameCoreStructure(current, previous)) throw new RangeError('结构变更撤销只能增删梭，不能改变其他 WIF 结构。');
+  const insertion = kind.value === 'insertion';
+  if (current.rows !== previous.rows + (insertion ? 1 : -1)
+    || pick.value >= (insertion ? current.rows : previous.rows)) throw new RangeError('结构变更撤销映射与梭数不一致。');
+  return {kind: kind.value, pick: pick.value};
+}
+
 function protectedPicks(input, rows) {
   if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype || input.length > rows
     || Reflect.ownKeys(input).length !== input.length + 1) {
@@ -188,6 +214,10 @@ function validateState(state, storedVersion) {
   const hasPreviousSource = Object.hasOwn(state, 'previousSource');
   const hasThreadingUndo = Object.hasOwn(state, 'threadingUndo');
   const hasStructuralPreviousSource = Object.hasOwn(state, 'structuralPreviousSource');
+  const hasStructuralPickChange = Object.hasOwn(state, 'structuralPreviousPickChange');
+  if (hasStructuralPreviousSource !== hasStructuralPickChange) {
+    throw new TypeError('结构变更撤销必须同时提供旧 WIF 与已确认的梭序映射。');
+  }
   if (hasPreviousSource && hasThreadingUndo) throw new TypeError('普通 previousSource 撤销与 threadingUndo 不能同时存在。');
   if (hasStructuralPreviousSource && (hasPreviousSource || hasThreadingUndo)) {
     throw new TypeError('结构变更撤销不能与普通撤销或单经穿综撤销同时存在。');
@@ -204,6 +234,9 @@ function validateState(state, storedVersion) {
     }
   }
   const structuralPreviousSource = hasStructuralPreviousSource ? state.structuralPreviousSource : null;
+  const structuralPreviousPickChange = hasStructuralPickChange
+    ? structuralPickChange(state.structuralPreviousPickChange, current, sourceModel(state.structuralPreviousSource, 'structuralPreviousSource'))
+    : null;
   if (structuralPreviousSource !== null) {
     const structuralPrevious = sourceModel(structuralPreviousSource, 'structuralPreviousSource');
     if (structuralPreviousSource === state.source || structureKey(current) === structureKey(structuralPrevious)) {
@@ -264,6 +297,7 @@ function validateState(state, storedVersion) {
   if (storedVersion === 10 || hasStructuralPreviousSource) {
     record.version = 10;
     record.structuralPreviousSource = structuralPreviousSource;
+    record.structuralPreviousPickChange = structuralPreviousPickChange;
   }
   projectSize(JSON.stringify(record));
   return record;
@@ -302,7 +336,8 @@ function version9ProjectFields(input) {
 function version10ProjectFields(input) {
   const base = version8ProjectFields(input).filter(key => key !== 'checkpoints');
   return [...base, ...(Object.hasOwn(input, 'checkpoints') ? ['checkpoints'] : []),
-    ...(Object.hasOwn(input, 'threadingUndo') ? ['threadingUndo'] : []), 'structuralPreviousSource'];
+    ...(Object.hasOwn(input, 'threadingUndo') ? ['threadingUndo'] : []),
+    'structuralPreviousSource', 'structuralPreviousPickChange'];
 }
 
 export function readFullProject(raw) {
@@ -330,6 +365,7 @@ export function createFullProject(state) {
   const hasPrevious = state && typeof state === 'object' && Object.hasOwn(state, 'previousSource');
   const hasThreadingUndo = state && typeof state === 'object' && Object.hasOwn(state, 'threadingUndo');
   const hasStructuralPreviousSource = state && typeof state === 'object' && Object.hasOwn(state, 'structuralPreviousSource');
+  const hasStructuralPickChange = state && typeof state === 'object' && Object.hasOwn(state, 'structuralPreviousPickChange');
   const hasTreadlePlan = state && typeof state === 'object' && Object.hasOwn(state, 'treadlePlan');
   const hasTreadleSourceWif = state && typeof state === 'object' && Object.hasOwn(state, 'treadleSourceWif');
   const hasCheckpoints = state && typeof state === 'object' && Object.hasOwn(state, 'checkpoints')
@@ -338,7 +374,8 @@ export function createFullProject(state) {
     : hasRegions ? undoRegionStateFields : undoStateFields
     : hasCellBudget ? hasRegions ? budgetRegionStateFields : budgetStateFields
     : hasRegions ? regionStateFields : stateFields;
-  const required = hasStructuralPreviousSource ? [...baseRequired, 'structuralPreviousSource']
+  if (hasStructuralPreviousSource !== hasStructuralPickChange) throw new TypeError('结构变更撤销 WIF 与梭序映射须成对保存。');
+  const required = hasStructuralPreviousSource ? [...baseRequired, 'structuralPreviousSource', 'structuralPreviousPickChange']
     : hasThreadingUndo ? [...baseRequired, 'threadingUndo'] : baseRequired;
   const treadleFields = hasTreadlePlan ? ['treadlePlan', ...(hasTreadleSourceWif ? ['treadleSourceWif'] : [])]
     : hasTreadleSourceWif ? ['treadleSourceWif'] : [];

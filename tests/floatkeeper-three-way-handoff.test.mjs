@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff, suggestReturnedPickInsertions} from '../public/floatkeeper/three-way-handoff.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
-import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replacePickSequence, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 function source({actions = ['1=1', '2=2', '3=1', '4=2'], tieup = ['1=1', '2=2'],
   treadles = 2, note = 'local notes'} = {}) {
@@ -71,6 +71,30 @@ test('one manually aligned CAD insertion survives three-way merge while existing
   const perPickColors = base.replace('WEFT=yes', 'WEFT=yes\nWEFT COLORS=yes').replace('[TIEUP]', '[WEFT COLORS]\n2=1\n[TIEUP]');
   const returnedWithColors = returned.replace('WEFT=yes', 'WEFT=yes\nWEFT COLORS=yes').replace('[TIEUP]', '[WEFT COLORS]\n2=1\n[TIEUP]');
   assert.throws(() => reviewThreeWayWifHandoff(perPickColors, perPickColors, returnedWithColors), /逐梭编号/u);
+});
+
+test('one manually aligned CAD deletion removes only an unchanged base pick and preserves local edits around it', () => {
+  const base = source();
+  const local = source({actions: ['1=2', '2=2', '3=1', '4=2']});
+  const returned = replacePickSequence(base, parseWholeWif(base).treadling.filter((_pick, row) => row !== 2));
+  const required = reviewThreeWayWifHandoff(base, local, returned);
+  assert.equal(required.status, 'alignment-required');
+  assert.equal(required.alignmentKind, 'deletion');
+  assert.equal(required.alignmentCandidates.length, 4);
+  const review = reviewThreeWayWifHandoff(base, local, returned, {returnedDeletionIndex: 2});
+  assert.equal(review.returnedDeletedPick, 3);
+  assert.equal(review.rows, 3);
+  assert.equal(review.returnedRows, 3);
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedDeletionIndex: 2});
+  const parsed = parseWholeWif(merged.source);
+  assert.equal(parsed.rows, 3);
+  assert.deepEqual(parsed.treadling, [[2], [2], [2]]);
+  assert.equal(merged.returnedDeletedPick, 3);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: replaceTreadling(local, [[1], [2], [2], [2]]),
+    returnedWif: returned, returnedDeletionIndex: 2}), /本机分支修改/u);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedDeletionIndex: 2, protectedRegions: [{startRow: 2, endRow: 2, startColumn: 0, endColumn: 3}]}), /保护花块/u);
 });
 
 test('review names non-action section changes while the merged WIF keeps all local text', () => {
@@ -170,10 +194,11 @@ test('protected picks, protected blocks and changed structure reject before retu
   assert.throws(() => reviewThreeWayWifHandoff(base, local,
     source({actions: ['1=1', '2=2', '3=1', '4=1']}).replace('[TIEUP]\n1=1', '[TIEUP]\n1=2')),
   /动作表示|系综/u);
-  assert.throws(() => reviewThreeWayWifHandoff(base, local,
+  const oneDeleted = reviewThreeWayWifHandoff(base, local,
     source({actions: ['1=1', '2=2', '3=1', '4=1']}).replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=3')
-      .replace('3=1\n4=1', '3=1')),
-  /尺寸/u);
+      .replace('3=1\n4=1', '3=1'));
+  assert.equal(oneDeleted.status, 'alignment-required');
+  assert.equal(oneDeleted.alignmentKind, 'deletion');
 });
 
 test('individually valid branch edits can create a new F violation only after merging', () => {

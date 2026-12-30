@@ -3,7 +3,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from '../public/floatkeeper/full-project.mjs';
 import {MAX_WIF_BYTES} from '../public/floatkeeper/whole-wif.mjs';
-import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replaceLiftplan, replacePickSequence, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 const encoder = new TextEncoder();
 const MAX_SOURCE_BYTES = MAX_WIF_BYTES;
@@ -78,17 +78,24 @@ test('v1 migrates to v2 and repeated save/reopen preserves the untouched origina
 
 test('v10 preserves a structural adoption undo source with a different pick count', () => {
   const previousSource = makeWif({rows: 5});
-  const currentSource = makeWif({rows: 6});
+  const picks = parseWholeWif(previousSource).treadling.map(pick => [...pick]);
+  picks.splice(2, 0, [2]);
+  const currentSource = replacePickSequence(previousSource, picks);
   const state = {...makeState(currentSource), originalSource: currentSource,
-    structuralPreviousSource: previousSource};
+    structuralPreviousSource: previousSource, structuralPreviousPickChange: {kind: 'insertion', pick: 2}};
   const record = createFullProject(state);
   assert.equal(record.version, 10);
   assert.equal(record.structuralPreviousSource, previousSource);
   assert.deepEqual(readFullProject(record), record);
   assert.deepEqual(readFullProject(JSON.stringify(record)), record);
   assert.throws(() => createFullProject({...state, previousSource: previousSource}), /结构变更撤销/u);
-  assert.throws(() => createFullProject({...state, structuralPreviousSource: currentSource}), /不同结构/u);
-  assert.throws(() => createFullProject({...state, structuralPreviousSource: currentSource + ' '}), /不同结构/u);
+  assert.throws(() => createFullProject({...state, structuralPreviousSource: currentSource}), /梭数不一致/u);
+  assert.throws(() => createFullProject({...state, structuralPreviousSource: makeWif({rows: 6})}), /梭数不一致/u);
+  assert.throws(() => createFullProject({...state, structuralPreviousPickChange: {kind: 'insertion', pick: 99}}), /梭数不一致/u);
+  const deletionSource = replacePickSequence(previousSource,
+    parseWholeWif(previousSource).treadling.filter((_pick, row) => row !== 3));
+  assert.equal(createFullProject({...makeState(deletionSource), originalSource: deletionSource,
+    structuralPreviousSource: previousSource, structuralPreviousPickChange: {kind: 'deletion', pick: 3}}).version, 10);
 });
 
 test('pick protection is detached, unique, sorted and valid across the whole inclusive zero-based range', () => {

@@ -74,7 +74,8 @@ self.addEventListener('message', ({data}) => {
         returnedConflictRows: data.returnedConflictRows, returnedSections: data.returnedSections,
         lockedPicks: data.lockedPicks,
         protectedRegions: data.protectedRegions, floatLimit: data.limit,
-        returnedInsertionIndex: data.returnedInsertionIndex ?? null}))
+        returnedInsertionIndex: data.returnedInsertionIndex ?? null,
+        returnedDeletionIndex: data.returnedDeletionIndex ?? null}))
         .then(({record}) => workerSelf.postMessage({id: data.id, record}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
@@ -99,39 +100,92 @@ self.addEventListener('message', ({data}) => {
         throw new TypeError('交接候选 WIF 须为字符串。');
       }
       const local = parseWholeWif(data.source);
-      const candidate = parseWholeWif(data.candidateSource);
-      if (local.columns !== candidate.columns || local.rows !== candidate.rows || local.mode !== candidate.mode
+      const candidateSource = data.candidateSource;
+      let structuralPickChange = null;
+      if (data.structuralMerge) {
+        const merge = data.structuralMerge;
+        if (Number.isSafeInteger(merge.returnedInsertedPick) === Number.isSafeInteger(merge.returnedDeletedPick)) {
+          throw new RangeError('结构变更审计必须恰含一个明确的插入或删除梭号。');
+        }
+        structuralPickChange = Number.isSafeInteger(merge.returnedInsertedPick)
+          ? {kind: 'insertion', pick: merge.returnedInsertedPick - 1}
+          : {kind: 'deletion', pick: merge.returnedDeletedPick - 1};
+        const replay = mergeThreeWayWifHandoff({baseWif: merge.baseSource, localWif: data.source,
+          returnedWif: merge.returnedSource, returnedConflictRows: merge.returnedConflictRows,
+          returnedSections: merge.returnedSections, lockedPicks: data.lockedPicks,
+          protectedRegions: data.protectedRegions, floatLimit: data.limit,
+          returnedInsertionIndex: merge.returnedInsertedPick === null ? null : merge.returnedInsertedPick - 1,
+          returnedDeletionIndex: merge.returnedDeletedPick === null ? null : merge.returnedDeletedPick - 1});
+        if (replay.source !== data.candidateSource || replay.rows !== data.structuralMerge.rows) {
+          throw new RangeError('结构变更交接候选未能用当前保护范围与审计映射重放。');
+        }
+      }
+      const candidate = parseWholeWif(candidateSource);
+      if (local.columns !== candidate.columns || local.mode !== candidate.mode
         || local.shafts !== candidate.shafts || local.treadles !== candidate.treadles
         || local.risingShed !== candidate.risingShed
         || JSON.stringify(local.threading) !== JSON.stringify(candidate.threading)
         || JSON.stringify(local.tieup) !== JSON.stringify(candidate.tieup)) {
         throw new RangeError('接收候选与当前本机稿的编号结构或动作表示不同；未载入。');
       }
-      for (const row of data.lockedPicks) {
-        if (JSON.stringify(local.treadling?.[row] ?? null) !== JSON.stringify(candidate.treadling?.[row] ?? null)
-          || JSON.stringify(local.liftplan?.[row] ?? null) !== JSON.stringify(candidate.liftplan?.[row] ?? null)) {
-          throw new RangeError('交接候选会改变本机保护的第 ' + (row + 1) + ' 梭；未载入。');
+      if (!structuralPickChange) {
+        if (local.rows !== candidate.rows) throw new RangeError('普通交接候选的梭数变化缺少结构映射。');
+        for (const row of data.lockedPicks) {
+          if (JSON.stringify(local.treadling?.[row] ?? null) !== JSON.stringify(candidate.treadling?.[row] ?? null)
+            || JSON.stringify(local.liftplan?.[row] ?? null) !== JSON.stringify(candidate.liftplan?.[row] ?? null)) {
+            throw new RangeError('交接候选会改变本机保护的第 ' + (row + 1) + ' 梭；未载入。');
+          }
         }
+        assertProtectedUnchanged(local, candidate, validateProtectedRegions(data.protectedRegions,
+          local.columns, local.rows));
+      } else if (structuralPickChange.kind !== 'insertion' && structuralPickChange.kind !== 'deletion') {
+        throw new RangeError('接收包中的梭序变更类型无效。');
       }
-      assertProtectedUnchanged(local, candidate, validateProtectedRegions(data.protectedRegions,
-        local.columns, local.rows));
-      const comparison = compareWholeDraft(drawdown(local), drawdown(candidate), data.limit, {includeChangedRows: true});
+      const beforeAnalysis = structuralPickChange ? scanWholeDraft(drawdown(local), data.limit) : null;
+      const afterAnalysis = structuralPickChange ? scanWholeDraft(drawdown(candidate), data.limit) : null;
+      const comparison = structuralPickChange ? {before: beforeAnalysis, after: afterAnalysis, floatChanges: null}
+        : compareWholeDraft(drawdown(local), drawdown(candidate), data.limit, {includeChangedRows: true});
       const beforePenalty = analysis => analysis.violations.reduce((sum, violation) => sum + violation.length - data.limit, 0);
       const beforeActions = local.mode === 'liftplan' ? local.liftplan : local.treadling;
       const afterActions = candidate.mode === 'liftplan' ? candidate.liftplan : candidate.treadling;
       const changes = [];
-      for (let row = 0; row < local.rows; row += 1) {
-        const before = beforeActions[row]; const after = afterActions[row];
-        if (JSON.stringify(before) === JSON.stringify(after)) continue;
-        changes.push({row, before: [...before], after: [...after], changedCells: candidate.cells
-          .slice(row * local.columns, (row + 1) * local.columns)
-          .filter((value, column) => value !== local.cells[row * local.columns + column]).length});
+      if (structuralPickChange) {
+        for (let row = 0; row < candidate.rows; row += 1) {
+          const localRow = structuralPickChange.kind === 'insertion' ? row - Number(row > structuralPickChange.pick)
+            : row + Number(row >= structuralPickChange.pick);
+          const inserted = structuralPickChange.kind === 'insertion' && row === structuralPickChange.pick;
+          const before = inserted ? [] : beforeActions[localRow]; const after = afterActions[row];
+          if (!inserted && JSON.stringify(before) === JSON.stringify(after)) continue;
+          changes.push({row, ...(inserted ? {inserted: true} : {before: [...before]}), after: [...after],
+            changedCells: inserted ? candidate.columns : candidate.cells
+              .slice(row * candidate.columns, (row + 1) * candidate.columns)
+              .filter((value, column) => value !== local.cells[localRow * local.columns + column]).length});
+        }
+        if (structuralPickChange.kind === 'deletion') {
+          const base = parseWholeWif(data.structuralMerge.baseSource);
+          const removedRow = structuralPickChange.pick;
+          const originalActions = base.mode === 'liftplan' ? base.liftplan : base.treadling;
+          changes.push({row: Math.min(removedRow, candidate.rows - 1), before: [...originalActions[removedRow]],
+            after: [], deleted: true, changedCells: candidate.columns});
+        }
+      } else {
+        for (let row = 0; row < local.rows; row += 1) {
+          const before = beforeActions[row]; const after = afterActions[row];
+          if (JSON.stringify(before) === JSON.stringify(after)) continue;
+          changes.push({row, before: [...before], after: [...after], changedCells: candidate.cells
+            .slice(row * local.columns, (row + 1) * local.columns)
+            .filter((value, column) => value !== local.cells[row * local.columns + column]).length});
+        }
+      }
+      if (structuralPickChange) {
+        comparison.changedRowCount = changes.length;
+        comparison.changedCellCount = changes.reduce((sum, change) => sum + change.changedCells, 0);
       }
       const analysis = scanWholeDraft(drawdown(candidate), data.limit);
       const source = data.candidateSource;
-      self.postMessage({id: data.id, candidate: {source, model: candidate, analysis, comparison, changes,
+      self.postMessage({id: data.id, candidate: {source: candidateSource, model: candidate, analysis, comparison, changes,
         beforePenalty: beforePenalty(comparison.before), afterPenalty: beforePenalty(comparison.after),
-        status: 'imported-review'}});
+        ...(structuralPickChange ? {structuralPickChange} : {}), status: 'imported-review'}});
       return;
     }
     if (data.type === 'normalize-handoff-shafts') {
@@ -243,7 +297,8 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'review-three-way-handoff') {
       self.postMessage({id: data.id, handoffMergeReview: reviewThreeWayWifHandoff(
         data.baseSource, data.localSource, data.returnedSource,
-        {returnedInsertionIndex: data.returnedInsertionIndex ?? null})});
+        {returnedInsertionIndex: data.returnedInsertionIndex ?? null,
+          returnedDeletionIndex: data.returnedDeletionIndex ?? null})});
       return;
     }
     if (data.type === 'merge-three-way-handoff') {
@@ -251,7 +306,8 @@ self.addEventListener('message', ({data}) => {
         returnedWif: data.returnedSource, returnedConflictRows: data.returnedConflictRows,
         returnedSections: data.returnedSections, lockedPicks: data.lockedPicks,
         protectedRegions: data.protectedRegions, floatLimit: data.limit ?? 3,
-        returnedInsertionIndex: data.returnedInsertionIndex ?? null});
+        returnedInsertionIndex: data.returnedInsertionIndex ?? null,
+        returnedDeletionIndex: data.returnedDeletionIndex ?? null});
       const drafts = [data.localSource, data.returnedSource, result.source].map(source => parseWholeWif(source));
       const metrics = drafts.map(model => {
         const analysis = scanWholeDraft(drawdown(model), data.limit ?? 3);

@@ -182,6 +182,36 @@ export function suggestReturnedPickInsertions(baseWif, returnedWif) {
     candidates: candidates.map(candidate => ({...candidate, best: candidate.exactAnchorRows === best}))};
 }
 
+export function suggestReturnedPickDeletions(baseWif, returnedWif) {
+  const base = parseWholeWif(baseWif);
+  const returned = parseWholeWif(returnedWif);
+  if (!sameCoreStructure(base, returned) || returned.rows !== base.rows - 1) {
+    throw new RangeError('只建议单份 CAD 回导稿恰少一梭、且穿综／系综／动作表示与升沉方向一致的删除位置。');
+  }
+  const identities = new Map();
+  let nextIdentity = 0;
+  const rowIdentities = model => Array.from({length: model.rows}, (_unused, row) => {
+    const actions = JSON.stringify([model.treadling?.[row] ?? null, model.liftplan?.[row] ?? null]);
+    const offset = row * model.columns;
+    const cells = Array.from(model.cells.slice(offset, offset + model.columns)).join('');
+    const signature = actions + '|' + cells;
+    if (!identities.has(signature)) identities.set(signature, nextIdentity++);
+    return identities.get(signature);
+  });
+  const baseRows = rowIdentities(base);
+  const returnedRows = rowIdentities(returned);
+  const candidates = Array.from({length: base.rows}, (_unused, index) => {
+    let matchedRows = 0;
+    for (let row = 0; row < returned.rows; row += 1) {
+      if (returnedRows[row] === baseRows[row + Number(row >= index)]) matchedRows += 1;
+    }
+    return {baseDeletedPick: index + 1, exactAnchorRows: matchedRows};
+  });
+  const best = Math.max(...candidates.map(candidate => candidate.exactAnchorRows));
+  return {columns: base.columns, baseRows: base.rows, returnedRows: returned.rows, bestExactAnchorRows: best,
+    candidates: candidates.map(candidate => ({...candidate, best: candidate.exactAnchorRows === best}))};
+}
+
 function sourceSectionChanges(baseWif, localWif, returnedWif) {
   const actionSections = new Set(['TREADLING', 'LIFTPLAN']);
   const readSections = source => {
@@ -232,9 +262,11 @@ function applyReturnedSections(localWif, returnedWif, selectedNames) {
   return localDocument.prefix + body;
 }
 
-function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true, returnedInsertionIndex = null} = {}) {
-  const base = parseWholeWif(baseWif);
-  const local = parseWholeWif(localWif);
+function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true,
+  returnedInsertionIndex = null, returnedDeletionIndex = null} = {}) {
+  let base = parseWholeWif(baseWif);
+  let local = parseWholeWif(localWif);
+  const rawLocal = local;
   const rawReturned = parseWholeWif(returnedWif);
   if (base.rows !== local.rows || !sameCoreStructure(base, local)) {
     throw new RangeError('本机分支与共同基线的尺寸、综片／踏板数、穿综、系综、动作表示或升沉方向不同；不能按梭合并。');
@@ -251,6 +283,28 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
     returned = withoutRow(rawReturned, returnedInsertionIndex);
   } else if (returnedInsertionIndex !== null) {
     throw new RangeError('梭序插入映射只适用于 CAD 回导稿恰好多一梭的情况。');
+  }
+  if (base.rows - 1 === rawReturned.rows) {
+    if ([base, local, rawReturned].some(model => model.privateSections.length)) {
+      throw new RangeError('梭序变动会移动不透明私有 WIF 节；必须先在来源软件中核对其逐梭语义。');
+    }
+    rejectPerPickWeftMetadata([baseWif, localWif, returnedWif]);
+    rejectAnnotatedActionRows([baseWif, localWif, returnedWif]);
+    if (returnedDeletionIndex === null) return {alignmentRequired: suggestReturnedPickDeletions(baseWif, returnedWif)};
+    validateInsertionIndex(base.rows - 1, returnedDeletionIndex);
+    const baseRow = base.cells.slice(returnedDeletionIndex * base.columns,
+      (returnedDeletionIndex + 1) * base.columns);
+    const localRow = local.cells.slice(returnedDeletionIndex * local.columns,
+      (returnedDeletionIndex + 1) * local.columns);
+    if (!sameBranchRow(base, local, returnedDeletionIndex)
+      || baseRow.some((cell, column) => cell !== localRow[column])) {
+      throw new RangeError('CAD 删除的第 ' + (returnedDeletionIndex + 1) + ' 梭已被本机分支修改；首版不自动裁决删除与本机修改冲突。');
+    }
+    base = withoutRow(base, returnedDeletionIndex);
+    local = withoutRow(local, returnedDeletionIndex);
+    returned = rawReturned;
+  } else if (returnedDeletionIndex !== null) {
+    throw new RangeError('梭序删除映射只适用于 CAD 回导稿恰少一梭的情况。');
   }
   sameLineage(base, local, returned);
   const rows = [];
@@ -287,13 +341,13 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
   }
   const sectionChanges = sourceSectionChanges(baseWif, localWif, returnedWif);
   return {base, local, returned, counts, rows, sourceSectionChanges: sectionChanges,
-    rawReturned, returnedInsertionIndex,
+    rawReturned, rawLocal, returnedInsertionIndex, returnedDeletionIndex,
     automaticallyImportedRows: rows.filter(entry => entry.kind === 'returned-only').map(entry => entry.row),
     composedRows,
     automaticallyComposedRows: composedRows.map(entry => entry.row),
     selectableReturnedSections: [...new Set([...sectionChanges.returnedOnly, ...sectionChanges.divergent])]
       .filter(name => !nonMergeableSections.has(name)
-        && (returnedInsertionIndex === null || !['WEFT', 'WEFT COLORS', 'WEFT SYMBOLS', 'WEFT SPACING',
+        && (returnedInsertionIndex === null && returnedDeletionIndex === null || !['TEXT', 'WEFT', 'WEFT COLORS', 'WEFT SYMBOLS', 'WEFT SPACING',
           'WEFT SPACING ZOOM', 'WEFT THICKNESS', 'WEFT THICKNESS ZOOM'].includes(name))).sort(),
     conflictRows: rows.filter(entry => entry.kind === 'conflict').map(entry => entry.row)};
 }
@@ -333,11 +387,15 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
   if (result.alignmentRequired) return {status: 'alignment-required', columns: result.alignmentRequired.columns,
     rows: result.alignmentRequired.baseRows, returnedRows: result.alignmentRequired.returnedRows,
     alignmentCandidates: result.alignmentRequired.candidates,
+    alignmentKind: Object.hasOwn(result.alignmentRequired.candidates[0] ?? {}, 'baseDeletedPick') ? 'deletion' : 'insertion',
     claims: ['Candidate anchor counts compare exact action selections and binary rows only.',
-      'Insertion position is never chosen automatically; the operator must confirm the returned pick that was inserted.']};
+      Object.hasOwn(result.alignmentRequired.candidates[0] ?? {}, 'baseDeletedPick')
+        ? 'Deletion position is never chosen automatically; the operator must confirm the base pick deleted in the returned WIF.'
+        : 'Insertion position is never chosen automatically; the operator must confirm the returned pick that was inserted.']};
   return {columns: result.base.columns, rows: result.base.rows, counts: result.counts,
     returnedRows: result.rawReturned.rows,
     ...(result.returnedInsertionIndex === null ? {} : {returnedInsertedPick: result.returnedInsertionIndex + 1}),
+    ...(result.returnedDeletionIndex === null ? {} : {returnedDeletedPick: result.returnedDeletionIndex + 1}),
     ...(result.returnedInsertionIndex === null ? {} : {insertedPick: {returnedPick: result.returnedInsertionIndex + 1,
       mode: result.rawReturned.mode,
       actions: [...(result.rawReturned.mode === 'liftplan' ? result.rawReturned.liftplan[result.returnedInsertionIndex]
@@ -359,12 +417,15 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
 
 export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows = [],
   lockedPicks = [], protectedRegions = [], returnedSections = [], floatLimit = 3, composeIndependentActions = true,
-  returnedInsertionIndex = null}) {
+  returnedInsertionIndex = null, returnedDeletionIndex = null}) {
   if (!Number.isSafeInteger(floatLimit) || floatLimit < 1 || floatLimit > 64) {
     throw new RangeError('浮长上限须为 1–64 格。');
   }
-  const inspected = inspect(baseWif, localWif, returnedWif, {composeIndependentActions, returnedInsertionIndex});
-  if (inspected.alignmentRequired) throw new RangeError('CAD 回导稿多一梭；请先逐条指定返回稿中新插入的梭号，再复核共同基线。');
+  const inspected = inspect(baseWif, localWif, returnedWif,
+    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex});
+  if (inspected.alignmentRequired) throw new RangeError(inspected.alignmentRequired.candidates[0]?.baseDeletedPick === undefined
+    ? 'CAD 回导稿多一梭；请先逐条指定返回稿中新插入的梭号，再复核共同基线。'
+    : 'CAD 回导稿少一梭；请先逐条指定被删除的基线梭号，再复核共同基线。');
   const choices = readChoices(returnedConflictRows, inspected.conflictRows);
   if (!Array.isArray(returnedSections) || returnedSections.length > inspected.selectableReturnedSections.length
     || Reflect.ownKeys(returnedSections).length !== returnedSections.length + 1
@@ -374,7 +435,13 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     throw new RangeError('采用的非动作 WIF 节只能是不重复、实际发生变化且允许单独替换的回导节名。');
   }
   const selectedReturnedSections = [...returnedSections].sort();
-  const locks = readLockedPicks(lockedPicks, inspected.base.rows);
+  if (inspected.returnedDeletionIndex !== null && lockedPicks.includes(inspected.returnedDeletionIndex)) {
+    throw new RangeError('CAD 删除的第 ' + (inspected.returnedDeletionIndex + 1) + ' 梭受本机保护；未生成候选。');
+  }
+  const alignedLockedPicks = inspected.returnedDeletionIndex === null ? lockedPicks
+    : lockedPicks.filter(row => row !== inspected.returnedDeletionIndex)
+      .map(row => row > inspected.returnedDeletionIndex ? row - 1 : row);
+  const locks = readLockedPicks(alignedLockedPicks, inspected.base.rows);
   const skippedLockedRows = [...inspected.automaticallyImportedRows, ...inspected.automaticallyComposedRows]
     .filter(row => locks.has(row));
   const automaticallyImportedRows = inspected.automaticallyImportedRows.filter(row => !locks.has(row));
@@ -398,7 +465,8 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     if (inspected.returnedInsertionIndex === currentActions.length) actions.push([...insertedActions.at(-1)]);
     source = replacePickSequence(source, actions);
   }
-  if (inspected.returnedInsertionIndex === null && (selectedRows.length || automaticallyComposedRows.length)) {
+  if (inspected.returnedInsertionIndex === null && inspected.returnedDeletionIndex === null
+    && (selectedRows.length || automaticallyComposedRows.length)) {
     const returnedActions = inspected.base.mode === 'liftplan' ? inspected.returned.liftplan : inspected.returned.treadling;
     const currentActions = inspected.local.mode === 'liftplan' ? inspected.local.liftplan : inspected.local.treadling;
     const selected = new Set(selectedRows);
@@ -406,6 +474,14 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
       ?? (selected.has(row) ? returnedActions[row] : action))]);
     source = inspected.base.mode === 'liftplan'
       ? replaceLiftplan(source, actions) : replaceTreadling(source, actions);
+  }
+  if (inspected.returnedDeletionIndex !== null) {
+    const returnedActions = inspected.base.mode === 'liftplan' ? inspected.returned.liftplan : inspected.returned.treadling;
+    const currentActions = inspected.local.mode === 'liftplan' ? inspected.local.liftplan : inspected.local.treadling;
+    const selected = new Set(selectedRows);
+    const actions = currentActions.map((action, row) => [...(composedActions.get(row)
+      ?? (selected.has(row) ? returnedActions[row] : action))]);
+    source = replacePickSequence(source, actions);
   }
   const merged = parseWholeWif(source);
   const expectedRows = inspected.base.rows + Number(inspected.returnedInsertionIndex !== null);
@@ -426,11 +502,17 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     && !sameBranchRow(merged, inspected.rawReturned, inspected.returnedInsertionIndex, inspected.returnedInsertionIndex)) {
     throw new Error('CAD 插入梭未按原动作与交点保留。');
   }
-  const regions = validateProtectedRegions(protectedRegions, inspected.local.columns, inspected.local.rows);
+  const regions = validateProtectedRegions(protectedRegions, inspected.local.columns,
+    inspected.returnedDeletionIndex === null ? inspected.local.rows : inspected.rawLocal.rows);
+  if (inspected.returnedDeletionIndex !== null && regions.some(region => inspected.returnedDeletionIndex >= region.startRow
+    && inspected.returnedDeletionIndex <= region.endRow)) throw new RangeError('CAD 删除梭落在保护花块内；必须先重新审视保护范围。');
+  const alignedRegions = inspected.returnedDeletionIndex === null ? regions : regions.map(region => ({...region,
+    startRow: region.startRow - Number(region.startRow > inspected.returnedDeletionIndex),
+    endRow: region.endRow - Number(region.endRow > inspected.returnedDeletionIndex)}));
   const alignedMerged = inspected.returnedInsertionIndex === null ? merged : withoutRow(merged, inspected.returnedInsertionIndex);
   if (inspected.returnedInsertionIndex !== null && regions.some(region => inspected.returnedInsertionIndex >= region.startRow
     && inspected.returnedInsertionIndex <= region.endRow)) throw new RangeError('CAD 插入梭落在保护花块内；必须先重新审视保护范围。');
-  const protectedChange = countProtectedChanges(inspected.local, alignedMerged, regions);
+  const protectedChange = countProtectedChanges(inspected.local, alignedMerged, alignedRegions);
   if (protectedChange.count) {
     throw new RangeError('合并会改变保护花块内第 ' + (protectedChange.first.row + 1) + ' 梭、第 '
       + (protectedChange.first.column + 1) + ' 根经线；未生成候选。');
@@ -445,7 +527,8 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     changedRows.push({row, changedCells: difference.count, ranges: difference.ranges});
   }
   return {source, columns: merged.columns, rows: merged.rows, baseRows: inspected.base.rows,
-    ...(inspected.returnedInsertionIndex === null ? {} : {returnedInsertedPick: inspected.returnedInsertionIndex + 1}), sameStructure: true,
+    ...(inspected.returnedInsertionIndex === null ? {} : {returnedInsertedPick: inspected.returnedInsertionIndex + 1}),
+    ...(inspected.returnedDeletionIndex === null ? {} : {returnedDeletedPick: inspected.returnedDeletionIndex + 1}), sameStructure: true,
     changedCells, changedRows, selectedRows, automaticallyImportedRows, skippedLockedRows,
     automaticallyComposedRows, selectedReturnedSections,
     returnedConflictRows: choices, keptLocalConflictRows: inspected.conflictRows.filter(row => !choices.includes(row)),
