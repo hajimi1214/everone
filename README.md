@@ -27,6 +27,8 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 同一 CLI 支持 `node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif`，可在明确声明“织者侧到后梁”的源 WIF 综号完整置换后，另存按位置重编号的 WIF 副本。须先知道目标 CAD 将 WIF 综 1 放在哪个物理位置；此映射令其对应织者侧位置 1，不自动探测方向，也不证明 CAD 或织机兼容。命令不覆盖输入原稿，并会复核踏序／提综与全部交点。网页也提供同一显式适配器；阅读单按声明显示位置号与原编号，只有另行选择“按已声明综位另存 WIF”才生成重编号副本。
 
+用 `node bin/floatkeeper.mjs compare-wif SOURCE.wif RETURNED.wif --require-same-crossings --json` 可把两份 WIF 的回导核对接入本机导出脚本。同尺寸、同坐标的二值组织有差异或无法逐格比较时退出 `2`，仍给出报告；逐格一样不等于综号、动作、颜色、文件内容或机台兼容。两份输入都只读，报告支持另存到新路径。
+
 CLI 还支持 node bin/floatkeeper.mjs threading-impact INPUT.wif --column 1 --observed-shafts 2 --output impact.html，把单根经线影响卡用于本机批处理或留档；可选 --report FILE.json --json 输出不含 WIF 文本的 SHA-256 记录。它只比较用户声明的现场综片集合和当前逐梭动作，不判断哪根实体纱线已错穿，也不生成物理修复指令。
 
 协作者现在可直接打开 **候选审阅 ZIP**：本机重新解析两份 WIF 并复算逐梭动作或 v2 明列的 TIEUP 改动、改格、浮长、保护与结构指纹，校验成功才进入未采用的同步对照；当前 v2 包还携带同一批次、经 manifest 绑定的静态 review.html，便于不打开 CAD 先打印阅读；也可运行 node bin/floatkeeper.mjs review-candidate REVIEW.zip --report review-result.json --json 无界面复核。可先另存候选、继续交接或明确采用，采用后仍能撤销一次。未保存工程的替换保护继续生效；包不恢复发送者的旧历史或求解器最优性结论，也不证明 CAD／织机兼容。

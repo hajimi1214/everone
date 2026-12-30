@@ -423,3 +423,115 @@ test('CLI replays a v2 tie-up ZIP and reports only verified derived changes', as
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+test('CLI compare-wif gates on crossings rather than text and hashes the original bytes', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const returned = path.join(directory, 'returned.wif');
+    const sourceBefore = await readFile(sample);
+    const args = ['compare-wif', sample, returned, '--require-same-crossings', '--float-limit', '5', '--json'];
+    await writeFile(returned, sourceBefore);
+    const exact = await runCli(args);
+    assert.equal(exact.code, 0, exact.stderr);
+    assert.equal(JSON.parse(exact.stdout).sameText, true);
+    assert.deepEqual(await readFile(returned), sourceBefore);
+
+    const returnedBefore = Buffer.from('\uFEFF' + sourceBefore.toString('utf8').replace(/^\uFEFF/u, '')
+      .replace(/^Source Program=.*$/mu, 'Source Program=Compare WIF return fixture')
+      .replace(/\r?\n/gu, '\r\n'), 'utf8');
+    await writeFile(returned, returnedBefore);
+    const equivalent = await runCli(args);
+    assert.equal(equivalent.code, 0, equivalent.stderr);
+    const record = JSON.parse(equivalent.stdout);
+    assert.equal(record.status, 'compared');
+    assert.equal(record.sameDimensions, true);
+    assert.equal(record.sameCrossings, true);
+    assert.equal(record.sameText, false);
+    assert.equal(record.changedCellCount, 0);
+    assert.equal(record.floatComparison.limit, 5);
+    assert.equal(record.sourceWifSha256, hash(sourceBefore));
+    assert.equal(record.returnedWifSha256, hash(returnedBefore));
+    assert.equal(record.containsWifText, false);
+    assert.doesNotMatch(equivalent.stdout, /\[WIF\]/u);
+    assert.deepEqual(await readFile(sample), sourceBefore);
+    assert.deepEqual(await readFile(returned), returnedBefore);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI compare-wif reports a one-pick change and gates crossing or dimension mismatches', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const returned = path.join(directory, 'one-pick-edited.wif');
+    const report = path.join(directory, 'comparison.json');
+    const sourceBefore = await readFile(sample);
+    const sourceText = sourceBefore.toString('utf8');
+    const returnedBefore = Buffer.from(sourceText.replace(/(\[TREADLING\]\r?\n)1=1(?=\r?\n)/u,
+      (_match, header) => header + '1=2'));
+    await writeFile(returned, returnedBefore);
+    const args = ['compare-wif', sample, returned, '--json'];
+    const result = await runCli(args);
+    assert.equal(result.code, 0, result.stderr);
+    const gated = await runCli([...args, '--require-same-crossings', '--report', report]);
+    assert.equal(gated.code, 2, gated.stderr);
+    const reportText = await readFile(report, 'utf8');
+    for (const json of [result.stdout, gated.stdout, reportText]) {
+      const record = JSON.parse(json);
+      assert.equal(record.status, 'compared');
+      assert.equal(record.sameDimensions, true);
+      assert.equal(record.sameCrossings, false);
+      assert.equal(record.sameText, false);
+      assert.equal(record.changedCellCount, 24);
+      assert.equal(record.containsWifText, false);
+      assert.doesNotMatch(json, /\[WIF\]/u);
+    }
+
+    const shorter = path.join(directory, 'one-pick-shorter.wif');
+    const shorterBefore = Buffer.from(sourceText.replace(/(\[WEFT\]\r?\n)Threads=24(?=\r?\n)/u, '$1Threads=23')
+      .replace(/^24=4\r?\n(?=\r?\n\[NOTES\])/mu, ''));
+    await writeFile(shorter, shorterBefore);
+    const mismatch = await runCli(['compare-wif', sample, shorter, '--require-same-crossings', '--json']);
+    assert.equal(mismatch.code, 2, mismatch.stderr);
+    const record = JSON.parse(mismatch.stdout);
+    assert.equal(record.status, 'compared');
+    assert.equal(record.sameDimensions, false);
+    assert.equal(record.changedCellCount, null);
+    assert.deepEqual(await readFile(sample), sourceBefore);
+    assert.deepEqual(await readFile(returned), returnedBefore);
+    assert.deepEqual(await readFile(shorter), shorterBefore);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI compare-wif exits 1 on input or report errors without overwriting files', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const sourceBefore = await readFile(sample);
+    const returned = path.join(directory, 'returned.wif');
+    const malformed = path.join(directory, 'malformed.wif');
+    const malformedBefore = Buffer.from([0x5b, 0x57, 0x49, 0x46, 0x5d, 0x0a, 0xff]);
+    const existingReport = path.join(directory, 'existing.json');
+    const noReport = path.join(directory, 'must-not-exist.json');
+    await writeFile(returned, sourceBefore);
+    await writeFile(malformed, malformedBefore);
+    await writeFile(existingReport, 'keep report');
+    for (const [label, input, report] of [
+      ['malformed returned input', malformed, noReport],
+      ['existing report', returned, existingReport],
+      ['report would overwrite returned input', returned, returned],
+      ['report parent is not a directory', returned, path.join(existingReport, 'child.json')],
+    ]) {
+      const result = await runCli(['compare-wif', sample, input, '--json', '--report', report]);
+      assert.equal(result.code, 1, label + ': ' + result.stderr);
+    }
+    await assert.rejects(readFile(noReport), error => error.code === 'ENOENT');
+    assert.equal(await readFile(existingReport, 'utf8'), 'keep report');
+    assert.deepEqual(await readFile(sample), sourceBefore);
+    assert.deepEqual(await readFile(returned), sourceBefore);
+    assert.deepEqual(await readFile(malformed), malformedBefore);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});

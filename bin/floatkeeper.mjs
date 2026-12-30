@@ -15,6 +15,7 @@ import {readReadingProgressPackage} from '../public/floatkeeper/handoff-package.
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
+import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
@@ -32,9 +33,13 @@ const THREADING_IMPACT_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper
   + '  --column N              WIF 1-based 经线号' + String.fromCharCode(10)
   + '  --observed-shafts LIST  现场观测综片编号' + String.fromCharCode(10);
 const PROGRESS_REVIEW_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper.mjs review-progress PACKAGE.zip [--report FILE.json] [--json]' + String.fromCharCode(10);
+const COMPARE_USAGE = '\n  node bin/floatkeeper.mjs compare-wif SOURCE.wif RETURNED.wif [--float-limit N]\n'
+  + '    [--require-same-crossings] [--report FILE.json] [--json]\n'
+  + '  --float-limit N            浮长检查上限 1–64 格，默认 3，不改变逐格门槛\n'
+  + '  --require-same-crossings  须同尺寸、同坐标且逐格相同；否则仍给报告，退出码 2\n';
 
 function fail(message) {
-  throw new Error(message + String.fromCharCode(10, 10) + usage + THREADING_IMPACT_USAGE + PROGRESS_REVIEW_USAGE);
+  throw new Error(message + String.fromCharCode(10, 10) + usage + THREADING_IMPACT_USAGE + PROGRESS_REVIEW_USAGE + COMPARE_USAGE);
 }
 
 function integer(value, name, minimum, maximum) {
@@ -47,6 +52,24 @@ function integer(value, name, minimum, maximum) {
 }
 
 function parseArgs(argv) {
+  if (argv[0] === 'compare-wif') {
+    if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
+      fail('compare-wif 须提供来源及回导两份 WIF。');
+    }
+    const options = {command: argv[0], input: argv[1], returned: argv[2], floatLimit: 3,
+      requireSameCrossings: false, report: null, json: false};
+    for (let index = 3; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag === '--require-same-crossings') { options.requireSameCrossings = true; continue; }
+      if (flag !== '--report' && flag !== '--float-limit') fail('未知选项：' + flag);
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+      if (flag === '--report') options.report = value;
+      else options.floatLimit = integer(value, flag, 1, 64);
+    }
+    return options;
+  }
   if (argv[0] === 'review-progress') {
     if (!argv[1]) fail('review-progress 必须提供现场续织 ZIP。');
     const options = {command: argv[0], input: argv[1], output: null, report: null, json: false};
@@ -100,7 +123,7 @@ function parseArgs(argv) {
     return options;
   }
   if (!['reduce-treadles', 'order-shafts'].includes(argv[0]) || !argv[1]) {
-    fail('必须提供 reduce-treadles、order-shafts 或 review-candidate 和输入文件。');
+    fail('必须提供有效命令及其输入文件。');
   }
   const options = {command: argv[0], input: argv[1], output: null, report: null, json: false,
     maxTreadles: 8, maxPressed: 2, maxStates: 50000, shaftOrder: null};
@@ -158,6 +181,49 @@ async function ensureVacant(value, label) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+}
+
+async function readComparisonWif(file, label) {
+  const bytes = await readFile(file);
+  if (bytes.byteLength > MAX_WIF_BYTES) throw new RangeError(label + '超过 8 MiB 上限。');
+  const text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+  return {sha256: hashBytes(bytes), text};
+}
+
+async function runWifComparison(options, stdout) {
+  if (options.report) {
+    const reportKey = pathKey(options.report);
+    if ([options.input, options.returned].some(file => pathKey(file) === reportKey)) {
+      fail('--report 须与两份输入 WIF 使用不同路径。');
+    }
+    await ensureVacant(options.report, '--report');
+  }
+  const source = await readComparisonWif(options.input, '来源 WIF');
+  const returned = await readComparisonWif(options.returned, '回导 WIF');
+  const review = createWifHandoffReview(source.text, returned.text, options.floatLimit);
+  const firstRow = review.changedRows[0];
+  const report = {format: 'everday-floatkeeper-wif-comparison-cli-result', formatVersion: 1,
+    command: options.command, status: 'compared', containsWifText: false, adopted: false,
+    input: path.basename(options.input), returned: path.basename(options.returned),
+    sourceWifSha256: source.sha256, returnedWifSha256: returned.sha256,
+    sourceDraft: review.before, returnedDraft: review.after,
+    sameText: review.sameText, sameDimensions: review.sameDimensions, sameCrossings: review.sameCrossings,
+    changedCellCount: review.changedCells, changedPickCount: review.sameDimensions ? review.changedRows.length : null,
+    firstChangedCrossing: firstRow ? {pick: firstRow.row + 1, end: firstRow.ranges[0].start + 1} : null,
+    structure: review.structure, orientationHypotheses: review.orientationHypotheses, floatComparison: review.floatComparison,
+    crossingGatePassed: options.requireSameCrossings ? review.sameCrossings === true : null};
+  if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else {
+    const conclusion = !report.sameDimensions ? '尺寸不同，未作同坐标逐格比较。'
+      : report.sameCrossings ? '同坐标组织逐格相同。'
+        : '同坐标组织有 ' + report.changedCellCount + ' 格差异（' + report.changedPickCount + ' 梭）。';
+    const differences = report.structure.filter(field => !field.same).map(field => field.label);
+    const structure = differences.length ? '报告的结构／颜色差异：' + differences.join('、') + '。' : '';
+    const gate = report.crossingGatePassed === false ? '未通过指定的逐格门槛。' : '';
+    stdout.write(conclusion + structure + gate + '两稿均未改写；结果不是 CAD 或机台兼容认证。\n');
+  }
+  return report;
 }
 
 function verify(sourceModel, generatedSource) {
@@ -250,9 +316,11 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     stdout.write(usage + '\n');
     stdout.write(THREADING_IMPACT_USAGE);
     stdout.write(PROGRESS_REVIEW_USAGE);
+    stdout.write(COMPARE_USAGE);
     return {help: true};
   }
   const options = parseArgs(argv);
+  if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {
     const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;
     if (reportKey === inputKey) fail('--report 必须与现场续织 ZIP 使用不同路径。');
@@ -366,7 +434,9 @@ export async function run(argv, {stdout = process.stdout} = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  run(process.argv.slice(2)).catch(error => {
+  run(process.argv.slice(2)).then(report => {
+    if (report.crossingGatePassed === false) process.exitCode = 2;
+  }).catch(error => {
     process.stderr.write('Floatkeeper CLI 失败：' + error.message + '\n');
     process.exitCode = 1;
   });
