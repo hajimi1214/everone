@@ -232,6 +232,43 @@ export function minimumShaftsForBinaryDrawdown(input) {
   return groupWarpHistories(binaryDrawdown(input)).shaftCount;
 }
 
+export function createTc2BitmapTiff(input) {
+  const {columns, rows, cells} = binaryDrawdown(input);
+  const bytesPerRow = Math.ceil(columns / 8);
+  const imageBytes = bytesPerRow * rows;
+  const entryCount = 10;
+  const pixelOffset = 8 + 2 + entryCount * 12 + 4;
+  const bytes = new Uint8Array(pixelOffset + imageBytes);
+  const view = new DataView(bytes.buffer);
+  bytes.set([0x49, 0x49], 0);
+  view.setUint16(2, 42, true);
+  view.setUint32(4, 8, true);
+  view.setUint16(8, entryCount, true);
+  const tags = [
+    [256, 4, 1, columns], [257, 4, 1, rows], [258, 3, 1, 1], [259, 3, 1, 1],
+    [262, 3, 1, 0], [273, 4, 1, pixelOffset], [274, 3, 1, 1], [277, 3, 1, 1],
+    [278, 4, 1, rows], [279, 4, 1, imageBytes]
+  ];
+  for (const [index, [tag, type, count, value]] of tags.entries()) {
+    const offset = 10 + index * 12;
+    view.setUint16(offset, tag, true);
+    view.setUint16(offset + 2, type, true);
+    view.setUint32(offset + 4, count, true);
+    if (type === 3) view.setUint16(offset + 8, value, true);
+    else view.setUint32(offset + 8, value, true);
+  }
+  view.setUint32(10 + entryCount * 12, 0, true);
+  for (let imageRow = 0; imageRow < rows; imageRow += 1) {
+    const sourceRow = rows - 1 - imageRow;
+    for (let column = 0; column < columns; column += 1) {
+      if (cells[sourceRow * columns + column]) {
+        bytes[pixelOffset + imageRow * bytesPerRow + Math.floor(column / 8)] |= 0x80 >> (column % 8);
+      }
+    }
+  }
+  return {bytes, columns, rows, bitDepth: 1};
+}
+
 export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,
   mirrorHorizontal = false, flipVertical = false}) {
   dimension(columns, '位图宽度'); dimension(rows, '位图高度');

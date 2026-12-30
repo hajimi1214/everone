@@ -23,7 +23,7 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
-import {createBitmapWif, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, createTc2BitmapTiff, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
@@ -170,6 +170,7 @@ function renderBitmapDraft() {
     && draft.sourceColumns === Number(byId('drawdown-text-columns').value)
     && draft.orientation === byId('drawdown-text-orientation').value));
   byId('bitmap-open').disabled = !current || state.busy || Boolean(state.pending);
+  byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   if (!draft) return;
   const conversion = matrixInput ? null : bitmapConversion();
   const source = matrixInput
@@ -199,6 +200,7 @@ function renderBitmapDraft() {
     draft.targetShaftCapacity = targetCapacity;
   } catch (error) {
     byId('bitmap-open').disabled = true;
+    byId('bitmap-tc2-download').disabled = true;
     byId('bitmap-use-reference').disabled = true;
     byId('bitmap-status').textContent = '转换设置无效：' + error.message + ' 当前稿未改变。';
     return;
@@ -238,6 +240,7 @@ function renderBitmapDraft() {
         ? ' 高于你填写的机台上限 ' + draft.targetShaftCapacity + '；生成时不改组织也不压缩综数。'
         : ' 未超过你填写的数量上限 ' + draft.targetShaftCapacity + '；其他机构限制仍需核对。');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
+  byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
 }
 
 function renderBinaryGrid(canvas, drawdown) {
@@ -304,6 +307,28 @@ function useBitmapReference() {
   renderBitmapAudit();
   byId('bitmap-audit-title').focus();
   say('已将二值预览设为核验基准；未生成 WIF，当前工作台未改变。');
+}
+
+function downloadTc2Bitmap() {
+  const draft = state.bitmapDraft;
+  if (!draft || state.busy || state.pending) return;
+  const matrixInput = draft.inputKind === 'matrix';
+  if (matrixInput && (draft.sourceText !== byId('drawdown-text-value').value
+    || draft.sourceColumns !== Number(byId('drawdown-text-columns').value)
+    || draft.orientation !== byId('drawdown-text-orientation').value)) {
+    say('矩阵内容、尺寸或方向已改变；请重新解析并核对预览。', true);
+    return;
+  }
+  try {
+    const tiff = createTc2BitmapTiff({columns: draft.columns, rows: draft.rows, cells: draft.cells});
+    const stem = (matrixInput ? 'text-matrix' : draft.name.replace(/[.][^.]+$/u, ''))
+      .normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/gu, '').slice(0, 100) || 'drawdown';
+    download(tiff.bytes, 'image/tiff', '', stem + '-tc2.tif');
+    say('已另存 1-bit 黑白 TIFF：' + tiff.columns + ' 经 × ' + tiff.rows
+      + ' 梭。TC2 按图像底行到顶行读取，因此文件图像底行对应预览第 1 梭；当前工程与 WIF 未改变。');
+  } catch (error) {
+    say('TC2 TIFF 未导出：' + error.message + ' 当前预览与工程未改变。', true);
+  }
 }
 
 function renderBitmapAudit() {
@@ -1097,6 +1122,7 @@ function controls() {
   }
   byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
+  byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   renderBitmapAudit();
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
@@ -5083,6 +5109,7 @@ byId('drawdown-shaft-capacity').addEventListener('input', renderBitmapDraft);
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
+byId('bitmap-tc2-download').addEventListener('click', downloadTc2Bitmap);
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });

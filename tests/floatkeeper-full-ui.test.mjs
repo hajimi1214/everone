@@ -441,6 +441,11 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
       [0, 255, 255, 0]);
     assert.match(protectedUi.get('bitmap-status').textContent, /2 经 × 2 梭/u);
     assert.match(protectedUi.get('bitmap-status').textContent, /黑格 2/u);
+    await protectedUi.click('bitmap-tc2-download');
+    const tiffDownload = protectedUi.downloads.at(-1);
+    assert.equal(tiffDownload.name, 'pixels-tc2.tif');
+    assert.equal(tiffDownload.blob.type, 'image/tiff');
+    assert.deepEqual([...new Uint8Array(await tiffDownload.blob.arrayBuffer()).slice(0, 4)], [0x49, 0x49, 42, 0]);
     assert.equal(await protectedUi.download('download-current'), openSampleWif);
     assert.equal(closedBitmaps, 1);
     await protectedUi.click('bitmap-open');

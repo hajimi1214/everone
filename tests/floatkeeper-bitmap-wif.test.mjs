@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, createTc2BitmapTiff, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
@@ -31,6 +31,28 @@ test('minimum shaft preflight counts identical complete warp histories on the se
     cells: [1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0]}), 3);
   assert.equal(minimumShaftsForBinaryDrawdown({columns: 3, rows: 2, cells: [0, 0, 0, 0, 0, 0]}), 1);
   assert.throws(() => minimumShaftsForBinaryDrawdown({columns: 2, rows: 2, cells: [0, 2, 0, 1]}));
+});
+
+test('TC2 TIFF is uncompressed bilevel and stores the first pick at the image bottom', () => {
+  const result = createTc2BitmapTiff({columns: 5, rows: 3,
+    cells: [1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1]});
+  const view = new DataView(result.bytes.buffer);
+  assert.deepEqual([...result.bytes.slice(0, 4)], [0x49, 0x49, 42, 0]);
+  assert.equal(view.getUint16(8, true), 10);
+  const entries = new Map();
+  for (let index = 0; index < 10; index += 1) {
+    const offset = 10 + index * 12;
+    entries.set(view.getUint16(offset, true), {type: view.getUint16(offset + 2, true), value: view.getUint32(offset + 8, true)});
+  }
+  assert.deepEqual([entries.get(256).value, entries.get(257).value, entries.get(258).value], [5, 3, 1]);
+  assert.equal(entries.get(259).value, 1);
+  assert.equal(entries.get(262).value, 0);
+  assert.equal(entries.get(274).value, 1);
+  const pixelOffset = entries.get(273).value;
+  assert.equal(entries.get(279).value, 3);
+  assert.deepEqual([...result.bytes.slice(pixelOffset, pixelOffset + 3)], [0x28, 0x40, 0x98]);
+  assert.equal(result.bytes.byteLength, pixelOffset + 3);
+  assert.throws(() => createTc2BitmapTiff({columns: 2, rows: 2, cells: [0, 2, 0, 1]}));
 });
 
 test('text matrices preserve explicit row order and flat issue-grid input', () => {

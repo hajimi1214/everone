@@ -37,9 +37,11 @@
           <label id="drawdown-shaft-capacity-control" for="drawdown-shaft-capacity">目标机台综片上限（可选）<input id="drawdown-shaft-capacity" type="number" min="1" max="1024" step="1" placeholder="留空：不与机台对照" /></label>
           <p id="bitmap-status" class="muted" role="status"></p>
           <button id="bitmap-open" class="button primary" type="button" disabled>按当前预览生成并打开独立 WIF</button>
+          <button id="bitmap-tc2-download" class="button secondary" type="button" disabled>另存 TC2 1-bit TIFF · 本机完整组织图</button>
           <button id="bitmap-use-reference" class="button secondary" type="button" disabled>仅设为二值核验基准</button>
         </div></div>
         <p class="muted">每根经线的完整黑白历史决定穿入哪片综；完全一致的历史共用同一综，因此输出是此二值组织图的数学等价表示。生成稿保留全部像素交点，不做织物识别或颜色／材料推断。目标软件能否接受该 WIF、经纬方向和黑白正反含义仍须由你核对；这不是可直接上机的织造处方。</p>
+        <p class="muted">TC2 TIFF 从同一最终预览另存，不生成综片或踏板；宽＝经线数、高＝梭数、1 bit 黑白，不写入物理格距或织物比例。按 TC2 文档的底行到顶行顺序，文件图像底行对应预览第 1 梭；黑格＝经线上提。未测试实体 TC2 或它的驱动软件。</p>
       </section>
       <section id="bitmap-audit" class="bitmap-audit" aria-labelledby="bitmap-audit-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow">ROUND-TRIP WITNESS / 二值图回读核验</p><h3 id="bitmap-audit-title" tabindex="-1">回导 WIF 与二值基准一致吗？</h3></div><span class="delivery-tag">只读诊断</span></div>
