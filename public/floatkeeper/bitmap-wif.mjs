@@ -1,6 +1,6 @@
 import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
 
-export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 512, pixels: 512 * 512, wifBytes: MAX_WIF_BYTES});
+export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 1024, pixels: 1024 * 1024, wifBytes: MAX_WIF_BYTES});
 
 function dimension(value, label) {
   if (!Number.isSafeInteger(value) || value < 1 || value > BITMAP_IMPORT_LIMITS.dimension) {

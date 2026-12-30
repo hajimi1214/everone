@@ -190,12 +190,12 @@ test('rejects declared auxiliary treadle metadata while leaving author and numbe
 test('inherits the parser version and dimension boundary and never guesses missing orientation', () => {
   const maximum = makeWif({mode: 'liftplan', rows: WHOLE_WIF_LIMITS.dimension, columns: WHOLE_WIF_LIMITS.dimension});
   const result = convertToLiftplan(maximum);
-  assert.equal(result.columns, 512);
-  assert.equal(result.rows, 512);
-  assert.equal(parseWholeWif(result.source).cells.length, 512 * 512);
+  assert.equal(result.columns, 1024);
+  assert.equal(result.rows, 1024);
+  assert.equal(parseWholeWif(result.source).cells.length, 1024 * 1024);
   assert.throws(() => convertToLiftplan(makeWif().replace('Version=1.1', 'Version=1.2')), /Version=1.1/u);
-  assert.throws(() => convertToLiftplan(makeWif({mode: 'liftplan', rows: 513})), /512/u);
-  assert.throws(() => convertToLiftplan(makeWif({mode: 'liftplan', columns: 513})), /512/u);
+  assert.throws(() => convertToLiftplan(makeWif({mode: 'liftplan', rows: 1025})), /1024/u);
+  assert.throws(() => convertToLiftplan(makeWif({mode: 'liftplan', columns: 1025})), /1024/u);
   assert.throws(() => convertToLiftplan(makeWif().replace('Rising Shed=yes\n', '')), /Rising Shed/u);
   assert.throws(() => convertToLiftplan(null), TypeError);
 });

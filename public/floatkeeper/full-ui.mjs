@@ -349,8 +349,8 @@ async function readBitmapFile(file) {
     image = await decoder(file);
     if (operation !== state.operation) return;
     if (!Number.isSafeInteger(image.width) || !Number.isSafeInteger(image.height)
-      || image.width < 1 || image.height < 1 || image.width > 512 || image.height > 512) {
-      throw new RangeError('位图宽高必须各在 1–512 像素内；不会静默缩放。');
+      || image.width < 1 || image.height < 1 || image.width > 1024 || image.height > 1024) {
+      throw new RangeError('位图宽高必须各在 1–1024 像素内；不会静默缩放。');
     }
     const columns = image.width; const rows = image.height;
     const canvas = document.createElement('canvas'); canvas.width = columns; canvas.height = rows;

@@ -1,4 +1,4 @@
-export const WHOLE_WIF_LIMITS = Object.freeze({ dimension: 512, bytes: 8388608, lines: 32768 });
+export const WHOLE_WIF_LIMITS = Object.freeze({ dimension: 1024, bytes: 8388608, lines: 32768 });
 export const MAX_WIF_BYTES = WHOLE_WIF_LIMITS.bytes;
 
 const standardSections = new Set([
@@ -8,6 +8,7 @@ const standardSections = new Set([
   ...['WARP', 'WEFT'].flatMap(direction => ['COLORS', 'SYMBOLS', 'SPACING', 'SPACING ZOOM',
     'THICKNESS', 'THICKNESS ZOOM'].map(kind => direction + ' ' + kind))
 ]);
+export const MAX_SHAFTS_AND_TREADLES = 512;
 
 function invalid(message) {
   throw new TypeError(message);
@@ -172,8 +173,8 @@ function readWhole(text) {
     if (!['SHAFTS', 'TREADLES', 'RISING SHED'].includes(key)) invalid('不支持 [WEAVING].' + key + ' 自定义或 Profile 编织结构。');
   }
   const maximum = WHOLE_WIF_LIMITS.dimension;
-  const shafts = integer(value(weaving, 'SHAFTS'), 1, maximum, '[WEAVING].Shafts');
-  const treadles = integer(value(weaving, 'TREADLES'), 0, maximum, '[WEAVING].Treadles');
+  const shafts = integer(value(weaving, 'SHAFTS'), 1, MAX_SHAFTS_AND_TREADLES, '[WEAVING].Shafts');
+  const treadles = integer(value(weaving, 'TREADLES'), 0, MAX_SHAFTS_AND_TREADLES, '[WEAVING].Treadles');
   const risingShed = boolean(value(weaving, 'RISING SHED'), '[WEAVING].Rising Shed');
   const columns = integer(value(sections.get('WARP'), 'THREADS'), 1, maximum, '[WARP].Threads');
   const rows = integer(value(sections.get('WEFT'), 'THREADS'), 1, maximum, '[WEFT].Threads');

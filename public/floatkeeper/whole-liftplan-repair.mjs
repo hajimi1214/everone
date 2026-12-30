@@ -1,9 +1,10 @@
 import {scanWholeDraft} from './whole-analysis.mjs';
-import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+import {WHOLE_WIF_LIMITS, MAX_SHAFTS_AND_TREADLES} from './whole-wif.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
 
 export const WHOLE_LIFTPLAN_REPAIR_MAX_CANDIDATE_EVALUATIONS = 250000;
 const maximumDimension = WHOLE_WIF_LIMITS.dimension;
+const maximumActionCount = MAX_SHAFTS_AND_TREADLES;
 
 function record(value, label) {
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
@@ -58,8 +59,8 @@ function validateModel(input) {
   }
   const columns = integer(input.columns, 1, maximumDimension, '经线列数');
   const rows = integer(input.rows, 1, maximumDimension, '纬线行数');
-  const shafts = integer(input.shafts, 1, maximumDimension, '综片数');
-  const treadles = integer(input.treadles, 0, maximumDimension, '踏板数');
+  const shafts = integer(input.shafts, 1, maximumActionCount, '综片数');
+  const treadles = integer(input.treadles, 0, maximumActionCount, '踏板数');
   if (typeof input.risingShed !== 'boolean') throw new TypeError('必须明确升综或沉综方向。');
   const threading = denseCopy(input.threading, columns, '穿综', (entry, column) => {
     const label = '第 ' + (column + 1) + ' 列穿综';

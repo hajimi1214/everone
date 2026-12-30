@@ -39,7 +39,7 @@ test('bitmap WIF rejects malformed dimensions, cells, pixels and options', () =>
   assert.throws(() => thresholdBitmapPixels({pixels: new Uint8Array(3), columns: 1, rows: 1, threshold: 128}));
   assert.throws(() => thresholdBitmapPixels({pixels: rgba([0]), columns: 1, rows: 1, threshold: 256}));
   assert.throws(() => thresholdBitmapPixels({pixels: rgba([0]), columns: 1, rows: 1, threshold: 128, invert: 1}));
-  assert.throws(() => createBitmapWif({columns: 513, rows: 1, cells: new Uint8Array(513)}));
+  assert.throws(() => createBitmapWif({columns: 1025, rows: 1, cells: new Uint8Array(1025)}));
   assert.throws(() => createBitmapWif({columns: 1, rows: 1, cells: [0], sourceName: '',
     conversion: {threshold: 128, invert: false, mirrorHorizontal: false}}));
 });

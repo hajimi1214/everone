@@ -418,13 +418,13 @@ test('liftplan replacement inserts sparse empty-action rows without altering sou
   assert.equal(output.replace('5=0\n4=4\n[COLOR TABLE]', '5=0\n[COLOR TABLE]'), source);
 });
 
-test('accepts the complete 512 by 512 boundary and rejects larger WIF dimensions', () => {
+test('accepts the complete 1024 by 1024 boundary and rejects larger WIF dimensions', () => {
   const maximum = makeWif({mode: 'liftplan', warp: WHOLE_WIF_LIMITS.dimension, weft: WHOLE_WIF_LIMITS.dimension})
     .replace('Shafts=4', 'Shafts=4');
   const parsed = parseWholeWif(maximum);
-  assert.equal(parsed.cells.length, 512 * 512);
-  assert.throws(() => parseWholeWif(makeWif({mode: 'liftplan', warp: 513, weft: 4})), /512/u);
-  assert.throws(() => parseWholeWif(makeWif({mode: 'liftplan', warp: 512, weft: 513})), /512/u);
+  assert.equal(parsed.cells.length, 1_048_576);
+  assert.throws(() => parseWholeWif(makeWif({mode: 'liftplan', warp: 1025, weft: 4})), /1024/u);
+  assert.throws(() => parseWholeWif(makeWif({mode: 'liftplan', warp: 1024, weft: 1025})), /1024/u);
 });
 
 test('rejects ambiguous, malformed, unsupported-version and unknown custom structure input', () => {

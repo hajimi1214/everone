@@ -531,7 +531,7 @@ test('validates dense multi-shaft threading before searching and rejects accesso
 
 test('rejects malformed options, row protection lists and noninteger limits', () => {
   const model = sourceDesign();
-  for (const limit of [0, -1, 1.5, 513, NaN, Infinity, '2']) assert.throws(() => suggestLiftplanRepair(model, limit), /浮长上限/u);
+  for (const limit of [0, -1, 1.5, 1025, NaN, Infinity, '2']) assert.throws(() => suggestLiftplanRepair(model, limit), /浮长上限/u);
   const invalidOptions = [null, [], {startPick: -1}, {startPick: 6}, {startPick: 4, endPick: 3},
     {endPick: 6}, {endPick: 1.5}, {maxChanges: -1}, {maxChanges: 9}, {maxChanges: 513}, {maxChanges: 1.5},
     {lockedPicks: null}, {lockedPicks: [0, 0]}, {lockedPicks: [-1]}, {lockedPicks: [6]},
