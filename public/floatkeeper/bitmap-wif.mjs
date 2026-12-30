@@ -38,6 +38,41 @@ export function parseBinaryDrawdownText(text, columns) {
   return {columns, rows, cells: Uint8Array.from(cells)};
 }
 
+export const BINARY_DRAWDOWN_ORIENTATIONS = Object.freeze([
+  'original', 'mirror-horizontal', 'mirror-vertical', 'rotate-180', 'transpose',
+  'rotate-90-clockwise', 'rotate-90-counterclockwise', 'anti-transpose'
+]);
+
+export function transformBinaryDrawdown(input, orientation = 'original') {
+  const drawdown = binaryDrawdown(input);
+  if (!BINARY_DRAWDOWN_ORIENTATIONS.includes(orientation)) throw new RangeError('不支持的矩阵方向变换。');
+  const swapsAxes = ['transpose', 'rotate-90-clockwise', 'rotate-90-counterclockwise', 'anti-transpose'].includes(orientation);
+  const columns = swapsAxes ? drawdown.rows : drawdown.columns;
+  const rows = swapsAxes ? drawdown.columns : drawdown.rows;
+  const cells = new Uint8Array(columns * rows);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      let sourceRow = row;
+      let sourceColumn = column;
+      if (orientation === 'mirror-horizontal') sourceColumn = drawdown.columns - 1 - column;
+      if (orientation === 'mirror-vertical') sourceRow = drawdown.rows - 1 - row;
+      if (orientation === 'rotate-180') {
+        sourceRow = drawdown.rows - 1 - row;
+        sourceColumn = drawdown.columns - 1 - column;
+      }
+      if (orientation === 'transpose') [sourceRow, sourceColumn] = [column, row];
+      if (orientation === 'rotate-90-clockwise') [sourceRow, sourceColumn] = [drawdown.rows - 1 - column, row];
+      if (orientation === 'rotate-90-counterclockwise') [sourceRow, sourceColumn] = [column, drawdown.columns - 1 - row];
+      if (orientation === 'anti-transpose') {
+        sourceRow = drawdown.rows - 1 - column;
+        sourceColumn = drawdown.columns - 1 - row;
+      }
+      cells[row * columns + column] = drawdown.cells[sourceRow * drawdown.columns + sourceColumn];
+    }
+  }
+  return {columns, rows, cells};
+}
+
 function dimension(value, label) {
   if (!Number.isSafeInteger(value) || value < 1 || value > BITMAP_IMPORT_LIMITS.dimension) {
     throw new RangeError(label + ' 必须为 1–' + BITMAP_IMPORT_LIMITS.dimension + ' 的整数。');

@@ -23,13 +23,16 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
-import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels} from './bitmap-wif.mjs';
+import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels, transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
 
+const DRAWDOWN_ORIENTATION_LABELS = Object.freeze({original: '原样', 'mirror-horizontal': '左右镜像',
+  'mirror-vertical': '上下镜像', 'rotate-180': '旋转 180°', transpose: '转置',
+  'rotate-90-clockwise': '顺时针 90°', 'rotate-90-counterclockwise': '逆时针 90°', 'anti-transpose': '反转置'});
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
@@ -163,20 +166,25 @@ function renderBitmapDraft() {
   const controlsPanel = byId('bitmap-draft-controls');
   controlsPanel.hidden = !draft;
   const current = draft && (!matrixInput || (draft.sourceText === byId('drawdown-text-value').value
-    && draft.sourceColumns === Number(byId('drawdown-text-columns').value)));
+    && draft.sourceColumns === Number(byId('drawdown-text-columns').value)
+    && draft.orientation === byId('drawdown-text-orientation').value));
   byId('bitmap-open').disabled = !current || state.busy || Boolean(state.pending);
   if (!draft) return;
   const conversion = matrixInput ? null : bitmapConversion();
   const cells = matrixInput
-    ? {cells: Uint8Array.from(draft.cells), blackPixels: draft.cells.reduce((sum, value) => sum + value, 0)}
+    ? transformBinaryDrawdown({columns: draft.sourceColumns, rows: draft.sourceRows, cells: draft.sourceCells}, draft.orientation)
     : thresholdBitmapPixels({pixels: draft.pixels, columns: draft.columns, rows: draft.rows, ...conversion});
   draft.cells = cells.cells;
+  if (matrixInput) { draft.columns = cells.columns; draft.rows = cells.rows; }
   byId('bitmap-import-eyebrow').textContent = matrixInput ? 'TEXT MATRIX / 文本矩阵转 WIF' : 'PIXEL TO CROSSING / 本机位图转 WIF';
   byId('bitmap-import-title').textContent = matrixInput ? '一位，一处交点' : '一像素，一处交点';
   byId('bitmap-import-description').textContent = matrixInput
-    ? '文本矩阵按原顺序直接读取；不执行灰度阈值、反色或镜像。黑色格对应经线在上，行从上往下是纬梭，列从左往右是经线。来源矩阵不包含实体穿综或织机信息。'
+    ? '纯文本 0/1 不经猜测；可明确选择八种轴向／镜像变换并逐格检查预览。黑格对应经线在上，行是纬梭，列是经线。来源矩阵不包含实体穿综或织机信息。'
     : '仅接收不超过 1024 × 1024 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；默认灰度低于阈值为黑色，黑色＝经线在上。画布行从上往下是纬梭，列从左往右是经线；可明确反色或水平／垂直镜像，转换前确认预览。JPEG 抗锯齿等模糊边缘会归入所选阈值一侧。';
-  byId('bitmap-preview-caption').textContent = matrixInput ? '原样二值矩阵预览' : '按当前方向和阈值的二值预览';
+  byId('bitmap-preview-caption').textContent = matrixInput
+    ? '矩阵方向 · ' + DRAWDOWN_ORIENTATION_LABELS[draft.orientation]
+    : '按当前方向和阈值的二值预览';
+  byId('drawdown-text-orientation-control').hidden = !matrixInput;
   for (const id of ['bitmap-threshold-control', 'bitmap-invert-control', 'bitmap-mirror-control', 'bitmap-flip-control']) {
     byId(id).hidden = matrixInput;
   }
@@ -190,8 +198,9 @@ function renderBitmapDraft() {
   }
   context.putImageData(image, 0, 0);
   byId('bitmap-threshold-readout').textContent = String(conversion?.threshold ?? 128);
-  byId('bitmap-status').textContent = draft.columns + ' 经 × ' + draft.rows + ' 梭 · 黑格 ' + cells.blackPixels
-    + (matrixInput ? ' · 直接按行读取；不会自动翻转或猜测方向。'
+  const blackPixels = matrixInput ? cells.cells.reduce((sum, value) => sum + value, 0) : cells.blackPixels;
+  byId('bitmap-status').textContent = draft.columns + ' 经 × ' + draft.rows + ' 梭 · 黑格 ' + blackPixels
+    + (matrixInput ? ' · 变换仅按当前明确选择；不会自动翻转或猜测方向。'
       : ' · 当前按行从上到下、按列从左到右读取。生成前可明确反色或镜像；不会自动猜测方向。');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
 }
@@ -208,7 +217,8 @@ function readDrawdownText() {
   try {
     const parsed = parseBinaryDrawdownText(text, columns);
     state.bitmapDraft = {name: '文本矩阵', inputKind: 'matrix', columns: parsed.columns, rows: parsed.rows,
-      cells: parsed.cells, pixels: null, sourceText: text, sourceColumns: columns};
+      cells: parsed.cells, sourceCells: Uint8Array.from(parsed.cells), pixels: null, sourceText: text,
+      sourceColumns: columns, sourceRows: parsed.rows, orientation: byId('drawdown-text-orientation').value};
     renderBitmapDraft();
     byId('drawdown-text-status').textContent = '已解析 ' + parsed.columns + ' 经 × ' + parsed.rows
       + ' 梭；检查预览后再生成 WIF。';
@@ -222,7 +232,8 @@ function readDrawdownText() {
 function bitmapReference(draft) {
   const name = Array.from(draft.name).filter(character => character.charCodeAt(0) >= 32
     && character.charCodeAt(0) !== 127).join('').trim().slice(0, 80) || '未命名位图';
-  return {name, columns: draft.columns, rows: draft.rows, cells: Uint8Array.from(draft.cells),
+  return {name: draft.inputKind === 'matrix' ? 'text-matrix-' + draft.orientation : name,
+    columns: draft.columns, rows: draft.rows, cells: Uint8Array.from(draft.cells),
     ...(draft.inputKind === 'matrix' ? {} : {conversion: bitmapConversion()})};
 }
 
@@ -230,8 +241,9 @@ function useBitmapReference() {
   if (!state.bitmapDraft || state.busy || state.pending) return;
   if (state.bitmapDraft.inputKind === 'matrix'
     && (state.bitmapDraft.sourceText !== byId('drawdown-text-value').value
-      || state.bitmapDraft.sourceColumns !== Number(byId('drawdown-text-columns').value))) {
-    say('矩阵文本或经线数已改变；请先重新解析，再设为核验基准。', true);
+      || state.bitmapDraft.sourceColumns !== Number(byId('drawdown-text-columns').value)
+      || state.bitmapDraft.orientation !== byId('drawdown-text-orientation').value)) {
+    say('矩阵文本、经线数或方向已改变；请重新解析并核对预览。', true);
     return;
   }
   state.bitmapReference = bitmapReference(state.bitmapDraft);
@@ -422,7 +434,8 @@ async function importBitmap() {
   if (!draft || state.busy || state.pending) return;
   const matrixInput = draft.inputKind === 'matrix';
   if (matrixInput && (draft.sourceText !== byId('drawdown-text-value').value
-    || draft.sourceColumns !== Number(byId('drawdown-text-columns').value))) {
+    || draft.sourceColumns !== Number(byId('drawdown-text-columns').value)
+    || draft.orientation !== byId('drawdown-text-orientation').value)) {
     say('矩阵文本或经线数已改变；请先重新解析，再生成 WIF。', true);
     return;
   }
@@ -1000,7 +1013,7 @@ function controls() {
   }
   byId('source-file').disabled = Boolean(state.pending);
   byId('bitmap-file').disabled = state.busy || Boolean(state.pending);
-  for (const id of ['drawdown-text-columns', 'drawdown-text-value', 'drawdown-text-preview']) {
+  for (const id of ['drawdown-text-columns', 'drawdown-text-value', 'drawdown-text-preview', 'drawdown-text-orientation']) {
     byId(id).disabled = state.busy || Boolean(state.pending);
   }
   for (const id of ['bitmap-threshold', 'bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) {
@@ -4963,6 +4976,20 @@ for (const id of ['drawdown-text-columns', 'drawdown-text-value']) byId(id).addE
   if (state.bitmapDraft?.inputKind !== 'matrix') return;
   byId('drawdown-text-status').textContent = '文本或经线数已修改；当前预览仍是上次解析结果，请重新解析后再生成。';
   renderBitmapDraft();
+});
+byId('drawdown-text-orientation').addEventListener('change', () => {
+  const draft = state.bitmapDraft;
+  if (draft?.inputKind !== 'matrix') return;
+  if (draft.sourceText === byId('drawdown-text-value').value
+    && draft.sourceColumns === Number(byId('drawdown-text-columns').value)) {
+    draft.orientation = byId('drawdown-text-orientation').value;
+    renderBitmapDraft();
+    byId('drawdown-text-status').textContent = '已按“' + DRAWDOWN_ORIENTATION_LABELS[draft.orientation]
+      + '”更新逐格预览；可继续核对或生成独立 WIF。';
+  } else {
+    byId('drawdown-text-status').textContent = '矩阵文本或经线数已修改；请先重新解析，再检查方向预览。';
+    renderBitmapDraft();
+  }
 });
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);

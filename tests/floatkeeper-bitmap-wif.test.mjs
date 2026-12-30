@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels} from '../public/floatkeeper/bitmap-wif.mjs';
+import {createBitmapWif, parseBinaryDrawdownText, thresholdBitmapPixels, transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 function rgba(values) {
@@ -34,6 +34,26 @@ test('text matrices preserve explicit row order and flat issue-grid input', () =
   const wif = createBitmapWif(flat);
   assert.match(wif.source, /One source bit per crossing/u);
   assert.deepEqual(parseWholeWif(wif.source).cells, [...flat.cells]);
+});
+
+test('binary matrix orientation transforms preserve every cell and swap dimensions only when axes swap', () => {
+  const source = {columns: 3, rows: 2, cells: [1, 0, 0, 0, 0, 0]};
+  const cases = [
+    ['original', 3, 2, [1, 0, 0, 0, 0, 0]],
+    ['mirror-horizontal', 3, 2, [0, 0, 1, 0, 0, 0]],
+    ['mirror-vertical', 3, 2, [0, 0, 0, 1, 0, 0]],
+    ['rotate-180', 3, 2, [0, 0, 0, 0, 0, 1]],
+    ['transpose', 2, 3, [1, 0, 0, 0, 0, 0]],
+    ['rotate-90-clockwise', 2, 3, [0, 1, 0, 0, 0, 0]],
+    ['rotate-90-counterclockwise', 2, 3, [0, 0, 0, 0, 1, 0]],
+    ['anti-transpose', 2, 3, [0, 0, 0, 0, 0, 1]]
+  ];
+  for (const [orientation, columns, rows, cells] of cases) {
+    const result = transformBinaryDrawdown(source, orientation);
+    assert.deepEqual([result.columns, result.rows, [...result.cells]], [columns, rows, cells], orientation);
+  }
+  assert.deepEqual([...source.cells], [1, 0, 0, 0, 0, 0]);
+  assert.throws(() => transformBinaryDrawdown(source, 'guess'));
 });
 
 test('thresholding composites transparency over white and applies explicit orientation controls', () => {

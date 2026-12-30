@@ -531,6 +531,29 @@ test('an explicit issue matrix enters the existing exact two-axis repair workflo
   assert.match(ui.get('source-meta').textContent, /候选预览，尚未采用/u);
 });
 
+test('matrix import previews and exports an explicit quarter-turn with swapped dimensions', async () => {
+  const ui = createUI();
+  await ui.open('existing.wif', openSampleWif);
+  ui.get('drawdown-text-columns').value = '3';
+  ui.get('drawdown-text-value').value = '1 0 0\n0 0 0';
+  await ui.dispatch('drawdown-text-value', 'input');
+  await ui.click('drawdown-text-preview');
+  ui.get('drawdown-text-orientation').value = 'rotate-90-clockwise';
+  await ui.dispatch('drawdown-text-orientation', 'change');
+  assert.equal(ui.get('bitmap-preview').width, 2);
+  assert.equal(ui.get('bitmap-preview').height, 3);
+  assert.match(ui.get('bitmap-status').textContent, /2 经 × 3 梭/u);
+  assert.deepEqual([...ui.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
+    [255, 0, 255, 255, 255, 255]);
+  assert.equal(ui.get('bitmap-open').disabled, false);
+  await ui.click('bitmap-open');
+  await waitForUI(ui, () => ui.get('source-name').textContent === '文本矩阵-matrix.wif');
+  const generated = await ui.download('download-current');
+  const parsed = parseWholeWif(generated);
+  assert.deepEqual([parsed.columns, parsed.rows, parsed.cells], [2, 3, [0, 1, 0, 0, 0, 0]]);
+  assert.match(generated, /Source Program=EVERDAY Lab binary drawdown text-matrix-rotate-90-clockwise/u);
+});
+
 test('a published draft can be audited directly from a bitmap and replayed without opening an editable WIF', async () => {
   const original = parseWholeWif(openSampleWif);
   const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
