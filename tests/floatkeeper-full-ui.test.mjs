@@ -14,6 +14,7 @@ import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
+import * as actionNormalizationRecord from '../public/floatkeeper/action-normalization-record.mjs';
 import * as pickReader from '../public/floatkeeper/pick-reader.mjs';
 import * as workspaceModule from '../public/floatkeeper/workspace.mjs';
 import * as sampleAttribution from '../public/floatkeeper/sample-attribution.mjs';
@@ -278,6 +279,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-wif\.mjs';\r?\n/mu, 'const {$1} = bitmapWif;\n')
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit\.mjs';\r?\n/mu, 'const {$1} = bitmapAudit;\n')
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit-record\.mjs';\r?\n/mu, 'const {$1} = bitmapAuditRecord;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/action-normalization-record\.mjs';\r?\n/mu, 'const {$1} = actionNormalizationRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace("import {parseReadingProgress} from './reading-progress.mjs';", 'const {parseReadingProgress} = window.readingProgress;')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
@@ -292,9 +294,9 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replaceAll('import.meta.url', 'moduleUrl');
-  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'document', 'window', 'Worker', 'Option', 'URL',
+  new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif}, bitmapWif, bitmapAudit, bitmapAuditRecord, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -2778,6 +2780,30 @@ test('opens and round-trips partially completed WIF action rows without mistakin
   assert.doesNotMatch(JSON.stringify(normalizationReport), /\[WIF\]|Version=1\.1/u);
   assert.equal(ui.get('source-name').textContent, 'partial-draft.wif');
   assert.equal(await ui.download('download-current'), source);
+});
+
+test('a collaborator can independently replay the action-normalization record with two WIFs', async () => {
+  const ui = createUI();
+  const complete = makeWif('Normalization replay', 6);
+  const source = complete.replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=1');
+  const normalized = normalizeExplicitEmptyActions(source);
+  const record = await actionNormalizationRecord.createActionNormalizationRecord({sourceWif: source, normalizedWif: normalized});
+  await ui.open('actual-project.wif', complete);
+  const currentBefore = await ui.download('download-current');
+  await ui.open('source.wif', source, 'action-normalization-source-file');
+  await ui.open('normalized.wif', normalized, 'action-normalization-output-file');
+  await ui.open('normalization.json', JSON.stringify(record), 'action-normalization-record-file');
+  assert.equal(ui.get('verify-action-normalization').disabled, false);
+  await ui.click('verify-action-normalization');
+  await waitForUI(ui, () => ui.get('action-normalization-verify-status').textContent.includes('复核通过'));
+  assert.match(ui.get('action-normalization-verify-status').textContent, /重新解析后交点与全部动作表示保持一致/u);
+  assert.equal(await ui.download('download-current'), currentBefore);
+
+  await ui.open('wrong-normalized.wif', source, 'action-normalization-output-file');
+  await ui.click('verify-action-normalization');
+  await waitForUI(ui, () => ui.get('action-normalization-verify-status').textContent.includes('复核未通过'));
+  assert.match(ui.get('action-normalization-verify-status').textContent, /没有采用文件或更改当前工程/u);
+  assert.equal(await ui.download('download-current'), currentBefore);
 });
 
 test('explicitly fills a referenced empty tie-up, previews all downstream picks and adopts a synchronized WIF', async () => {

@@ -19,7 +19,8 @@ import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './meg
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, parseWholeWif} from './whole-wif.mjs';
+import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
+import {createActionNormalizationRecord, verifyActionNormalizationRecord} from './action-normalization-record.mjs';
 import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
@@ -37,6 +38,7 @@ const state = {source: '', original: '', previous: '', threadingUndo: null, name
   regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
   bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null,
+  actionNormalizationVerification: 0,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
@@ -962,6 +964,8 @@ function controls() {
     .some(diagnostics => diagnostics.explicitEmptyRows.length > 0 || diagnostics.missingRows.length > 0);
   byId('normalize-empty-actions').disabled = !idle || state.preview || !hasIncompleteActionRows;
   byId('download-action-normalization-report').disabled = !idle || state.preview || !hasIncompleteActionRows;
+  byId('verify-action-normalization').disabled = !idle || !byId('action-normalization-record-file').files?.length
+    || !byId('action-normalization-source-file').files?.length || !byId('action-normalization-output-file').files?.length;
   byId('download-liftplan').disabled = !idle;
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
@@ -4320,51 +4324,49 @@ async function downloadActionNormalizationReport() {
   if (!state.source || state.busy || state.pending || state.preview) return;
   const source = state.source;
   try {
-    const original = parseWholeWif(source);
     const normalized = normalizeExplicitEmptyActions(source);
     if (normalized === source) {
       say('当前稿没有显式空值或缺失动作行；没有生成兼容化记录。'); return;
     }
-    const repaired = parseWholeWif(normalized);
-    const [sourceDigest, normalizedDigest] = await Promise.all([
-      crypto.subtle.digest('SHA-256', encoder.encode(source)),
-      crypto.subtle.digest('SHA-256', encoder.encode(normalized))
-    ]);
     if (state.source !== source) {
       say('当前稿已改变，未导出旧的兼容化记录。', true); return;
     }
-    const digestText = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
-    const sections = {};
-    for (const name of ['TIEUP', 'TREADLING', 'LIFTPLAN']) {
-      const diagnostics = original.actionRowDiagnostics?.[name];
-      if (!diagnostics) continue;
-      sections[name] = {
-        zeroedRows: [...diagnostics.explicitEmptyRows],
-        insertedRows: [...diagnostics.missingRows],
-        outputRows: [...diagnostics.explicitEmptyRows, ...diagnostics.missingRows].sort((left, right) => left - right)
-      };
-    }
-    const report = {
-      format: 'everone-floatkeeper-action-normalization', version: 1,
-      sourceWifSha256: digestText(sourceDigest), normalizedWifSha256: digestText(normalizedDigest),
-      sections,
-      semantic: {mode: repaired.mode, columns: repaired.columns, rows: repaired.rows, shafts: repaired.shafts,
-        treadles: repaired.treadles, crossingCells: repaired.cells.length,
-        unchanged: JSON.stringify(original.cells) === JSON.stringify(repaired.cells)
-          && JSON.stringify(original.threading) === JSON.stringify(repaired.threading)
-          && JSON.stringify(original.tieup) === JSON.stringify(repaired.tieup)
-          && JSON.stringify(original.treadling) === JSON.stringify(repaired.treadling)
-          && JSON.stringify(original.liftplan) === JSON.stringify(repaired.liftplan)},
-      claims: [
-        'The normalized WIF is a separate local output; the source WIF was not replaced.',
-        'Zeroed and inserted rows are numeric zero actions, not inferred design intent.',
-        'SHA-256 values identify file bytes but do not authenticate source, author, CAD, or loom compatibility.'
-      ]
-    };
-    if (!report.semantic.unchanged) throw new Error('重解析后的组织语义不一致；未导出记录。');
+    const report = await createActionNormalizationRecord({sourceWif: source, normalizedWif: normalized});
+    if (state.source !== source) { say('当前稿已改变，未导出旧的兼容化记录。', true); return; }
     download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', '', 'floatkeeper-action-normalization.json');
     say('已下载兼容化记录 JSON；含补零行、两份 WIF 指纹和重解析语义，不含 WIF 文本。');
   } catch (error) { say('兼容化记录未导出：' + error.message + ' 当前稿未改变。', true); }
+}
+
+async function verifyActionNormalizationFiles() {
+  const recordFile = byId('action-normalization-record-file').files?.[0];
+  const sourceFile = byId('action-normalization-source-file').files?.[0];
+  const normalizedFile = byId('action-normalization-output-file').files?.[0];
+  if (!recordFile || !sourceFile || !normalizedFile || state.busy || state.pending) return;
+  const operation = ++state.actionNormalizationVerification;
+  byId('action-normalization-verify-status').textContent = '正在本机重算两份 WIF 与记录；不读取或替换当前工程…';
+  try {
+    if (recordFile.size > 1024 * 1024) throw new RangeError('兼容化记录超过 1 MiB；未读取。');
+    for (const [file, label] of [[sourceFile, '原稿'], [normalizedFile, '兼容化稿']]) {
+      if (file.size > MAX_BYTES) throw new RangeError(label + ' WIF 超过 512 KiB；未读取。');
+    }
+    const [recordText, sourceBytes, normalizedBytes] = await Promise.all([
+      recordFile.arrayBuffer(), sourceFile.arrayBuffer(), normalizedFile.arrayBuffer()
+    ]);
+    const decode = bytes => new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    const verified = await verifyActionNormalizationRecord({record: decode(recordText),
+      sourceWif: decode(sourceBytes), normalizedWif: decode(normalizedBytes)});
+    if (operation !== state.actionNormalizationVerification) return;
+    const count = Object.values(verified.record.sections).reduce((total, section) => total
+      + section.zeroedRows.length + section.insertedRows.length, 0);
+    byId('action-normalization-verify-status').textContent = '复核通过：记录指纹与所选原稿／兼容化稿一致；'
+      + count + ' 条空值或缺失行均按零动作处理，重新解析后交点与全部动作表示保持一致。未认证文件来源、CAD 或织机兼容性。';
+  } catch (error) {
+    if (operation === state.actionNormalizationVerification) {
+      byId('action-normalization-verify-status').textContent = '复核未通过：' + error.message
+        + ' 没有采用文件或更改当前工程。';
+    }
+  }
 }
 
 const sourceDropzone = byId('source-dropzone');
@@ -4716,6 +4718,14 @@ byId('normalize-empty-actions').addEventListener('click', () => {
   } catch (error) { say('未能生成零动作副本：' + error.message + ' 当前稿未改变。', true); }
 });
 byId('download-action-normalization-report').addEventListener('click', () => { void downloadActionNormalizationReport(); });
+for (const id of ['action-normalization-record-file', 'action-normalization-source-file', 'action-normalization-output-file']) {
+  byId(id).addEventListener('change', () => {
+    state.actionNormalizationVerification += 1;
+    byId('action-normalization-verify-status').textContent = '';
+    controls();
+  });
+}
+byId('verify-action-normalization').addEventListener('click', () => { void verifyActionNormalizationFiles(); });
 byId('download-liftplan').addEventListener('click', async () => {
   if (!state.source || state.busy || state.pending) return;
   const operation = begin('正在将已采用当前稿转换为单一提综表示；原稿与当前稿不变…');
