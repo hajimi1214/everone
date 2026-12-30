@@ -64,6 +64,13 @@ function makeWif(name, size = 24) {
     '[TREADLING]', ...entries, '[NOTES]', '1=retain this source note', ''].join('\n');
 }
 
+function makeBindFloatsCounterexampleWif() {
+  return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+    'TIEUP=yes', 'TREADLING=yes', '[WEAVING]', 'Shafts=3', 'Treadles=3', 'Rising Shed=yes', '[WARP]',
+    'Threads=3', '[WEFT]', 'Threads=3', '[THREADING]', '1=1', '2=2', '3=3', '[TIEUP]',
+    '1=1', '2=2', '3=3', '[TREADLING]', '1=2,3', '2=1,3', '3=0', ''].join('\n');
+}
+
 function replaceWifPick(sourceWif, row, treadles) {
   const parsed = parseWholeWif(sourceWif);
   const actions = parsed.treadling.map((action, index) => index === row ? treadles : action);
@@ -4200,6 +4207,34 @@ test('whole-sequence preview explains its independent scope and survives adoptio
   assert.equal(JSON.parse(text).originalSource, source);
   await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), source);
+});
+
+test('strict whole-sequence repair solves both axes jointly or produces no infeasible candidate', async () => {
+  const source = makeBindFloatsCounterexampleWif();
+  const ui = createUI();
+  await ui.open('issue-25-bind-floats.wif', source);
+  ui.get('float-limit').value = '2'; await ui.dispatch('float-limit', 'input');
+  assert.equal(ui.get('solve-sequence-strict').disabled, false);
+  await ui.click('solve-sequence-strict');
+  assert.equal(ui.get('sequence-minimum').textContent, '0');
+  assert.match(ui.get('task-status').textContent, /严格双向整段搜索已找到零罚分候选/u);
+  const candidate = parseWholeWif(await ui.download('download-candidate'));
+  assert.deepEqual(candidate.cells, [0, 1, 1, 1, 0, 1, 1, 0, 0]);
+  const certificate = JSON.parse(await downloadAfterAsyncAction(ui, 'download-sequence-report'));
+  assert.deepEqual(certificate.scope.feasibility, {requireZeroPenalty: true, satisfied: true,
+    interpretation: 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.'});
+  assert.equal(await ui.download('download-current'), source);
+
+  const protectedUi = createUI();
+  await protectedUi.open('protected-issue-25.wif', source);
+  protectedUi.get('float-limit').value = '2'; await protectedUi.dispatch('float-limit', 'input');
+  protectedUi.get('region-start-row').value = '1'; protectedUi.get('region-end-row').value = '3';
+  protectedUi.get('region-start-column').value = '1'; protectedUi.get('region-end-column').value = '3';
+  await protectedUi.dispatch('region-form', 'submit');
+  await protectedUi.click('solve-sequence-strict');
+  assert.match(protectedUi.get('task-status').textContent, /严格双向 F=2 在本次动作域、选区与保护条件下不可行/u);
+  assert.equal(protectedUi.get('candidate-panel').hidden, true);
+  assert.equal(await protectedUi.download('download-current'), source);
 });
 
 test('native liftplan sequence closes preview, source-bound certificate, adoption, project reopening and undo without inventing treadles', async () => {

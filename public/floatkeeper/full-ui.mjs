@@ -1005,6 +1005,9 @@ async function downloadSequenceReport() {
           budgetConstrained: true, ...(evidence.boundCertified ? {boundCertified: true,
             certifiedBudgetCaps: evidence.certifiedBudgets, pickSeparation: evidence.separation, boundCells: evidence.boundCells}
             : {peakLabels: evidence.labels})} : {}),
+        feasibility: {requireZeroPenalty: evidence.requireZeroPenalty === true,
+          satisfied: evidence.minimumPenalty === 0,
+          interpretation: 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.'},
         patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
         allowedActions: nativeLiftplan
           ? 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
@@ -1226,6 +1229,7 @@ function controls() {
   byId('solve-sequence').disabled = !idle || !repairable() || !budgetValid;
   byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
     ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
+  byId('solve-sequence-strict').disabled = !idle || !repairable() || !budgetValid;
   renderSequenceTradeoff();
   renderShaftReduction();
   renderTreadleReduction();
@@ -4878,7 +4882,7 @@ async function searchTarget() {
   finish(operation);
 }
 
-async function repair(edit = null, targeted = null, sequence = false, iterative = false) {
+async function repair(edit = null, targeted = null, sequence = false, iterative = false, strictBound = false) {
   if (!state.model || state.busy || !repairable()) return;
   let budget = {};
   try { if (sequence) budget = sequenceBudgetState(); }
@@ -4886,13 +4890,15 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   const maxRounds = Number(byId('repair-rounds').value);
   const tieupEdit = edit?.tieupEdit ?? null;
   const operation = begin(tieupEdit ? '正在修补一只空系综踏板并复算其全部受影响梭…' : iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
+    : sequence && strictBound ? '正在精确检查是否存在经纬双向零罚分序列；当前稿不变，可取消…'
     : sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
     : edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
     const result = validResponse(await request({type: tieupEdit ? 'tieup-edit' : iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds,
-        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...budget, ...(tieupEdit ?? edit)}, operation, progress => {
+        allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...(sequence ? {requireZeroPenalty: strictBound} : {}),
+      ...budget, ...(tieupEdit ?? edit)}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
       byId('repair-progress').max = maxRounds;
       byId('repair-progress').hidden = false;
@@ -4900,10 +4906,30 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
         + progress.initialPenalty + ' → ' + progress.penalty + '。当前稿未变；取消会舍弃本次计算。');
     }));
     if (operation !== state.operation) return;
+    if (result.sequenceInfeasible !== undefined) {
+      const infeasible = result.sequenceInfeasible;
+      if (!strictBound || !infeasible || !Number.isSafeInteger(infeasible.minimumPenalty) || infeasible.minimumPenalty < 1
+        || !Number.isSafeInteger(infeasible.violationCount) || infeasible.violationCount < 1
+        || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft)) {
+        throw new Error('严格双向上限的不可行性结果不完整；当前稿未变。');
+      }
+      state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
+      say('严格双向 F=' + state.limit + ' 在本次动作域、选区与保护条件下不可行：精确整段搜索的最低罚分为 '
+        + infeasible.minimumPenalty + '，仍有 ' + infeasible.violationCount + ' 段超限；最优路径最长经向 '
+        + infeasible.longestWarp + ' 格、纬向 ' + infeasible.longestWeft + ' 格。当前稿未变，未生成候选。');
+      finish(operation); return;
+    }
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
     if (sequence && (!candidate.sequence?.complete || candidate.sequence.minimumPenalty !== candidate.afterPenalty
       || candidate.sequence.minimumChangedCells !== candidate.comparison?.changedCellCount)) throw new Error('整段求解证据不完整，不采用候选。');
+    if (sequence && candidate.sequence.requireZeroPenalty !== strictBound) throw new Error('严格双向上限选择与求解记录不一致。');
+    if (strictBound && candidate.sequence.minimumPenalty !== 0) throw new Error('严格双向候选仍有超限罚分，未展示或采用。');
+    if (strictBound && candidate.changes.length === 0) {
+      state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
+      say('当前稿已经满足 F=' + state.limit + ' 的经纬双向全稿上限；无需生成或采用候选。');
+      finish(operation); return;
+    }
     if (Object.hasOwn(budget, 'maxChangedCells') && (candidate.sequence.budgetConstrained !== true
       || candidate.sequence.maxChangedCells !== budget.maxChangedCells
       || candidate.comparison.changedCellCount > budget.maxChangedCells)) throw new Error('候选没有满足所选改格上限，保留当前稿。');
@@ -4930,7 +4956,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     state.selectedViolation = -1; invalidateRaster(); render();
     if (candidate.model) workspace.show('compare', {focus: true});
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
-      : sequence ? '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。' + assessment(candidate.analysis)
+      : sequence ? (strictBound ? '严格双向整段搜索已找到零罚分候选；候选未采用。'
+        : '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。') + assessment(candidate.analysis)
         : iterative ? '多轮修补已停止；净改 ' + candidate.changes.length + ' 梭，候选未采用。' + assessment(candidate.analysis)
           : '候选已计算，未采用。' + assessment(candidate.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -5345,6 +5372,7 @@ byId('allow-plain-weave').addEventListener('change', () => {
     : '已启用平纹保护：下一步会抹掉非平纹组织时，多轮搜索停在前一份稿。');
 });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
+byId('solve-sequence-strict').addEventListener('click', () => { void repair(null, null, true, false, true); });
 byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
 byId('reduce-shafts-float').addEventListener('click', () => { void reduceShaftsFloat(); });
 byId('reduce-treadles').addEventListener('click', () => { void reduceTreadles(); });

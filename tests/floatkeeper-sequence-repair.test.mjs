@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {SEQUENCE_LIMITS, solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
+import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 
 function makeWif({risingShed = true, mode = 'tieup', picks, singlePattern = false} = {}) {
   const columns = 5; const rows = 5; const shafts = 3; const treadles = 4;
@@ -117,6 +118,30 @@ function makeDomainWif({bits, columns, rows}) {
       (column + 1) + '=' + (column % bits + 1)), '[TIEUP]', ...tieup, '[TREADLING]',
     ...Array.from({length: rows}, (_unused, row) => (row + 1) + '=1'), ''].join('\n');
 }
+
+function makeBindFloatsCounterexampleWif() {
+  return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+    'TIEUP=yes', 'TREADLING=yes', '[WEAVING]', 'Shafts=3', 'Treadles=3', 'Rising Shed=yes', '[WARP]',
+    'Threads=3', '[WEFT]', 'Threads=3', '[THREADING]', '1=1', '2=2', '3=3', '[TIEUP]',
+    '1=1', '2=2', '3=3', '[TREADLING]', '1=2,3', '2=1,3', '3=0', ''].join('\n');
+}
+
+test('the exact joint sequence search repairs AdaCAD issue 25 without trading a weft bound for a warp violation', () => {
+  const source = makeBindFloatsCounterexampleWif();
+  const before = parseWholeWif(source);
+  const scan = draft => scanWholeDraft({columns: draft.columns, rows: draft.rows, cells: draft.cells}, 2);
+  assert.deepEqual(before.cells, [0, 1, 1, 1, 0, 1, 0, 0, 0]);
+  const independentWeftPass = replaceTreadling(source, [[2, 3], [1, 3], [3]]);
+  assert.deepEqual(scan(parseWholeWif(source)).violations.map(item => item.axis), ['weft']);
+  assert.deepEqual(scan(parseWholeWif(independentWeftPass)).violations.map(item => item.axis), ['warp']);
+  const joint = solveTreadlingSequence(source, 2);
+  assert.equal(joint.sequence.complete, true);
+  assert.equal(joint.sequence.minimumPenalty, 0);
+  assert.equal(joint.sequence.minimumChangedCells, 1);
+  assert.deepEqual(joint.treadling[2], [1]);
+  assert.deepEqual(scan({columns: before.columns, rows: before.rows, cells: joint.cells}).violations, []);
+  assert.equal(parseWholeWif(source).cells[8], 0);
+});
 
 test('exact sequence DP matches a separate exhaustive schedule oracle across shed direction, limits and hard protection', () => {
   for (const mode of ['tieup', 'both']) for (const risingShed of [true, false]) {

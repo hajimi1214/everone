@@ -419,6 +419,9 @@ self.addEventListener('message', ({data}) => {
     }
     const lockedPicks = data.lockedPicks ?? [];
     const hasCellBudget = Object.hasOwn(data, 'maxChangedCells');
+    if (Object.hasOwn(data, 'requireZeroPenalty') && typeof data.requireZeroPenalty !== 'boolean') {
+      throw new TypeError('严格双向上限须为布尔值。');
+    }
     if (hasCellBudget && (data.type !== 'sequence' || model.mode !== 'liftplan')) {
       throw new RangeError('交点改格上限只用于单一原生提综的整段精确求解。');
     }
@@ -514,6 +517,14 @@ self.addEventListener('message', ({data}) => {
         || result.afterPenalty !== penalty(comparison.after) || result.sequence.minimumPenalty !== result.afterPenalty
         || result.sequence.minimumChangedCells !== comparison.changedCellCount) {
         throw new Error('整段求解与完整 WIF 复算不一致，保留当前稿。');
+      }
+      result.sequence.requireZeroPenalty = data.requireZeroPenalty === true;
+      if (result.sequence.requireZeroPenalty && result.afterPenalty > 0) {
+        self.postMessage({id: data.id, model, analysis, colors, sequenceInfeasible: {
+          minimumPenalty: result.afterPenalty, minimumChangedCells: comparison.changedCellCount,
+          violationCount: comparison.after.violationCount, violatingCellCount: comparison.after.violatingCellCount,
+          longestWarp: comparison.after.longestWarp, longestWeft: comparison.after.longestWeft}});
+        return;
       }
     }
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
