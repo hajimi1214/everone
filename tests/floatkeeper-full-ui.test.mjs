@@ -440,6 +440,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.deepEqual([...protectedUi.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
       [0, 255, 255, 0]);
     assert.match(protectedUi.get('bitmap-status').textContent, /2 经 × 2 梭/u);
+    assert.match(protectedUi.get('bitmap-status').textContent, /黑格 2/u);
     assert.equal(await protectedUi.download('download-current'), openSampleWif);
     assert.equal(closedBitmaps, 1);
     await protectedUi.click('bitmap-open');
@@ -450,6 +451,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     const ui = createUI();
     await ui.open('pixels.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
     await waitForUI(ui, () => !ui.get('bitmap-draft-controls').hidden);
+    assert.equal(ui.get('bitmap-resample-source-panel').hidden, true);
     ui.get('bitmap-mirror').checked = true;
     await ui.dispatch('bitmap-mirror', 'change');
     await ui.click('bitmap-open');
@@ -573,6 +575,11 @@ test('bitmap import targets a declared loom grid with area-majority and records 
     ui.get('drawdown-resample-rows').value = '1';
     ui.get('drawdown-resample-method').value = 'area-majority';
     await ui.dispatch('drawdown-resample-method', 'input');
+    assert.equal(ui.get('bitmap-resample-source-panel').hidden, false);
+    assert.equal(ui.get('bitmap-resample-source-preview').width, 2);
+    assert.equal(ui.get('bitmap-resample-source-preview').height, 2);
+    assert.deepEqual([...ui.get('bitmap-resample-source-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
+      [0, 255, 255, 255]);
     assert.equal(ui.get('bitmap-preview').width, 1);
     assert.equal(ui.get('bitmap-preview').height, 1);
     assert.deepEqual([...ui.get('bitmap-preview').context.lastImage], [255, 255, 255, 255]);

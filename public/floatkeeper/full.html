@@ -26,7 +26,7 @@
       <section id="bitmap-draft-controls" class="bitmap-import" aria-labelledby="bitmap-import-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow" id="bitmap-import-eyebrow">PIXEL TO CROSSING / 本机位图转 WIF</p><h3 id="bitmap-import-title">一像素，一处交点</h3></div><span class="delivery-tag">不上传 · 缩放显式</span></div>
         <p id="bitmap-import-description">仅接收不超过 1024 × 1024 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；默认灰度低于阈值为黑色，黑色＝经线在上。画布行从上往下是纬梭，列从左往右是经线；可明确反色或水平／垂直镜像，转换前确认预览。JPEG 抗锯齿等模糊边缘会归入所选阈值一侧。</p>
-        <div class="bitmap-import-grid"><figure><figcaption id="bitmap-preview-caption">按当前方向和阈值的二值预览</figcaption><canvas id="bitmap-preview" aria-label="二值交点预览"></canvas></figure><div class="bitmap-options">
+        <div class="bitmap-import-grid"><div class="bitmap-preview-pair"><figure id="bitmap-resample-source-panel" hidden><figcaption id="bitmap-resample-source-caption">重采样前</figcaption><canvas id="bitmap-resample-source-preview" aria-label="重采样前的二值组织网格"></canvas></figure><figure><figcaption id="bitmap-preview-caption">按当前方向和阈值的二值预览</figcaption><canvas id="bitmap-preview" aria-label="最终二值交点预览"></canvas></figure></div><div class="bitmap-options">
           <label id="bitmap-threshold-control" for="bitmap-threshold">灰度阈值 <output id="bitmap-threshold-readout">128</output><input id="bitmap-threshold" type="range" min="0" max="255" value="128" /></label>
           <label id="bitmap-invert-control"><input id="bitmap-invert" type="checkbox" /> 反转黑白归属</label>
           <label id="bitmap-mirror-control"><input id="bitmap-mirror" type="checkbox" /> 水平镜像（左右）</label>

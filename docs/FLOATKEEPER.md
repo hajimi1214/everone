@@ -60,7 +60,7 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。
 
-补纬默认不缩放；自定尺寸时可显式选择相同规则的最近邻，或面积多数：以输入二值像素和输出格真实矩形的精确重叠面积投票，平票由输出格中心所落像素裁决。二值化、镜像和方向变换先于重采样。预览显示最终格网；WIF NOTES 与位图核验记录 v3 绑定取样方法及导入／输出尺寸，v1／v2 记录仍可读取。两种输出都只是离散图样取样，不是图像复原、图样识别、纱线适配或织机验证。
+补纬默认不缩放；自定尺寸时可显式选择相同规则的最近邻，或面积多数：以输入二值像素和输出格真实矩形的精确重叠面积投票，平票由输出格中心所落像素裁决。二值化、镜像和方向变换先于重采样。自定尺寸时同时预览方向变换后的原网格与最终输出，可在导出前对照细节是否消失；WIF NOTES 与位图核验记录 v3 绑定取样方法及导入／输出尺寸，v1／v2 记录仍可读取。两种输出都只是离散图样取样，不是图像复原、图样识别、纱线适配或织机验证。
 
 ## 动作完整性审阅
 

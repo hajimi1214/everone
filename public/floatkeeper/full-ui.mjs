@@ -177,9 +177,10 @@ function renderBitmapDraft() {
     : {columns: draft.sourceColumns, rows: draft.sourceRows,
       cells: thresholdBitmapPixels({pixels: draft.pixels, columns: draft.sourceColumns, rows: draft.sourceRows, ...conversion}).cells};
   let cells;
+  let oriented;
   let resamplingMethod = 'none';
   try {
-    const oriented = transformBinaryDrawdown(source, draft.orientation);
+    oriented = transformBinaryDrawdown(source, draft.orientation);
     if (byId('drawdown-resample-mode').value === 'custom') {
       resamplingMethod = byId('drawdown-resample-method').value;
       cells = resampleBinaryDrawdown(oriented, Number(byId('drawdown-resample-columns').value),
@@ -201,31 +202,40 @@ function renderBitmapDraft() {
   byId('bitmap-import-description').textContent = matrixInput
     ? '纯文本 0/1 不经猜测；方向和目标网格都要明确选择。黑格对应经线在上，行是纬梭，列是经线。来源矩阵不包含实体穿综或织机信息。'
     : '仅接收不超过 1024 × 1024 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；可调阈值、反色和镜像，再明确选择方向、目标经／梭数和取样法。JPEG 抗锯齿仍由阈值决定，不会自动去除白点。';
-  byId('bitmap-preview-caption').textContent = matrixInput
-    ? '矩阵方向 · ' + DRAWDOWN_ORIENTATION_LABELS[draft.orientation]
-    : '方向与目标分辨率后的逐格结果';
-  byId('drawdown-text-orientation-control').hidden = false;
   byId('drawdown-resample-custom').hidden = byId('drawdown-resample-mode').value !== 'custom';
+  byId('bitmap-resample-source-panel').hidden = resamplingMethod === 'none';
+  if (resamplingMethod !== 'none') {
+    byId('bitmap-resample-source-caption').textContent = '方向变换后 · ' + oriented.columns + ' 经 × ' + oriented.rows + ' 梭';
+    renderBinaryGrid(byId('bitmap-resample-source-preview'), oriented);
+  }
+  const preview = byId('bitmap-preview');
+  renderBinaryGrid(preview, cells);
+  byId('bitmap-preview-caption').textContent = resamplingMethod === 'none'
+    ? (matrixInput ? '矩阵方向 · ' + DRAWDOWN_ORIENTATION_LABELS[draft.orientation] : '方向变换后的网格')
+    : '最终输出 · ' + draft.columns + ' 经 × ' + draft.rows + ' 梭';
+  byId('drawdown-text-orientation-control').hidden = false;
   for (const id of ['bitmap-threshold-control', 'bitmap-invert-control', 'bitmap-mirror-control', 'bitmap-flip-control']) {
     byId(id).hidden = matrixInput;
   }
-  const preview = byId('bitmap-preview');
-  preview.width = draft.columns; preview.height = draft.rows;
-  const context = preview.getContext('2d');
-  const image = context.createImageData(draft.columns, draft.rows);
-  for (let index = 0; index < cells.cells.length; index += 1) {
-    const value = cells.cells[index] ? 0 : 255;
-    image.data[index * 4] = value; image.data[index * 4 + 1] = value; image.data[index * 4 + 2] = value; image.data[index * 4 + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
   byId('bitmap-threshold-readout').textContent = String(conversion?.threshold ?? 128);
-  const blackPixels = matrixInput ? cells.cells.reduce((sum, value) => sum + value, 0) : cells.blackPixels;
+  const blackPixels = cells.cells.reduce((sum, value) => sum + value, 0);
   byId('bitmap-status').textContent = draft.columns + ' 经 × ' + draft.rows + ' 梭 · 黑格 ' + blackPixels
     + (resamplingMethod === 'none' ? ' · 保留方向变换后的原网格尺寸。'
       : ' · ' + (resamplingMethod === 'nearest' ? '最近邻' : '面积多数') + ' · '
         + draft.resamplingSourceColumns + ' × ' + draft.resamplingSourceRows + ' → ' + draft.columns + ' × ' + draft.rows)
     + (matrixInput ? ' · 方向和分辨率都按明确选择；不会自动猜测。' : ' · 方向变换先于重采样。');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
+}
+
+function renderBinaryGrid(canvas, drawdown) {
+  canvas.width = drawdown.columns; canvas.height = drawdown.rows;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(drawdown.columns, drawdown.rows);
+  for (let index = 0; index < drawdown.cells.length; index += 1) {
+    const value = drawdown.cells[index] ? 0 : 255;
+    image.data[index * 4] = value; image.data[index * 4 + 1] = value; image.data[index * 4 + 2] = value; image.data[index * 4 + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
 }
 
 function bitmapConversion() {
