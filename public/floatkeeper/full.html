@@ -308,6 +308,23 @@
         <div class="file-actions"><label for="action-normalization-package-file" class="button primary">选择兼容化交接 ZIP</label><input id="action-normalization-package-file" class="file-input" type="file" accept=".zip,application/zip" aria-label="选择兼容化交接 ZIP" /><label for="action-normalization-record-file" class="button ghost">选择兼容化记录 JSON</label><input id="action-normalization-record-file" class="file-input" type="file" accept=".json,application/json" /><label for="action-normalization-source-file" class="button ghost">选择源 WIF</label><input id="action-normalization-source-file" class="file-input" type="file" accept=".wif,text/plain" /><label for="action-normalization-output-file" class="button ghost">选择兼容化 WIF</label><input id="action-normalization-output-file" class="file-input" type="file" accept=".wif,text/plain" /><button id="verify-action-normalization" class="button secondary" type="button" disabled>重算并核对三份文件</button></div>
         <p id="action-normalization-verify-status" class="muted" role="status" aria-live="polite"></p>
       </section>
+      <details class="warp-winding" id="warp-winding">
+        <summary>整经 · 按色序分束并打印清单</summary>
+        <p class="muted" id="warp-winding-note">读取已采用当前稿的全部经线，不使用未采用候选。请选择实际要读的 WIF 编号方向；工具不推断织机左右。长度是每根准备绕取的全长，请自行包含机耗、采样与余量；不填只计根数。</p>
+        <div class="warp-winding-settings">
+          <label for="warp-winding-order">经线编号顺序<select id="warp-winding-order"><option value="ascending">从第 1 根开始 · 正序</option><option value="descending">从末根开始 · 倒序</option></select></label>
+          <label for="warp-winding-width">每束最多根数<input id="warp-winding-width" type="number" min="1" max="128" step="1" value="24" /></label>
+          <label for="warp-winding-length">单根整经长度（米，可留空）<input id="warp-winding-length" type="number" min="0.001" max="1000" step="0.001" inputmode="decimal" /></label>
+        </div>
+        <p id="warp-winding-status" role="status" aria-live="polite"></p>
+        <div id="warp-winding-preview" hidden>
+          <details class="warp-winding-tally"><summary>全稿各调色板槽的用纱量</summary><ul id="warp-winding-yarns"></ul></details>
+          <div class="file-actions warp-winding-nav"><button id="warp-winding-prev" type="button" class="button ghost">上一束</button><button id="warp-winding-next" type="button" class="button ghost">下一束</button><span id="warp-winding-position" role="status"></span></div>
+          <ol id="warp-winding-runs" class="warp-winding-runs" aria-label="本束经线色序"></ol>
+          <p class="muted">相同 RGB 的不同调色板槽分别清点。未知颜色不猜测，也不等于同一种纱。清单不改变 WIF 或工程。</p>
+          <button id="download-warp-winding" type="button" class="button primary" disabled>下载全部分束清单 HTML</button>
+        </div>
+      </details>
       <div class="pick-sheet-export"><div><h3>把逐梭动作带到织机旁</h3><p id="pick-sheet-note" class="muted">独立 HTML 按 24 梭分组排版，列出完整当前稿的综片数字、原纬色，以及全部穿综和经色。不用另外打开 CAD；浏览器可离线阅读、打印或另存 PDF，密集数字可自然续页。只读当前已采用稿，不截取搜索选区，也不包含预览候选。升综列抬起，沉综列沉下；原编号未翻转，实际综片与杠杆位置须自行核对。</p><p id="handoff-package-note" class="muted">要一起带走？ZIP 包含同次生成的完整当前 WIF、阅读单和 SHA-256 文件校验清单，解压后使用。不含原稿或工程，不能代替工程备份。WIF 仍保留源备注，分享前请检查；校验码不是织造或身份认证。</p></div><button id="download-handoff-package" class="button primary" type="button" aria-describedby="pick-sheet-note handoff-package-note" disabled>打包当前稿与阅读单 ZIP</button><button id="download-pick-sheet" class="button secondary" type="button" aria-describedby="pick-sheet-note" disabled>只下载阅读单 HTML</button></div>
       <section id="tabby-panel" class="tabby-panel" hidden aria-labelledby="tabby-title">
         <div class="panel-heading"><div><p class="eyebrow">EXPLICIT PICK PLAN / TABBY</p><h3 id="tabby-title" tabindex="-1">补入未写出的 tabby 梭</h3></div><span class="delivery-tag">只读扩展 · 不改 WIF</span></div>

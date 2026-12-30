@@ -34,6 +34,8 @@ import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
 import {createTabbyPlan} from '../public/floatkeeper/tabby-sequence.mjs';
 import * as candidateChangePages from '../public/floatkeeper/candidate-change-pages.mjs';
 import * as threadingImpact from '../public/floatkeeper/threading-impact.mjs';
+import {createWarpWindingPlanner} from '../public/floatkeeper/warp-winding.mjs';
+import {createWarpWindingSheet} from '../public/floatkeeper/warp-winding-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, parseReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 
@@ -236,6 +238,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.devicePixelRatio = 1;
   window.candidateChangePages = candidateChangePages;
   window.threadingImpact = threadingImpact;
+  window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
@@ -293,6 +296,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = wholeWif;\n')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
+    .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
+    .replace("import {createWarpWindingSheet} from './warp-winding-sheet.mjs';", 'const {createWarpWindingSheet} = window.warpWinding;')
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
@@ -632,6 +637,36 @@ test('tabby expansion reads explicit liftplan actions, exports a printable read-
   assert.match(html, /原稿第 24 梭/u);
   assert.match(html, /default-src 'none'/u);
   assert.equal(parseWholeWif(sampleWif).rows, 24);
+});
+
+test('warp winding preview keeps WIF color order, bout navigation, per-end totals, and a standalone download', async () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI();
+  await ui.open('weavedraft-diamond-liftplan.wif', source);
+  ui.get('warp-winding').open = true;
+  await ui.dispatch('warp-winding', 'toggle');
+  assert.match(ui.get('warp-winding-status').textContent, /30 根经线 · 2 束/u);
+  ui.get('warp-winding-width').value = '8';
+  ui.get('warp-winding-order').value = 'descending';
+  ui.get('warp-winding-length').value = '2.75';
+  await ui.dispatch('warp-winding-length', 'input');
+  assert.ok(ui.get('warp-winding-position').textContent.includes('第 1 / 4 束 · 经线 30→23'));
+  assert.ok(ui.get('warp-winding-yarns').textContent.includes('槽 2 · #961414 · 30 根 / 82.5 米'));
+  await ui.click('warp-winding-next');
+  assert.ok(ui.get('warp-winding-position').textContent.includes('第 2 / 4 束 · 经线 22→15'));
+  await ui.click('warp-winding-prev');
+  const sheet = await ui.download('download-warp-winding');
+  assert.match(sheet, /第 1 束 · WIF 经线 30 → 23 · 8 根/u);
+  assert.ok(sheet.includes('每根假定长度：<strong>2.75 米</strong>'));
+  assert.equal(sheet.includes('<script'), false);
+  assert.equal(sheet.includes('http://'), false);
+  assert.equal(sheet.includes('https://'), false);
+  assert.equal(await ui.download('download-current'), source);
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  await ui.dispatch('warp-winding-width', 'input');
+  assert.match(ui.get('warp-winding-status').textContent, /48 根色号未知/u);
+  assert.ok(ui.get('warp-winding-yarns').textContent.includes('色号未知 · 48 根 / 132 米'));
+  assert.equal(ui.get('warp-winding').open, true);
 });
 
 test('tabby WIF export creates a separate full-height draft and preserves all source picks and colors', async () => {

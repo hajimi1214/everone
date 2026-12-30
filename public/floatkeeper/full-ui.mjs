@@ -26,6 +26,8 @@ import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
+import {createWarpWindingPlanner} from './warp-winding.mjs';
+import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
 
 const byId = (id) => document.getElementById(id);
 const MAX_BYTES = 512 * 1024;
@@ -55,6 +57,7 @@ let megadoStock = null;
 const sequenceTradeoff = {evidence: null, index: 0};
 const changeNavigation = {candidate: null, page: 0, pageCount: 0};
 const threadingImpact = {source: null, result: null, sha256: ''};
+const warpWinding = {source: null, planner: null, options: null, plan: null, index: 0, renderedIndex: -1};
 const workspace = createWorkspace({document, onChange: () => {
   scheduleDraw();
 }});
@@ -972,6 +975,7 @@ function controls() {
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
   byId('download-pick-sheet').disabled = !idle;
+  renderWarpWinding(idle);
   byId('open-pick-reader').disabled = !idle;
   byId('download-handoff-package').disabled = !idle;
   byId('handoff-file').disabled = !idle;
@@ -5077,6 +5081,94 @@ byId('threading-impact-download').addEventListener('click', () => {
 });
 for (const id of ['threading-impact-column', 'threading-impact-observed']) byId(id).addEventListener('input', () => {
   threadingImpact.result = null; threadingImpact.sha256 = ''; byId('threading-impact-status').textContent = ''; render();
+});
+
+function renderWarpWinding(idle) {
+  const panel = byId('warp-winding');
+  if (!panel.open) return;
+  const output = byId('warp-winding-preview');
+  const status = byId('warp-winding-status');
+  const width = byId('warp-winding-width');
+  const order = byId('warp-winding-order');
+  const length = byId('warp-winding-length');
+  const button = byId('download-warp-winding');
+  for (const control of [width, order, length]) control.disabled = !idle;
+  button.disabled = true;
+  if (state.source !== warpWinding.source) {
+    Object.assign(warpWinding, {source: state.source, planner: null, plan: null, options: null});
+  }
+  if (!state.source) {
+    output.hidden = true;
+    status.textContent = '请先打开完整 WIF。';
+    return;
+  }
+  const options = [width.value, order.value, length.value, Boolean(length.validity?.badInput)].join('|');
+  const meters = millimeters => (millimeters / 1000).toLocaleString('zh-CN', {maximumFractionDigits: 3}) + ' 米';
+  const yarnText = (yarn, text) => {
+    const item = document.createElement('li');
+    if (yarn.rgb) {
+      const chip = document.createElement('span');
+      chip.className = 'warp-winding-chip';
+      chip.setAttribute('aria-hidden', 'true');
+      chip.style.backgroundColor = colorLiteral(yarn.rgb);
+      item.append(chip);
+    }
+    const label = yarn.paletteIndex === null ? '色号未知' : '槽 ' + yarn.paletteIndex + ' · ' + colorLiteral(yarn.rgb);
+    const line = document.createElement('span');
+    line.textContent = label + ' · ' + text;
+    item.append(line);
+    return item;
+  };
+  if (options !== warpWinding.options) {
+    Object.assign(warpWinding, {options, plan: null, index: 0, renderedIndex: -1});
+    try {
+      const rawLength = length.value.trim();
+      if (length.validity?.badInput || (rawLength && !/^(?:\d{1,4}(?:\.\d{1,3})?|\.\d{1,3})$/u.test(rawLength))) {
+        throw new RangeError('单根整经长度须在 0.001–1000 米内，最多三位小数。');
+      }
+      warpWinding.planner ??= createWarpWindingPlanner(state.source);
+      const plan = warpWinding.planner({endsPerBout: Number(width.value), order: order.value,
+        lengthPerEndMm: rawLength ? Math.round(Number(rawLength) * 1000) : null});
+      warpWinding.plan = plan;
+      status.textContent = plan.endCount + ' 根经线 · ' + plan.bouts.length + ' 束 · '
+        + (plan.totalLengthMm === null ? '只计根数' : '合计 ' + meters(plan.totalLengthMm))
+        + (plan.unknownEnds ? ' · ' + plan.unknownEnds + ' 根色号未知，开绕前请核对' : '');
+      byId('warp-winding-yarns').replaceChildren(...plan.yarns.map(yarn => yarnText(yarn, yarn.ends + ' 根'
+        + (yarn.lengthMm === null ? '' : ' / ' + meters(yarn.lengthMm)))));
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+  const plan = warpWinding.plan;
+  output.hidden = !plan;
+  if (!plan) return;
+  const {index} = warpWinding;
+  const bout = plan.bouts[index];
+  byId('warp-winding-prev').disabled = !idle || index === 0;
+  byId('warp-winding-next').disabled = !idle || index === plan.bouts.length - 1;
+  button.disabled = !idle;
+  if (index === warpWinding.renderedIndex) return;
+  warpWinding.renderedIndex = index;
+  const range = ({firstEnd, lastEnd}) => firstEnd === lastEnd ? '经线 ' + firstEnd : '经线 ' + firstEnd + '→' + lastEnd;
+  byId('warp-winding-position').textContent = '第 ' + bout.number + ' / ' + plan.bouts.length + ' 束 · ' + range(bout) + ' · ' + bout.ends + ' 根';
+  byId('warp-winding-runs').replaceChildren(...bout.runs.map(run => yarnText(run, range(run) + ' · ' + run.ends + ' 根')));
+}
+
+const updateWarpWinding = () => renderWarpWinding(Boolean(state.source) && !state.busy && !state.pending);
+byId('warp-winding').addEventListener('toggle', updateWarpWinding);
+for (const id of ['warp-winding-width', 'warp-winding-order', 'warp-winding-length']) byId(id).addEventListener('input', updateWarpWinding);
+for (const [id, delta] of [['warp-winding-prev', -1], ['warp-winding-next', 1]]) byId(id).addEventListener('click', () => {
+  if (!warpWinding.plan || state.busy || state.pending) return;
+  warpWinding.index = Math.min(warpWinding.plan.bouts.length - 1, Math.max(0, warpWinding.index + delta));
+  updateWarpWinding();
+});
+byId('download-warp-winding').addEventListener('click', () => {
+  updateWarpWinding();
+  if (!warpWinding.plan || state.source !== warpWinding.source || state.busy || state.pending) return;
+  try {
+    download(createWarpWindingSheet(warpWinding.plan), 'text/html;charset=utf-8', '-warp-winding.html');
+    say('已下载完整分束清单；未改变当前稿或工程。');
+  } catch (error) { say(error.message, true); }
 });
 
 async function downloadPickSheet(packaged = false) {

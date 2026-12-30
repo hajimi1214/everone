@@ -56,6 +56,10 @@ Megado 面板只从**当前已采用 WIF 的 THREADING**计数：多综穿入的
 
 综丝清点针对的真实工作步骤有两类一手痕迹。Louët V10 手册明确要求各综框有足够综丝并提醒左至右穿经时右端发现短缺更难补（[官方手册，PDF 页 51](https://louet.zendesk.com/hc/en-us/article_attachments/39466884168087#page=51)）；织者也分别报告过首轮整经及开始上机后才发现不够（[2023 新手求助](https://www.reddit.com/r/weaving/comments/116k8ql/)、[2025 短缺经历](https://www.reddit.com/r/weaving/comments/1k2jgnz)）。这证明问题曾发生，不证明 Megado 采用率、短缺频率或此工具的普遍需求。
 
+## 按真实 WIF 色序准备整经分束
+
+全稿工作台可展开「整经 · 按色序分束并打印清单」：只读取已采用完整稿，按选定正序／倒序和每束最大经线数保留原 WIF 经线号，逐段显示连续同调色板槽，并核对全稿与各束的各槽根数；可另填统一的每根准备长度，输出线性总长，不估克重或经轴尺寸。任一未知色都单列为未分配槽；相同 RGB 的不同 WIF 色槽不合并。可导航单束，另存无脚本／外链的可打印 A4 HTML，含逐段勾记、实绕数手填栏和完工签记。依据仍只是现有 Louët 综丝准备手册与织者报告；本功能不分析整经机穿线路径、织者侧方向、绕线张力、实际余量、色纱是否同品、断经或实绕状态，不会修改 WIF，也尚未验证织者采用。计数和长度是用户方案，不是库存或采购事实。
+
 ## 补入未写出的 tabby 梭
 
 真实 overshot 图样可能只列花梭，把平纹 tabby 留给织者补写。[Handwoven 的读者案例](https://handwovenmagazine.com/tabby-and-pattern/)明确要求花梭 → A → 花梭 → B 的交替，而非连插 A/B；另有[漏写 tabby 后出现长浮线的案例](https://handwovenmagazine.com/ask-madelyn-tabby-and-every-other-pick/)。[iWeaveIt 6 手册](https://www.weaveit.com/iweaveit_support/iWeaveItUserGuide6.pdf#page=20)已有指定 tabby 动作和插入位置的功能先例。这些来源证明工作流存在，不证明每份 WIF 都需要补写。

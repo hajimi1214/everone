@@ -72,25 +72,24 @@ function readPalette(section, warnings) {
   return palette;
 }
 
-function resolveColor(literal, label, palette, warnings) {
+function resolvePaletteIndex(literal, label, palette, warnings) {
   const values = integers(literal, 4);
   if (!values || ![1, 4].includes(values.length) || values[0] < 1) {
     warnings.push(label + ' 须为一个或四个整数，首项为正数调色板索引；对应颜色保留为空。');
     return null;
   }
-  const color = palette.get(values[0]);
-  if (!color) {
+  if (!palette.has(values[0])) {
     warnings.push(label + ' 引用的调色板颜色 ' + values[0] + ' 缺失或无效；未使用旧式 RGB 补色。');
     return null;
   }
-  return [...color];
+  return values[0];
 }
 
 function readThreads(direction, count, section, palette, warnings) {
   const group = section(direction);
   const groupColor = group?.has('COLOR')
-    ? resolveColor(group.get('COLOR'), '[' + direction + '].Color', palette, warnings) : null;
-  const colors = Array.from({length: count}, () => groupColor === null ? null : [...groupColor]);
+    ? resolvePaletteIndex(group.get('COLOR'), '[' + direction + '].Color', palette, warnings) : null;
+  const indices = Array(count).fill(groupColor);
   const overrides = section(direction + ' COLORS');
   for (const [key, literal] of overrides ?? []) {
     const index = integers(key, 1)?.[0];
@@ -98,23 +97,37 @@ function readThreads(direction, count, section, palette, warnings) {
       warnings.push('[' + direction + ' COLORS] ' + key + ' 不在有效线程编号内，已忽略。');
       continue;
     }
-    colors[index - 1] = resolveColor(literal, '[' + direction + ' COLORS] ' + key, palette, warnings);
+    indices[index - 1] = resolvePaletteIndex(literal, '[' + direction + ' COLORS] ' + key, palette, warnings);
   }
-  const missing = colors.filter(color => color === null).length;
+  const missing = indices.filter(index => index === null).length;
   if (missing) warnings.push((direction === 'WARP' ? '经线' : '纬线') + '有 ' + missing + ' 根缺少有效原稿颜色，以 null 保留。');
-  return colors;
+  return indices;
 }
 
-export function readWifColors(source) {
-  const {columns, rows} = parseWholeWif(source);
+function readWifPalette(source) {
   const sections = readSections(source);
   const contents = sections.get('CONTENTS');
   const section = name => enabledValues.has(contents.get(name)?.toLowerCase()) ? sections.get(name) : undefined;
   const warnings = [];
   const palette = readPalette(section, warnings);
-  const warp = palette === null ? Array(columns).fill(null) : readThreads('WARP', columns, section, palette, warnings);
-  const weft = palette === null ? Array(rows).fill(null) : readThreads('WEFT', rows, section, palette, warnings);
+  return {section, warnings, palette};
+}
+
+export function readWifColors(source) {
+  const {columns, rows} = parseWholeWif(source);
+  const {section, warnings, palette} = readWifPalette(source);
+  const colors = (direction, count) => palette === null ? Array(count).fill(null)
+    : readThreads(direction, count, section, palette, warnings).map(index => index === null ? null : [...palette.get(index)]);
+  const warp = colors('WARP', columns);
+  const weft = colors('WEFT', rows);
   const available = warp.some(color => color !== null) || weft.some(color => color !== null);
   const complete = warp.every(color => color !== null) && weft.every(color => color !== null);
   return {available, complete, warp, weft, warnings};
+}
+
+export function readWifWarpYarns(source) {
+  const {columns} = parseWholeWif(source);
+  const {section, warnings, palette} = readWifPalette(source);
+  const indices = palette === null ? Array(columns).fill(null) : readThreads('WARP', columns, section, palette, warnings);
+  return indices.map(paletteIndex => ({paletteIndex, rgb: paletteIndex === null ? null : [...palette.get(paletteIndex)]}));
 }
