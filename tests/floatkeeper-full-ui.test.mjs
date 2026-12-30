@@ -531,6 +531,33 @@ test('an explicit issue matrix enters the existing exact two-axis repair workflo
   assert.match(ui.get('source-meta').textContent, /候选预览，尚未采用/u);
 });
 
+test('direct bitmap import applies a chosen quarter-turn before WIF round-trip', async () => {
+  const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({width: 3, height: 2,
+    bitmapPixels: Uint8ClampedArray.from([0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+      255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]), close() {}})});
+  try {
+    const ui = createUI();
+    await ui.open('rotated.png', new Uint8Array([1]), 'bitmap-file');
+    await waitForUI(ui, () => !ui.get('bitmap-draft-controls').hidden);
+    ui.get('drawdown-text-orientation').value = 'rotate-90-clockwise';
+    await ui.dispatch('drawdown-text-orientation', 'change');
+    assert.equal(ui.get('bitmap-preview').width, 2);
+    assert.equal(ui.get('bitmap-preview').height, 3);
+    assert.deepEqual([...ui.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
+      [255, 0, 255, 255, 255, 255]);
+    await ui.click('bitmap-open');
+    await waitForUI(ui, () => ui.get('source-name').textContent === 'rotated-bitmap.wif');
+    const imported = await ui.download('download-current');
+    const parsed = parseWholeWif(imported);
+    assert.deepEqual([parsed.columns, parsed.rows, parsed.cells], [2, 3, [0, 1, 0, 0, 0, 0]]);
+    assert.match(imported, /Binary-grid orientation=rotate-90-clockwise/u);
+  } finally {
+    if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
 test('matrix import previews and exports an explicit quarter-turn with swapped dimensions', async () => {
   const ui = createUI();
   await ui.open('existing.wif', openSampleWif);

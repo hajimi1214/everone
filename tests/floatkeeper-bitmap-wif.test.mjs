@@ -22,6 +22,7 @@ test('bitmap WIF preserves asymmetric pixels and groups identical warp histories
   assert.match(result.source, /Source Program=EVERDAY Lab binary drawdown draft1.png/u);
   assert.match(result.source, /Grayscale threshold=128/u);
   assert.match(result.source, /mirror horizontal=true/u);
+  assert.match(result.source, /Binary-grid orientation=original/u);
 });
 
 test('text matrices preserve explicit row order and flat issue-grid input', () => {
@@ -62,6 +63,15 @@ test('thresholding composites transparency over white and applies explicit orien
   assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128, mirrorHorizontal: true}).cells], [0, 1, 0, 0]);
   assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128, flipVertical: true}).cells], [0, 0, 1, 0]);
   assert.deepEqual([...thresholdBitmapPixels({pixels, columns: 2, rows: 2, threshold: 128, invert: true}).cells], [0, 1, 1, 1]);
+});
+
+test('bitmap WIF provenance accepts and preserves the selected binary-grid orientation', () => {
+  const result = createBitmapWif({columns: 2, rows: 3, cells: [0, 1, 0, 0, 0, 0], conversion: {
+    threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false, orientation: 'rotate-90-clockwise'}});
+  assert.match(result.source, /Binary-grid orientation=rotate-90-clockwise/u);
+  assert.deepEqual([...parseWholeWif(result.source).cells], [0, 1, 0, 0, 0, 0]);
+  assert.throws(() => createBitmapWif({columns: 2, rows: 3, cells: [0, 1, 0, 0, 0, 0], conversion: {
+    threshold: 128, invert: false, mirrorHorizontal: false, flipVertical: false, orientation: 'guess'}}));
 });
 
 test('bitmap WIF rejects malformed dimensions, cells, pixels and options', () => {

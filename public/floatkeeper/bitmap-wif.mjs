@@ -122,8 +122,8 @@ function binaryDrawdown(input) {
   if (conversionInput !== undefined) {
     const keys = conversionInput && typeof conversionInput === 'object' && !Array.isArray(conversionInput)
       ? Reflect.ownKeys(conversionInput) : [];
-    if (Object.getPrototypeOf(conversionInput) !== Object.prototype || keys.length !== 4
-      || keys.some(key => !['threshold', 'invert', 'mirrorHorizontal', 'flipVertical'].includes(key))) {
+    if (Object.getPrototypeOf(conversionInput) !== Object.prototype || keys.length < 4 || keys.length > 5
+      || keys.some(key => !['threshold', 'invert', 'mirrorHorizontal', 'flipVertical', 'orientation'].includes(key))) {
       throw new TypeError('位图转换说明字段不完整或含未支持字段。');
     }
     for (const key of keys) {
@@ -132,12 +132,13 @@ function binaryDrawdown(input) {
         throw new TypeError('位图转换说明不能含访问器或不可枚举字段。');
       }
     }
-    const {threshold, invert, mirrorHorizontal, flipVertical} = conversionInput;
+    const {threshold, invert, mirrorHorizontal, flipVertical, orientation = 'original'} = conversionInput;
     if (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 255
-      || typeof invert !== 'boolean' || typeof mirrorHorizontal !== 'boolean' || typeof flipVertical !== 'boolean') {
+      || typeof invert !== 'boolean' || typeof mirrorHorizontal !== 'boolean' || typeof flipVertical !== 'boolean'
+      || !BINARY_DRAWDOWN_ORIENTATIONS.includes(orientation)) {
       throw new RangeError('位图阈值及方向说明无效。');
     }
-    conversion = {threshold, invert, mirrorHorizontal, flipVertical};
+    conversion = {threshold, invert, mirrorHorizontal, flipVertical, orientation};
   }
   return {columns, rows, cells: Uint8Array.from(values), sourceName: safeSourceName, conversion};
 }
@@ -205,7 +206,8 @@ export function createBitmapWif(input) {
     '3=Derived binary WIF; no yarn, loom, or physical setup is specified.',
     ...(conversion ? ['4=Grayscale threshold=' + conversion.threshold + '; black means luminance below threshold.',
       '5=Invert=' + conversion.invert + '; mirror horizontal=' + conversion.mirrorHorizontal
-        + '; flip vertical=' + conversion.flipVertical + '.'] : [])
+        + '; flip vertical=' + conversion.flipVertical + '.',
+      '6=Binary-grid orientation=' + conversion.orientation + '.'] : [])
   ].join('\n') + '\n';
   if (new TextEncoder().encode(source).byteLength > BITMAP_IMPORT_LIMITS.wifBytes) {
     throw new RangeError('生成的完整 WIF 超过 8 MiB；降低源图尺寸后重试。');
