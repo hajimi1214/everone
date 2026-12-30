@@ -487,6 +487,8 @@
               <p class="muted">合并后浮长不保证减少；两边独立安全的行改动也可能在边界连成长浮。完整合并稿仍须逐项复核，保护梭／花块不可覆盖。</p>
               <button id="download-handoff-merge-record" class="button ghost" type="button" disabled>下载三方合并记录 JSON</button>
               <button id="download-handoff-merge-package" class="button secondary" type="button" disabled>打包三份输入、合并稿与审计 ZIP</button>
+              <input id="open-handoff-merge-package-file" class="file-input" type="file" accept=".zip,application/zip" disabled aria-label="接收并预览三方合并 ZIP">
+              <label id="open-handoff-merge-package-label" class="button ghost" for="open-handoff-merge-package-file" aria-disabled="true">接收并预览三方合并 ZIP</label>
               <input id="verify-handoff-merge-record-file" class="file-input" type="file" accept=".json,application/json" disabled aria-label="核验三方合并记录 JSON">
               <label id="verify-handoff-merge-record-label" class="button ghost" for="verify-handoff-merge-record-file" aria-disabled="true">核验合并记录</label>
               <button id="handoff-merge-adopt" class="button primary" type="button" disabled>采用已复核三方合并稿</button>

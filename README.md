@@ -9,7 +9,7 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 **批量纯提综导出。** 若目标软件要求 LIFTPLAN，可用 node bin/floatkeeper.mjs export-liftplan SOURCE.wif --output TARGET.wif --report REPORT.json --json 将可解析的 TIEUP/TREADLING WIF 另存为同穿综、同受动综片和同二值交织的纯 LIFTPLAN WIF。拒绝覆盖输入、输出或报告；报告只含文件名、SHA-256 与复核摘要，不含 WIF 文本。这是表示转换，不是目标机台读取证明。
 **WIF 线程属性回导核对。** 除逐格组织、动作和 RGB 外，也比较经线／纬梭的间距、厚度及其缩放默认值和稀疏覆写。厘米、英寸和十分点按精确有理换算核对，等尺寸换单位与数值变化分开显示；缺项、坏值和未知单位不猜物理含义。公开 WIF 1.1 参考资料记录 Bower 不读取／写出这组属性，故其他 CAD 的回导可能丢失文件信息；这不证明每个 CAD 都会丢失，也不等于实物宽度或厚度。
 
-**三方 WIF 协作合并。** 以明确选择的共同基线对照本机当前稿与 CAD 回导稿，区分本机-only、CAD-only、双方同结果与同梭冲突；默认保留本机冲突，逐梭选择后再重算完整合并与三份浮长。只在三稿的编号结构／开口相同时合并动作，锁定梭会保留本机，保护花块不接受冲突；不猜同尺寸文件中的插梭／删梭、位移或历史来源。可下载一体 ZIP，携带三份输入、重放合并稿、审计 JSON 和哈希 manifest；接收方核对 manifest 后会再重放合并记录。也可单独用 CLI 重放审计记录；哈希与核验不等于来源身份认证。
+**三方 WIF 协作合并。** 以明确选择的共同基线对照本机当前稿与 CAD 回导稿，区分本机-only、CAD-only、双方同结果与同梭冲突；默认保留本机冲突，逐梭选择后再重算完整合并与三份浮长。只在三稿的编号结构／开口相同时合并动作，锁定梭会保留本机，保护花块不接受冲突；不猜同尺寸文件中的插梭／删梭、位移或历史来源。可下载一体 ZIP，携带共同基线、双方分支、重放合并稿、审计 JSON 和哈希 manifest；工作台接收时要求包内本机分支逐字节匹配当前稿，并按接收方现有保护规则预览为未采用候选。也可单独用 CLI 重放审计记录；哈希与核验不等于来源身份认证。
 
 批处理也可使用 node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output MERGED.wif --report REPORT.json --use-returned 12 --locked-picks 4 --protected-region 3:6:1:24 --json。梭号和保护区域参数均为 1-based；未列冲突默认保留本机，输出会重解析并扫描本机、回导及合并稿。协作者可再用 node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif REPORT.json --json 重放审计记录，拒绝错指标和错稿。它是显式共同基线下的文件交接，不恢复编辑历史，也不证明来源身份、目标 CAD 或织机兼容。
 

@@ -4,7 +4,7 @@ import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {inspectWeavePointHandoff} from './weavepoint-preflight.mjs';
 import {validateProtectedRegions, protectedCellMask, countProtectedChanges} from './protected-regions.mjs';
 import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, readHandoffReviewPackage,
-  readReadingProgressPackage, readThreadingRepairPackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
+  readReadingProgressPackage, readThreadingRepairPackage, readThreeWayMergePackage, MAX_HANDOFF_BYTES} from './handoff-package.mjs';
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
 import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
@@ -1044,6 +1044,8 @@ function controls() {
   byId('handoff-merge-preview').disabled = !idle || !mergeCurrent || !merge?.review;
   byId('download-handoff-merge-record').disabled = !idle || !mergeCurrent || !merge?.preview;
   byId('download-handoff-merge-package').disabled = !idle || !mergeCurrent || !merge?.preview;
+  byId('open-handoff-merge-package-file').disabled = !idle || !loaded;
+  byId('open-handoff-merge-package-label').setAttribute('aria-disabled', String(!idle || !loaded));
   byId('verify-handoff-merge-record-file').disabled = !idle || !mergeCurrent || !merge?.preview;
   byId('verify-handoff-merge-record-label').setAttribute('aria-disabled', String(!idle || !mergeCurrent || !merge?.preview));
   byId('handoff-merge-adopt').disabled = !idle || !mergeCurrent || !merge?.preview
@@ -5793,6 +5795,32 @@ async function downloadThreeWayMergePackage() {
   finish(operation);
 }
 
+async function receiveThreeWayMergePackage(file) {
+  if (!file || !state.model || state.busy || state.pending) return;
+  const currentSource = state.source;
+  const operation = begin('正在本机核验三方交接 ZIP，并按当前保护条件生成未采用候选…');
+  try {
+    const bundle = await readThreeWayMergePackage(file);
+    if (operation !== state.operation) return;
+    if (bundle.localWif !== currentSource) {
+      throw new Error('当前已采用 WIF 与交接包的本机分支字节不一致；请先载入完全相同的本机稿后再接收候选。');
+    }
+    const result = await request({type: 'inspect-received-three-way-candidate', source: currentSource,
+      candidateSource: bundle.mergedWif, limit: state.limit, lockedPicks: [...state.lockedPicks],
+      protectedRegions: state.protectedRegions}, operation);
+    if (operation !== state.operation) return;
+    if (state.source !== currentSource || !result?.candidate?.source
+      || result.candidate.source !== bundle.mergedWif) throw new Error('交接核验期间当前稿改变；未载入候选。');
+    state.candidate = {...result.candidate, status: 'imported-review', mergeRecord: bundle.record,
+      mergeBundleManifest: bundle.manifest};
+    state.preview = true; state.traceTarget = null; state.selectedViolation = -1; invalidateRaster();
+    render(); workspace.show('compare', {focus: true});
+    say('三方交接 ZIP 已重验并载入候选：包内本机分支精确匹配；当前锁定梭和保护花块已再次检查。候选尚未采用。'
+      + assessment(state.candidate.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 byId('verify-handoff-merge-record-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void verifyThreeWayHandoffRecord(file);
 });
@@ -5878,6 +5906,9 @@ async function adoptThreeWayHandoff() {
 byId('handoff-merge-preview').addEventListener('click', () => { void previewThreeWayHandoff(); });
 byId('download-handoff-merge-record').addEventListener('click', () => { void downloadThreeWayMergeRecord(); });
 byId('download-handoff-merge-package').addEventListener('click', () => { void downloadThreeWayMergePackage(); });
+byId('open-handoff-merge-package-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void receiveThreeWayMergePackage(file);
+});
 byId('handoff-merge-adopt').addEventListener('click', () => { void adoptThreeWayHandoff(); });
 byId('handoff-merge-previous').addEventListener('click', () => {
   const merge = state.handoffMerge;

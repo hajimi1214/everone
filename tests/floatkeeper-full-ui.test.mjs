@@ -2514,6 +2514,43 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.equal(await ui.download('download-current'), local);
 });
 
+test('received three-way ZIP replays into an unadopted candidate and rejects a mismatched local branch', async () => {
+  const base = makeWif('Received base', 4);
+  const local = replaceWifPick(base, 0, [2]);
+  const returned = replaceWifPick(base, 0, []);
+  const merged = applyHandoffPickPatch(local, returned, [0]).source;
+  const {record} = await threeWayRecord.createThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, returnedConflictRows: [0]});
+  const archive = await handoffPackage.createThreeWayMergePackage({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(record)});
+  const ui = createUI();
+  await ui.open('local-origin.wif', local);
+  await ui.open('reviewed-merge.zip', archive, 'open-handoff-merge-package-file');
+  await waitForUI(ui, () => !ui.get('candidate-panel').hidden);
+  assert.equal(await ui.download('download-current'), local);
+  assert.match(ui.get('candidate-details').textContent, /外部候选已由两份完整 WIF/u);
+  assert.equal(ui.get('accept-candidate').disabled, false);
+  await ui.click('accept-candidate');
+  assert.equal(await ui.download('download-current'), merged);
+  await ui.click('undo-adoption');
+  assert.equal(await ui.download('download-current'), local);
+
+  const mismatchedUi = createUI();
+  const otherLocal = replaceWifPick(base, 2, [2]);
+  await mismatchedUi.open('different-local.wif', otherLocal);
+  await mismatchedUi.open('same-package.zip', archive, 'open-handoff-merge-package-file');
+  await waitForUI(mismatchedUi, () => mismatchedUi.get('task-status').textContent.includes('本机分支字节不一致'));
+  assert.equal(await mismatchedUi.download('download-current'), otherLocal);
+
+  const protectedUi = createUI();
+  await protectedUi.open('protected-local.wif', local);
+  await protectedUi.click('lock-pick');
+  await protectedUi.open('locked-candidate.zip', archive, 'open-handoff-merge-package-file');
+  await waitForUI(protectedUi, () => protectedUi.get('task-status').textContent.includes('保护的第 1 梭'));
+  assert.equal(protectedUi.get('candidate-panel').hidden, true);
+  assert.equal(await protectedUi.download('download-current'), local);
+});
+
 test('three-way conflict retains local by default, invalidates stale preview and adopts an explicit CAD choice', async () => {
   const ui = createUI();
   const base = makeWif('Conflict weave base', 4);

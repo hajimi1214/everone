@@ -1,6 +1,6 @@
 import {parseWholeWif, planManualPickEdit, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
 import {createDrawdownPngDataUrl} from './candidate-drawdown.mjs';
-import {scanWholeDraft, scanWholeDraftProfile} from './whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
@@ -90,6 +90,46 @@ self.addEventListener('message', ({data}) => {
         localWif: data.localSource, returnedWif: data.returnedSource, recordText: data.recordText}))
         .then(archive => workerSelf.postMessage({id: data.id, archive}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'inspect-received-three-way-candidate') {
+      if (typeof data.source !== 'string' || typeof data.candidateSource !== 'string') {
+        throw new TypeError('交接候选 WIF 须为字符串。');
+      }
+      const local = parseWholeWif(data.source);
+      const candidate = parseWholeWif(data.candidateSource);
+      if (local.columns !== candidate.columns || local.rows !== candidate.rows || local.mode !== candidate.mode
+        || local.shafts !== candidate.shafts || local.treadles !== candidate.treadles
+        || local.risingShed !== candidate.risingShed
+        || JSON.stringify(local.threading) !== JSON.stringify(candidate.threading)
+        || JSON.stringify(local.tieup) !== JSON.stringify(candidate.tieup)) {
+        throw new RangeError('接收候选与当前本机稿的编号结构或动作表示不同；未载入。');
+      }
+      for (const row of data.lockedPicks) {
+        if (JSON.stringify(local.treadling?.[row] ?? null) !== JSON.stringify(candidate.treadling?.[row] ?? null)
+          || JSON.stringify(local.liftplan?.[row] ?? null) !== JSON.stringify(candidate.liftplan?.[row] ?? null)) {
+          throw new RangeError('交接候选会改变本机保护的第 ' + (row + 1) + ' 梭；未载入。');
+        }
+      }
+      assertProtectedUnchanged(local, candidate, validateProtectedRegions(data.protectedRegions,
+        local.columns, local.rows));
+      const comparison = compareWholeDraft(drawdown(local), drawdown(candidate), data.limit, {includeChangedRows: true});
+      const beforePenalty = analysis => analysis.violations.reduce((sum, violation) => sum + violation.length - data.limit, 0);
+      const beforeActions = local.mode === 'liftplan' ? local.liftplan : local.treadling;
+      const afterActions = candidate.mode === 'liftplan' ? candidate.liftplan : candidate.treadling;
+      const changes = [];
+      for (let row = 0; row < local.rows; row += 1) {
+        const before = beforeActions[row]; const after = afterActions[row];
+        if (JSON.stringify(before) === JSON.stringify(after)) continue;
+        changes.push({row, before: [...before], after: [...after], changedCells: candidate.cells
+          .slice(row * local.columns, (row + 1) * local.columns)
+          .filter((value, column) => value !== local.cells[row * local.columns + column]).length});
+      }
+      const analysis = scanWholeDraft(drawdown(candidate), data.limit);
+      const source = data.candidateSource;
+      self.postMessage({id: data.id, candidate: {source, model: candidate, analysis, comparison, changes,
+        beforePenalty: beforePenalty(comparison.before), afterPenalty: beforePenalty(comparison.after),
+        status: 'imported-review'}});
       return;
     }
     if (data.type === 'normalize-handoff-shafts') {
