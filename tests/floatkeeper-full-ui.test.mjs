@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
@@ -382,11 +383,15 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     await protectedUi.open('existing.wif', openSampleWif);
     protectedUi.get('float-limit').value = '4';
     await protectedUi.dispatch('float-limit', 'input');
-    await protectedUi.open('pixels.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
+    const drop = await protectedUi.dispatch('source-dropzone', 'drop', {dataTransfer: {files: [{
+      name: 'pixels.PNG', type: '', size: 3
+    }]}});
+    assert.equal(drop.defaultPrevented, true);
     await waitForUI(protectedUi, () => !protectedUi.get('bitmap-draft-controls').hidden);
     assert.deepEqual([...protectedUi.get('bitmap-preview').context.lastImage.filter((_value, index) => index % 4 === 0)],
       [0, 255, 255, 0]);
     assert.match(protectedUi.get('bitmap-status').textContent, /2 经 × 2 梭/u);
+    assert.equal(await protectedUi.download('download-current'), openSampleWif);
     assert.equal(closedBitmaps, 1);
     await protectedUi.click('bitmap-open');
     assert.equal(protectedUi.get('replace-panel').hidden, false);
@@ -407,6 +412,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.match(importedWif, /mirror horizontal=true/u);
     assert.match(importedWif, /Grayscale threshold=128/u);
     await ui.click('bitmap-audit-run');
+    await waitForUI(ui, () => ui.get('bitmap-audit-status').textContent.includes('逐格一致'));
     assert.match(ui.get('bitmap-audit-status').textContent, /逐格一致/u);
     const auditRecordText = await downloadAfterAsyncAction(ui, 'bitmap-audit-download');
     const auditRecord = JSON.parse(auditRecordText);
@@ -423,7 +429,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     await receiver.open('different-return.wif', differentWif, 'bitmap-audit-wif');
     await waitForUI(receiver, () => receiver.get('bitmap-audit-status').textContent.includes('SHA-256 与记录不同'));
     assert.match(receiver.get('bitmap-audit-status').textContent, /SHA-256 与记录不同/u);
-    assert.match(receiver.get('bitmap-audit-status').textContent, /当前文件的新重算结果/u);
+    assert.match(receiver.get('bitmap-audit-status').textContent, /所选文件的新重算结果/u);
     assert.equal(await receiver.download('download-current'), importedWif);
     await ui.open('different-return.wif', differentWif);
     await ui.click('bitmap-audit-run');
@@ -433,6 +439,56 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.equal(ui.get('bitmap-audit-preview').hidden, false);
     assert.ok(ui.get('bitmap-audit-preview').context.drawCommands.some(command => command.color === '#bc5934'));
     assert.equal(ui.get('bitmap-draft-controls').hidden, true);
+  } finally {
+    if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
+test('a published draft can be audited directly from a bitmap and replayed without opening an editable WIF', async () => {
+  const original = parseWholeWif(openSampleWif);
+  const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  const bitmapPixels = Uint8ClampedArray.from(original.cells.flatMap(bit => bit ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+  Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({
+    width: original.columns, height: original.rows, bitmapPixels, close() {}
+  })});
+  const returnedPicks = original.treadling.map((pick, row) => row === 0 ? [3] : pick);
+  const returned = String.fromCharCode(65279) + replaceTreadling(openSampleWif, returnedPicks);
+  const digest = text => createHash('sha256').update(text).digest('hex');
+  try {
+    const ui = createUI();
+    await ui.open('herringbone.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
+    await ui.click('bitmap-use-reference');
+    assert.equal(ui.get('bitmap-audit-run').disabled, true);
+    await ui.open('cad-return.wif', returned, 'bitmap-audit-wif');
+    await waitForUI(ui, () => !ui.get('bitmap-audit-download').disabled);
+    assert.equal(ui.get('download-current').disabled, true);
+    assert.match(ui.get('bitmap-audit-target').textContent, /只读文件.*cad-return[.]wif/u);
+    assert.match(ui.get('bitmap-audit-status').textContent, /原方向逐格不一致：48 处/u);
+    const recordText = await ui.download('bitmap-audit-download');
+    const record = JSON.parse(recordText);
+    assert.equal(record.currentWifSha256, digest(returned));
+    assert.equal(record.audit.identityMismatchCount, 48);
+
+    const receiver = createUI();
+    assert.equal(receiver.get('bitmap-audit').hidden, true);
+    await receiver.open('audit.json', recordText, 'bitmap-audit-file');
+    assert.equal(receiver.get('bitmap-audit').hidden, false);
+    assert.equal(receiver.get('bitmap-audit-download').disabled, true);
+    await receiver.open('same-return.wif', returned, 'bitmap-audit-wif');
+    await waitForUI(receiver, () => !receiver.get('bitmap-audit-download').disabled);
+    assert.match(receiver.get('bitmap-audit-status').textContent, /SHA-256 与记录一致/u);
+    assert.equal(receiver.get('download-current').disabled, true);
+
+    await receiver.open('original.wif', openSampleWif);
+    await receiver.open('cad-return.wif', returned, 'bitmap-audit-wif');
+    await waitForUI(receiver, () => !receiver.get('bitmap-audit-download').disabled);
+    await receiver.click('bitmap-audit-run');
+    await waitForUI(receiver, () => !receiver.get('bitmap-audit-download').disabled);
+    assert.match(receiver.get('bitmap-audit-target').textContent, /工作台当前稿.*original[.]wif/u);
+    assert.match(receiver.get('bitmap-audit-status').textContent, /原方向逐格一致：1152 个/u);
+    assert.equal(JSON.parse(await receiver.download('bitmap-audit-download')).currentWifSha256, digest(openSampleWif));
+    assert.equal(await receiver.download('download-current'), openSampleWif);
   } finally {
     if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
     else delete globalThis.createImageBitmap;
