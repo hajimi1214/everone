@@ -877,6 +877,8 @@ test('candidate review exposes a binary structure fingerprint without pretending
   const sheet = await downloadAfterAsyncAction(ui, 'download-candidate-sheet');
   assert.match(sheet, /未采用候选审阅清单/u);
   assert.match(sheet, /原稿 → 未采用候选/u);
+  assert.match(sheet, /交接稿身份/u);
+  assert.match(sheet, /[0-9a-f]{64}/u);
   assert.doesNotMatch(sheet, /\[WIF\]|Pattern fingerprint/u);
   const bundle = await candidatePackage.readCandidatePackage(
     await downloadAfterAsyncAction(ui, 'download-candidate-package', true));

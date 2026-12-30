@@ -202,7 +202,7 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     if (data.type === 'candidate-sheet') {
-      self.postMessage({id: data.id, review: createCandidateReview(data.project, data.name)});
+      self.postMessage({id: data.id, review: createCandidateReview(data.project, data.name, data.identity)});
       return;
     }
     if (data.type === 'profile') {

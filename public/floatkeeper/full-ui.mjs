@@ -881,8 +881,16 @@ async function downloadCandidateSheet() {
   const candidate = state.candidate; const source = state.source;
   const operation = begin('正在独立 worker 中生成未采用候选审阅清单；当前稿不变…');
   try {
+    const candidateSource = candidate.source;
+    const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value)).then(bytes =>
+      Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+    const [currentSha256, candidateSha256] = await Promise.all([digest(source), digest(candidateSource)]);
+    if (operation !== state.operation) return;
+    if (state.candidate !== candidate || state.source !== source || candidate.source !== candidateSource) {
+      say('清单核对期间稿件已改变；没有生成过期身份。', true); finish(operation); return;
+    }
     const {review} = await request({type: 'candidate-sheet', project: candidateReviewProject(candidate),
-      name: (state.name || '未命名织稿') + ' · 未采用候选'}, operation);
+      name: (state.name || '未命名织稿') + ' · 未采用候选', identity: {currentSha256, candidateSha256}}, operation);
     if (operation !== state.operation) return;
     if (typeof review?.html !== 'string') throw new Error('候选审阅清单未完整返回。');
     if (state.candidate !== candidate || state.source !== source) {

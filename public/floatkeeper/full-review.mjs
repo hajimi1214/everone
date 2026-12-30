@@ -230,7 +230,7 @@ export function createFullReview(project, name = '未命名织稿') {
   return {...review, html: renderReview(review, name)};
 }
 
-export function createCandidateReview(project, name = '未命名候选') {
+export function createCandidateReview(project, name = '未命名候选', identity) {
   const currentSource = project?.currentSource ?? project?.originalSource;
   const candidateSource = project?.candidateSource ?? project?.source;
   const limit = project?.limit;
@@ -239,6 +239,10 @@ export function createCandidateReview(project, name = '未命名候选') {
     throw new TypeError('候选审阅需要当前 WIF、候选 WIF 和 1–64 的浮长上限。');
   }
   if (typeof name !== 'string') throw new TypeError('候选名称必须是文本。');
+  if (!identity || typeof identity.currentSha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(identity.currentSha256)
+    || typeof identity.candidateSha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(identity.candidateSha256)) {
+    throw new TypeError('候选审阅清单需要当前稿与候选稿的完整 UTF-8 SHA-256。');
+  }
   const before = parseWholeWif(currentSource);
   const after = parseWholeWif(candidateSource);
   if (before.columns !== after.columns || before.rows !== after.rows || before.mode !== after.mode
@@ -288,7 +292,11 @@ export function createCandidateReview(project, name = '未命名候选') {
     .replaceAll('→ 当前 ', '→ 候选 ')
     .replace('本清单不是所有 WIF 文本元数据的差异，不含原 WIF、作者、路径或 Notes 原文。它只记录二元交织模型的累计修订，不构成最优性、物理性能或机台适用证明。', '本清单不是所有 WIF 文本元数据的差异，不含原 WIF、作者、路径或 Notes 原文。它只记录二元交织模型的候选对照，不构成最优性、物理性能或机台适用证明。')
     .replace(/<h2>累计动作与交点变化<\/h2>/u, tieupSection + '<h2>动作与交点变化</h2>');
-  return {...review, tieupChanges, html};
+  const identitySection = '<h2>交接稿身份</h2><p>以下 SHA-256 绑定本次打印清单比对的完整 UTF-8 WIF 文本；接收者可对手头 WIF 重算，以确认文件匹配。本指纹不证明来源、作者或软件兼容。</p>'
+    + '<div class="table-scroll" tabindex="0" role="region" aria-label="当前稿与候选稿 WIF 字节指纹"><table><thead><tr><th scope="col">WIF</th><th scope="col">SHA-256</th></tr></thead><tbody>'
+    + '<tr><th scope="row">当前稿／报告原稿</th><td class="range">' + identity.currentSha256 + '</td></tr>'
+    + '<tr><th scope="row">未采用候选</th><td class="range">' + identity.candidateSha256 + '</td></tr></tbody></table></div>';
+  return {...review, tieupChanges, identity: {...identity}, html: html.replace('<h2>两稿全稿检查</h2>', identitySection + '<h2>两稿全稿检查</h2>')};
 }
 
 function scanRecord(scan) {
