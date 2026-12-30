@@ -501,7 +501,8 @@ async function importBitmap() {
     const reference = bitmapReference(draft);
     const generated = createBitmapWif({columns: reference.columns, rows: reference.rows, cells: reference.cells,
       sourceName: reference.name, ...(reference.conversion ? {conversion: reference.conversion} : {})});
-    const settings = {limit: 3, start: 0, end: generated.rows - 1, maxChanges: 8, bitmapReference: reference};
+    const settings = {limit: 3, start: 0, end: generated.rows - 1, maxChanges: 8, bitmapReference: reference,
+      reductionTarget: draft.targetShaftCapacity};
     const result = await loadSource(generated.source, settings, operation);
     if (operation !== state.operation) return;
     const name = (draft.name.replace(/[.][^.]+$/u, '') || 'drawdown') + (matrixInput ? '-matrix.wif' : '-bitmap.wif');
@@ -514,8 +515,13 @@ async function importBitmap() {
       return;
     }
     commit(result, generated.source, name, settings);
+    const reductionHint = settings.reductionTarget && generated.shafts > settings.reductionTarget
+      ? generated.shafts <= 12 && settings.reductionTarget <= 12
+        ? '已将 ' + settings.reductionTarget + ' 综预选为少综重穿综目标；选择「03 全稿修补」即可比较独立候选。'
+        : '该目标超出当前有界重穿综求解范围（最多 12 片原综）；没有自动压缩或改稿。'
+      : '';
     say('已打开' + inputLabel + ' WIF：' + generated.columns + ' 经 × ' + generated.rows + ' 梭，共 '
-      + generated.shafts + ' 个等价经线历史。' + assessment(result.analysis));
+      + generated.shafts + ' 个等价经线历史。' + (reductionHint ? ' ' + reductionHint : '') + assessment(result.analysis));
   } catch (error) { say(inputLabel + ' WIF 未生成：' + error.message + ' 当前稿未改变。', true); }
   finish(operation);
 }
@@ -526,9 +532,22 @@ function resetReductionChoice() {
   state.treadleReduction = null;
 }
 
+function setReductionTargetHint(target) {
+  if (!Number.isSafeInteger(target) || target < 1 || target > 12) return;
+  const select = byId('reduction-shafts');
+  if (!Array.from(select.options).some(option => Number(option.value) === target)) {
+    const option = document.createElement('option');
+    option.value = String(target);
+    option.textContent = target + ' 综 · 目标机台上限';
+    select.append(option);
+  }
+  select.value = String(target);
+}
+
 function commit(result, source, name, settings) {
   stopRecoveryForProject(settings.recoveryVersion ?? null);
   resetReductionChoice();
+  if (settings.reductionTarget < result.model.shafts) setReductionTargetHint(settings.reductionTarget);
   state.regionSelection = null; state.regionDrag = null; setRegionDragMode(false, false);
   state.source = source; state.original = settings.originalSource ?? source;
   state.bitmapDraft = null;

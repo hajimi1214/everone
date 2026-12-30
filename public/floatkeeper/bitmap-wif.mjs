@@ -214,17 +214,22 @@ function binaryDrawdown(input) {
   return {columns, rows, cells: Uint8Array.from(values), sourceName: safeSourceName, conversion};
 }
 
-export function minimumShaftsForBinaryDrawdown(input) {
-  const drawdown = binaryDrawdown(input);
-  const histories = new Set();
+function groupWarpHistories(drawdown) {
+  const shaftForHistory = new Map();
+  const threading = new Array(drawdown.columns);
   for (let column = 0; column < drawdown.columns; column += 1) {
     let history = '';
     for (let row = 0; row < drawdown.rows; row += 1) {
       history += drawdown.cells[row * drawdown.columns + column];
     }
-    histories.add(history);
+    if (!shaftForHistory.has(history)) shaftForHistory.set(history, shaftForHistory.size + 1);
+    threading[column] = shaftForHistory.get(history);
   }
-  return histories.size;
+  return {threading, shaftCount: shaftForHistory.size};
+}
+
+export function minimumShaftsForBinaryDrawdown(input) {
+  return groupWarpHistories(binaryDrawdown(input)).shaftCount;
 }
 
 export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,
@@ -262,14 +267,7 @@ export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert 
 export function createBitmapWif(input) {
   const drawdown = binaryDrawdown(input);
   const {columns, rows, cells, sourceName, conversion} = drawdown;
-  const shaftForHistory = new Map();
-  const threading = new Array(columns);
-  for (let column = 0; column < columns; column += 1) {
-    let history = '';
-    for (let row = 0; row < rows; row += 1) history += cells[row * columns + column];
-    if (!shaftForHistory.has(history)) shaftForHistory.set(history, shaftForHistory.size + 1);
-    threading[column] = shaftForHistory.get(history);
-  }
+  const {threading, shaftCount} = groupWarpHistories(drawdown);
   const lifts = Array.from({length: rows}, (_unused, row) => {
     const selected = new Set();
     for (let column = 0; column < columns; column += 1) {
@@ -280,7 +278,7 @@ export function createBitmapWif(input) {
   const source = [
     '[WIF]', 'Version=1.1', 'Source Program=EVERDAY Lab binary drawdown ' + sourceName,
     '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', 'NOTES=yes',
-    '[WEAVING]', 'Shafts=' + shaftForHistory.size, 'Treadles=0', 'Rising Shed=yes',
+    '[WEAVING]', 'Shafts=' + shaftCount, 'Treadles=0', 'Rising Shed=yes',
     '[WARP]', 'Threads=' + columns,
     '[WEFT]', 'Threads=' + rows,
     '[THREADING]', ...threading.map((shaft, column) => (column + 1) + '=' + shaft),
@@ -300,11 +298,11 @@ export function createBitmapWif(input) {
     throw new RangeError('生成的完整 WIF 超过 8 MiB；降低源图尺寸后重试。');
   }
   const parsed = parseWholeWif(source);
-  if (parsed.columns !== columns || parsed.rows !== rows || parsed.shafts !== shaftForHistory.size
+  if (parsed.columns !== columns || parsed.rows !== rows || parsed.shafts !== shaftCount
     || parsed.mode !== 'liftplan' || parsed.treadles !== 0
     || parsed.threading.some((shaft, column) => shaft !== threading[column])
     || parsed.cells.length !== cells.length || parsed.cells.some((bit, index) => bit !== cells[index])) {
     throw new TypeError('生成的 WIF 未能与源二值交点逐格复核。');
   }
-  return {source, columns, rows, shafts: shaftForHistory.size, blackPixels: cells.reduce((sum, bit) => sum + bit, 0)};
+  return {source, columns, rows, shafts: shaftCount, blackPixels: cells.reduce((sum, bit) => sum + bit, 0)};
 }

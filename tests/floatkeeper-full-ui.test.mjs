@@ -462,12 +462,16 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     await ui.click('bitmap-open');
     await waitForUI(ui, () => ui.get('source-name').textContent === 'pixels-bitmap.wif'
       && !ui.get('download-current').disabled);
+    assert.equal(ui.get('reduction-shafts').value, '1', 'the entered loom limit carries into the rethread comparison');
     const importedWif = await ui.download('download-current');
     const parsed = parseWholeWif(importedWif);
     assert.equal(parsed.shafts, 2, 'a declared 1-shaft limit does not alter the source-equivalent drawdown');
     assert.deepEqual(parsed.cells, [0, 1, 1, 0]);
     assert.match(importedWif, /mirror horizontal=true/u);
     assert.match(importedWif, /Grayscale threshold=128/u);
+    await ui.click('reduce-shafts');
+    assert.match(ui.get('reduction-status').textContent, /新稿 1 综（上限 1）：精确最少改/u);
+    assert.equal(await ui.download('download-current'), importedWif);
     await ui.click('bitmap-audit-run');
     await waitForUI(ui, () => ui.get('bitmap-audit-status').textContent.includes('逐格一致'));
     assert.match(ui.get('bitmap-audit-status').textContent, /逐格一致/u);
