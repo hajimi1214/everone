@@ -2514,6 +2514,32 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.equal(await ui.download('download-current'), local);
 });
 
+test('three-way workbench surfaces CAD-only and divergent non-action section changes', async () => {
+  const ui = createUI();
+  const base = makeWif('Section changes', 4);
+  const local = base.replace('Threads=4\n[THREADING]', 'Threads=4 ; local spacing note\n[THREADING]')
+    .replace('1=retain this source note', '1=local source note');
+  const returned = base.replace('Source Program=Section changes', 'Source Program=CAD return')
+    .replace('1=retain this source note', '1=CAD source note');
+  await ui.open('section-local.wif', local);
+  await ui.open('section-returned.wif', returned, 'handoff-file');
+  await ui.open('section-base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  const sourceStatus = ui.get('handoff-merge-source-status').textContent;
+  assert.match(sourceStatus, /CAD 独有 \[WIF\]/u);
+  assert.match(sourceStatus, /双方不同 \[NOTES\]/u);
+  assert.match(sourceStatus, /本机独有 \[WEFT\]/u);
+  assert.match(sourceStatus, /不会隐式带入 CAD 文本/u);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  const packageBytes = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
+  const packageResult = await handoffPackage.readThreeWayMergePackage(new Uint8Array(packageBytes));
+  assert.equal(packageResult.mergedWif, local);
+  assert.equal(packageResult.record.formatVersion, 3);
+  assert.deepEqual(packageResult.record.sourceSectionChanges, {localOnly: ['WEFT'], returnedOnly: ['WIF'],
+    converged: [], divergent: ['NOTES']});
+});
+
 test('three-way workbench composes disjoint same-pick actions and records the exact merged selectors', async () => {
   const ui = createUI();
   const base = makeWif('Composed weave base', 4);
@@ -2530,7 +2556,7 @@ test('three-way workbench composes disjoint same-pick actions and records the ex
   await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
   assert.match(ui.get('handoff-merge-result-summary').textContent, /自动汇合独立动作差集 1 梭/u);
   const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-handoff-merge-record'));
-  assert.equal(record.formatVersion, 2);
+  assert.equal(record.formatVersion, 3);
   assert.deepEqual(record.automaticallyComposedRows, [1]);
   assert.equal(record.classifications[0].kind, 'composed');
   assert.deepEqual(record.classifications[0].composedActions, [2]);

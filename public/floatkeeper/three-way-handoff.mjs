@@ -1,4 +1,4 @@
-import {replaceLiftplan, replaceTreadling, parseWholeWif} from './whole-wif.mjs';
+import {replaceLiftplan, replaceTreadling, parseWholeWif, readWholeWifSections} from './whole-wif.mjs';
 import {countProtectedChanges, validateProtectedRegions} from './protected-regions.mjs';
 
 function sameRows(left, right) {
@@ -95,6 +95,32 @@ function sameLineage(base, local, returned) {
   }
 }
 
+function sourceSectionChanges(baseWif, localWif, returnedWif) {
+  const actionSections = new Set(['TREADLING', 'LIFTPLAN']);
+  const readSections = source => {
+    const document = readWholeWifSections(source);
+    return new Map([['FILE PREFIX', document.prefix], ...document.sections
+      .filter(section => !actionSections.has(section.name)).map(section => [section.name, section.raw])]);
+  };
+  const base = readSections(baseWif);
+  const local = readSections(localWif);
+  const returned = readSections(returnedWif);
+  const names = [...new Set([...base.keys(), ...local.keys(), ...returned.keys()])].sort();
+  const changes = {localOnly: [], returnedOnly: [], converged: [], divergent: []};
+  for (const name of names) {
+    const baseText = base.get(name);
+    const localText = local.get(name);
+    const returnedText = returned.get(name);
+    const localChanged = localText !== baseText;
+    const returnedChanged = returnedText !== baseText;
+    if (!localChanged && !returnedChanged) continue;
+    const kind = !returnedChanged ? 'localOnly' : !localChanged ? 'returnedOnly'
+      : localText === returnedText ? 'converged' : 'divergent';
+    changes[kind].push(name);
+  }
+  return changes;
+}
+
 function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true} = {}) {
   const base = parseWholeWif(baseWif);
   const local = parseWholeWif(localWif);
@@ -132,7 +158,7 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
       ...(kind === 'composed' ? {composedActions: composition.actions} : {}),
       baseActions: actionRow(base, row), localActions: actionRow(local, row), returnedActions: actionRow(returned, row)});
   }
-  return {base, local, returned, counts, rows,
+  return {base, local, returned, counts, rows, sourceSectionChanges: sourceSectionChanges(baseWif, localWif, returnedWif),
     automaticallyImportedRows: rows.filter(entry => entry.kind === 'returned-only').map(entry => entry.row),
     composedRows,
     automaticallyComposedRows: composedRows.map(entry => entry.row),
@@ -174,6 +200,7 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
   return {columns: result.base.columns, rows: result.base.rows, counts: result.counts,
     entries: result.rows, automaticallyImportedRows: result.automaticallyImportedRows,
     automaticallyComposedRows: result.automaticallyComposedRows,
+    sourceSectionChanges: result.sourceSectionChanges,
     conflictRows: result.conflictRows,
     claims: ['Rows compare both action selections and binary drawdowns against one explicit common base. Equal dimensions alone are not used to align revisions.',
       'A conflict is a pick changed differently in its recorded actions or drawdown by both branches; changes producing the same actions and row are converged.',

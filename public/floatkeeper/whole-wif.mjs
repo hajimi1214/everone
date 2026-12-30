@@ -238,6 +238,13 @@ export function parseWholeWif(text) {
   return readWhole(text).parsed;
 }
 
+export function readWholeWifSections(text) {
+  const document = readWhole(text);
+  const firstSection = document.sections.values().next().value;
+  return {prefix: firstSection ? text.slice(0, document.lines[firstSection.header].start) : text,
+    sections: [...document.sections.values()].map(section => ({name: section.name, raw: section.raw}))};
+}
+
 export function replaceThreading(text, oneBasedColumn, shafts) {
   const {parsed, lines, sections} = readWhole(text);
   if (!Number.isSafeInteger(oneBasedColumn) || oneBasedColumn < 1 || oneBasedColumn > parsed.columns) {

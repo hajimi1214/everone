@@ -344,7 +344,9 @@ async function runThreeWayMerge(options, stdout) {
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('已另存三方合并 WIF：' + report.columns + ' 经×' + report.picks
     + ' 梭，自动汇合独立动作 ' + report.automaticallyComposedRows.length + ' 梭，选用 CAD 冲突 '
-    + report.selectedReturnedRows.length + ' 梭；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
+    + report.selectedReturnedRows.length + ' 梭；另检测到 CAD 独有／双方不同非动作节 '
+    + (report.sourceSectionChanges.returnedOnly.length + report.sourceSectionChanges.divergent.length)
+    + ' 个（留在本机文本版本）；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
   return report;
 }
 
@@ -358,11 +360,14 @@ async function runThreeWayMergeVerification(options, stdout) {
   const verified = await verifyThreeWayMergeRecord({baseWif: base.text, localWif: local.text,
     returnedWif: returned.text, recordText});
   const record = verified.record;
+  const sourceSectionChanges = record.sourceSectionChanges
+    ?? {localOnly: [], returnedOnly: [], converged: [], divergent: []};
   const report = {format: 'everone-floatkeeper-three-way-merge-verification', formatVersion: 1,
     status: 'verified', verified: true, containsWifText: false, columns: record.columns, picks: record.picks,
     floatLimit: record.floatLimit, baseSha256: record.base.sha256, localSha256: record.local.sha256,
     returnedSha256: record.returned.sha256, candidateSha256: record.candidate.sha256,
     automaticallyComposedRows: record.automaticallyComposedRows ?? [],
+    sourceSectionChanges,
     selectedReturnedRows: record.selectedReturnedRows, keptLocalConflictRows: record.keptLocalConflictRows,
     metrics: record.metrics,
     claims: ['The record exactly matches a replay from the three supplied WIF files.',
@@ -370,7 +375,8 @@ async function runThreeWayMergeVerification(options, stdout) {
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('三方合并记录核验通过：' + report.columns + ' 经×' + report.picks
     + ' 梭；重放确认自动汇合 ' + report.automaticallyComposedRows.length
-    + ' 梭，四份指纹和全稿指标一致，未采用稿件。\n');
+    + ' 梭，CAD 独有／双方不同非动作节 ' + (sourceSectionChanges.returnedOnly.length + sourceSectionChanges.divergent.length)
+    + ' 个；四份指纹和全稿指标一致，未采用稿件。\n');
   return report;
 }
 
@@ -379,6 +385,8 @@ async function runThreeWayMergePackageVerification(options, stdout) {
   if (bytes.byteLength > 32 * 1024 * 1024) fail('三方合并 ZIP 超过 32 MiB 上限。');
   const bundle = await readThreeWayMergePackage(new Uint8Array(bytes));
   const record = bundle.record;
+  const sourceSectionChanges = record.sourceSectionChanges
+    ?? {localOnly: [], returnedOnly: [], converged: [], divergent: []};
   const report = {format: 'everone-floatkeeper-three-way-merge-package-verification', formatVersion: 1,
     status: 'verified', verified: true, containsWifText: false,
     package: path.basename(options.input), packageBytes: bytes.byteLength,
@@ -386,6 +394,7 @@ async function runThreeWayMergePackageVerification(options, stdout) {
     baseSha256: record.base.sha256, localSha256: record.local.sha256,
     returnedSha256: record.returned.sha256, candidateSha256: record.candidate.sha256,
     automaticallyComposedRows: record.automaticallyComposedRows ?? [],
+    sourceSectionChanges,
     selectedReturnedRows: record.selectedReturnedRows,
     keptLocalConflictRows: record.keptLocalConflictRows,
     metrics: record.metrics,
@@ -397,7 +406,8 @@ async function runThreeWayMergePackageVerification(options, stdout) {
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('三方合并 ZIP 核验通过：' + report.columns + ' 经×' + report.picks
     + ' 梭；重放确认自动汇合 ' + report.automaticallyComposedRows.length
-    + ' 梭，文件哈希与记录一致，未写出候选。\n');
+    + ' 梭，CAD 独有／双方不同非动作节 ' + (sourceSectionChanges.returnedOnly.length + sourceSectionChanges.divergent.length)
+    + ' 个；文件哈希与记录一致，未写出候选。\n');
   return report;
 }
 

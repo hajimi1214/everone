@@ -2031,6 +2031,7 @@ function renderThreeWayHandoff() {
     byId('handoff-merge-summary').textContent = '';
     byId('handoff-merge-preview-status').textContent = '';
     byId('handoff-merge-result-summary').textContent = '';
+    byId('handoff-merge-source-status').textContent = '';
     byId('handoff-merge-metrics').replaceChildren();
     if (available) byId('handoff-merge-status').textContent = '选择共同基线 WIF；基线只用于本机比较，不上传或替换当前稿。';
     return;
@@ -2042,6 +2043,12 @@ function renderThreeWayHandoff() {
     + '；仅本机改 ' + counts.localOnly + '；仅 CAD 改 ' + counts.returnedOnly + '；双方动作与交点一致 ' + counts.converged
     + '；差集不重叠且逐经线复算一致的动作自动汇合 ' + counts.composed
     + '；不同梭级结果冲突 ' + counts.conflict + '。仅 CAD 改的梭自动纳入（保护梭除外）；冲突默认保留本机。';
+  const sourceChanges = review.sourceSectionChanges;
+  const sectionNames = values => values.length ? values.map(name => name === 'FILE PREFIX' ? '文件节前缀' : '[' + name + ']').join('、') : '无';
+  byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（只列节名，不复制内容）：CAD 独有 '
+    + sectionNames(sourceChanges.returnedOnly) + '；双方不同 ' + sectionNames(sourceChanges.divergent)
+    + '；本机独有 ' + sectionNames(sourceChanges.localOnly) + '；双方相同 ' + sectionNames(sourceChanges.converged)
+    + '。候选从本机稿保留这些章节，不会隐式带入 CAD 文本；踏法动作按逐梭表审阅（不比较动作行注释／排版）。';
   const entries = review.entries;
   const pages = Math.max(1, Math.ceil(entries.length / handoffMergePageSize));
   merge.page = Math.max(0, Math.min(merge.page, pages - 1));
@@ -5691,7 +5698,9 @@ async function checkHandoffMergeBase(file) {
       || handoff.returnedSource !== returnedSource) return;
     if (!review || review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
       || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)
-      || !Array.isArray(review.automaticallyImportedRows)) throw new Error('三方分歧报告不完整。');
+      || !Array.isArray(review.automaticallyImportedRows) || !review.sourceSectionChanges
+      || ['localOnly', 'returnedOnly', 'converged', 'divergent'].some(key =>
+        !Array.isArray(review.sourceSectionChanges[key]))) throw new Error('三方分歧报告不完整。');
     state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource, review,
       returnedConflictRows: new Set(), page: 0, preview: null, message: null};
     byId('handoff-merge-preview-status').textContent = '';

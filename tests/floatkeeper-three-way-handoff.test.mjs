@@ -39,6 +39,25 @@ test('three-way comparison identifies independent, converged and pick-level conf
   assert.equal(conflict.entries.find(entry => entry.row === 0).branchDisagreementCells > 0, true);
 });
 
+test('review names non-action section changes while the merged WIF keeps all local text', () => {
+  const base = source({note: 'base note'});
+  const local = source({note: 'local note'}).replace('Threads=4\n[WEFT]', 'Threads=4 ; local winding note\n[WEFT]');
+  const returned = source({note: 'CAD note'}).replace('Source Program=three-way test', 'Source Program=CAD return');
+  const localModel = parseWholeWif(local);
+  const localActions = localModel.treadling.map((actions, index) => index === 0 ? [2] : actions);
+  const localWithAction = replaceTreadling(local, localActions);
+  const review = reviewThreeWayWifHandoff(base, localWithAction, returned);
+  assert.deepEqual(review.sourceSectionChanges, {localOnly: ['WARP'], returnedOnly: ['WIF'],
+    converged: [], divergent: ['NOTES']});
+  assert.equal(['TREADLING', 'LIFTPLAN'].some(name => Object.values(review.sourceSectionChanges).flat().includes(name)), false);
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: localWithAction, returnedWif: returned});
+  assert.equal(merged.source, localWithAction);
+  assert.match(merged.source, /Source Program=three-way test/u);
+  assert.match(merged.source, /local winding note/u);
+  assert.match(merged.source, /1=local note/u);
+  assert.doesNotMatch(merged.source, /CAD return|CAD note/u);
+});
+
 test('merge applies returned-only picks, keeps local edits and preserves local non-action WIF text', () => {
   const base = source({note: 'base note'});
   const local = source({actions: ['1=2', '2=2', '3=1', '4=2'], note: 'private local note'});

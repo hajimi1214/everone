@@ -187,7 +187,7 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     const returnedActions = baseModel.treadling.map((action, row) => row === 0 ? [3] : row === 3 ? [1] : action);
     await writeFile(basePath, baseText);
     await writeFile(localPath, replaceTreadling(baseText, localActions));
-    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions));
+    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions).replace('[WIF]', '[WIF]\n; CAD-only source note'));
     const command = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', output,
       '--report', reportPath, '--use-returned', '1', '--float-limit', '3', '--json']);
     assert.equal(command.code, 0, command.stderr);
@@ -197,6 +197,7 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     assert.deepEqual(merged.treadling.slice(1, 3), baseModel.treadling.slice(1, 3));
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
     assert.deepEqual(report.conflictRows, [1]);
+    assert.deepEqual(report.sourceSectionChanges, {localOnly: [], returnedOnly: ['WIF'], converged: [], divergent: []});
     assert.deepEqual(report.selectedReturnedRows, [1]);
     assert.deepEqual(report.automaticallyImportedRows, [4]);
     assert.equal(report.metrics.merged.limit, 3);
@@ -205,6 +206,7 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     const verified = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json']);
     assert.equal(verified.code, 0, verified.stderr);
     assert.equal(JSON.parse(verified.stdout).verified, true);
+    assert.deepEqual(JSON.parse(verified.stdout).sourceSectionChanges, report.sourceSectionChanges);
     const packagePath = path.join(directory, 'merge.zip');
     const archive = await createThreeWayMergePackage({baseWif: baseText,
       localWif: await readFile(localPath, 'utf8'), returnedWif: await readFile(returnedPath, 'utf8'),
@@ -213,6 +215,7 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     const packageVerification = await runCli(['verify-merge-package', packagePath, '--json']);
     assert.equal(packageVerification.code, 0, packageVerification.stderr);
     assert.equal(JSON.parse(packageVerification.stdout).verified, true);
+    assert.deepEqual(JSON.parse(packageVerification.stdout).sourceSectionChanges, report.sourceSectionChanges);
     assert.equal(JSON.parse(packageVerification.stdout).files['merged.wif'].sha256, report.candidate.sha256);
     const altered = {...report, metrics: {...report.metrics,
       merged: {...report.metrics.merged, violationCount: report.metrics.merged.violationCount + 1}}};
@@ -248,16 +251,18 @@ test('CLI composes disjoint same-pick actions and reports the replayed compositi
     const returnedActions = baseModel.treadling.map((action, row) => row === 0 ? [1, 3] : action);
     await writeFile(basePath, baseText);
     await writeFile(localPath, replaceTreadling(baseText, localActions));
-    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions));
+    await writeFile(returnedPath, replaceTreadling(baseText, returnedActions).replace('[WIF]', '[WIF]\n; CAD-only source note'));
 
     const command = await runCli(['merge-wif', basePath, localPath, returnedPath,
       '--output', output, '--report', reportPath, '--json']);
     assert.equal(command.code, 0, command.stderr);
     const merged = parseWholeWif(await readFile(output, 'utf8'));
     assert.deepEqual(merged.treadling[0], [1, 2, 3]);
+    assert.doesNotMatch(await readFile(output, 'utf8'), /CAD-only source note/u);
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
-    assert.equal(report.formatVersion, 2);
+    assert.equal(report.formatVersion, 3);
     assert.deepEqual(report.automaticallyComposedRows, [1]);
+    assert.deepEqual(report.sourceSectionChanges, {localOnly: [], returnedOnly: ['WIF'], converged: [], divergent: []});
     assert.equal(report.classifications[0].kind, 'composed');
     assert.deepEqual(report.classifications[0].composedActions, [1, 2, 3]);
     assert.deepEqual(JSON.parse(command.stdout).candidate, report.candidate);
@@ -265,6 +270,7 @@ test('CLI composes disjoint same-pick actions and reports the replayed compositi
       reportPath]);
     assert.equal(verification.code, 0, verification.stderr);
     assert.match(verification.stdout, /自动汇合 1 梭/u);
+    assert.match(verification.stdout, /非动作节 1 个/u);
 
     const packagePath = path.join(directory, 'merge.zip');
     const archive = await createThreeWayMergePackage({baseWif: baseText,
@@ -274,6 +280,7 @@ test('CLI composes disjoint same-pick actions and reports the replayed compositi
     const packageVerification = await runCli(['verify-merge-package', packagePath, '--json']);
     assert.equal(packageVerification.code, 0, packageVerification.stderr);
     assert.deepEqual(JSON.parse(packageVerification.stdout).automaticallyComposedRows, [1]);
+    assert.deepEqual(JSON.parse(packageVerification.stdout).sourceSectionChanges, report.sourceSectionChanges);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
