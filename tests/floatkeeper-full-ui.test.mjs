@@ -294,7 +294,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions}, bitmapWif, bitmapAudit, bitmapAuditRecord, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif}, bitmapWif, bitmapAudit, bitmapAuditRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -337,7 +337,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     async downloadUnconfirmed(id) {
       const count = document.downloads.length;
       await click(id);
-      assert.equal(document.downloads.length, count + 1);
+      assert.equal(document.downloads.length, count + 1, get('task-status').textContent);
       return document.downloads.at(-1).blob.text();
     },
     async download(id) {
@@ -2769,6 +2769,13 @@ test('opens and round-trips partially completed WIF action rows without mistakin
   assert.match(interoperable, /\[TIEUP\][\s\S]*?2=0/u);
   assert.match(interoperable, /\[TREADLING\][\s\S]*?1=0/u);
   assert.match(interoperable, /\[LIFTPLAN\][\s\S]*?1=0/u);
+  const normalizationReport = JSON.parse(await downloadAfterAsyncAction(ui, 'download-action-normalization-report'));
+  assert.equal(normalizationReport.format, 'everone-floatkeeper-action-normalization');
+  assert.deepEqual(normalizationReport.sections.TIEUP.zeroedRows, [2]);
+  assert.equal(normalizationReport.semantic.unchanged, true);
+  assert.equal(typeof normalizationReport.sourceWifSha256, 'string');
+  assert.equal(typeof normalizationReport.normalizedWifSha256, 'string');
+  assert.doesNotMatch(JSON.stringify(normalizationReport), /\[WIF\]|Version=1\.1/u);
   assert.equal(ui.get('source-name').textContent, 'partial-draft.wif');
   assert.equal(await ui.download('download-current'), source);
 });
