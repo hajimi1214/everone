@@ -327,9 +327,20 @@ export function normalizeExplicitEmptyActions(text) {
     }
     const missingRows = parsed.actionRowDiagnostics[name]?.missingRows ?? [];
     if (missingRows.length) {
-      const insertion = missingRows.map(row => String(row) + '=0' + newline).join('');
-      const prefix = /[\r\n]$/u.test(text.slice(0, section.end)) ? '' : newline;
-      edits.push({start: section.end, end: section.end, replacement: prefix + insertion});
+      const entryPositions = [...section.entries].map(([key, entry]) => ({row: Number(key), at: lines[entry.line].start}));
+      const insertionGroups = new Map();
+      for (const row of missingRows) {
+        const next = entryPositions.filter(entry => entry.row > row).sort((left, right) => left.row - right.row)[0];
+        const at = next?.at ?? section.end;
+        const group = insertionGroups.get(at) ?? [];
+        group.push(row);
+        insertionGroups.set(at, group);
+      }
+      for (const [at, rows] of insertionGroups) {
+        const insertion = rows.sort((left, right) => left - right).map(row => String(row) + '=0' + newline).join('');
+        const prefix = /[\r\n]$/u.test(text.slice(0, at)) ? '' : newline;
+        edits.push({start: at, end: at, replacement: prefix + insertion});
+      }
     }
   }
   if (!edits.length) return text;

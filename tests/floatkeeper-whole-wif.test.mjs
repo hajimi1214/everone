@@ -346,9 +346,9 @@ test('exports a complete zero-action copy by materializing missing action rows',
   const original = parseWholeWif(source);
   const copy = normalizeExplicitEmptyActions(source);
   const repaired = parseWholeWif(copy);
-  assert.match(copy, /\[TIEUP\]\r\n1=1,3\r\n3=0\r\n2=0\r\n\[TREADLING\]/u);
-  assert.match(copy, /\[TREADLING\][\s\S]*1=1[\s\S]*3=1,2[\s\S]*4=0[\s\S]*5=3[\s\S]*2=0\r\n\[LIFTPLAN\]/u);
-  assert.match(copy, /\[LIFTPLAN\][\s\S]*1=1,3[\s\S]*3=1,3[\s\S]*4=0[\s\S]*5=0[\s\S]*2=0\r\n\[COLOR TABLE\]/u);
+  assert.match(copy, /\[TIEUP\]\r\n1=1,3\r\n2=0\r\n3=0\r\n\[TREADLING\]/u);
+  assert.match(copy, /\[TREADLING\]\r\n1=1\r\n2=0\r\n3=1,2\r\n4=0\r\n5=3\r\n\[LIFTPLAN\]/u);
+  assert.match(copy, /\[LIFTPLAN\]\r\n1=1,3\r\n2=0\r\n3=1,3\r\n4=0\r\n5=0\r\n\[COLOR TABLE\]/u);
   assert.deepEqual(repaired.cells, original.cells);
   assert.deepEqual(repaired.tieup, original.tieup);
   assert.deepEqual(repaired.treadling, original.treadling);
