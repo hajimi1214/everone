@@ -1,5 +1,11 @@
 # 补纬 / Floatkeeper
 
+## Conservatively repair a missing palette length declaration
+
+The round-trip panel may offer a separate copy when every current thread has readable RGB and the returned file leaves every warp/weft RGB unknown only because an enabled [COLOR PALETTE] is missing Entries. The repair is deliberately narrow: the enabled table must be numbered contiguously from 1, each row must be referenced by at least one existing warp/weft assignment, and all assigned colors and explicit RGB range must parse. Unused table rows are ambiguous: the missing total cannot be inferred from one or more apparently stray palette indices, so those inputs are rejected. A proposal adds one declaration only. Full WIF reparsing must prove that actions, threading, shed, mode, dimensions and every crossing remain identical, and that all warp/weft RGB values now resolve. The user must separately save the copy; neither the accepted draft nor the originally selected returned file is overwritten or adopted. Comparing the repaired copy against the current draft still reports any genuine per-thread RGB difference. This is not palette reconstruction, color recovery, commercial-reader compatibility or loom evidence.
+
+The batch form is node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json. It reads the return file only, refuses existing/colliding output paths, reopens the new copy with compare-wif, and reports file hashes without embedding WIF text. Reopen the copy and run the ordinary two-file comparison to see any remaining crossing, action, numbered-structure or RGB differences.
+
 ## 本机黑白位图导入
 
 在完整稿工作台的「导入黑白位图」可把栅格织稿带入已有 WIF 编辑、全稿分析和保护流程。入口接受 PNG、JPEG、BMP 与 GIF（首帧），文件上限 16 MiB，宽高各 1–1024 像素；不自动缩放、裁切或推断织物结构。透明像素先与白色合成，按可调整的 0–255 加权灰度阈值转为二值交点。黑像素默认表示该交点经线在上，白像素表示纬线在上；可在预览前明示反色、左右镜像或上下翻转。每个像素对应一根经线 × 一梭，图像 y 从上向下成为 WIF 梭号，x 从左向右成为 WIF 经线号。预览和后续完整稿读取遵循同一约定；遇到来源软件翻转或极性不确定时须自行核对，工具不会猜方向。

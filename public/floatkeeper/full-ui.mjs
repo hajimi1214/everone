@@ -1029,6 +1029,10 @@ function controls() {
   byId('handoff-file').disabled = !idle;
   byId('handoff-file-label').setAttribute('aria-disabled', String(!idle));
   byId('handoff-shaft-order').disabled = !idle || !state.handoff;
+  const paletteRepair = state.handoff?.review?.paletteRepair;
+  byId('repair-handoff-palette-entries').disabled = !idle || paletteRepair?.status !== 'eligible';
+  byId('download-handoff-palette-entries').disabled = !idle || paletteRepair?.status !== 'ready'
+    || state.handoff?.source !== state.source;
   const suggestedShaftOrder = uniqueHandoffShaftOrder(state.handoff);
   byId('fill-handoff-shaft-order').hidden = !suggestedShaftOrder;
   byId('fill-handoff-shaft-order').disabled = !idle || !suggestedShaftOrder;
@@ -1732,7 +1736,7 @@ let renderedHandoff = null;
 let renderedHandoffRows = 0;
 let renderedHandoffFocus = '';
 const handoffColorPageSize = 24;
-const handoffColorView = {comparison: null, page: 0};
+const handoffColorView = {comparison: null, paletteRepair: null, page: 0};
 
 function renderHandoffColorPage() {
   const {comparison} = handoffColorView;
@@ -1762,9 +1766,10 @@ function renderHandoffColorPage() {
   byId('handoff-color-next').disabled = start + visible.length >= entries.length;
 }
 
-function renderHandoffColors(comparison) {
-  if (handoffColorView.comparison === comparison) return;
+function renderHandoffColors(comparison, paletteRepair = null) {
+  if (handoffColorView.comparison === comparison && handoffColorView.paletteRepair === paletteRepair) return;
   handoffColorView.comparison = comparison;
+  handoffColorView.paletteRepair = paletteRepair;
   handoffColorView.page = 0;
   byId('handoff-colors').hidden = !comparison;
   byId('handoff-color-details').hidden = !comparison?.entries.length;
@@ -1775,6 +1780,25 @@ function renderHandoffColors(comparison) {
   summary.dataset.colorStatus = comparison.entries.some(entry => entry.kind === 'changed') ? 'changed' : comparison.status;
   byId('handoff-color-filter').value = summary.dataset.colorStatus === 'changed' ? 'changed' : 'all';
   renderHandoffColorPage();
+  if (comparison.status !== 'incomplete' || !paletteRepair) {
+    byId('handoff-palette-repair').hidden = true;
+    byId('download-handoff-palette-entries').hidden = true;
+    return;
+  }
+  const repair = paletteRepair;
+  byId('handoff-palette-repair').hidden = false;
+  byId('repair-handoff-palette-entries').disabled = state.busy || state.pending || repair.status !== 'eligible';
+  byId('download-handoff-palette-entries').hidden = repair?.status !== 'ready' || typeof repair.source !== 'string';
+  byId('download-handoff-palette-entries').disabled = state.busy || state.pending || repair?.status !== 'ready';
+  byId('handoff-palette-repair-summary').textContent = repair.status === 'eligible'
+    ? '仅提议补入 [COLOR PALETTE].Entries=' + repair.value
+        + '，重解析确认 ' + repair.restoredColors?.warp + ' 根经线和 ' + repair.restoredColors?.weft + ' 梭颜色可读、完整组织与逐线动作不变。请只另存副本，不会采用。'
+        : repair.status === 'ready' ? '已生成副本：仅补入 [COLOR PALETTE].Entries=' + repair.value
+          + '；重解析确认 ' + repair.warp + ' 根经线和 ' + repair.weft + ' 梭颜色完整可读、组织和动作不变。请另存，不会采用。'
+          : '未安全生成副本：' + repair.reason;
+  if (repair.status === 'eligible' && !byId('handoff-palette-repair-status').textContent) {
+    byId('handoff-palette-repair-status').textContent = '仅识别到 [COLOR PALETTE].Entries 缺失才显示这个独立修补动作。';
+  }
 }
 
 function drawHandoffCompare(canvasId, cells, columns, rows, windowRow, windowColumn, focusRow, focusColumn) {
@@ -1808,7 +1832,7 @@ function renderHandoff() {
   const snapshot = state.handoff;
   byId('handoff-results').hidden = !snapshot;
   byId('handoff-shaft-normalizer').hidden = !canNormalizeHandoff(snapshot);
-  renderHandoffColors(snapshot?.review.colorComparison ?? null);
+  renderHandoffColors(snapshot?.review.colorComparison ?? null, snapshot?.review.paletteRepair ?? null);
   if (!snapshot) {
     if (renderedHandoff) {
       byId('handoff-rows').replaceChildren(); byId('handoff-structure').replaceChildren();
@@ -2033,6 +2057,8 @@ async function normalizeHandoffShafts() {
 async function checkHandoff(file) {
   if (!file || !state.model || state.busy || state.pending) return;
   byId('handoff-record-status').textContent = '';
+  byId('handoff-palette-repair-summary').textContent = '';
+  byId('handoff-palette-repair-status').textContent = '';
   const operation = begin('正在本机解析回导 WIF 并逐格核对；不替换当前稿…');
   handoffOperation = operation;
   byId('handoff-status').textContent = '正在完整读取回导文件…';
@@ -5487,6 +5513,53 @@ byId('tabby-cadence')?.addEventListener('change', invalidateTabbyPlan);
 byId('tabby-placement')?.addEventListener('change', invalidateTabbyPlan);
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
+});
+byId('repair-handoff-palette-entries').addEventListener('click', () => { void repairHandoffPaletteEntries(); });
+async function repairHandoffPaletteEntries() {
+  const handoff = state.handoff;
+  if (!handoff || state.busy || state.pending || handoff.source !== state.source
+    || handoff.review.colorComparison.status !== 'incomplete'
+    || handoff.review.paletteRepair?.status !== 'eligible') return;
+  const source = handoff.source;
+  const returnedSource = handoff.returnedSource;
+  const operation = begin('正在尝试对回导 WIF 单独补齐调色板 Entries；两个输入稿不动…');
+  try {
+    const {paletteEntriesRepair: result} = await request({type: 'repair-handoff-palette-entries', returnedSource}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== source
+      || handoff.returnedSource !== returnedSource) return;
+    if (!result || result.sameCore !== true || typeof result.source !== 'string'
+      || result.restoredColors?.warp !== handoff.review.after.columns
+      || result.restoredColors?.weft !== handoff.review.after.rows) {
+      throw new Error('未通过完整重解析和全量逐线颜色核验。');
+    }
+    const verified = await request({type: 'handoff', source: handoff.source, returnedSource: result.source, limit: state.limit}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || state.source !== source
+      || handoff.returnedSource !== returnedSource) return;
+    if (verified.handoff?.sameDimensions !== handoff.review.sameDimensions
+      || verified.handoff?.sameCrossings !== handoff.review.sameCrossings
+      || verified.handoff?.changedCells !== handoff.review.changedCells
+      || verified.handoff.colorComparison.status !== 'compared') {
+      throw new Error('独立回导核对不一致；两个输入稿未变。');
+    }
+    handoff.review.paletteRepair = {status: 'ready', source: result.source, value: result.added.value,
+      warp: result.restoredColors.warp, weft: result.restoredColors.weft};
+    byId('handoff-palette-repair-status').textContent = '修补结果尚未另存；当前稿与原回导稿均未替换。';
+    renderHandoffColors(handoff.review.colorComparison, handoff.review.paletteRepair);
+    say('只生成已重解析且颜色完整的回导副本预览。当前稿与原回导稿都未替换。');
+  } catch (error) {
+    if (state.handoff === handoff && state.source === source) {
+      byId('handoff-palette-repair-summary').textContent = '未安全生成副本：' + error.message;
+      byId('handoff-palette-repair-status').textContent = '输入稿、当前工程和原成功核对均保持不变。';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+}
+byId('download-handoff-palette-entries').addEventListener('click', () => {
+  const repair = state.handoff?.review?.paletteRepair;
+  if (state.busy || state.pending || typeof repair?.source !== 'string' || state.handoff?.source !== state.source) return;
+  download(repair.source, 'text/plain;charset=utf-8', '-palette-entries-repaired-return.wif');
+  byId('handoff-palette-repair-status').textContent = '已下载独立副本；当前稿与所选原始回导稿均不变。可重新核对此副本。';
 });
 byId('fill-handoff-shaft-order').addEventListener('click', () => {
   const handoff = state.handoff;

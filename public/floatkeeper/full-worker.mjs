@@ -26,6 +26,7 @@ import {applyHandoffPickPatch} from './handoff-patch.mjs';
 import {createTreadlePlanRecord, inspectTreadlePlan, verifyTreadlePlanSource} from './treadle-record.mjs';
 import {createTabbyPlan} from './tabby-sequence.mjs';
 import {exportTabbyWif} from './tabby-export.mjs';
+import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -167,6 +168,10 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'handoff') {
       self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource, data.limit ?? 3)});
+      return;
+    }
+    if (data.type === 'repair-handoff-palette-entries') {
+      self.postMessage({id: data.id, paletteEntriesRepair: repairMissingPaletteEntries(data.returnedSource)});
       return;
     }
     if (data.type === 'liftplan-export') {

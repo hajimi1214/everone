@@ -16,9 +16,11 @@ import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
+import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries-repair.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
+  + '  node bin/floatkeeper.mjs repair-palette-entries INPUT.wif --output OUTPUT.wif [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
@@ -52,6 +54,20 @@ function integer(value, name, minimum, maximum) {
 }
 
 function parseArgs(argv) {
+  if (argv[0] === 'repair-palette-entries') {
+    if (!argv[1]) fail('repair-palette-entries 必须提供要单独修补的 WIF。');
+    const options = {command: argv[0], input: argv[1], output: null, json: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag !== '--output') fail('未知选项：' + flag);
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail('--output 需要一个值。');
+      options.output = value;
+    }
+    if (!options.output) fail('repair-palette-entries 必须指定一个新输出路径。');
+    return options;
+  }
   if (argv[0] === 'compare-wif') {
     if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
       fail('compare-wif 须提供来源及回导两份 WIF。');
@@ -190,6 +206,31 @@ async function readComparisonWif(file, label) {
   return {sha256: hashBytes(bytes), text};
 }
 
+async function runPaletteEntriesRepair(options, stdout) {
+  if (pathKey(options.input) === pathKey(options.output)) {
+    fail('--output 必须与待修补的输入 WIF 使用不同路径。');
+  }
+  await ensureVacant(options.output, '--output');
+  const bytes = await readFile(options.input);
+  if (bytes.byteLength > MAX_WIF_BYTES) fail('输入 WIF 超过 8 MiB 上限。');
+  const input = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+  const result = repairMissingPaletteEntries(input);
+  await writeFile(options.output, result.source, {encoding: 'utf8', flag: 'wx'});
+  const report = {format: 'everday-floatkeeper-palette-entries-repair', formatVersion: 1,
+    command: options.command, status: 'written-unadopted-copy', containsWifText: false,
+    input: path.basename(options.input), output: path.basename(options.output),
+    inputSha256: hashBytes(bytes), outputSha256: hash(result.source), added: result.added,
+    sameCore: result.sameCore, restoredColors: {...result.restoredColors},
+    claims: ['Only COLOR PALETTE.Entries was added.',
+      'The source WIF was read only; no project or current draft was adopted.',
+      'This file-only repair does not prove target CAD, yarn, cloth, or loom compatibility.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('已另存独立回导副本：增加 COLOR PALETTE.Entries=' + result.added.value
+    + '；恢复读取 ' + result.restoredColors.warp + ' 根经线和 ' + result.restoredColors.weft
+    + ' 梭颜色。输入未写入；不证明 CAD／织机兼容。\n');
+  return report;
+}
+
 async function runWifComparison(options, stdout) {
   if (options.report) {
     const reportKey = pathKey(options.report);
@@ -322,6 +363,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     return {help: true};
   }
   const options = parseArgs(argv);
+  if (options.command === 'repair-palette-entries') return runPaletteEntriesRepair(options, stdout);
   if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {
     const inputKey = pathKey(options.input); const reportKey = options.report ? pathKey(options.report) : null;

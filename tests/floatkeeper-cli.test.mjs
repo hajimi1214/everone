@@ -541,3 +541,79 @@ test('CLI compare-wif exits 1 on input or report errors without overwriting file
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+test('CLI separately repairs only missing palette Entries and never overwrites the input', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const sample = path.join(root, 'public/floatkeeper/samples/weavedraft-diamond-liftplan.wif');
+    const text = await readFile(sample, 'utf8');
+    const source = path.join(directory, 'returned.wif');
+    const output = path.join(directory, 'returned-repaired.wif');
+    const rejected = path.join(directory, 'unused-table-copy.wif');
+    const broken = text.replace('Entries=2\n', '');
+    await writeFile(source, broken);
+    const before = await readFile(source);
+    const repair = await runCli(['repair-palette-entries', source, '--output', output, '--json']);
+    assert.equal(repair.code, 0, repair.stderr);
+    const report = JSON.parse(repair.stdout);
+    assert.equal(report.status, 'written-unadopted-copy');
+    assert.equal(report.containsWifText, false);
+    assert.deepEqual(report.added, {section: 'COLOR PALETTE', key: 'Entries', value: 2});
+    assert.deepEqual(report.restoredColors, {warp: 30, weft: 24});
+    assert.equal(report.sameCore, true);
+    const repaired = await readFile(output, 'utf8');
+    assert.equal(repaired.replace('Entries=2\n', ''), broken);
+    assert.deepEqual(await readFile(source), before);
+
+    await writeFile(source, broken.replace('2=150,20,20', '2=150,20,20\n3=1,2,3'));
+    const unsafe = await runCli(['repair-palette-entries', source, '--output', rejected, '--json']);
+    assert.equal(unsafe.code, 1);
+    await assert.rejects(readFile(rejected), error => error.code === 'ENOENT');
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI palette Entries repair preserves source bytes and returns a separately verifiable copy', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const original = await readFile(path.join(root, 'public/floatkeeper/samples/weavedraft-diamond-liftplan.wif'), 'utf8');
+    const input = path.join(directory, 'broken-return.wif');
+    const output = path.join(directory, 'repaired-return.wif');
+    const revised = original.replace('Entries=2\n', '');
+    const sourceBefore = Buffer.from(revised);
+    await writeFile(input, revised);
+    const command = await runCli(['repair-palette-entries', input, '--output', output, '--json']);
+    assert.equal(command.code, 0, command.stderr);
+    const result = JSON.parse(command.stdout);
+    assert.equal(result.status, 'written-unadopted-copy');
+    assert.equal(result.sameCore, true);
+    assert.deepEqual(result.restoredColors, {warp: 30, weft: 24});
+    assert.deepEqual(await readFile(input), sourceBefore);
+    assert.equal(await readFile(output, 'utf8'), revised.replace('[COLOR PALETTE]\n', '[COLOR PALETTE]\nEntries=2\n'));
+    const compare = await runCli(['compare-wif', input, output, '--json']);
+    assert.equal(compare.code, 0, compare.stderr);
+    const review = JSON.parse(compare.stdout);
+    assert.equal(review.sameCrossings, true);
+    assert.equal(review.colorComparison.status, 'incomplete');
+    assert.equal(review.colorComparison.counts.warp.unknownReturned, 0);
+    assert.equal(review.colorComparison.counts.warp.unknownCurrent, 30);
+    const completeCompare = await runCli(['compare-wif', path.join(root, 'public/floatkeeper/samples/weavedraft-diamond-liftplan.wif'), output, '--json']);
+    assert.equal(completeCompare.code, 0, completeCompare.stderr);
+    const completeReview = JSON.parse(completeCompare.stdout);
+    assert.equal(completeReview.sameCrossings, true);
+    assert.equal(completeReview.colorComparison.status, 'compared');
+    assert.equal(completeReview.colorComparison.counts.warp.changed, 0);
+    assert.equal(completeReview.colorComparison.counts.weft.changed, 0);
+    assert.equal(review.colorComparison.counts.warp.changed, 0);
+    assert.equal(review.colorComparison.counts.weft.changed, 0);
+    assert.deepEqual(await readFile(input), sourceBefore);
+
+    await writeFile(input, revised.replace('2=150,20,20', '2=150,20,20\n3=1,2,3'));
+    const blocked = await runCli(['repair-palette-entries', input, '--output', output, '--json']);
+    assert.equal(blocked.code, 1);
+    assert.equal(await readFile(output, 'utf8'), revised.replace('[COLOR PALETTE]\n', '[COLOR PALETTE]\nEntries=2\n'));
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});

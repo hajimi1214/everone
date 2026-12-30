@@ -2378,7 +2378,8 @@ test('same-crossing CAD color change appears as a per-warp warning without chang
   assert.deepEqual(readWifColors(returned).warp[2], [210, 180, 90]);
   await ui.open('thread-color-current.wif', current);
   await ui.open('thread-color-returned.wif', returned, 'handoff-file');
-  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u,
+    ui.get('task-status').textContent + ' / ' + ui.get('handoff-status').textContent);
   assert.match(ui.get('handoff-color-summary').textContent, /经线色差 1/u);
   assert.equal(ui.get('handoff-color-rows').children.length, 1);
   assert.match(ui.get('handoff-color-rows').children[0].children[0].textContent, /第 3 根经线/u);
@@ -2394,6 +2395,37 @@ test('same-crossing CAD color change appears as a per-warp warning without chang
     await new Promise(resolve => setTimeout(resolve, 5));
   }
   assert.match(ui.get('handoff-record-status').textContent, /核对通过/u);
+  assert.equal(await ui.download('download-current'), current);
+});
+
+test('safe missing-Entries copy leaves both WIFs unchanged and restores same-position RGB only', async () => {
+  const ui = createUI();
+  const current = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const returned = current.replace('Entries=2\n', '');
+  await ui.open('color-source.wif', current);
+  await ui.open('broken-palette-return.wif', returned, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u,
+    ui.get('task-status').textContent + ' / ' + ui.get('handoff-status').textContent);
+  assert.match(ui.get('handoff-color-summary').textContent, /未知（当前／回导）0／30/u);
+  assert.equal(ui.get('repair-handoff-palette-entries').disabled, false,
+    ui.get('handoff-palette-repair-summary').textContent + ' / ' + ui.get('task-status').textContent);
+  await ui.click('repair-handoff-palette-entries');
+  for (let attempt = 0; attempt < 100 && ui.get('handoff-palette-repair-status').textContent.includes('仅识别到'); attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  const status = ui.get('task-status').textContent;
+  assert.equal(ui.get('handoff-palette-repair-summary').textContent.includes('Entries=2'), true,
+    ui.get('handoff-palette-repair-summary').textContent + ' / ' + ui.get('handoff-palette-repair-status').textContent);
+  assert.match(ui.get('handoff-palette-repair-status').textContent, /修补结果尚未另存/u);
+  assert.equal(await ui.download('download-current'), current);
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  const repaired = await downloadAfterAsyncAction(ui, 'download-handoff-palette-entries');
+  assert.match(repaired, /\[COLOR PALETTE\]\nEntries=2\nRange=0,255/u);
+  assert.equal(repaired.replace('Entries=2\n', ''), returned);
+  await ui.open('palette-copy.wif', repaired, 'handoff-file');
+  assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
+  assert.match(ui.get('handoff-color-summary').textContent, /逐线 RGB 均可解析/u, ui.get('handoff-color-summary').textContent);
+  assert.equal(ui.get('download-handoff-palette-entries').hidden, true);
   assert.equal(await ui.download('download-current'), current);
 });
 

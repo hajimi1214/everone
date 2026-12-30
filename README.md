@@ -4,6 +4,8 @@
 
 EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实工作流程的工具：补纬组织图诊断与修补；少量作品展出，其余保留在首页实验档案。仓库仍名为 EVERONE。补纬现阶段不是已验证的完整织造 CAD，入口明确区分小周期求解实验和真实织稿任务。
 
+**保守互操作副本。** 若回导 WIF 所有逐线颜色都因 COLOR PALETTE 的 Entries 声明缺失而不可读，可让工作台安全检查，单独生成“只补 Entries、不改当前稿”的候选副本；表中未被实际线程引用的行、失效引用和任何其他缺色都拒绝猜补。也可用 node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json 批量生成；随后再与原稿比较实际交点和逐线 RGB。它不是调色板重建、颜色变更建议或目标 CAD 兼容认证。
+
 ## 合缝 / Matchseam — 两片纸，共用一行孔中心
 
 [打开合缝](https://hajimi1214.github.io/everone/matchseam/index.html) · [纸样输入与计算边界](docs/MATCHSEAM.md)

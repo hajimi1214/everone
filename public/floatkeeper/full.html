@@ -438,6 +438,14 @@
         <section id="handoff-colors" class="handoff-colors" aria-labelledby="handoff-colors-title" hidden>
           <h3 id="handoff-colors-title">逐线颜色核对</h3>
           <p id="handoff-color-summary" role="status"></p>
+          <section id="handoff-palette-repair" aria-labelledby="handoff-palette-repair-title" hidden>
+            <h4 id="handoff-palette-repair-title">调色板缺少 Entries？</h4>
+            <p id="handoff-palette-repair-summary"></p>
+            <p class="muted">只有 palette / table 均已启用、调色板 Form／Range 可读、颜色表连续且全部经纬颜色引用有效时，才能断定需要的 Entries。仅新增调色板 Entries 声明；源 WIF、交点、颜色表、逐线赋值和已采用稿不改。不完整或其他颜色差异不会被猜。</p>
+            <button id="repair-handoff-palette-entries" class="button secondary" type="button" disabled>生成补齐 Entries 的独立回导副本</button>
+            <button id="download-handoff-palette-entries" class="button primary" type="button" hidden disabled>另存副本 WIF</button>
+            <p id="handoff-palette-repair-status" role="status"></p>
+          </section>
           <p class="muted">即使组织一样，也请核对经纱色序。此处只比 WIF 显示 RGB，不判断纱线材质或实物配色。</p>
           <details id="handoff-color-details" hidden><summary>查看颜色差异和未知位置</summary>
             <div class="file-actions handoff-color-controls"><label for="handoff-color-filter">筛选颜色记录</label><select id="handoff-color-filter"><option value="all">全部异常位置</option><option value="changed">仅已确认色差</option><option value="unknown">仅含未知</option></select></div>

@@ -1,4 +1,5 @@
 import {readWifColors} from './source-colors.mjs';
+import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
 import {scanWholeDraft} from './whole-analysis.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
@@ -253,6 +254,20 @@ export function formatHandoffColor(color) {
   return color.rgb ? 'RGB ' + color.rgb.join(', ') : '未知：' + colorReasonLabels[color.reason];
 }
 
+function inspectPaletteEntriesRepair(currentWif, returnedWif, currentColors, returnedColors, comparison) {
+  const allReturnsMissingEntries = returnedColors.reasons.warp.every(reason => reason === 'invalid-entries')
+    && returnedColors.reasons.weft.every(reason => reason === 'invalid-entries');
+  if (!currentColors.complete || returnedColors.complete || !allReturnsMissingEntries
+    || comparison.counts.warp.changed || comparison.counts.weft.changed) return null;
+  try {
+    const repaired = repairMissingPaletteEntries(returnedWif);
+    return {status: 'eligible', value: repaired.added.value,
+      restoredColors: repaired.restoredColors, sameCore: repaired.sameCore};
+  } catch (error) {
+    return {status: 'unavailable', reason: error.message};
+  }
+}
+
 function renderColorComparison(comparison) {
   const listed = ['warp', 'weft'].flatMap(axis => {
     const entries = comparison.entries.filter(entry => entry.axis === axis);
@@ -357,5 +372,7 @@ export function createWifHandoffReview(source, returnedSource, limit = 3, {retur
   };
   const html = renderLegacyHandoffHtml(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
     renderColorComparison(review.colorComparison) + '<section><h2>变化梭</h2>');
+  review.paletteRepair = inspectPaletteEntriesRepair(source, returnedSource, beforeColors, afterColors,
+    review.colorComparison);
   return {...review, html};
 }
