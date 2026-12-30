@@ -2701,6 +2701,39 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.equal(await ui.download('download-current'), local);
 });
 
+test('three-way handoff requires explicit one-pick insertion mapping and preserves the inserted CAD pick', async () => {
+  const ui = createUI();
+  const base = makeWif('Sequence base', 4);
+  const local = replaceWifPick(base, 0, [2]);
+  const returned = makeWif('CAD inserted sequence', 4)
+    .replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=5')
+    .replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=2\n3=0\n4=1\n5=1');
+  await ui.open('insert-local.wif', local);
+  await ui.open('insert-return.wif', returned, 'handoff-file');
+  await ui.open('insert-base.wif', base, 'handoff-merge-base-file');
+  assert.equal(ui.get('handoff-merge-alignment').hidden, false);
+  assert.equal(ui.get('handoff-merge-review').hidden, true);
+  assert.match(ui.get('task-status').textContent, /没有猜测插入位置/u);
+  const insertion = ui.get('handoff-merge-inserted-pick');
+  assert.equal(insertion.options.length, 6);
+  insertion.value = '2';
+  await ui.dispatch('handoff-merge-inserted-pick', 'change');
+  await ui.click('handoff-merge-align-confirm');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  assert.match(ui.get('handoff-merge-summary').textContent, /新增梭：CAD 第 3 梭/u);
+  await ui.click('handoff-merge-preview');
+  await waitForUI(ui, () => !ui.get('handoff-merge-preview-results').hidden);
+  const archive = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
+  const packageResult = await handoffPackage.readThreeWayMergePackage(new Uint8Array(archive));
+  const parsed = parseWholeWif(packageResult.mergedWif);
+  assert.equal(parsed.rows, 5);
+  assert.deepEqual(parsed.treadling, [[2], [2], [], [1], [1]]);
+  assert.equal(packageResult.record.formatVersion, 5);
+  assert.deepEqual(packageResult.record.alignment, {kind: 'one-returned-insertion', returnedInsertedPick: 3,
+    basePicks: 4, returnedPicks: 5});
+  assert.equal(await ui.download('download-current'), local);
+});
+
 test('three-way workbench surfaces CAD-only and divergent non-action section changes', async () => {
   const ui = createUI();
   const base = makeWif('Section changes', 4);

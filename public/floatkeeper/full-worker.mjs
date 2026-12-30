@@ -73,7 +73,8 @@ self.addEventListener('message', ({data}) => {
         localWif: data.localSource, returnedWif: data.returnedSource,
         returnedConflictRows: data.returnedConflictRows, returnedSections: data.returnedSections,
         lockedPicks: data.lockedPicks,
-        protectedRegions: data.protectedRegions, floatLimit: data.limit}))
+        protectedRegions: data.protectedRegions, floatLimit: data.limit,
+        returnedInsertionIndex: data.returnedInsertionIndex ?? null}))
         .then(({record}) => workerSelf.postMessage({id: data.id, record}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
@@ -241,14 +242,16 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'review-three-way-handoff') {
       self.postMessage({id: data.id, handoffMergeReview: reviewThreeWayWifHandoff(
-        data.baseSource, data.localSource, data.returnedSource)});
+        data.baseSource, data.localSource, data.returnedSource,
+        {returnedInsertionIndex: data.returnedInsertionIndex ?? null})});
       return;
     }
     if (data.type === 'merge-three-way-handoff') {
       const result = mergeThreeWayWifHandoff({baseWif: data.baseSource, localWif: data.localSource,
         returnedWif: data.returnedSource, returnedConflictRows: data.returnedConflictRows,
         returnedSections: data.returnedSections, lockedPicks: data.lockedPicks,
-        protectedRegions: data.protectedRegions, floatLimit: data.limit ?? 3});
+        protectedRegions: data.protectedRegions, floatLimit: data.limit ?? 3,
+        returnedInsertionIndex: data.returnedInsertionIndex ?? null});
       const drafts = [data.localSource, data.returnedSource, result.source].map(source => parseWholeWif(source));
       const metrics = drafts.map(model => {
         const analysis = scanWholeDraft(drawdown(model), data.limit ?? 3);

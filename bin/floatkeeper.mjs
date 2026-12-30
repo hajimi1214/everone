@@ -26,6 +26,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs export-liftplan INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n\n'
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
   + '  merge-wif 可重复指定 --use-returned-section WIF_SECTION，显式采用已审阅的 CAD 非动作节\n'
+  + '  merge-wif --inserted-pick N 仅在 CAD 回导稿恰好多一梭时使用；N 是操作者确认的 1-based 新梭号\n'
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
@@ -95,7 +96,8 @@ function parseArgs(argv) {
       fail('merge-wif 须提供共同基线、本机分支和回导分支三份 WIF。');
     }
     const options = {command: argv[0], base: argv[1], input: argv[2], returned: argv[3], output: null,
-      report: null, json: false, floatLimit: 3, useReturned: [], lockedPicks: [], protectedRegions: [], returnedSections: []};
+      report: null, json: false, floatLimit: 3, useReturned: [], lockedPicks: [], protectedRegions: [], returnedSections: [],
+      returnedInsertionIndex: null};
     for (let index = 4; index < argv.length; index += 1) {
       const flag = argv[index];
       if (flag === '--json') { options.json = true; continue; }
@@ -104,6 +106,7 @@ function parseArgs(argv) {
       if (flag === '--output') options.output = value;
       else if (flag === '--report') options.report = value;
       else if (flag === '--float-limit') options.floatLimit = integer(value, flag, 1, 64);
+      else if (flag === '--inserted-pick') options.returnedInsertionIndex = integer(value, flag, 1, 1024) - 1;
       else if (flag === '--use-returned-section') options.returnedSections.push(value.trim().toUpperCase());
       else if (flag === '--use-returned' || flag === '--locked-picks') {
         const rows = value.split(',').map(token => token.trim());
@@ -340,12 +343,15 @@ async function runThreeWayMerge(options, stdout) {
   const {record, mergedSource} = await createThreeWayMergeRecord({baseWif: base.text, localWif: local.text,
     returnedWif: returned.text, returnedConflictRows: options.useReturned,
     returnedSections: options.returnedSections, lockedPicks: options.lockedPicks,
-    protectedRegions: options.protectedRegions, floatLimit: options.floatLimit});
+    protectedRegions: options.protectedRegions, floatLimit: options.floatLimit,
+    returnedInsertionIndex: options.returnedInsertionIndex});
   await writeFile(options.output, mergedSource, {encoding: 'utf8', flag: 'wx'});
   const report = record;
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('已另存三方合并 WIF：' + report.columns + ' 经×' + report.picks
+    + (report.alignment ? ' 基线梭；CAD 回导梭 ' + report.alignment.returnedPicks + '，操作者指定第 '
+      + report.alignment.returnedInsertedPick + ' 梭为新增梭。' : '')
     + ' 梭，自动汇合独立动作 ' + report.automaticallyComposedRows.length + ' 梭，选用 CAD 冲突 '
     + report.selectedReturnedRows.length + ' 梭；显式采用 CAD 节 '
     + (report.selectedReturnedSections.length ? report.selectedReturnedSections.map(name => '[' + name + ']').join('、') : '无')

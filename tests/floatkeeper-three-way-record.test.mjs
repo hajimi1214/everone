@@ -94,3 +94,22 @@ test('version 4 record replays selected raw sections without embedding their tex
   await assert.rejects(verifyThreeWayMergeRecord({baseWif: base, localWif: local,
     returnedWif: returned, recordText: JSON.stringify(altered)}), /复算不一致/u);
 });
+
+test('version 5 replay record binds the explicitly selected inserted pick position', async () => {
+  const base = source(['1', '2', '1', '2'], 'base');
+  const local = source(['2', '2', '1', '2'], 'local');
+  const returned = source(['1', '2', '0', '1', '1'], 'returned').replace('Threads=4', 'Threads=5');
+  const {record, mergedSource} = await createThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, returnedInsertionIndex: 2, floatLimit: 3});
+  assert.equal(record.formatVersion, 5);
+  assert.deepEqual(record.alignment, {kind: 'one-returned-insertion', returnedInsertedPick: 3, basePicks: 4, returnedPicks: 5});
+  assert.equal(JSON.stringify(record).includes('1=returned'), false);
+  const verified = await verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(record)});
+  assert.equal(verified.verified, true);
+  assert.equal(verified.mergedSource, mergedSource);
+  const altered = structuredClone(record);
+  altered.alignment.returnedInsertedPick = 2;
+  await assert.rejects(verifyThreeWayMergeRecord({baseWif: base, localWif: local,
+    returnedWif: returned, recordText: JSON.stringify(altered)}), /复算不一致/u);
+});

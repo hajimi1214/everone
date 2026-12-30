@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from '../public/floatkeeper/three-way-handoff.mjs';
+import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff, suggestReturnedPickInsertions} from '../public/floatkeeper/three-way-handoff.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
@@ -37,6 +37,40 @@ test('three-way comparison identifies independent, converged and pick-level conf
   assert.equal(conflict.counts.conflict, 1);
   assert.deepEqual(conflict.conflictRows, [0]);
   assert.equal(conflict.entries.find(entry => entry.row === 0).branchDisagreementCells > 0, true);
+});
+
+test('one manually aligned CAD insertion survives three-way merge while existing picks follow their base identities', () => {
+  const base = source();
+  const local = source({actions: ['1=2', '2=2', '3=1', '4=2']});
+  const returned = source().replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=5')
+    .replace('[TREADLING]\n1=1\n2=2\n3=1\n4=2', '[TREADLING]\n1=1\n2=2\n3=0\n4=1\n5=1');
+  const suggestions = suggestReturnedPickInsertions(base, returned);
+  assert.equal(suggestions.returnedRows, 5);
+  assert.equal(suggestions.candidates.length, 5);
+  assert.equal(suggestions.candidates.find(entry => entry.returnedInsertedPick === 3).best, true);
+  const required = reviewThreeWayWifHandoff(base, local, returned);
+  assert.equal(required.status, 'alignment-required');
+  assert.equal(required.counts, undefined);
+  const review = reviewThreeWayWifHandoff(base, local, returned, {returnedInsertionIndex: 2});
+  assert.equal(review.returnedInsertedPick, 3);
+  assert.equal(review.rows, 4);
+  assert.equal(review.returnedRows, 5);
+  assert.equal(review.counts.localOnly, 1);
+  assert.equal(review.counts.returnedOnly, 1);
+  assert.equal(review.selectableReturnedSections.includes('WEFT'), false);
+
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedInsertionIndex: 2});
+  const parsed = parseWholeWif(merged.source);
+  assert.equal(parsed.rows, 5);
+  assert.deepEqual(parsed.treadling, [[2], [2], [], [1], [1]]);
+  assert.deepEqual(merged.changedRows.map(entry => entry.row), [3]);
+  assert.equal(merged.returnedInsertedPick, 3);
+  assert.throws(() => mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned,
+    returnedInsertionIndex: 2, protectedRegions: [{startRow: 1, endRow: 3, startColumn: 0, endColumn: 3}]}), /插入梭落在保护花块内/u);
+  const perPickColors = base.replace('WEFT=yes', 'WEFT=yes\nWEFT COLORS=yes').replace('[TIEUP]', '[WEFT COLORS]\n2=1\n[TIEUP]');
+  const returnedWithColors = returned.replace('WEFT=yes', 'WEFT=yes\nWEFT COLORS=yes').replace('[TIEUP]', '[WEFT COLORS]\n2=1\n[TIEUP]');
+  assert.throws(() => reviewThreeWayWifHandoff(perPickColors, perPickColors, returnedWithColors), /逐梭编号/u);
 });
 
 test('review names non-action section changes while the merged WIF keeps all local text', () => {

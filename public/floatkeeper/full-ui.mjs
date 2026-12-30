@@ -1270,7 +1270,8 @@ function controls() {
     || state.handoff?.source !== state.source;
   const merge = state.handoffMerge;
   const mergeCurrent = Boolean(state.handoff && merge && state.handoff.source === state.source
-    && merge.localSource === state.source && merge.returnedSource === state.handoff.returnedSource);
+    && merge.localSource === state.source && merge.returnedSource === state.handoff.returnedSource
+    && Array.isArray(merge.review?.entries));
   const mergePages = mergeCurrent ? Math.max(1, Math.ceil(merge.review.entries.length / handoffMergePageSize)) : 0;
   byId('handoff-merge-previous').disabled = !idle || !mergeCurrent || merge.page <= 0;
   byId('handoff-merge-next').disabled = !idle || !mergeCurrent || merge.page + 1 >= mergePages;
@@ -2256,7 +2257,33 @@ function renderThreeWayHandoff() {
     merge.message = '浮长上限或保护条件已改变；旧合并预览作废，请按新条件重新扫描全稿。';
   }
   const available = Boolean(handoff && handoff.source === state.source);
-  const current = Boolean(available && merge && merge.localSource === state.source
+  const alignmentPanel = byId('handoff-merge-alignment');
+  const alignmentPending = Boolean(available && merge?.alignmentCandidates && !merge.review);
+  alignmentPanel.hidden = !alignmentPending;
+  if (alignmentPending) {
+    const candidates = merge.alignmentCandidates;
+    const best = candidates.reduce((maximum, candidate) => Math.max(maximum, candidate.exactAnchorRows), 0);
+    const bestCount = candidates.filter(candidate => candidate.exactAnchorRows === best).length;
+    byId('handoff-merge-alignment-summary').textContent = '共同基线 ' + merge.reviewRows + ' 梭，CAD 回导 ' + merge.returnedRows
+      + ' 梭。每种可能插入位置均列出与基线可精确对应的锚点数；最高分 ' + best + ' / ' + merge.reviewRows
+      + '，有 ' + bestCount + ' 个并列位置。分数仅作参照，不能确定梭身份。';
+    const select = byId('handoff-merge-inserted-pick');
+    const selectedValue = merge.insertionSelection ?? '';
+    select.replaceChildren();
+    const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = '先选择插入位置';
+    select.append(placeholder);
+    for (const candidate of candidates) {
+      const option = document.createElement('option');
+      option.value = String(candidate.returnedInsertedPick - 1);
+      option.textContent = '回导第 ' + candidate.returnedInsertedPick + ' 梭为新增梭 · 精确锚点 '
+        + candidate.exactAnchorRows + (candidate.best ? ' · 并列最高' : '');
+      select.append(option);
+    }
+    select.value = selectedValue;
+    select.disabled = state.busy || state.pending;
+    byId('handoff-merge-align-confirm').disabled = state.busy || state.pending || selectedValue === '';
+  }
+  const current = Boolean(available && merge?.review && merge.localSource === state.source
     && merge.returnedSource === handoff.returnedSource);
   byId('handoff-three-way').hidden = !available;
   byId('handoff-merge-review').hidden = !current;
@@ -2268,7 +2295,7 @@ function renderThreeWayHandoff() {
     byId('handoff-merge-result-summary').textContent = '';
     byId('handoff-merge-source-status').textContent = '';
     byId('handoff-merge-metrics').replaceChildren();
-    if (available) byId('handoff-merge-status').textContent = '选择共同基线 WIF；基线只用于本机比较，不上传或替换当前稿。';
+    if (available && !alignmentPending) byId('handoff-merge-status').textContent = '选择共同基线 WIF；基线只用于本机比较，不上传或替换当前稿。';
     return;
   }
   const {review} = merge;
@@ -2277,7 +2304,11 @@ function renderThreeWayHandoff() {
   byId('handoff-merge-summary').textContent = '总计 ' + review.rows + ' 梭：两边未改 ' + counts.unchanged
     + '；仅本机改 ' + counts.localOnly + '；仅 CAD 改 ' + counts.returnedOnly + '；双方动作与交点一致 ' + counts.converged
     + '；差集不重叠且逐经线复算一致的动作自动汇合 ' + counts.composed
-    + '；不同梭级结果冲突 ' + counts.conflict + '。仅 CAD 改的梭自动纳入（保护梭除外）；冲突默认保留本机。';
+    + '；不同梭级结果冲突 ' + counts.conflict + '。仅 CAD 改的梭自动纳入（保护梭除外）；冲突默认保留本机。'
+    + (review.insertedPick ? ' 新增梭：CAD 第 ' + review.insertedPick.returnedPick + ' 梭 · '
+      + (review.insertedPick.mode === 'liftplan' ? '提综 ' : '踏板 ')
+      + (review.insertedPick.actions.length ? review.insertedPick.actions.join('、') : '空动作')
+      + ' · ' + review.insertedPick.raisedCrossings + ' 根经线为经上；其后的梭按对应关系移动。' : '');
   const sourceChanges = review.sourceSectionChanges;
   const sectionNames = values => values.length ? values.map(name => name === 'FILE PREFIX' ? '文件节前缀' : '[' + name + ']').join('、') : '无';
   byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（概览只列节名；可展开逐字原文）：CAD 独有 '
@@ -6006,6 +6037,12 @@ byId('handoff-file').addEventListener('change', event => {
 byId('handoff-merge-base-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoffMergeBase(file);
 });
+byId('handoff-merge-inserted-pick').addEventListener('change', event => {
+  if (!state.handoffMerge?.alignmentCandidates) return;
+  state.handoffMerge.insertionSelection = event.target.value;
+  byId('handoff-merge-align-confirm').disabled = state.busy || state.pending || !event.target.value;
+});
+byId('handoff-merge-align-confirm').addEventListener('click', () => { void confirmHandoffMergeAlignment(); });
 async function checkHandoffMergeBase(file) {
   const handoff = state.handoff;
   if (!file || !handoff || state.busy || state.pending || handoff.source !== state.source) return;
@@ -6021,13 +6058,24 @@ async function checkHandoffMergeBase(file) {
       localSource, returnedSource}, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.source !== localSource
       || handoff.returnedSource !== returnedSource) return;
+    if (review?.status === 'alignment-required') {
+      if (review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
+        || review.returnedRows !== handoff.review.after.rows || !Array.isArray(review.alignmentCandidates)
+        || review.alignmentCandidates.length !== review.returnedRows) throw new Error('梭序对齐候选不完整。');
+      state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource,
+        alignmentCandidates: review.alignmentCandidates, reviewRows: review.rows, returnedRows: review.returnedRows,
+        insertionSelection: '', returnedInsertionIndex: null};
+      render();
+      say('CAD 回导稿比共同基线多一梭；没有猜测插入位置。请按修改记录确认回导稿新增梭号。');
+      finish(operation); return;
+    }
     if (!review || review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
       || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)
       || !Array.isArray(review.automaticallyImportedRows) || !review.sourceSectionChanges
       || ['localOnly', 'returnedOnly', 'converged', 'divergent'].some(key =>
         !Array.isArray(review.sourceSectionChanges[key]))) throw new Error('三方分歧报告不完整。');
     state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource, review,
-      returnedConflictRows: new Set(), returnedSections: new Set(), page: 0, preview: null, message: null};
+      returnedInsertionIndex: null, returnedConflictRows: new Set(), returnedSections: new Set(), page: 0, preview: null, message: null};
     byId('handoff-merge-preview-status').textContent = '';
     render();
     say('共同基线已在本机核对；同一梭的分支分歧已单独标出，尚未合并或采用。');
@@ -6041,11 +6089,40 @@ async function checkHandoffMergeBase(file) {
   finish(operation);
 }
 
+async function confirmHandoffMergeAlignment() {
+  const handoff = state.handoff;
+  const merge = state.handoffMerge;
+  const selected = byId('handoff-merge-inserted-pick').value;
+  if (!handoff || !merge?.alignmentCandidates || !selected || !/^(?:0|[1-9]\d*)$/u.test(selected)
+    || state.busy || state.pending || merge.localSource !== state.source || handoff.returnedSource !== merge.returnedSource) return;
+  const returnedInsertionIndex = Number(selected);
+  const operation = begin('正在按你指定的插入梭映射重算三方对应；不自动推断同名梭…');
+  try {
+    const {handoffMergeReview: review} = await request({type: 'review-three-way-handoff', baseSource: merge.baseSource,
+      localSource: merge.localSource, returnedSource: merge.returnedSource, returnedInsertionIndex}, operation);
+    if (operation !== state.operation || state.handoffMerge !== merge || state.handoff !== handoff
+      || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
+    if (!review || review.status === 'alignment-required' || review.returnedInsertedPick !== returnedInsertionIndex + 1
+      || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)) throw new Error('逐梭映射后的三方复核结果不完整。');
+    state.handoffMerge = {...merge, review, returnedInsertionIndex, alignmentCandidates: null,
+      returnedConflictRows: new Set(), returnedSections: new Set(), page: 0, preview: null, message: null};
+    render();
+    say('已按你确认的回导第 ' + (returnedInsertionIndex + 1) + ' 梭建立映射；原梭和插入梭逐行核对，尚未生成或采用候选。');
+  } catch (error) {
+    if (operation === state.operation && state.handoffMerge === merge) {
+      byId('handoff-merge-status').textContent = '梭序映射复核失败：' + error.message + ' 当前稿不变。';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+}
+
 function mergeRequest(merge) {
   return {type: 'merge-three-way-handoff', baseSource: merge.baseSource, localSource: merge.localSource,
     returnedSource: merge.returnedSource, returnedConflictRows: [...merge.returnedConflictRows].sort((left, right) => left - right),
     returnedSections: [...merge.returnedSections].sort(),
-    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, limit: state.limit};
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, limit: state.limit,
+    returnedInsertionIndex: merge.returnedInsertionIndex ?? null};
 }
 
 async function previewThreeWayHandoff() {

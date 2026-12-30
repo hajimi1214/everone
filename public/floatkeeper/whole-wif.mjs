@@ -500,3 +500,60 @@ function replaceActions(text, picks, kind) {
 
 export function replaceTreadling(text, picks) { return replaceActions(text, picks, 'TREADLING'); }
 export function replaceLiftplan(text, picks) { return replaceActions(text, picks, 'LIFTPLAN'); }
+
+export function replacePickSequence(text, picks) {
+  const original = readWhole(text).parsed;
+  const actions = denseArray(picks, picks.length, 'picks').map((pick, row) => {
+    if (!Array.isArray(pick)) invalid('第 ' + (row + 1) + ' 梭须为动作编号数组。');
+    const entries = denseArray(pick, pick.length, '第 ' + (row + 1) + ' 梭');
+    const maximum = original.mode === 'liftplan' ? original.shafts : original.treadles;
+    if (entries.length > maximum || entries.some(number => !Number.isSafeInteger(number) || number < 1 || number > maximum)
+      || new Set(entries).size !== entries.length) invalid('梭动作编号超出原稿结构或重复。');
+    return [...entries].sort((left, right) => left - right);
+  });
+  if (!actions.length || actions.length > WHOLE_WIF_LIMITS.dimension) throw new RangeError('新梭序须为 1–1024 梭。');
+  if (original.privateSections.length) throw new TypeError('插入／删减梭会改变行序；存在不透明私有 WIF 节，拒绝猜测其逐梭语义。');
+  const document = readWholeWifSections(text);
+  const sequence = original.mode === 'liftplan' ? actions
+    : actions.map(action => [...new Set(action.flatMap(treadle => original.tieup[treadle - 1]))].sort((left, right) => left - right));
+  const replacements = new Map();
+  for (const sectionName of ['TREADLING', 'LIFTPLAN']) {
+    const rows = sectionName === 'TREADLING'
+      ? (original.mode === 'liftplan' ? null : actions)
+      : (original.liftplan === null ? null : sequence);
+    if (rows === null) continue;
+    const section = document.sections.find(entry => entry.name === sectionName);
+    if (!section) throw new TypeError('WIF 缺少启用的 [' + sectionName + '] 节。');
+    const header = /^([^\r\n]*)(\r\n|\r|\n|$)/u.exec(section.raw);
+    const headerName = header && /^\[\s*([^\]]+?)\s*\]/u.exec(header[1])?.[1]?.trim().toUpperCase();
+    if (!header || headerName !== sectionName) throw new TypeError('WIF [' + sectionName + '] 节标题无效。');
+    const newline = header[2] || '\n';
+    const body = section.raw.slice(header[0].length);
+    const bodyLines = body.split(/\r\n|\r|\n/u).filter(line => line.trim());
+    if (bodyLines.some(line => !/^\s*\d+\s*=\s*[^;\r\n]*\s*$/u.test(line))) {
+      throw new TypeError('[' + sectionName + '] 含行内注释或非标准行文本；为保留逐梭注释，不重写动作节。');
+    }
+    const terminated = /(?:\r\n|\r|\n)$/u.test(section.raw);
+    replacements.set(sectionName, header[1] + newline + rows.map((pick, index) => (index + 1) + '=' + pick.join(',')).join(newline)
+      + (terminated ? newline : ''));
+  }
+  const weft = document.sections.find(section => section.name === 'WEFT');
+  if (!weft) throw new TypeError('WIF 缺少 [WEFT] 节。');
+  const chunks = weft.raw.split(/(\r\n|\r|\n)/u);
+  let threadCountLines = 0;
+  for (let index = 0; index < chunks.length; index += 2) {
+    if (!/^\s*Threads\s*=/iu.test(chunks[index])) continue;
+    const match = /^(\s*Threads\s*=\s*)\d+(\s*(?:;.*)?)$/iu.exec(chunks[index]);
+    if (!match) throw new TypeError('[WEFT].Threads 含不支持的行文本；没有修改梭序。');
+    chunks[index] = match[1] + actions.length + match[2];
+    threadCountLines += 1;
+  }
+  if (threadCountLines !== 1) throw new TypeError('[WEFT].Threads 必须恰有一条声明。');
+  replacements.set('WEFT', chunks.join(''));
+  const output = document.prefix + document.sections.map(section => replacements.get(section.name) ?? section.raw).join('');
+  const verified = readWhole(output).parsed;
+  const verifiedActions = verified.mode === 'liftplan' ? verified.liftplan : verified.treadling;
+  if (verified.rows !== actions.length || verified.mode !== original.mode || !matchingPicks(verifiedActions, actions)
+    || !matchingPicks(verified.effectiveLiftplan, sequence)) invalid('梭序输出未通过完整 WIF 重解析确认。');
+  return output;
+}

@@ -8,7 +8,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {compareFloatChanges} from '../public/floatkeeper/float-changes.mjs';
 import {createCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
-import {parseWholeWif, replaceTieupAction, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, replacePickSequence, replaceTieupAction, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {createReadingProgressPackage, readReadingProgressPackage, createThreeWayMergePackage} from '../public/floatkeeper/handoff-package.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
@@ -233,6 +233,52 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
       '--protected-region', '4:4:1:48']);
     assert.equal(protectedMerge.code, 1);
     await assert.rejects(readFile(protectedOutput), error => error.code === 'ENOENT');
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI keeps one explicitly identified inserted CAD pick and verifies its replay record', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const basePath = path.join(directory, 'base.wif');
+    const localPath = path.join(directory, 'local.wif');
+    const returnedPath = path.join(directory, 'returned.wif');
+    const outputPath = path.join(directory, 'merged.wif');
+    const reportPath = path.join(directory, 'merge.json');
+    const baseText = await readFile(sample, 'utf8');
+    const baseModel = parseWholeWif(baseText);
+    const localActions = baseModel.treadling.map((action, row) => row === 0 ? [action.length === 1 && action[0] === 1 ? 2 : 1] : [...action]);
+    const returnedActions = baseModel.treadling.map(action => [...action]);
+    returnedActions.splice(5, 0, []);
+    await writeFile(basePath, baseText);
+    await writeFile(localPath, replaceTreadling(baseText, localActions));
+    await writeFile(returnedPath, replacePickSequence(baseText, returnedActions));
+    const missingAlignment = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', outputPath]);
+    assert.equal(missingAlignment.code, 1);
+    await assert.rejects(readFile(outputPath), error => error.code === 'ENOENT');
+    const command = await runCli(['merge-wif', basePath, localPath, returnedPath, '--output', outputPath,
+      '--report', reportPath, '--inserted-pick', '6', '--json']);
+    assert.equal(command.code, 0, command.stderr);
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(report.formatVersion, 5);
+    assert.deepEqual(report.alignment, {kind: 'one-returned-insertion', returnedInsertedPick: 6,
+      basePicks: baseModel.rows, returnedPicks: baseModel.rows + 1});
+    const merged = parseWholeWif(await readFile(outputPath, 'utf8'));
+    assert.equal(merged.rows, baseModel.rows + 1);
+    assert.deepEqual(merged.treadling[0], localActions[0]);
+    assert.deepEqual(merged.treadling[5], []);
+    const verified = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).verified, true);
+    const bundlePath = path.join(directory, 'merge.zip');
+    const archive = await createThreeWayMergePackage({baseWif: baseText,
+      localWif: await readFile(localPath, 'utf8'), returnedWif: await readFile(returnedPath, 'utf8'),
+      recordText: JSON.stringify(report) + '\n'});
+    await writeFile(bundlePath, archive);
+    const checkedPackage = await runCli(['verify-merge-package', bundlePath, '--json']);
+    assert.equal(checkedPackage.code, 0, checkedPackage.stderr);
+    assert.equal(JSON.parse(checkedPackage.stdout).verified, true);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
