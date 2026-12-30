@@ -1639,7 +1639,7 @@ async function downloadMegadoMaterials(packaged) {
       if (operation !== state.operation) return;
       checkCurrent();
       download(archive, 'application/zip', '', preflight.filename.slice(0, -4) + '-megado.zip');
-      say('已下载 Megado 预检包：目标 WIF、逐梭阅读单、分段穿综单、综丝清点单和文件校验清单。分段数可现场调整；机台映射仍须核对。');
+      say('已下载 Megado 预检包：目标 WIF、逐梭阅读单、色序分束单、分段穿综单、综丝清点单与文件校验清单。库存数和机台映射仍须自行核对。');
     } else {
       download(worksheet.html, 'text/html;charset=utf-8', '', worksheet.filename);
       say('已下载离线 Megado 综丝清点单。清单绑定源稿与目标 WIF 指纹；纸面记录不写回工程。');

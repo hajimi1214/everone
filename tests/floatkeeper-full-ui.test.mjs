@@ -4286,6 +4286,7 @@ test('Megado stock preflight needs an explicit physical shaft order and reports 
   ui.get('megado-threading-segment').value = '13';
   await ui.dispatch('megado-threading-segment', 'input');
   const packageBytes = await downloadAfterAsyncAction(ui, 'megado-download-package', true);
+  assert.match(ui.get('task-status').textContent, /目标 WIF、逐梭阅读单、色序分束单、分段穿综单/u);
   const bundle = await handoffPackage.readHandoffPackage(packageBytes);
   assert.deepEqual(Object.keys(bundle.manifest.files), ['Pankratz01.wif', 'pick-sheet.html', 'heddle-stock.html', 'threading-check.html', 'warp-winding.html']);
   assert.match(bundle.currentWif, /\[LIFTPLAN\]/u);
