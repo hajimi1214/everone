@@ -23,7 +23,7 @@ import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
 import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
-import {createBitmapWif, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
@@ -186,13 +186,21 @@ function renderBitmapDraft() {
       cells = resampleBinaryDrawdown(oriented, Number(byId('drawdown-resample-columns').value),
         Number(byId('drawdown-resample-rows').value), resamplingMethod);
     } else cells = oriented;
+    const capacityText = byId('drawdown-shaft-capacity').value.trim();
+    const targetCapacity = capacityText ? Number(capacityText) : null;
+    if (targetCapacity !== null && (!Number.isSafeInteger(targetCapacity) || targetCapacity < 1 || targetCapacity > 1024)) {
+      throw new RangeError('机台综片上限须为空或 1–1024 的整数。');
+    }
+    const minimumShafts = minimumShaftsForBinaryDrawdown(cells);
     draft.resamplingSourceColumns = oriented.columns;
     draft.resamplingSourceRows = oriented.rows;
     draft.resamplingMethod = resamplingMethod;
+    draft.minimumShafts = minimumShafts;
+    draft.targetShaftCapacity = targetCapacity;
   } catch (error) {
     byId('bitmap-open').disabled = true;
     byId('bitmap-use-reference').disabled = true;
-    byId('bitmap-status').textContent = '目标网格无效：' + error.message + ' 当前稿未改变。';
+    byId('bitmap-status').textContent = '转换设置无效：' + error.message + ' 当前稿未改变。';
     return;
   }
   draft.cells = cells.cells;
@@ -223,7 +231,12 @@ function renderBitmapDraft() {
     + (resamplingMethod === 'none' ? ' · 保留方向变换后的原网格尺寸。'
       : ' · ' + (resamplingMethod === 'nearest' ? '最近邻' : '面积多数') + ' · '
         + draft.resamplingSourceColumns + ' × ' + draft.resamplingSourceRows + ' → ' + draft.columns + ' × ' + draft.rows)
-    + (matrixInput ? ' · 方向和分辨率都按明确选择；不会自动猜测。' : ' · 方向变换先于重采样。');
+    + (matrixInput ? ' · 方向和分辨率都按明确选择；不会自动猜测。' : ' · 方向变换先于重采样。')
+    + ' · 固定该图样时，完全相同的整根经线历史共需 ' + draft.minimumShafts + ' 片独立综。'
+    + (draft.targetShaftCapacity === null ? ' 此数不代表具体机台适配。'
+      : draft.minimumShafts > draft.targetShaftCapacity
+        ? ' 高于你填写的机台上限 ' + draft.targetShaftCapacity + '；生成时不改组织也不压缩综数。'
+        : ' 未超过你填写的数量上限 ' + draft.targetShaftCapacity + '；其他机构限制仍需核对。');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
 }
 
@@ -5047,6 +5060,7 @@ byId('drawdown-resample-mode').addEventListener('change', () => {
 for (const id of ['drawdown-resample-columns', 'drawdown-resample-rows', 'drawdown-resample-method']) {
   byId(id).addEventListener('input', renderBitmapDraft);
 }
+byId('drawdown-shaft-capacity').addEventListener('input', renderBitmapDraft);
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });

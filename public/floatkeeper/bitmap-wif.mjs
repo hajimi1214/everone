@@ -214,6 +214,19 @@ function binaryDrawdown(input) {
   return {columns, rows, cells: Uint8Array.from(values), sourceName: safeSourceName, conversion};
 }
 
+export function minimumShaftsForBinaryDrawdown(input) {
+  const drawdown = binaryDrawdown(input);
+  const histories = new Set();
+  for (let column = 0; column < drawdown.columns; column += 1) {
+    let history = '';
+    for (let row = 0; row < drawdown.rows; row += 1) {
+      history += drawdown.cells[row * drawdown.columns + column];
+    }
+    histories.add(history);
+  }
+  return histories.size;
+}
+
 export function thresholdBitmapPixels({pixels, columns, rows, threshold, invert = false,
   mirrorHorizontal = false, flipVertical = false}) {
   dimension(columns, '位图宽度'); dimension(rows, '位图高度');

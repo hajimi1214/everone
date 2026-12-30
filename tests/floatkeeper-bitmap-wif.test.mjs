@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapWif, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
+import {createBitmapWif, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from '../public/floatkeeper/bitmap-wif.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
@@ -24,6 +24,13 @@ test('bitmap WIF preserves asymmetric pixels and groups identical warp histories
   assert.match(result.source, /Grayscale threshold=128/u);
   assert.match(result.source, /mirror horizontal=true/u);
   assert.match(result.source, /Binary-grid orientation=original/u);
+});
+
+test('minimum shaft preflight counts identical complete warp histories on the selected grid', () => {
+  assert.equal(minimumShaftsForBinaryDrawdown({columns: 4, rows: 3,
+    cells: [1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0]}), 3);
+  assert.equal(minimumShaftsForBinaryDrawdown({columns: 3, rows: 2, cells: [0, 0, 0, 0, 0, 0]}), 1);
+  assert.throws(() => minimumShaftsForBinaryDrawdown({columns: 2, rows: 2, cells: [0, 2, 0, 1]}));
 });
 
 test('text matrices preserve explicit row order and flat issue-grid input', () => {

@@ -452,6 +452,12 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     await ui.open('pixels.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
     await waitForUI(ui, () => !ui.get('bitmap-draft-controls').hidden);
     assert.equal(ui.get('bitmap-resample-source-panel').hidden, true);
+    ui.get('drawdown-shaft-capacity').value = '1';
+    await ui.dispatch('drawdown-shaft-capacity', 'input');
+    assert.match(ui.get('bitmap-status').textContent, /共需 2 片独立综/u);
+    assert.match(ui.get('bitmap-status').textContent, /高于你填写的机台上限 1/u);
+    ui.get('drawdown-shaft-capacity').value = '';
+    await ui.dispatch('drawdown-shaft-capacity', 'input');
     ui.get('bitmap-mirror').checked = true;
     await ui.dispatch('bitmap-mirror', 'change');
     await ui.click('bitmap-open');
