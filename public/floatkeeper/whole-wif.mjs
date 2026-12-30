@@ -313,6 +313,7 @@ export function normalizeExplicitEmptyActions(text) {
     ['LIFTPLAN', parsed.liftplan]
   ];
   const edits = [];
+  const newline = lines.find(line => line.newline)?.newline ?? '\n';
   for (const [name, actions] of actionSections) {
     if (actions === null) continue;
     const section = sections.get(name);
@@ -323,6 +324,12 @@ export function normalizeExplicitEmptyActions(text) {
       const comment = line.text.indexOf(';', divider + 1);
       const dataEnd = comment === -1 ? line.text.length : comment;
       edits.push({start: line.start + divider + 1, end: line.start + dataEnd, replacement: line.text.slice(divider + 1, dataEnd) + '0'});
+    }
+    const missingRows = parsed.actionRowDiagnostics[name]?.missingRows ?? [];
+    if (missingRows.length) {
+      const insertion = missingRows.map(row => String(row) + '=0' + newline).join('');
+      const prefix = /[\r\n]$/u.test(text.slice(0, section.end)) ? '' : newline;
+      edits.push({start: section.end, end: section.end, replacement: prefix + insertion});
     }
   }
   if (!edits.length) return text;

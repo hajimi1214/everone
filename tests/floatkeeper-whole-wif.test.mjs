@@ -336,6 +336,27 @@ test('exports an explicit-zero copy without changing the semantics or comments o
     /逐梭受动综片不一致/u);
 });
 
+test('exports a complete zero-action copy by materializing missing action rows', () => {
+  const source = makeWif({mode: 'both', ending: '\r\n'})
+    .replace('[TIEUP]\r\n1=1,3\r\n2=2,4\r\n3=0', '[TIEUP]\r\n1=1,3\r\n3=0')
+    .replace('[TREADLING]\r\n1=1\r\n2=2 ; keep this note\r\n3=1,2',
+      '[TREADLING]\r\n1=1\r\n3=1,2')
+    .replace('[LIFTPLAN]\r\n1=1,3\r\n2=2,4\r\n3=1,2,3,4',
+      '[LIFTPLAN]\r\n1=1,3\r\n3=1,3');
+  const original = parseWholeWif(source);
+  const copy = normalizeExplicitEmptyActions(source);
+  const repaired = parseWholeWif(copy);
+  assert.match(copy, /\[TIEUP\]\r\n1=1,3\r\n3=0\r\n2=0\r\n\[TREADLING\]/u);
+  assert.match(copy, /\[TREADLING\][\s\S]*1=1[\s\S]*3=1,2[\s\S]*4=0[\s\S]*5=3[\s\S]*2=0\r\n\[LIFTPLAN\]/u);
+  assert.match(copy, /\[LIFTPLAN\][\s\S]*1=1,3[\s\S]*3=1,3[\s\S]*4=0[\s\S]*5=0[\s\S]*2=0\r\n\[COLOR TABLE\]/u);
+  assert.deepEqual(repaired.cells, original.cells);
+  assert.deepEqual(repaired.tieup, original.tieup);
+  assert.deepEqual(repaired.treadling, original.treadling);
+  assert.deepEqual(repaired.liftplan, original.liftplan);
+  assert.equal(copy.includes('\r\n'), true);
+  assert.equal(normalizeExplicitEmptyActions(copy), copy);
+});
+
 test('fills one empty tie-up, updates only dependent liftplan picks, and preserves source comments', () => {
   const source = makeWif({mode: 'both'})
     .replace('3=0\n[TREADLING]', '3= ; reserved for this treadle\n[TREADLING]');

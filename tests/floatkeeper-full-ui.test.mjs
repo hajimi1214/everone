@@ -837,6 +837,10 @@ test('action audit locates explicit and missing zero actions without guessing a 
   assert.match(ui.get('source-action-audit-list').textContent, /TIEUP.*第 2 踏板：缺失项（按零动作）.*第 2、4 梭引用/u);
   assert.match(ui.get('tieup-empty-treadle').options[0].textContent, /缺失，按零动作/u);
   assert.equal(await ui.download('download-current'), missing);
+  const normalized = await ui.download('normalize-empty-actions');
+  assert.deepEqual(parseWholeWif(normalized).tieup[1], []);
+  assert.match(normalized, /\[TIEUP\][\s\S]*2=0\r?\n\[TREADLING\]/u);
+  assert.equal(await ui.download('download-current'), missing);
 });
 
 test('threading impact card compares one observed warp threading without changing the WIF', async () => {
