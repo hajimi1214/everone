@@ -1,7 +1,8 @@
 import {createWifHandoffReview} from './handoff-review.mjs';
+import {MAX_WIF_BYTES} from './whole-wif.mjs';
 
 export const MAX_HANDOFF_REVIEW_RECORD_BYTES = 1024 * 1024;
-export const MAX_HANDOFF_REVIEW_WIF_BYTES = 512 * 1024;
+export const MAX_HANDOFF_REVIEW_WIF_BYTES = MAX_WIF_BYTES;
 
 const encoder = new TextEncoder();
 const recordClaims = [
@@ -30,7 +31,7 @@ function same(left, right) {
 function sourceText(value, label) {
   if (typeof value !== 'string' || !value.length) invalid(label + ' 须为非空 WIF 文本。');
   if (encoder.encode(value).byteLength > MAX_HANDOFF_REVIEW_WIF_BYTES) {
-    throw new RangeError(label + ' 超过 512 KiB 上限。');
+    throw new RangeError(label + ' 超过 8 MiB 上限。');
   }
 }
 

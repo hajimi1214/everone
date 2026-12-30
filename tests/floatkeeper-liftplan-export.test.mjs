@@ -200,11 +200,15 @@ test('inherits the parser version and dimension boundary and never guesses missi
   assert.throws(() => convertToLiftplan(null), TypeError);
 });
 
-test('rejects an expanded export beyond the full workbench 512 KiB output limit', () => {
+test('preserves expanded exports above the old 512 KiB limit within the parser 8 MiB cap', () => {
   const source = makeWif({mode: 'tieup', rows: 512}).replace('[NOTES]\n',
     '[NOTES]\n' + '5=' + 'x'.repeat(510 * 1024) + '\n');
   assert.ok(new TextEncoder().encode(source).byteLength < 512 * 1024);
-  assert.throws(() => convertToLiftplan(source), /512 KiB/u);
+  const converted = convertToLiftplan(source);
+  assert.ok(new TextEncoder().encode(converted.source).byteLength > 512 * 1024);
+  assert.equal(converted.rows, 512);
+  assert.doesNotMatch(converted.source, /^\[TREADLING\]/mu);
+  assert.ok(converted.source.includes('x'.repeat(510 * 1024)));
 });
 
 test('replays ignored local Bronson sources read-only when available', context => {

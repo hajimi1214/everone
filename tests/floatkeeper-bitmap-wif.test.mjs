@@ -44,7 +44,7 @@ test('bitmap WIF rejects malformed dimensions, cells, pixels and options', () =>
     conversion: {threshold: 128, invert: false, mirrorHorizontal: false}}));
 });
 
-test('bitmap WIF refuses output beyond the workbench file limit', () => {
+test('bitmap WIF round-trips the full 512 by 512 draft above the former UI limit', () => {
   const columns = 512;
   const rows = 512;
   const cells = new Uint8Array(columns * rows);
@@ -53,7 +53,11 @@ test('bitmap WIF refuses output beyond the workbench file limit', () => {
     seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
     cells[index] = Number((seed >>> 30) !== 0);
   }
-  assert.throws(() => createBitmapWif({columns, rows, cells}), /512 KiB/u);
+  const result = createBitmapWif({columns, rows, cells});
+  assert.ok(new TextEncoder().encode(result.source).byteLength > 512 * 1024);
+  assert.deepEqual([result.columns, result.rows], [columns, rows]);
+  assert.ok(result.source.includes('[LIFTPLAN]'));
+  assert.ok(result.shafts > 0 && result.shafts <= columns);
 });
 
 test('blank bitmap emits explicit zero actions and remains a valid WIF', () => {

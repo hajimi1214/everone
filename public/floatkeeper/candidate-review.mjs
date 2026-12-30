@@ -1,10 +1,10 @@
-import {parseWholeWif, replaceLiftplan, replaceTreadling, replaceTieupAction} from './whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES, replaceLiftplan, replaceTreadling, replaceTieupAction} from './whole-wif.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {readWifColors} from './source-colors.mjs';
 import {countProtectedChanges, validateProtectedRegions} from './protected-regions.mjs';
 
 export const MAX_CANDIDATE_REVIEW_BYTES = 8 * 1024 * 1024;
-export const MAX_CANDIDATE_WIF_BYTES = 512 * 1024;
+export const MAX_CANDIDATE_WIF_BYTES = MAX_WIF_BYTES;
 
 const encoder = new TextEncoder();
 const modes = new Set(['tieup', 'both', 'liftplan']);
@@ -69,7 +69,7 @@ function same(left, right) {
 function sourceSize(source, label) {
   if (typeof source !== 'string' || !source.length) invalid(label + ' 须为非空 WIF 文本。');
   if (source.length > MAX_CANDIDATE_WIF_BYTES || encoder.encode(source).byteLength > MAX_CANDIDATE_WIF_BYTES) {
-    throw new RangeError(label + ' 超过 512 KiB 上限。');
+    throw new RangeError(label + ' 超过 8 MiB 上限。');
   }
 }
 

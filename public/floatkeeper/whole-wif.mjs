@@ -1,4 +1,5 @@
 export const WHOLE_WIF_LIMITS = Object.freeze({ dimension: 512, bytes: 8388608, lines: 32768 });
+export const MAX_WIF_BYTES = WHOLE_WIF_LIMITS.bytes;
 
 const standardSections = new Set([
   'WIF', 'CONTENTS', 'WEAVING', 'WARP', 'WEFT', 'THREADING', 'TIEUP', 'TREADLING', 'LIFTPLAN',

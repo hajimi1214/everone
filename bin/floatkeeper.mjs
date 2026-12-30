@@ -5,7 +5,7 @@ import {access, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
-import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES} from '../public/floatkeeper/whole-wif.mjs';
 import {exportOrderedShaftWif, exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs';
 import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
@@ -26,7 +26,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  --max-treadles N        reduce-treadles 踏板上限，默认 8\n  --max-pressed N         每梭最多同时踩 1 或 2 踏，默认 2\n'
   + '  --max-states N          最少踏数搜索状态预算，默认 50000\n'
   + '  review-candidate 只读校验候选 ZIP，不采用、不改写 WIF；报告不嵌入 WIF 文本。\n'
-  + 'WIF 文件大小上限为 512 KiB；输入稿只读，不覆盖已有输出。';
+  + 'WIF 文件大小上限为 8 MiB；输入稿只读，不覆盖已有输出。';
 
 const THREADING_IMPACT_USAGE = String.fromCharCode(10) + '  node bin/floatkeeper.mjs threading-impact INPUT.wif --column N --observed-shafts 1,4 --output CARD.html [报告选项]' + String.fromCharCode(10)
   + '  --column N              WIF 1-based 经线号' + String.fromCharCode(10)
@@ -298,7 +298,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
     await ensureVacant(options.output, '--output');
     if (options.report) await ensureVacant(options.report, '--report');
     const bytes = await readFile(options.input);
-    if (bytes.byteLength > 512 * 1024) fail('输入 WIF 超过 512 KiB 上限。');
+    if (bytes.byteLength > MAX_WIF_BYTES) fail('输入 WIF 超过 8 MiB 上限。');
     const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     const model = parseWholeWif(source);
     const result = compareThreadingImpact({threading: model.threading, effectiveLiftplan: model.effectiveLiftplan,
@@ -322,7 +322,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   await ensureVacant(options.output, '--output');
   if (options.report) await ensureVacant(options.report, '--report');
   const bytes = await readFile(options.input);
-  if (bytes.byteLength > 512 * 1024) fail('输入 WIF 超过 512 KiB 上限。');
+  if (bytes.byteLength > MAX_WIF_BYTES) fail('输入 WIF 超过 8 MiB 上限。');
   const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
   const model = parseWholeWif(source);
   if (options.command === 'order-shafts') {

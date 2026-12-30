@@ -1,7 +1,7 @@
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
 
 const actionSections = new Set(['TIEUP', 'TREADLING', 'LIFTPLAN']);
-const maximumOutputBytes = 512 * 1024;
+const maximumOutputBytes = MAX_WIF_BYTES;
 
 function readLayout(source) {
   const sections = new Map();
@@ -131,7 +131,7 @@ export function convertToLiftplan(source) {
     output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
   }
   if (new TextEncoder().encode(output).byteLength > maximumOutputBytes) {
-    throw new RangeError('纯 LIFTPLAN WIF 导出超过 512 KiB 界面上限。');
+    throw new RangeError('纯 LIFTPLAN WIF 导出超过 8 MiB 界面上限。');
   }
   const confirmed = parseWholeWif(output);
   const confirmedLayout = readLayout(output);

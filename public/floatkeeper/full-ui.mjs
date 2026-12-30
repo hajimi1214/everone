@@ -19,7 +19,7 @@ import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './meg
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions} from './whole-wif.mjs';
+import {normalizeExplicitEmptyActions, MAX_WIF_BYTES} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
 import {createBitmapWif, thresholdBitmapPixels} from './bitmap-wif.mjs';
@@ -30,7 +30,7 @@ import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
 
 const byId = (id) => document.getElementById(id);
-const MAX_BYTES = 512 * 1024;
+const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
@@ -142,7 +142,7 @@ function validResponse(result) {
 
 function sourceSize(source) {
   if (typeof source !== 'string' || !source.length || encoder.encode(source).byteLength > MAX_BYTES) {
-    throw new RangeError('WIF 来源须为非空 UTF-8 文本，且不超过 512 KiB。');
+    throw new RangeError('WIF 来源须为非空 UTF-8 文本，且不超过 8 MiB。');
   }
 }
 
@@ -322,7 +322,7 @@ async function auditBitmapWifFile(file) {
   if (!file || !state.bitmapReference || state.busy || state.pending) return;
   const operation = begin('正在只读读取回导 WIF；当前工程不会替换…');
   try {
-    if (file.size > MAX_BYTES) throw new RangeError('回导 WIF 超过 512 KiB；没有读取。');
+    if (file.size > MAX_BYTES) throw new RangeError('回导 WIF 超过 8 MiB；没有读取。');
     const bytes = await file.arrayBuffer();
     const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     const result = await loadSource(source, {limit: state.limit, start: 0, end: null, maxChanges: state.maxChanges}, operation);
@@ -486,7 +486,7 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
   try {
     const zipName = !recoveryVersion && /[.]zip$/i.test(file.name);
     if (file.size > (zipName ? MAX_HANDOFF_BYTES : MAX_PROJECT_BYTES)) {
-      throw new RangeError(zipName ? '交接包超过 32 MiB；没有载入或截断。' : '工程超过 3 MiB；没有载入或截断。');
+      throw new RangeError(zipName ? '交接包超过 32 MiB；没有载入或截断。' : '工程超过 32 MiB；没有载入或截断。');
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (operation !== state.operation) return;
@@ -547,7 +547,7 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
         }
       }
     } else {
-      if (bytes.byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程超过 3 MiB；没有载入或截断。');
+      if (bytes.byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程超过 32 MiB；没有载入或截断。');
       const sourceText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
       const clean = sourceText.startsWith(String.fromCharCode(0xfeff)) ? sourceText.slice(1) : sourceText;
       const isProject = recoveryVersion || /[.]json$/i.test(file.name) || clean.trimStart().startsWith('{');
@@ -1892,7 +1892,7 @@ async function checkHandoff(file) {
   handoffOperation = operation;
   byId('handoff-status').textContent = '正在完整读取回导文件…';
   try {
-    if (file.size > MAX_BYTES) throw new RangeError('回导 WIF 超过 512 KiB，没有截断核对。');
+    if (file.size > MAX_BYTES) throw new RangeError('回导 WIF 超过 8 MiB，没有截断核对。');
     const returnedSource = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
     if (operation !== state.operation) return;
     sourceSize(returnedSource);
@@ -3060,10 +3060,10 @@ async function verifyTreadleSourceFile(file) {
   const operation = begin('正在本机核对配置前原稿的指纹、穿综、逐梭受动综片和完整交点…');
   treadleSourceOperation = operation;
   try {
-    if (file.size > MAX_BYTES) throw new RangeError('配置前原稿超过 512 KiB。');
+    if (file.size > MAX_BYTES) throw new RangeError('配置前原稿超过 8 MiB。');
     const bytes = await file.arrayBuffer();
     if (operation !== state.operation) return;
-    if (bytes.byteLength > MAX_BYTES) throw new RangeError('配置前原稿超过 512 KiB。');
+    if (bytes.byteLength > MAX_BYTES) throw new RangeError('配置前原稿超过 8 MiB。');
     const sourceWif = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     const {verification} = await request({type: 'verify-treadle-source', sourceWif,
       currentWif: delivery.source, record: delivery.record}, operation);
@@ -4389,7 +4389,7 @@ async function verifyActionNormalizationFiles() {
   try {
     if (recordFile.size > 1024 * 1024) throw new RangeError('兼容化记录超过 1 MiB；未读取。');
     for (const [file, label] of [[sourceFile, '原稿'], [normalizedFile, '兼容化稿']]) {
-      if (file.size > MAX_BYTES) throw new RangeError(label + ' WIF 超过 512 KiB；未读取。');
+      if (file.size > MAX_BYTES) throw new RangeError(label + ' WIF 超过 8 MiB；未读取。');
     }
     const [recordText, sourceBytes, normalizedBytes] = await Promise.all([
       recordFile.arrayBuffer(), sourceFile.arrayBuffer(), normalizedFile.arrayBuffer()
@@ -5469,7 +5469,7 @@ function downloadProject(continueWithReplacement = false) {
     const source = state.source;
     const project = projectRecord();
     const text = JSON.stringify(project, null, 2) + String.fromCharCode(10);
-    if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 3 MiB，请分开下载两份 WIF。');
+    if (encoder.encode(text).byteLength > MAX_PROJECT_BYTES) throw new RangeError('工程 JSON 超过 32 MiB，请分开下载两份 WIF。');
     download(text, 'application/json;charset=utf-8', '-project.json');
     state.pendingProjectExport = {revision, source, format: '工程 JSON',
       continueWithReplacement: Boolean(continueWithReplacement && state.pending)};

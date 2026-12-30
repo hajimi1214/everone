@@ -1,5 +1,6 @@
 import {normalizeExplicitEmptyActions, parseWholeWif as parseWholeWif} from './whole-wif.mjs';
 import {readHandoffBytes, readStoredEntries, zipStored} from './handoff-package.mjs';
+import {MAX_WIF_BYTES} from './whole-wif.mjs';
 
 export const ACTION_NORMALIZATION_FORMAT = 'everone-floatkeeper-action-normalization';
 export const ACTION_NORMALIZATION_VERSION = 1;
@@ -32,8 +33,8 @@ function sameSemantic(left, right) {
 
 export async function createActionNormalizationRecord({sourceWif, normalizedWif}) {
   if (typeof sourceWif !== 'string' || typeof normalizedWif !== 'string'
-    || encoder.encode(sourceWif).byteLength > 512 * 1024 || encoder.encode(normalizedWif).byteLength > 512 * 1024) {
-    throw new RangeError('原稿与兼容化 WIF 均须为不超过 512 KiB 的 UTF-8 文本。');
+    || encoder.encode(sourceWif).byteLength > MAX_WIF_BYTES || encoder.encode(normalizedWif).byteLength > MAX_WIF_BYTES) {
+    throw new RangeError('原稿与兼容化 WIF 均须为不超过 8 MiB 的 UTF-8 文本。');
   }
   const original = parseWholeWif(sourceWif);
   const expectedWif = normalizeExplicitEmptyActions(sourceWif);

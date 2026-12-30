@@ -265,6 +265,6 @@ test('enforces the bounded WIF and review text inputs before semantic replay', (
   const picks = sourceModel.treadling.map(pick => [...pick]); picks[0] = [2];
   const candidateWif = replaceTreadling(currentWif, picks);
   const base = inputFor(candidateWif);
-  assert.throws(() => inspectCandidateReview({...base, currentWif: 'x'.repeat(MAX_CANDIDATE_WIF_BYTES + 1)}), /512 KiB/u);
+  assert.throws(() => inspectCandidateReview({...base, currentWif: 'x'.repeat(MAX_CANDIDATE_WIF_BYTES + 1)}), /8 MiB/u);
   assert.throws(() => inspectCandidateReview({...base, reviewText: ' '.repeat(MAX_CANDIDATE_REVIEW_BYTES + 1)}), /8 MiB/u);
 });

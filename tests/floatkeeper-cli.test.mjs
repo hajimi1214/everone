@@ -352,15 +352,15 @@ test('CLI help prints the supported local workflow without starting a search', a
   assert.match(result.stdout, /不会覆盖输入稿/u);
 });
 
-test('CLI rejects inputs above the whole-workbench WIF byte limit before solving', async () => {
+test('CLI rejects inputs above the 8 MiB whole-workbench WIF byte limit before solving', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {
     const input = path.join(directory, 'large.wif');
     const output = path.join(directory, 'must-not-exist.wif');
-    await writeFile(input, Buffer.alloc(512 * 1024 + 1));
+    await writeFile(input, Buffer.alloc(8 * 1024 * 1024 + 1));
     const result = await runCli(['reduce-treadles', input, '--output', output]);
     assert.notEqual(result.code, 0);
-    assert.match(result.stderr, /512 KiB/u);
+    assert.match(result.stderr, /8 MiB/u);
     await assert.rejects(readFile(output));
   } finally {
     await rm(directory, {recursive: true, force: true});

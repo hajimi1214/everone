@@ -3,13 +3,13 @@ import {createReadingProgress, parseReadingProgress, registerNextPick, returnPre
   verifyReadingProgressContinuation, verifyReadingProgressThreadingRepair} from './reading-progress.mjs';
 import {createReadingProgressSheet} from './reading-progress-sheet.mjs';
 import {createReadingProgressPackage, createThreadingRepairPackage} from './handoff-package.mjs';
-import {parseWholeWif, replaceThreading} from './whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES, replaceThreading} from './whole-wif.mjs';
 
 const storageKey = 'everday.floatkeeper.reading-bookmark.v1';
 const storagePrefix = 'everday.floatkeeper.reading-bookmark.v2:';
 const progressStoragePrefix = 'everday.floatkeeper.reading-progress.v1:';
 const maxRecentProgress = 8;
-const maxWifBytes = 512 * 1024;
+const maxWifBytes = MAX_WIF_BYTES;
 const encoder = new TextEncoder();
 
 function bookmarkStorageKey(identity) {
@@ -552,7 +552,7 @@ export function createPickReader({document, storage, download, downloadBinary}) 
       }
       const currentWif = replaceThreading(current.source, Number(columnText), shaftTokens.map(Number));
       if (currentWif === current.source) throw new RangeError('该经线的综片集合与当前 WIF 相同，没有可导出的修正。');
-      if (encoder.encode(currentWif).byteLength > maxWifBytes) throw new RangeError('修正副本超过 512 KiB。');
+      if (encoder.encode(currentWif).byteLength > maxWifBytes) throw new RangeError('修正副本超过 8 MiB。');
       const progressText = serializeReadingProgress(originalProgress);
       const identity = await createReadingIdentity(currentWif, current.sheet);
       const verified = await verifyReadingProgressThreadingRepair(progressText, current.source, currentWif, {
@@ -647,9 +647,9 @@ export function createPickReader({document, storage, download, downloadBinary}) 
     event.target.value = '';
     if (!file || !session) return;
     try {
-      if (file.size > 512 * 1024) throw new RangeError('修正前 WIF 超过 512 KiB；没有读取。');
+      if (file.size > maxWifBytes) throw new RangeError('修正前 WIF 超过 8 MiB；没有读取。');
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (bytes.byteLength > 512 * 1024) throw new RangeError('修正前 WIF 超过 512 KiB；没有读取。');
+      if (bytes.byteLength > maxWifBytes) throw new RangeError('修正前 WIF 超过 8 MiB；没有读取。');
       const source = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
       parseWholeWif(source);
       session.threadingRepairSource = source;

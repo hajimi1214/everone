@@ -1,6 +1,8 @@
 export const MAX_READING_BOOKMARK_BYTES = 32768;
 
-const MAX_SOURCE_BYTES = 512 * 1024;
+import {MAX_WIF_BYTES} from './whole-wif.mjs';
+
+const MAX_SOURCE_BYTES = MAX_WIF_BYTES;
 const MAX_DIMENSION = 512;
 const encoder = new TextEncoder();
 const schema = 'everone-floatkeeper-reading-bookmark';
@@ -70,9 +72,9 @@ export async function createReadingIdentity(source, sheet) {
   if (typeof source !== 'string' || source.length === 0) {
     throw new TypeError('原始 WIF 须为非空文本。');
   }
-  if (source.length > MAX_SOURCE_BYTES) throw new RangeError('原始 WIF 超过 512 KiB 上限。');
+  if (source.length > MAX_SOURCE_BYTES) throw new RangeError('原始 WIF 超过 8 MiB 上限。');
   const bytes = encoder.encode(source);
-  if (bytes.byteLength > MAX_SOURCE_BYTES) throw new RangeError('原始 WIF 超过 512 KiB 上限。');
+  if (bytes.byteLength > MAX_SOURCE_BYTES) throw new RangeError('原始 WIF 超过 8 MiB 上限。');
   const reading = fields(sheet, ['columns', 'rows', 'shafts', 'risingShed', 'machineOrder'], '阅读单', false);
   const dimensions = layout({...reading, shaftOrder: reading.machineOrder});
   if (!globalThis.crypto?.subtle) throw new TypeError('当前环境不支持原始 WIF 的 SHA-256 校验。');

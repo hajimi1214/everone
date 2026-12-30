@@ -1,6 +1,6 @@
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
 
-export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 512, pixels: 512 * 512, wifBytes: 512 * 1024});
+export const BITMAP_IMPORT_LIMITS = Object.freeze({dimension: 512, pixels: 512 * 512, wifBytes: MAX_WIF_BYTES});
 
 function dimension(value, label) {
   if (!Number.isSafeInteger(value) || value < 1 || value > BITMAP_IMPORT_LIMITS.dimension) {
@@ -137,7 +137,7 @@ export function createBitmapWif(input) {
         + '; flip vertical=' + conversion.flipVertical + '.'] : [])
   ].join('\n') + '\n';
   if (new TextEncoder().encode(source).byteLength > BITMAP_IMPORT_LIMITS.wifBytes) {
-    throw new RangeError('生成的完整 WIF 超过 512 KiB；降低源图尺寸后重试。');
+    throw new RangeError('生成的完整 WIF 超过 8 MiB；降低源图尺寸后重试。');
   }
   const parsed = parseWholeWif(source);
   if (parsed.columns !== columns || parsed.rows !== rows || parsed.shafts !== shaftForHistory.size

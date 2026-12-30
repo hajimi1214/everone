@@ -72,7 +72,7 @@ export function createProjectRecoveryStore(indexedDB) {
         throw new TypeError('恢复副本需要工程名称及非空的工程 JSON 文本。');
       }
       if (projectText.length > MAX_PROJECT_BYTES || encoder.encode(projectText).byteLength > MAX_PROJECT_BYTES) {
-        throw new RangeError('恢复副本的工程 JSON 超过 3 MiB。');
+        throw new RangeError('恢复副本的工程 JSON 超过 32 MiB。');
       }
       const label = name.trim().slice(0, 160).trimEnd();
       if (!label) throw new TypeError('恢复副本名称不能为空。');

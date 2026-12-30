@@ -45,6 +45,6 @@ test('rejects a false metric, unknown field, mismatched WIF and oversized report
     recordText: JSON.stringify({...record, extra: 'unreviewed'})}), /完整复算不一致/u);
   await assert.rejects(verifyHandoffReviewRecord({currentWif, returnedWif,
     recordText: ' '.repeat(MAX_HANDOFF_REVIEW_RECORD_BYTES + 1)}), /1 MiB/u);
-  await assert.rejects(verifyHandoffReviewRecord({currentWif: 'x'.repeat(512 * 1024 + 1), returnedWif,
-    recordText: JSON.stringify(record)}), /512 KiB/u);
+  await assert.rejects(verifyHandoffReviewRecord({currentWif: 'x'.repeat(8 * 1024 * 1024 + 1), returnedWif,
+    recordText: JSON.stringify(record)}), /8 MiB/u);
 });

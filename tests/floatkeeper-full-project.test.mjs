@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
 import {createFullProject, MAX_PROJECT_BYTES, readFullProject} from '../public/floatkeeper/full-project.mjs';
+import {MAX_WIF_BYTES} from '../public/floatkeeper/whole-wif.mjs';
 import {parseWholeWif, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 
 const encoder = new TextEncoder();
-const MAX_SOURCE_BYTES = 512 * 1024;
+const MAX_SOURCE_BYTES = MAX_WIF_BYTES;
 
 function makeWif({columns = 4, rows = 5, shafts = 2, treadles = 2, risingShed = true, mode = 'tieup',
   threadingEntries = Array.from({length: columns}, (_unused, index) => String(index % 2 + 1)),
@@ -100,8 +101,8 @@ test('pick protection is detached, unique, sorted and valid across the whole inc
   }
 });
 
-test('the 3 MiB JSON budget never relaxes either 512 KiB source cap or complete compatible-WIF validation', () => {
-  assert.equal(MAX_PROJECT_BYTES, 3 * 1024 * 1024);
+test('the 32 MiB JSON budget covers large WIF source copies and stays bounded independently', () => {
+  assert.equal(MAX_PROJECT_BYTES, 32 * 1024 * 1024);
   const source = makeWif();
   const base = source + ';';
   const padded = base + '织'.repeat(Math.floor((MAX_SOURCE_BYTES - encoder.encode(base).byteLength) / 3));
@@ -114,7 +115,7 @@ test('the 3 MiB JSON budget never relaxes either 512 KiB source cap or complete 
   const maximumJson = json + ' '.repeat(MAX_PROJECT_BYTES - encoder.encode(json).byteLength);
   assert.deepEqual(readFullProject(maximumJson), record);
   assert.ok(maximumJson.length + 1 < MAX_PROJECT_BYTES);
-  assert.throws(() => readFullProject(maximumJson + ' '), /3 MiB/u);
+  assert.throws(() => readFullProject(maximumJson + ' '), /32 MiB/u);
   for (const field of ['source', 'originalSource']) {
     for (const invalid of ['', maximum + ' ', source.replace('5=1\r\n', '5=3\r\n'), source + '[UNKNOWN]\r\n1=1\r\n']) {
       assert.throws(() => createFullProject({...makeState(), [field]: invalid}));

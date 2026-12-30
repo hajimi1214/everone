@@ -1,12 +1,12 @@
-import {parseWholeWif, replaceThreading} from './whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES, replaceThreading} from './whole-wif.mjs';
 import {validateProtectedRegions} from './protected-regions.mjs';
 import {readTreadlePlan} from './handoff-package.mjs';
 
-export const MAX_PROJECT_BYTES = 3 * 1024 * 1024;
+export const MAX_PROJECT_BYTES = 32 * 1024 * 1024;
 export const MAX_CHECKPOINTS = 8;
 export const MAX_CHECKPOINT_NAME_LENGTH = 80;
 
-const MAX_SOURCE_BYTES = 512 * 1024;
+const MAX_SOURCE_BYTES = MAX_WIF_BYTES;
 const encoder = new TextEncoder();
 const stateFields = ['source', 'originalSource', 'limit', 'startPick', 'endPick', 'maxChanges', 'lockedPicks'];
 const projectFields = ['format', 'version', ...stateFields];
@@ -73,14 +73,14 @@ function fields(input, required) {
 
 function projectSize(text) {
   if (text.length > MAX_PROJECT_BYTES || encoder.encode(text).byteLength > MAX_PROJECT_BYTES) {
-    throw new RangeError('完整工程 JSON 超过 3 MiB 上限。');
+    throw new RangeError('完整工程 JSON 超过 32 MiB 上限。');
   }
 }
 
 function sourceModel(text, label) {
   if (typeof text !== 'string' || text.length === 0 || text.length > MAX_SOURCE_BYTES
     || encoder.encode(text).byteLength > MAX_SOURCE_BYTES) {
-    throw new RangeError(label + ' 须为非空 UTF-8 WIF 文本，且不超过 512 KiB。');
+    throw new RangeError(label + ' 须为非空 UTF-8 WIF 文本，且不超过 8 MiB。');
   }
   return parseWholeWif(text);
 }

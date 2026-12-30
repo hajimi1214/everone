@@ -1,7 +1,6 @@
-import {parseWholeWif} from './whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES} from './whole-wif.mjs';
 import {readTreadlePlan} from './handoff-package.mjs';
 
-const MAX_WIF_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
 const recordKind = 'fixed-threading-treadle-plan';
 
@@ -21,7 +20,7 @@ function readLimits(maxTreadles, maxPressed) {
 function readWifText(value, label) {
   if (typeof value !== 'string' || value.length === 0) throw new TypeError(label + ' 必须为非空文本。');
   const bytes = encoder.encode(value);
-  if (bytes.byteLength > MAX_WIF_BYTES) throw new RangeError(label + ' 超过 512 KiB 上限。');
+  if (bytes.byteLength > MAX_WIF_BYTES) throw new RangeError(label + ' 超过 8 MiB 上限。');
   return bytes;
 }
 

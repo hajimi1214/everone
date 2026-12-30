@@ -71,6 +71,16 @@ function makeLiftplanWif(name = 'Budgeted liftplan', size = 8) {
     '[NOTES]', '1=keep the source text', ''].join('\n');
 }
 
+function makeLargeLiftplanWif() {
+  const allShafts = Array.from({length: 256}, (_unused, index) => index + 1).join(',');
+  const threading = Array.from({length: 512}, (_unused, index) => (index + 1) + '=' + allShafts);
+  const liftplan = Array.from({length: 512}, (_unused, index) => (index + 1) + '=' + allShafts);
+  return ['[WIF]', 'Version=1.1', 'Source Program=Full-size structured liftplan', '[CONTENTS]',
+    'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes', 'LIFTPLAN=yes', '[WEAVING]',
+    'Shafts=256', 'Treadles=0', 'Rising Shed=yes', '[WARP]', 'Threads=512', '[WEFT]', 'Threads=512',
+    '[THREADING]', ...threading, '[LIFTPLAN]', ...liftplan, ''].join('\n');
+}
+
 function withConsistentLiftplan(sourceWif) {
   const parsed = parseWholeWif(sourceWif);
   return sourceWif.replace('TREADLING=yes', 'TREADLING=yes\nLIFTPLAN=yes')
@@ -293,7 +303,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-heddles\.mjs';\r?\n/mu, 'const {$1} = megadoHeddles;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoWorksheet;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
-    .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = wholeWif;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = {...wholeWif, MAX_WIF_BYTES: 8 * 1024 * 1024};\n')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
@@ -378,6 +388,19 @@ async function waitForUI(ui, predicate) {
 }
 
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+
+test('the whole-draft workbench edits and saves a full-size WIF above the former 512 KiB cap', async () => {
+  const source = makeLargeLiftplanWif();
+  assert.ok(new TextEncoder().encode(source).byteLength > 512 * 1024);
+  assert.ok(new TextEncoder().encode(source).byteLength <= 8 * 1024 * 1024);
+  const ui = createUI();
+  await ui.open('full-size-liftplan.wif', source);
+  assert.match(ui.get('source-meta').textContent, /512 根经线 × 512 梭/u);
+  assert.equal(await ui.download('download-current'), source);
+  const saved = JSON.parse(await ui.download('download-project'));
+  assert.equal(saved.source, source);
+  assert.equal(saved.originalSource, source);
+});
 
 test('bitmap import previews the chosen threshold and orientation, then opens a verified editable WIF', async () => {
   const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');

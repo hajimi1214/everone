@@ -5,6 +5,7 @@ import test from 'node:test';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity, createReadingBookmark, readReadingBookmark, MAX_READING_BOOKMARK_BYTES}
   from '../public/floatkeeper/reading-bookmark.mjs';
+import {MAX_WIF_BYTES} from '../public/floatkeeper/whole-wif.mjs';
 
 const source = `[WIF]
 Version=1.1
@@ -211,12 +212,12 @@ test('identity snapshots before hashing and bookmark creation are detached from 
 
 test('source, dimension and JSON byte boundaries are enforced with Chinese errors', async () => {
   const sheet = createPickSheet(source);
-  const remaining = 512 * 1024 - Buffer.byteLength(source + ';');
+  const remaining = MAX_WIF_BYTES - Buffer.byteLength(source + ';');
   const boundary = source + ';' + '界'.repeat(Math.floor(remaining / 3)) + 'x'.repeat(remaining % 3);
-  assert.equal(Buffer.byteLength(boundary), 512 * 1024);
+  assert.equal(Buffer.byteLength(boundary), MAX_WIF_BYTES);
   const identity = await createReadingIdentity(boundary, sheet);
-  for (const invalid of [boundary + 'x', 'x'.repeat(512 * 1024 + 1)]) {
-    await assert.rejects(createReadingIdentity(invalid, sheet), /512 KiB/u);
+  for (const invalid of [boundary + 'x', 'x'.repeat(MAX_WIF_BYTES + 1)]) {
+    await assert.rejects(createReadingIdentity(invalid, sheet), /8 MiB/u);
   }
   for (const invalid of ['', null, [], 1]) {
     await assert.rejects(createReadingIdentity(invalid, sheet), /非空文本/u);

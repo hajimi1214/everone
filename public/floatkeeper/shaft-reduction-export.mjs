@@ -1,8 +1,8 @@
-import {parseWholeWif, WHOLE_WIF_LIMITS, isPrivateWifSectionName} from './whole-wif.mjs';
+import {parseWholeWif, WHOLE_WIF_LIMITS, MAX_WIF_BYTES, isPrivateWifSectionName} from './whole-wif.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {readWifColors} from './source-colors.mjs';
 
-const MAX_BYTES = 512 * 1024;
+const MAX_BYTES = MAX_WIF_BYTES;
 const LF = String.fromCharCode(10);
 const CR = String.fromCharCode(13);
 const CRLF = CR + LF;
@@ -272,7 +272,7 @@ export function exportReducedShaftWif(source, result) {
   const note = appendNote(converted, sections, edits);
   let output = converted;
   for (const edit of edits.sort((left, right) => right.start - left.start || right.end - left.end)) output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
-  if (new TextEncoder().encode(output).byteLength > MAX_BYTES) throw new RangeError('少综 WIF 超过 512 KiB。');
+  if (new TextEncoder().encode(output).byteLength > MAX_BYTES) throw new RangeError('少综 WIF 超过 8 MiB。');
   const checked = parseWholeWif(output); const checkedColors = readWifColors(output); const finalSections = layout(output);
   const notesFlag = finalSections.get('CONTENTS')?.entries.get('NOTES');
   const failures = [];
@@ -508,7 +508,7 @@ export function exportOrderedShaftWif(source, sourceOrder, {forHandoff = false} 
   for (const edit of edits.sort((left, right) => right.start - left.start || right.end - left.end)) {
     output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
   }
-  if (new TextEncoder().encode(output).byteLength > MAX_BYTES) throw new RangeError('综位重排 WIF 超过 512 KiB。');
+  if (new TextEncoder().encode(output).byteLength > MAX_BYTES) throw new RangeError('综位重排 WIF 超过 8 MiB。');
   const checked = parseWholeWif(output);
   const expectedThreading = threading.map(shaft => Array.isArray(shaft) ? shaft : [shaft]);
   const checkedThreading = checked.threading.map(shaft => Array.isArray(shaft) ? shaft : [shaft]);
