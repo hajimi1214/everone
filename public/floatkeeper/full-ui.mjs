@@ -668,11 +668,18 @@ function renderBitmapAudit() {
       + ' 原方向交点举例：' + witnesses);
 }
 
+function canRetryBitmapPairs(audit) {
+  return Boolean(audit?.model?.treadling && audit.reconciliation?.status === 'unrepresentable' && !audit.triedPairs);
+}
+
 function renderBitmapReconciliation(idle) {
   const audit = state.bitmapAudit;
   const eligible = Boolean(state.bitmapReference && audit?.wifSource && audit.result?.identityMismatchCount && !audit.result.exact);
   byId('bitmap-reconcile').hidden = !eligible;
   byId('bitmap-reconcile-run').disabled = !eligible || !idle || Boolean(audit?.reconciliation);
+  const canRetry = eligible && canRetryBitmapPairs(audit);
+  byId('bitmap-reconcile-pair-option').hidden = !canRetry;
+  byId('bitmap-reconcile-pairs').disabled = !canRetry || !idle;
   const result = eligible ? audit.reconciliation : null;
   const floats = byId('bitmap-reconcile-floats');
   const before = result?.status === 'reconciled' ? audit.analysis : null;
@@ -708,6 +715,16 @@ function renderBitmapReconciliation(idle) {
       + '）。副本重解析后全部交点与基准一致；原回导文件与当前工程未改。';
     if (before && after) status.textContent += ' 同一 F=' + before.limit + ' 扫描，超限段 '
       + before.violationCount + ' → ' + after.violationCount + '。';
+    if (result.newPairs?.length) {
+      status.textContent += ' ' + result.newPairs.length + ' 梭使用原稿未用过的双踏组合；请核对是否能同时踩下。'
+        + (result.newPairs.length > 12 ? ' 以下列出前 12 梭。' : '');
+      for (const {pick, treadles} of result.newPairs.slice(0, 12)) {
+        const item = document.createElement('li');
+        item.textContent = '第 ' + pick + ' 梭：踏板 ' + treadles.join(' + ');
+        witnesses.append(item);
+      }
+      witnesses.hidden = false;
+    }
   } else if (result.status === 'unrepresentable') {
     status.textContent = result.blockedRows.length + ' 梭无法用原穿综及所列动作域表达；没有生成部分稿。'
       + (result.blockedRows.length > 12 ? ' 以下列出前 12 梭。' : '');
@@ -720,17 +737,21 @@ function renderBitmapReconciliation(idle) {
   } else status.textContent = '回导稿已与二值基准一致；没有生成副本。';
 }
 
-async function reconcileAuditedWif() {
+async function reconcileAuditedWif(allowNewPairs = false) {
   const audit = state.bitmapAudit;
   const reference = state.bitmapReference;
   if (!audit?.wifSource || !audit.result?.identityMismatchCount || audit.result.exact
-    || !reference || state.busy || state.pending) return;
+    || !reference || state.busy || state.pending
+    || (allowNewPairs ? !canRetryBitmapPairs(audit) : Boolean(audit.reconciliation))) return;
   const {columns, rows, cells} = reference;
   audit.reconciliationError = null;
-  const operation = begin('正在保留回导稿穿综，按原方向二值基准重建逐梭动作…');
+  audit.triedPairs = allowNewPairs;
+  audit.candidateAnalysis = null;
+  const operation = begin(allowNewPairs ? '正在查找精确匹配的原踏板双踏组合…'
+    : '正在保留回导稿穿综，按原方向二值基准重建逐梭动作…');
   try {
     const {reconciliation} = await request({type: 'reconcile-bitmap-wif', source: audit.wifSource,
-      reference: {columns, rows, cells}}, operation);
+      reference: {columns, rows, cells}, allowNewPairs}, operation);
     if (operation !== state.operation || audit !== state.bitmapAudit || reference !== state.bitmapReference) return;
     audit.reconciliation = reconciliation;
     if (reconciliation.status === 'reconciled') {
@@ -751,7 +772,7 @@ async function reconcileAuditedWif() {
 
 function downloadReconciledBitmapWif() {
   const audit = state.bitmapAudit;
-  if (state.busy || state.pending || audit?.reconciliation?.status !== 'reconciled') return;
+  if (state.busy || state.pending || audit?.reconciliation?.status !== 'reconciled' || !audit.candidateAnalysis) return;
   const name = (audit.name.replace(/[.]wif$/iu, '') || 'floatkeeper') + '-bitmap-corrected.wif';
   download(audit.reconciliation.source, 'text/plain;charset=utf-8', '', name);
   say('已另存校正 WIF 副本；原回导文件与当前工程未改。');
@@ -5949,6 +5970,7 @@ byId('bitmap-tc2-package-download').addEventListener('click', () => { void downl
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
 byId('bitmap-reconcile-run').addEventListener('click', () => { void reconcileAuditedWif(); });
+byId('bitmap-reconcile-pairs').addEventListener('click', () => { void reconcileAuditedWif(true); });
 byId('bitmap-reconcile-download').addEventListener('click', downloadReconciledBitmapWif);
 byId('bitmap-audit-ada').addEventListener('click', showAdaCadBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });

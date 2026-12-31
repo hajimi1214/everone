@@ -93,9 +93,41 @@ function indexTreadlingPatterns(model, threading, threadingLinks, replayWork) {
   return {patterns, work};
 }
 
-export function reconcileBitmapWif(source, reference) {
+function matchNewPairs(model, threading, threadingLinks, targets, work) {
+  const words = Math.ceil(model.columns / 32);
+  const tieupLinks = model.tieup.reduce((total, action) => total + action.length, 0);
+  work += words * (threadingLinks + model.columns + tieupLinks) + model.columns * targets.size;
+  requireBudget(work);
+  const shaftMasks = Array(model.shafts + 1).fill(0n);
+  for (const [column, shafts] of threading.entries()) {
+    const bit = 1n << BigInt(model.columns - 1 - column);
+    for (const shaft of shafts) shaftMasks[shaft] |= bit;
+  }
+  const treadleMasks = model.tieup.map(action => action.reduce((mask, shaft) => mask | shaftMasks[shaft], 0n));
+  const pending = new Map();
+  for (const [bits, target] of targets) {
+    const affected = model.risingShed ? bits : bits.replace(/[01]/g, bit => bit === '0' ? '1' : '0');
+    pending.set(BigInt('0b' + affected), target);
+  }
+  for (let first = 0; first < treadleMasks.length - 1 && pending.size; first += 1) {
+    for (let second = first + 1; second < treadleMasks.length && pending.size; second += 1) {
+      work += words;
+      requireBudget(work);
+      const union = treadleMasks[first] | treadleMasks[second];
+      const target = pending.get(union);
+      if (!target) continue;
+      target.treadles = [first + 1, second + 1];
+      pending.delete(union);
+    }
+  }
+  return work;
+}
+
+export function reconcileBitmapWif(source, reference, {allowNewPairs = false} = {}) {
   const model = parseWholeWif(source);
   const expected = referenceCells(reference, model);
+  const lifting = model.mode === 'liftplan';
+  const pairFallback = allowNewPairs === true && !lifting;
   const changedRows = [];
   const blockedRows = [];
   let changedCells = 0;
@@ -108,16 +140,18 @@ export function reconcileBitmapWif(source, reference) {
     if (changedCells !== before) changedRows.push(row + 1);
   }
   const result = {source: null, changedRows, changedCells, blockedRows};
-  if (!changedCells) return {status: 'matching', ...result};
+  if (!changedCells) return {status: 'matching', ...result, ...(pairFallback ? {newPairs: []} : {})};
 
-  const lifting = model.mode === 'liftplan';
   const picks = (lifting ? model.liftplan : model.treadling).slice();
+  const pairTargets = pairFallback ? new Map() : null;
+  const newPairs = [];
   const threading = model.threading.map(entry => Array.isArray(entry) ? entry : [entry]);
   const threadingLinks = threading.reduce((total, entry) => total + entry.length, 0);
   const replayWork = 4 * model.rows * (threadingLinks + model.columns);
   let treadlingIndex;
   if (lifting) requireBudget(replayWork + changedRows.length * (threadingLinks + 2 * model.columns + 3 * model.shafts));
   else treadlingIndex = indexTreadlingPatterns(model, threading, threadingLinks, replayWork + tieupVisits(model, picks));
+  let treadlingWork = treadlingIndex?.work;
 
   for (const pick of changedRows) {
     const row = pick - 1;
@@ -128,19 +162,37 @@ export function reconcileBitmapWif(source, reference) {
       if (action) picks[row] = action;
       else blockedRows.push({pick, reason});
     } else {
-      const action = treadlingIndex.patterns.get(target.join(''));
+      const key = target.join('');
+      const action = treadlingIndex.patterns.get(key);
       if (action) picks[row] = action;
+      else if (pairTargets) {
+        if (!pairTargets.has(key)) pairTargets.set(key, {picks: []});
+        pairTargets.get(key).picks.push(pick);
+      }
       else blockedRows.push({pick, reason: '单踏板、原稿已用组合及空动作均不能精确匹配该梭。'});
     }
   }
+  if (pairTargets?.size) {
+    treadlingWork = matchNewPairs(model, threading, threadingLinks, pairTargets, treadlingWork);
+    for (const {picks: targetPicks, treadles} of pairTargets.values()) {
+      for (const pick of targetPicks) {
+        if (treadles) {
+          picks[pick - 1] = treadles;
+          newPairs.push({pick, treadles: [...treadles]});
+        } else blockedRows.push({pick, reason: '空动作、单踏板、原稿已用组合及任意两块原踏板的组合均不能精确匹配该梭。'});
+      }
+    }
+    newPairs.sort((left, right) => left.pick - right.pick);
+    blockedRows.sort((left, right) => left.pick - right.pick);
+  }
   if (blockedRows.length) return {status: 'unrepresentable', ...result};
 
-  if (!lifting) requireBudget(treadlingIndex.work + 3 * tieupVisits(model, picks));
+  if (!lifting) requireBudget(treadlingWork + 3 * tieupVisits(model, picks));
   const candidate = (lifting ? replaceLiftplan : replaceTreadling)(source, picks);
   const replay = parseWholeWif(candidate);
   if (replay.mode !== model.mode || replay.columns !== model.columns || replay.rows !== model.rows
     || !expected.every((value, index) => replay.cells[index] === value)) {
     throw new Error('候选 WIF 重解析后未与基准逐格吻合；未生成候选 WIF。');
   }
-  return {status: 'reconciled', ...result, source: candidate};
+  return {status: 'reconciled', ...result, source: candidate, ...(pairFallback ? {newPairs} : {})};
 }

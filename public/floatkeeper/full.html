@@ -89,6 +89,10 @@
           <p>确认热图的梭序、经序与黑白含义后再校正。只改回导 WIF 的逐梭动作，保留其原穿综、系综和升沉方向。踏法限定原有单踏板、原稿已用组合与空动作。只有候选重新读入后与原方向基准逐格一致，才提供下载。</p>
           <div class="bitmap-audit-actions"><button id="bitmap-reconcile-run" class="button secondary" type="button">求固定穿综的校正稿</button><button id="bitmap-reconcile-download" class="button primary" type="button" hidden>另存校正 WIF 副本</button></div>
           <p id="bitmap-reconcile-status" role="status" aria-live="polite"></p>
+          <div id="bitmap-reconcile-pair-option" hidden>
+            <p id="bitmap-reconcile-pair-guidance">若你的织机允许同梭同时踩两块踏板，可以查找原稿未用过的双踏组合。不新增踏板或系综；数字匹配不能证明两踏能够一起踩。</p>
+            <button id="bitmap-reconcile-pairs" class="button secondary" type="button" aria-describedby="bitmap-reconcile-pair-guidance">搜索原踏板的双踏组合</button>
+          </div>
           <section id="bitmap-reconcile-floats" class="bitmap-reconcile-floats" aria-labelledby="bitmap-reconcile-floats-title" hidden>
             <h4 id="bitmap-reconcile-floats-title">校正前后全稿浮长 · <span id="bitmap-reconcile-float-limit"></span></h4>
             <div class="change-table" role="region" aria-label="回导 WIF 与校正候选的全稿浮长比较" tabindex="0"><table>

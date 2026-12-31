@@ -56,6 +56,7 @@ test('public weaveDraft 30×24 LIFTPLAN: matching emits nothing, and a damaged p
   const source = replaceLiftplan(original, model.liftplan.map((action, row) => row === 0 ? [] : action));
   const {result} = assertReconciled(source, reference, [1], 15);
   assert.equal(result.source, original);
+  assert.deepEqual(reconcileBitmapWif(source, reference, {allowNewPairs: true}), result);
 });
 
 test('public sinking-shed Turkey-Foot TREADLING: restores an edit without changing tie-up', async () => {
@@ -108,6 +109,71 @@ test('dual representation reuses an existing combination and empty action, but n
   assert.equal(blocked.source, null);
   assert.deepEqual(blocked.blockedRows.map(({pick}) => pick), [2]);
   assert.match(blocked.blockedRows[0].reason, /原稿已用组合/u);
+});
+
+test('public Pankratz 48×24 requires the new pair [1, 2] on pick 1 only', async () => {
+  const source = await sample('pankratz-herringbone.wif');
+  const original = parseWholeWif(source);
+  assert.equal(original.columns, 48);
+  assert.equal(original.rows, 24);
+  const expectedWif = replaceTreadling(source, original.treadling.map((action, index) => index === 0 ? [1, 2] : action));
+  const reference = bitmap(parseWholeWif(expectedWif));
+  const defaultResult = {status: 'unrepresentable', source: null, changedRows: [1], changedCells: 12,
+    blockedRows: [{pick: 1, reason: '单踏板、原稿已用组合及空动作均不能精确匹配该梭。'}]};
+  assert.deepEqual(reconcileBitmapWif(source, reference), defaultResult);
+  assert.deepEqual(reconcileBitmapWif(source, reference, {allowNewPairs: false}), defaultResult);
+  assert.deepEqual(reconcileBitmapWif(source, reference, {allowNewPairs: true}), {
+    status: 'reconciled', source: expectedWif, changedRows: [1], changedCells: 12,
+    blockedRows: [], newPairs: [{pick: 1, treadles: [1, 2]}]
+  });
+});
+
+test('pair fallback respects numeric order, multi-shaft coverage and prior actions in a sinking-shed dual WIF', () => {
+  const source = makeWif({shafts: 4, threading: [[1, 2], 1, 2, 3, 4], risingShed: false,
+    tieup: [[1], [2], [3], [4], [], [], [], [], [], [1], [2]],
+    treadling: [[4, 3, 11], [4], [4], [4], [4], [4]], liftplan: [[4, 3, 2], [4], [4], [4], [4], [4]]});
+  const reference = {columns: 5, rows: 6, cells: [
+    0, 1, 0, 0, 0,
+    0, 1, 0, 0, 0,
+    0, 0, 0, 1, 1,
+    0, 0, 1, 0, 1,
+    0, 0, 0, 1, 1,
+    1, 1, 1, 0, 1
+  ]};
+  const result = reconcileBitmapWif(source, reference, {allowNewPairs: true});
+  assert.equal(result.status, 'reconciled');
+  assert.deepEqual(result.newPairs, [{pick: 3, treadles: [1, 2]}, {pick: 4, treadles: [1, 3]}, {pick: 5, treadles: [1, 2]}]);
+  const replay = parseWholeWif(result.source);
+  assert.equal(replay.mode, 'both');
+  assert.equal(replay.risingShed, false);
+  assert.deepEqual(bitmap(replay), {...reference, cells: Uint8Array.from(reference.cells)});
+  assert.deepEqual(replay.treadling, [[4, 3, 11], [3, 4, 11], [1, 2], [1, 3], [1, 2], [3]]);
+  assert.deepEqual(replay.liftplan, [[4, 3, 2], [2, 3, 4], [1, 2], [1, 3], [1, 2], [3]]);
+  const staticSections = text => readWholeWifSections(text).sections.filter(({name}) => !['TREADLING', 'LIFTPLAN'].includes(name));
+  assert.deepEqual(staticSections(result.source), staticSections(source));
+
+  const matching = reconcileBitmapWif(result.source, reference, {allowNewPairs: true});
+  assert.equal(matching.status, 'matching');
+  assert.deepEqual(matching.newPairs, []);
+  const blockedReference = {...reference, cells: [...reference.cells.slice(0, 25), 0, 0, 0, 0, 1]};
+  const blocked = reconcileBitmapWif(source, blockedReference, {allowNewPairs: true});
+  assert.equal(blocked.status, 'unrepresentable');
+  assert.equal(blocked.source, null);
+  assert.equal(Object.hasOwn(blocked, 'newPairs'), false);
+  assert.deepEqual(blocked.blockedRows.map(({pick}) => pick), [6]);
+  assert.match(blocked.blockedRows[0].reason, /任意两块原踏板/u);
+});
+
+test('pair fallback enforces the shared budget before emitting any WIF', () => {
+  const columns = 1024;
+  const rows = 865;
+  const source = makeWif({shafts: 6, threading: Array(columns).fill([1, 2, 3, 4, 5, 6]),
+    tieup: Array(512).fill([1]), treadling: Array(rows).fill([])});
+  const cells = new Uint8Array(columns * rows);
+  cells[0] = 1;
+  const reference = {columns, rows, cells};
+  assert.equal(reconcileBitmapWif(source, reference).status, 'unrepresentable');
+  assert.throws(() => reconcileBitmapWif(source, reference, {allowNewPairs: true}), /超出预算；未生成候选/u);
 });
 
 test('rejects mismatched shape, sparse/nonbinary data and inconsistent dual WIF', () => {

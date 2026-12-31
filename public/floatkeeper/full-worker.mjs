@@ -49,7 +49,8 @@ function assertProtectedUnchanged(before, after, regions) {
 self.addEventListener('message', ({data}) => {
   try {
     if (data.type === 'reconcile-bitmap-wif') {
-      self.postMessage({id: data.id, reconciliation: reconcileBitmapWif(data.source, data.reference)});
+      self.postMessage({id: data.id, reconciliation: reconcileBitmapWif(data.source, data.reference,
+        {allowNewPairs: data.allowNewPairs === true})});
       return;
     }
     if (data.type === 'verify-sequence-record') {

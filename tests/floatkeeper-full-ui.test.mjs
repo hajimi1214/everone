@@ -799,6 +799,36 @@ test('a published draft can be audited directly from a bitmap and replayed witho
   }
 });
 
+test('a blocked reference can explicitly retry with two original treadles and export an exact side copy', async () => {
+  const original = parseWholeWif(openSampleWif);
+  const referenceSource = replaceTreadling(openSampleWif, original.treadling.map((pick, row) => row === 0 ? [1, 2] : pick));
+  const reference = parseWholeWif(referenceSource);
+  const matrix = Array.from({length: reference.rows}, (_entry, row) =>
+    reference.cells.slice(row * reference.columns, (row + 1) * reference.columns).join(' ')).join('\n');
+  const ui = createUI();
+  await ui.open('herringbone.wif', openSampleWif);
+  ui.get('drawdown-text-columns').value = String(reference.columns);
+  ui.get('drawdown-text-value').value = matrix;
+  await ui.dispatch('drawdown-text-value', 'input');
+  await ui.click('drawdown-text-preview');
+  await ui.click('bitmap-use-reference');
+  await ui.open('herringbone-return.wif', openSampleWif, 'bitmap-audit-wif');
+  await waitForUI(ui, () => !ui.get('bitmap-reconcile-run').disabled);
+  assert.equal(ui.get('bitmap-reconcile-pair-option').hidden, true);
+  await ui.click('bitmap-reconcile-run');
+  await waitForUI(ui, () => !ui.get('bitmap-reconcile-pairs').disabled);
+  assert.match(ui.get('bitmap-reconcile-status').textContent, /1 梭无法用原穿综/u);
+  assert.equal(ui.get('bitmap-reconcile-download').disabled, true);
+  await ui.click('bitmap-reconcile-pairs');
+  await waitForUI(ui, () => !ui.get('bitmap-reconcile-download').disabled);
+  assert.match(ui.get('bitmap-reconcile-status').textContent, /12 处差异已归零，改动 1 梭.*1 梭使用原稿未用过的双踏组合/u);
+  assert.equal(ui.get('bitmap-reconcile-witnesses').children[0].textContent, '第 1 梭：踏板 1 + 2');
+  const corrected = parseWholeWif(await ui.download('bitmap-reconcile-download'));
+  assert.deepEqual(corrected.cells, reference.cells);
+  assert.deepEqual(corrected.tieup, original.tieup);
+  assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
 test('an exact mirrored WIF/reference mismatch cannot be mis-repaired as weaving edits', async () => {
   const original = parseWholeWif(openSampleWif);
   const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
