@@ -6,6 +6,7 @@ import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
+import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
 
 function makeWif({risingShed = true, mode = 'tieup', picks, singlePattern = false} = {}) {
   const columns = 5; const rows = 5; const shafts = 3; const treadles = 4;
@@ -161,6 +162,14 @@ test('sequence records independently replay the original WIF and reject altered 
   assert.equal(replay.verified, true);
   assert.equal(replay.candidateSource, candidateSource);
   assert.deepEqual(replay.record, record);
+  const archive = await createSequenceHandoffPackage({sourceWif: source, candidateWif: candidateSource, recordText: JSON.stringify(record)});
+  const packageReplay = await readSequenceHandoffPackage(archive);
+  assert.equal(packageReplay.verified, true);
+  assert.equal(packageReplay.candidateWif, candidateSource);
+  assert.equal(packageReplay.sourceWif, source);
+  const corruptedArchive = new Uint8Array(archive);
+  corruptedArchive[40] ^= 0x01;
+  await assert.rejects(readSequenceHandoffPackage(corruptedArchive));
   await assert.rejects(verifySequenceRecord({source: source.replace('Version=1.1', 'Version=1.1\nSource Program=Other input'),
     recordText: JSON.stringify(record)}), /输入指纹不同/u);
   const tampered = structuredClone(record);

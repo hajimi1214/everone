@@ -177,6 +177,42 @@ test('CLI replays a sequence certificate and writes no candidate when replay cla
   }
 });
 
+test('CLI packages and replays the original WIF, exact sequence candidate and replayable record', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-sequence-package-'));
+  try {
+    const source = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+      'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', '[WEAVING]', 'Shafts=3', 'Treadles=3',
+      'Rising Shed=yes', '[WARP]', 'Threads=3', '[WEFT]', 'Threads=3', '[THREADING]',
+      '1=1', '2=2', '3=3', '[TIEUP]', '1=1', '2=2', '3=3', '[TREADLING]', '1=2,3', '2=1,3', '3=0', ''].join('\n');
+    const model = parseWholeWifForSequenceRecord(source); const solved = solveTreadlingSequence(source, 2);
+    const candidateWif = replaceTreadling(source, solved.treadling);
+    const candidateModel = parseWholeWifForSequenceRecord(candidateWif);
+    const comparison = compareWholeDraft(draft(model), draft(candidateModel), 2);
+    const record = await createSequenceRecord({source, candidateSource: candidateWif, model, candidateModel,
+      evidence: {...solved.sequence, requireZeroPenalty: true}, comparison, beforePenalty: solved.beforePenalty,
+      afterPenalty: solved.afterPenalty, changes: solved.changes, lockedPicks: [], protectedRegions: []});
+    const input = path.join(directory, 'source.wif'); const report = path.join(directory, 'record.json');
+    const archive = path.join(directory, 'handoff.zip'); const received = path.join(directory, 'received.wif');
+    const blocked = path.join(directory, 'blocked.wif');
+    await writeFile(input, source); await writeFile(report, JSON.stringify(record));
+    const created = await runCli(['package-sequence-record', input, report, '--output', archive, '--json']);
+    assert.equal(created.code, 0, created.stderr);
+    assert.equal(JSON.parse(created.stdout).created, true);
+    const verified = await runCli(['verify-sequence-package', archive, '--output', received, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).strictTwoAxisBound, true);
+    assert.equal(await readFile(received, 'utf8'), candidateWif);
+
+    const archiveBytes = await readFile(archive); archiveBytes[80] ^= 0x01;
+    const damaged = path.join(directory, 'damaged.zip'); await writeFile(damaged, archiveBytes);
+    const rejected = await runCli(['verify-sequence-package', damaged, '--output', blocked, '--json']);
+    assert.equal(rejected.code, 1);
+    await assert.rejects(readFile(blocked), {code: 'ENOENT'});
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI exports a verified pure liftplan copy without replacing source or existing output', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {

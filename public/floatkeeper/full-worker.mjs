@@ -31,6 +31,7 @@ import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from './three-way-han
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from './three-way-record.mjs';
 import {createThreeWayMergePackage} from './handoff-package.mjs';
 import {verifySequenceRecord} from './sequence-record.mjs';
+import {readSequenceHandoffPackage} from './sequence-handoff-package.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -64,6 +65,27 @@ self.addEventListener('message', ({data}) => {
             afterPenalty: replay.afterPenalty, status: 'sequence-record-verified', sequence: replay.sequence}};
         })
         .then(sequenceVerification => workerSelf.postMessage({id: data.id, sequenceVerification}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'verify-sequence-package') {
+      const workerSelf = self;
+      Promise.resolve().then(async () => {
+        const packageData = await readSequenceHandoffPackage(new Uint8Array(data.bytes));
+        const {replay, sourceWif, candidateWif} = packageData;
+        assertProtectedUnchanged(replay.inputModel, replay.model, replay.record.scope.protectedRegions);
+        const limit = replay.record.scope.floatLimit;
+        const analysis = scanWholeDraft(drawdown(replay.model), limit);
+        const comparison = compareFloatChanges(drawdown(replay.inputModel), drawdown(replay.model), limit,
+          {includeChangedRows: true});
+        if (replay.candidateSource !== candidateWif || comparison.changedCellCount !== replay.sequence.minimumChangedCells) {
+          throw new Error('ZIP 重放候选与工作台全稿比较不同。');
+        }
+        return {verified: true, sourceWif, candidate: {model: replay.model, analysis,
+          colors: readWifColors(candidateWif), comparison, source: candidateWif, changes: replay.changes,
+          beforePenalty: replay.beforePenalty, afterPenalty: replay.afterPenalty,
+          status: 'sequence-package-verified', sequence: replay.sequence}, record: replay.record};
+      }).then(sequencePackage => workerSelf.postMessage({id: data.id, sequencePackage}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
     }

@@ -42,6 +42,7 @@ import {createWarpWindingSheet} from '../public/floatkeeper/warp-winding-sheet.m
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, parseReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 import * as sequenceRecord from '../public/floatkeeper/sequence-record.mjs';
+import * as sequenceHandoffPackage from '../public/floatkeeper/sequence-handoff-package.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -267,6 +268,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.candidateChangePages = candidateChangePages;
   window.threadingImpact = threadingImpact;
   window.sequenceRecord = sequenceRecord;
+  window.sequenceHandoffPackage = sequenceHandoffPackage;
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
@@ -316,6 +318,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit-record\.mjs';\r?\n/mu, 'const {$1} = bitmapAuditRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/action-normalization-record\.mjs';\r?\n/mu, 'const {$1} = actionNormalizationRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/sequence-record\.mjs';\r?\n/mu, 'const {$1} = window.sequenceRecord;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/sequence-handoff-package\.mjs';\r?\n/mu, 'const {$1} = window.sequenceHandoffPackage;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace("import {parseReadingProgress} from './reading-progress.mjs';", 'const {parseReadingProgress} = window.readingProgress;')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
@@ -4251,12 +4254,18 @@ test('a collaborator can replay a strict two-axis certificate into an unadopted 
   const certificateText = await downloadAfterAsyncAction(author, 'download-sequence-report');
   const certificate = JSON.parse(certificateText);
   assert.equal(certificate.scope.feasibility.requireZeroPenalty, true);
+  const archive = await downloadAfterAsyncAction(author, 'download-sequence-package', true);
+  const replayedPackage = await sequenceHandoffPackage.readSequenceHandoffPackage(new Uint8Array(archive));
+  assert.equal(replayedPackage.verified, true);
+  assert.equal(replayedPackage.sourceWif, source);
 
   const receiver = createUI();
   await receiver.open('same-issue-25.wif', source);
   await receiver.open('strict-certificate.json', certificateText, 'sequence-record-file');
   await waitForUI(receiver, () => !receiver.get('candidate-panel').hidden
     && receiver.get('sequence-record-status').textContent.includes('重放通过'));
+  await receiver.open('strict-sequence-handoff.zip', archive, 'sequence-package-file');
+  await waitForUI(receiver, () => receiver.get('sequence-record-status').textContent.includes('ZIP 通过'));
   assert.equal(receiver.get('candidate-summary').hidden, false);
   assert.equal(parseWholeWif(await receiver.download('download-candidate')).cells.length, 9);
   assert.equal(await receiver.download('download-current'), source);

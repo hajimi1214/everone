@@ -11,7 +11,7 @@ import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs
 import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {inspectCandidateReview} from '../public/floatkeeper/candidate-review.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from '../public/floatkeeper/threading-impact.mjs';
-import {readReadingProgressPackage, readThreeWayMergePackage} from '../public/floatkeeper/handoff-package.mjs';
+import {readReadingProgressPackage, readThreeWayMergePackage, MAX_HANDOFF_BYTES} from '../public/floatkeeper/handoff-package.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
@@ -20,6 +20,7 @@ import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
 import {verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
+import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
@@ -32,6 +33,8 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-sequence-record INPUT.wif RECORD.json [--output CANDIDATE.wif] [--json]\n\n'
+  + '  node bin/floatkeeper.mjs package-sequence-record INPUT.wif RECORD.json --output HANDOFF.zip [--json]\n'
+  + '  node bin/floatkeeper.mjs verify-sequence-package HANDOFF.zip [--output CANDIDATE.wif] [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
@@ -153,6 +156,35 @@ function parseArgs(argv) {
       const flag = argv[index];
       if (flag === '--json') { options.json = true; continue; }
       if (flag !== '--output') fail('verify-sequence-record 仅支持 --output 与 --json。');
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail('--output 需要一个值。');
+      options.output = value;
+    }
+    return options;
+  }
+  if (argv[0] === 'package-sequence-record') {
+    if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
+      fail('package-sequence-record 须提供原 WIF 与完整求解记录。');
+    }
+    const options = {command: argv[0], input: argv[1], record: argv[2], output: null, json: false};
+    for (let index = 3; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag !== '--output') fail('package-sequence-record 仅支持 --output 与 --json。');
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail('--output 需要一个值。');
+      options.output = value;
+    }
+    if (!options.output) fail('package-sequence-record 必须指定新建 ZIP 路径。');
+    return options;
+  }
+  if (argv[0] === 'verify-sequence-package') {
+    if (!argv[1] || argv[1].startsWith('--')) fail('verify-sequence-package 须提供序列交接 ZIP。');
+    const options = {command: argv[0], input: argv[1], output: null, json: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag !== '--output') fail('verify-sequence-package 仅支持 --output 与 --json。');
       const value = argv[++index];
       if (!value || value.startsWith('--')) fail('--output 需要一个值。');
       options.output = value;
@@ -442,6 +474,54 @@ async function runSequenceRecordVerification(options, stdout) {
   return report;
 }
 
+async function runSequencePackageCreation(options, stdout) {
+  if ([options.input, options.record].some(file => pathKey(file) === pathKey(options.output))) {
+    fail('序列交接 ZIP 路径须与来源 WIF 和求解记录不同。');
+  }
+  await ensureVacant(options.output, '--output');
+  const [input, bytes] = await Promise.all([readComparisonWif(options.input, '来源 WIF'), readFile(options.record)]);
+  if (bytes.byteLength > 2 * 1024 * 1024) fail('求解记录 JSON 超过 2 MiB 上限。');
+  const recordText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+  const replay = await verifySequenceRecord({source: input.text, recordText});
+  const archive = await createSequenceHandoffPackage({sourceWif: input.text, candidateWif: replay.candidateSource, recordText});
+  await writeFile(options.output, archive, {flag: 'wx'});
+  const report = {format: 'everone-floatkeeper-sequence-handoff-package', version: 1, created: true,
+    containsWifText: true, package: path.basename(options.output), packageBytes: archive.byteLength,
+    columns: replay.record.scope.columns, picks: replay.record.scope.rows,
+    minimumPenalty: replay.record.result.minimumPenalty, minimumChangedCrossings: replay.record.result.minimumChangedCrossings,
+    inputSha256: replay.record.input.sha256, candidateSha256: replay.record.candidate.sha256};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('已打包并复核序列交接 ZIP：原 WIF、候选、完整求解记录与 manifest；'
+    + report.packageBytes + ' 字节；没有覆盖来源 WIF。\n');
+  return report;
+}
+
+async function runSequencePackageVerification(options, stdout) {
+  if (options.output && pathKey(options.input) === pathKey(options.output)) {
+    fail('--output 须与序列交接 ZIP 使用不同路径。');
+  }
+  if (options.output) await ensureVacant(options.output, '--output');
+  const bytes = await readFile(options.input);
+  if (bytes.byteLength > MAX_HANDOFF_BYTES) fail('序列交接 ZIP 超过 32 MiB 上限。');
+  const handoff = await readSequenceHandoffPackage(new Uint8Array(bytes));
+  if (options.output) await writeFile(options.output, handoff.candidateWif, {encoding: 'utf8', flag: 'wx'});
+  const record = handoff.replay.record;
+  const report = {format: 'everone-floatkeeper-sequence-handoff-verification', version: 1,
+    verified: true, containsWifText: false, package: path.basename(options.input), packageBytes: bytes.byteLength,
+    columns: record.scope.columns, picks: record.scope.rows, floatLimit: record.scope.floatLimit,
+    strictTwoAxisBound: record.scope.feasibility?.requireZeroPenalty === true,
+    minimumPenalty: record.result.minimumPenalty, minimumChangedCrossings: record.result.minimumChangedCrossings,
+    inputSha256: record.input.sha256, candidateSha256: record.candidate.sha256,
+    candidateOutputWritten: options.output ? path.basename(options.output) : null,
+    claims: ['Every stored archive payload matched manifest size and SHA-256.',
+      'The complete sequence record was independently replayed and the exact candidate WIF was reproduced.',
+      'Verification does not authenticate authorship or establish CAD, loom, yarn or physical compatibility.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('序列交接 ZIP 验证通过：manifest、来源指纹、动作域求解和候选 WIF 全部重放一致；'
+    + (options.output ? '候选已另存为 ' + path.basename(options.output) + '。\n' : '未写出候选。\n'));
+  return report;
+}
+
 async function runThreeWayMergePackageVerification(options, stdout) {
   const bytes = await readFile(options.input);
   if (bytes.byteLength > 32 * 1024 * 1024) fail('三方合并 ZIP 超过 32 MiB 上限。');
@@ -613,6 +693,8 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'merge-wif') return runThreeWayMerge(options, stdout);
   if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
   if (options.command === 'verify-sequence-record') return runSequenceRecordVerification(options, stdout);
+  if (options.command === 'package-sequence-record') return runSequencePackageCreation(options, stdout);
+  if (options.command === 'verify-sequence-package') return runSequencePackageVerification(options, stdout);
   if (options.command === 'verify-merge-package') return runThreeWayMergePackageVerification(options, stdout);
   if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {

@@ -1,4 +1,4 @@
-const VERSION = 'e6abfec2ba37';
+const VERSION = '1663d85c0f07';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -38,6 +38,7 @@ const ASSETS = [
   './floatkeeper/motif-matches.mjs',
   './floatkeeper/sequence-repair.mjs',
   './floatkeeper/sequence-record.mjs',
+  './floatkeeper/sequence-handoff-package.mjs',
   './floatkeeper/liftplan-sequence.mjs',
   './floatkeeper/iterative-repair.mjs',
   './floatkeeper/protected-regions.mjs',

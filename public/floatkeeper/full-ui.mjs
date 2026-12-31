@@ -9,6 +9,7 @@ import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './hand
 import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createSequenceRecord, verifySequenceRecord} from './sequence-record.mjs';
+import {createSequenceHandoffPackage} from './sequence-handoff-package.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';
 import {createPickReader} from './pick-reader.mjs';
@@ -993,6 +994,27 @@ async function downloadSequenceReport() {
   } catch (error) { say('求解记录下载失败：' + error.message, true); }
 }
 
+async function createSequenceHandoffArchive(candidate = state.candidate, source = state.source) {
+  if (!candidate?.sequence?.complete || typeof candidate.source !== 'string') throw new TypeError('没有完整的序列求解候选。');
+  const record = await createSequenceRecord({source, candidateSource: candidate.source, model: state.model,
+    candidateModel: candidate.model, evidence: candidate.sequence, comparison: candidate.comparison,
+    beforePenalty: candidate.beforePenalty, afterPenalty: candidate.afterPenalty, changes: candidate.changes,
+    lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions});
+  return createSequenceHandoffPackage({sourceWif: source, candidateWif: candidate.source,
+    recordText: JSON.stringify(record, null, 2) + '\n'});
+}
+
+async function downloadSequenceHandoff() {
+  const candidate = state.candidate; const source = state.source;
+  if (!candidate?.sequence?.complete || state.busy || state.pending) return;
+  try {
+    const archive = await createSequenceHandoffArchive(candidate, source);
+    if (state.candidate !== candidate || state.source !== source) { say('求解候选已改变；交接包未导出。', true); return; }
+    download(archive, 'application/zip', '-sequence-handoff.zip');
+    say('求解交接 ZIP 已打包：原 WIF、候选、JSON 记录与哈希清单。接收者仍须在本机重放后明确采用；包不签名作者身份。');
+  } catch (error) { say('求解交接包生成失败：' + error.message, true); }
+}
+
 async function replaySequenceRecordFile(file) {
   if (!file || !state.model || state.busy || state.pending) return;
   const source = state.source;
@@ -1019,6 +1041,37 @@ async function replaySequenceRecordFile(file) {
   } catch (error) {
     if (operation === state.operation && state.source === source) {
       byId('sequence-record-status').textContent = '重放未通过：' + error.message + ' 当前已采用 WIF 保持不变。';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+}
+
+async function receiveSequenceHandoffPackage(file) {
+  if (!file || !state.model || state.busy || state.pending) return;
+  const source = state.source; const operation = begin('正在 worker 中核验序列交接 ZIP，并重放完整求解…');
+  try {
+    if (file.size > MAX_HANDOFF_BYTES) throw new RangeError('序列交接 ZIP 超过 32 MiB；当前稿不变。');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (operation !== state.operation || state.source !== source) return;
+    const {sequencePackage: result} = await request({type: 'verify-sequence-package', bytes}, operation);
+    if (operation !== state.operation || state.source !== source) return;
+    if (result?.verified !== true || result.sourceWif !== source) {
+      throw new RangeError('交接包来源 WIF 与当前已采用原稿不是同一份字节；候选未接收，当前稿不变。');
+    }
+    if (!result.candidate?.model || typeof result.candidate.source !== 'string' || !result.candidate.sequence?.complete) {
+      throw new TypeError('交接包重放未返回完整候选；当前稿不变。');
+    }
+    validResponse({model: result.candidate.model, analysis: result.candidate.analysis});
+    sourceSize(result.candidate.source); ensureProtected(result.candidate.model, '序列交接 ZIP');
+    state.candidate = {...result.candidate, sequenceRecord: result.record};
+    state.preview = true; state.traceTarget = null; state.selectedViolation = -1;
+    invalidateRaster(); render(); workspace.show('compare', {focus: true});
+    byId('sequence-record-status').textContent = '交接 ZIP 通过：manifest 哈希、源 WIF、求解记录精确重放、保护与候选字节均一致。候选未采用。';
+    say('序列交接 ZIP 已在本机完整重放；候选进入普通对照，原 WIF 未被替换。' + assessment(result.candidate.analysis));
+  } catch (error) {
+    if (operation === state.operation && state.source === source) {
+      byId('sequence-record-status').textContent = '交接 ZIP 未接收：' + error.message + ' 当前原稿保持不变。';
     }
     finish(operation, error); return;
   }
@@ -1208,6 +1261,9 @@ function controls() {
     || !state.candidate?.sequence?.complete;
   byId('sequence-record-file').disabled = !idle || !loaded;
   byId('sequence-record-label').setAttribute('aria-disabled', String(!idle || !loaded));
+  byId('download-sequence-package').disabled = !idle || !state.candidate?.sequence?.complete;
+  byId('sequence-package-file').disabled = !idle || !loaded;
+  byId('sequence-package-label').setAttribute('aria-disabled', String(!idle || !loaded));
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate-sheet').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
@@ -5476,6 +5532,12 @@ byId('sequence-record-file').addEventListener('change', event => {
   const file = event.target.files?.[0];
   byId('sequence-record-status').textContent = file ? '已选 ' + file.name + '；即将在本机按当前 WIF 重放完整求解。' : '请选择完整求解记录 JSON。';
   if (file) void replaySequenceRecordFile(file);
+});
+byId('download-sequence-package').addEventListener('click', () => { void downloadSequenceHandoff(); });
+byId('sequence-package-file').addEventListener('change', event => {
+  const file = event.target.files?.[0];
+  byId('sequence-record-status').textContent = file ? '已选 ' + file.name + '；即将在本机核清单并重放。' : '请选择序列交接 ZIP。';
+  if (file) void receiveSequenceHandoffPackage(file);
 });
 byId('download-candidate-report').addEventListener('click', () => { void downloadCandidateReport(); });
 byId('download-candidate-sheet').addEventListener('click', downloadCandidateSheet);
