@@ -1164,6 +1164,7 @@ function commit(result, source, name, settings) {
     ?? (settings.previousSource && settings.previousSource !== source ? settings.previousSource : '');
   if (state.structuralPrevious) state.previous = '';
   state.name = name;
+  byId('profile-max-changed-cells').value = '';
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
@@ -1829,11 +1830,15 @@ function controls() {
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
   const budgetValid = renderSequenceBudget();
   const canSolveProfile = loaded && ['liftplan', 'tieup', 'both'].includes(state.model?.mode);
+  byId('profile-budget-panel').hidden = !loaded || state.model?.mode === 'liftplan';
+  byId('profile-max-changed-cells').max = state.model?.cells.length ?? 0;
+  byId('profile-max-changed-cells').disabled = !idle || !canSolveProfile || state.model?.mode === 'liftplan';
+  const profileBudgetValid = state.model?.mode === 'liftplan' ? true : renderProfileChangedCellBudget();
   byId('solve-sequence-profile').hidden = !canSolveProfile;
-  byId('solve-sequence-profile').disabled = !idle || !canSolveProfile || !budgetValid;
+  byId('solve-sequence-profile').disabled = !idle || !canSolveProfile || !budgetValid || !profileBudgetValid;
   byId('open-profile-controls').hidden = !loaded;
   byId('profile-solve-help').textContent = canSolveProfile
-    ? '沿用首末梭、实际动作域和已有保护。原生踏板只使用本稿单踏板／已用踏板组合；原生提综只使用所选综片切换域。候选精确最少改格，不重穿综或改系综。'
+    ? '沿用首末梭、实际动作域和已有保护。原生踏板只使用本稿单踏板／已用踏板组合；原生提综只使用所选综片切换域。候选精确最少改格，不重穿综或改系综。LIFTPLAN 沿用上方整段提综硬上限；踏板稿可在此给四类求解单独设上限。'
     : '四类阈值可以检查任意稿；严格联动求解需要完整原生踏板／提综表示。';
   byId('solve-sequence').disabled = !idle || !repairable() || !budgetValid;
   byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
@@ -4549,6 +4554,40 @@ function sequenceBudgetState() {
   return budget === null ? {} : {maxChangedCells: budget};
 }
 
+function readProfileChangedCellBudget() {
+  if (!state.model || state.model.mode === 'liftplan') return null;
+  const input = byId('profile-max-changed-cells');
+  const raw = input.value.trim();
+  if (input.validity?.badInput) throw new RangeError('请输入完整的交点数量，或清空以取消四类求解上限。');
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!/^[0-9]+$/u.test(raw) || !Number.isSafeInteger(value) || value < 0 || value > state.model.cells.length) {
+    throw new RangeError('四类求解的改格上限须为 0–' + state.model.cells.length + ' 的整数；留空才是不设上限。');
+  }
+  return value;
+}
+
+function renderProfileChangedCellBudget() {
+  const input = byId('profile-max-changed-cells');
+  try {
+    const budget = readProfileChangedCellBudget();
+    input.setAttribute('aria-invalid', 'false');
+    byId('profile-budget-status').textContent = budget === null ? '未设置改格上限。'
+      : '四类严格求解最多净改 ' + budget + ' / ' + state.model.cells.length + ' 个交点；超过精确最低改格数时不生成候选。';
+    return true;
+  } catch (error) {
+    input.setAttribute('aria-invalid', 'true');
+    byId('profile-budget-status').textContent = error.message;
+    return false;
+  }
+}
+
+function sequenceProfileBudgetState() {
+  if (state.model?.mode === 'liftplan') return sequenceBudgetState();
+  const budget = readProfileChangedCellBudget();
+  return budget === null ? {} : {maxChangedCells: budget};
+}
+
 function sequenceDomainState() {
   return state.sequenceActionDomain === DEFAULT_SEQUENCE_DOMAIN ? {} : {sequenceActionDomain: state.sequenceActionDomain};
 }
@@ -5663,7 +5702,10 @@ async function searchTarget() {
 async function repair(edit = null, targeted = null, sequence = false, iterative = false, strictBound = false, strictProfile = false) {
   if (!state.model || state.busy || !repairable()) return;
   let budget = {};
-  try { if (sequence) budget = sequenceBudgetState(); }
+  try {
+    if (strictProfile) budget = sequenceProfileBudgetState();
+    else if (sequence) budget = sequenceBudgetState();
+  }
   catch (error) { say(error.message + ' 当前稿与候选保留。', true); return; }
   const maxRounds = Number(byId('repair-rounds').value);
   const tieupEdit = edit?.tieupEdit ?? null;
@@ -6346,6 +6388,14 @@ byId('sequence-budget').addEventListener('input', () => {
   state.traceTarget = null; invalidateRaster(); render();
   say(renderSequenceBudget() ? '整段提综的交点改动上限已更新；只在下一次整段求解使用，当前 WIF 未改。'
     : '改格上限尚未有效；不能整段求解或另存工程，当前 WIF 保持不变。');
+});
+byId('profile-max-changed-cells').addEventListener('input', () => {
+  if (state.busy || state.pending || !state.model || state.model.mode === 'liftplan') return;
+  const valid = renderProfileChangedCellBudget();
+  state.candidate = null; state.preview = false; state.traceTarget = null;
+  invalidateRaster(); render();
+  say(valid ? '四类严格求解的净改格上限已更新；仅用于下一次四类求解，当前稿未改。'
+    : '四类改格上限无效；修正或清空后再求解，当前稿未改。', !valid);
 });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('sequence-record-file').addEventListener('change', event => {

@@ -120,7 +120,7 @@ test('four-face treadling solver matches exhaustive dual-WIF optimum and replays
     if (!scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, profile).valid) continue;
     minimum = Math.min(minimum, cells.reduce((sum, value, index) => sum + Number(value !== model.cells[index]), 0));
   }
-  const solved = solveStrictTreadlingSequenceProfile(source, profile);
+  const solved = solveStrictTreadlingSequenceProfile(source, profile, {maxChangedCells: 8});
   assert.equal(solved.status, 'sequence-improved');
   assert.equal(solved.sequence.mode, 'both');
   assert.equal(solved.sequence.minimumChangedCells, minimum);
@@ -138,6 +138,7 @@ test('four-face treadling solver matches exhaustive dual-WIF optimum and replays
     afterPenalty: penalty(candidate, candidate.cells, 3), lockedPicks: [], protectedRegions: [], changes: solved.changes});
   assert.equal(record.version, 7);
   assert.deepEqual(record.scope.floatProfile, profile);
+  assert.equal(record.scope.profileMaxChangedCells, minimum);
   const replay = await verifySequenceRecord({source, recordText: JSON.stringify(record)});
   assert.equal(replay.verified, true);
   assert.equal(replay.model.mode, 'both');

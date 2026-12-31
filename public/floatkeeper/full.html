@@ -160,6 +160,7 @@
       <summary id="float-profile-summary">四类浮长上限 · 分面检查与修补</summary>
       <p class="muted">每类独立填写 1–64 格。经面／纬面指经线／纬线在织稿正面可见的连续段；切换画布正反面不对调这些上限。它们不是毫米，也不会改变全局读图 F。</p>
       <div class="profile-controls"><label for="warp-face-limit">经面<input id="warp-face-limit" type="number" min="1" max="64" value="3" /></label><label for="warp-back-limit">经背<input id="warp-back-limit" type="number" min="1" max="64" value="3" /></label><label for="weft-face-limit">纬面<input id="weft-face-limit" type="number" min="1" max="64" value="3" /></label><label for="weft-back-limit">纬背<input id="weft-back-limit" type="number" min="1" max="64" value="3" /></label></div>
+      <div id="profile-budget-panel" class="sequence-budget" hidden><label for="profile-max-changed-cells">可选硬改格上限<span>按当前稿的实际交点差异计数；留空不设上限，不保存到 WIF</span><input id="profile-max-changed-cells" type="number" min="0" step="1" placeholder="留空：不设改格上限" aria-describedby="profile-budget-status" /></label><p id="profile-budget-status" role="status" aria-live="polite">未设置改格上限。</p></div>
       <p id="profile-status" class="muted" role="status" aria-live="polite">尚未检查。</p>
       <div class="file-actions"><button id="analyze-profile" class="button ghost" type="button" disabled>检查四类阈值</button><button id="download-profile" class="button ghost" type="button" disabled>下载剖面 JSON</button><button id="solve-sequence-profile" class="button primary" type="button" disabled>按四类上限生成修补候选</button></div>
       <p id="profile-solve-help" class="muted"></p>

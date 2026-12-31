@@ -483,8 +483,8 @@ self.addEventListener('message', ({data}) => {
     if (Object.hasOwn(data, 'requireZeroPenalty') && typeof data.requireZeroPenalty !== 'boolean') {
       throw new TypeError('严格双向上限须为布尔值。');
     }
-    if (hasCellBudget && (data.type !== 'sequence' || model.mode !== 'liftplan')) {
-      throw new RangeError('交点改格上限只用于单一原生提综的整段精确求解。');
+    if (hasCellBudget && (data.type !== 'sequence' || model.mode !== 'liftplan' && !hasProfile)) {
+      throw new RangeError('四类浮长改格上限只用于完整原生严格序列求解。');
     }
     if (!Array.isArray(lockedPicks) || Object.keys(lockedPicks).length !== lockedPicks.length
       || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)
@@ -552,6 +552,9 @@ self.addEventListener('message', ({data}) => {
         ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
       if (hasProfile && ['sequence-infeasible', 'sequence-over-budget'].includes(result.status)) {
         const profile = result.sequence.profile;
+        if (hasCellBudget && profile.maxChangedCells !== data.maxChangedCells) {
+          throw new Error('四类严格解的改格上限与完整求解结果不一致；原稿未变。');
+        }
         self.postMessage({id: data.id, model, analysis, colors, sequenceInfeasible: {
           ...result.sequence, profileInfeasible: result.status === 'sequence-infeasible',
           minimumPenalty: result.status === 'sequence-infeasible' ? null : 0,
@@ -598,7 +601,7 @@ self.addEventListener('message', ({data}) => {
       if (hasCellBudget && ((!hasProfile && result.sequence.budgetConstrained !== true)
         || (hasProfile ? result.sequence.profile?.maxChangedCells : result.sequence.maxChangedCells) !== data.maxChangedCells
         || comparison.changedCellCount > data.maxChangedCells)) {
-        throw new Error('整段提综的改格上限与完整 WIF 复算不一致，保留当前稿。');
+        throw new Error('严格候选的改格上限与完整 WIF 复算不一致，保留当前稿。');
       }
       const profile = result.sequence.profile;
       const checkedProfile = hasProfile && summarizeFloatProfile(scanWholeDraftProfile(drawdown(candidateModel), data.strictProfile));

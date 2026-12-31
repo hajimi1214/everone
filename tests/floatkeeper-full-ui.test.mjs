@@ -4540,6 +4540,21 @@ test('profile-bound strict repair previews four independent limits and replays a
   assert.match(receiver.get('task-status').textContent, /完整重放/u);
   assert.equal(receiver.get('candidate-profile').hidden, false);
   assert.equal(await receiver.download('download-current'), source);
+
+  const capped = createUI();
+  const treadleSource = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  await capped.open('pankratz-capped-herringbone.wif', treadleSource);
+  for (const [id, value] of [['warp-face-limit', 1], ['warp-back-limit', 2],
+    ['weft-face-limit', 2], ['weft-back-limit', 2]]) capped.get(id).value = String(value);
+  capped.get('profile-max-changed-cells').value = '575';
+  await capped.dispatch('open-profile-controls');
+  await capped.dispatch('profile-max-changed-cells', 'input');
+  assert.equal(capped.get('profile-budget-panel').hidden, false);
+  assert.match(capped.get('profile-budget-status').textContent, /最多净改 575/u);
+  await capped.click('solve-sequence-profile');
+  assert.equal(capped.get('candidate-panel').hidden, true);
+  assert.match(capped.get('task-status').textContent, /至少需改 576 格，超过当前硬改格上限/u);
+  assert.equal(await capped.download('download-current'), treadleSource);
 });
 
 test('published weaveDraft WIF completes an actual four-limit workbench repair', async () => {
