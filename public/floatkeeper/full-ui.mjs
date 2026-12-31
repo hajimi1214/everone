@@ -386,10 +386,18 @@ function selectedAdaCadRecoveryDraft() {
   return recovery && Number.isSafeInteger(index) ? recovery.recoverable[index] ?? null : null;
 }
 
+function renderAdaCadRecoveryPreview() {
+  const draft = selectedAdaCadRecoveryDraft();
+  byId('adacad-recovery-preview').hidden = !draft;
+  if (!draft) return;
+  byId('adacad-recovery-caption').textContent = draft.name + ' · ' + draft.columns + ' 经 × ' + draft.rows
+    + ' 梭 · 黑色＝经线在上';
+  renderBinaryGrid(byId('adacad-recovery-grid'), draft);
+}
+
 function renderAdaCadRecovery() {
   const recovery = state.adacadRecovery;
   const select = byId('adacad-recovery-draft');
-  const previous = select.value;
   select.replaceChildren();
   if (recovery) {
     for (const [index, draft] of recovery.recoverable.entries()) {
@@ -401,7 +409,7 @@ function renderAdaCadRecovery() {
     }
   }
   if (recovery?.recoverable.length) {
-    select.value = recovery.recoverable.some((_draft, index) => String(index) === previous) ? previous : '0';
+    select.value = '0';
     const draft = selectedAdaCadRecoveryDraft();
     const firstSkipped = recovery.skipped.slice(0, 3).map(item => item.name + '：' + item.skippedReason.replace(/。$/u, '')).join('；');
     byId('adacad-recovery-draft-info').textContent = '版本 ' + recovery.version + ' · 已保存的完整二值稿 ' + recovery.recoverable.length
@@ -412,8 +420,10 @@ function renderAdaCadRecovery() {
     select.disabled = false;
     byId('adacad-recovery-open').disabled = state.busy || Boolean(state.pending) || !draft;
     byId('adacad-recovery-download').disabled = state.busy || Boolean(state.pending) || !draft;
+    renderAdaCadRecoveryPreview();
     return;
   }
+  renderAdaCadRecoveryPreview();
   select.disabled = true;
   byId('adacad-recovery-open').disabled = true;
   byId('adacad-recovery-download').disabled = true;
@@ -425,7 +435,8 @@ function renderAdaCadRecovery() {
 }
 
 async function readAdaCadRecoveryFile(file) {
-  if (!file) return;
+  if (!file || state.busy || state.pending) return;
+  byId('adacad-recovery').open = true;
   const revision = ++adacadRecoveryRevision;
   try {
     if (!Number.isSafeInteger(file.size) || file.size > ADACAD_RECOVERY_LIMITS.bytes) {
@@ -5700,6 +5711,10 @@ async function verifyActionNormalizationPackageFile() {
 }
 
 const sourceDropzone = byId('source-dropzone');
+function openSourceInput(file) {
+  if (file && /[.]ada$/iu.test(file.name)) return readAdaCadRecoveryFile(file);
+  return isBitmapFile(file) ? readBitmapFile(file) : openFile(file);
+}
 let dragDepth = 0;
 sourceDropzone.addEventListener('dragenter', event => {
   event.preventDefault();
@@ -5719,13 +5734,13 @@ sourceDropzone.addEventListener('drop', event => {
   event.preventDefault(); dragDepth = 0; sourceDropzone.classList.toggle('is-dragging', false);
   if (state.busy || state.pending) return;
   const file = event.dataTransfer?.files?.[0];
-  void (isBitmapFile(file) ? readBitmapFile(file) : openFile(file));
+  void openSourceInput(file);
 });
-byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
+byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openSourceInput(file); });
 byId('adacad-recovery-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryFile(file);
 });
-byId('adacad-recovery-draft').addEventListener('change', () => renderAdaCadRecovery());
+byId('adacad-recovery-draft').addEventListener('change', renderAdaCadRecoveryPreview);
 byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });
 byId('adacad-recovery-download').addEventListener('click', downloadAdaCadRecoveryDraft);
 byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
@@ -7501,3 +7516,8 @@ window.addEventListener('pagehide', () => { state.operation += 1; stopWorker(); 
 render();
 void readRecoverySlot();
 if (window.location?.hash === '#sample-diamond') void openWeaveDraftSample({focusInspect: true});
+function showAdaCadRecoveryLink() {
+  if (window.location?.hash === '#adacad-recovery') byId('adacad-recovery').open = true;
+}
+window.addEventListener('hashchange', showAdaCadRecoveryLink);
+showAdaCadRecoveryLink();

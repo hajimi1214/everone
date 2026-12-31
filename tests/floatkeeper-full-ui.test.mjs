@@ -4525,23 +4525,34 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   const project = {version: '5.1.9', type: 'mixer', nodes: [{node_id: 101}, {node_id: 202}], draft_nodes: [
     {node_id: 101, draft_id: 101, gen_name: 'original seed', compressed_draft: {
       warps: 3, wefts: 2, compressed_drawdown: [1, 0, 0, 1, 1, 0]}},
+    {node_id: 202, draft_id: 202, gen_name: 'compressed seed', compressed_draft: {
+      warps: 2, wefts: 2, super_compressed_drawdown: [190]}},
     {node_id: 202, draft_id: 202, gen_name: 'derived operation', compressed_draft: null}
   ], ops: [{node_id: 202, name: 'woven image'}], tree: [{node_id: 101}, {node_id: 202}]};
   const bytes = new TextEncoder().encode(JSON.stringify(project));
-  const ui = createUI();
-  ui.get('adacad-recovery-file').files = [{name: 'project.ada', size: bytes.length,
+  const ui = createUI(new Map(), {hash: '#adacad-recovery'});
+  assert.equal(ui.get('adacad-recovery').open, true);
+  ui.get('source-file').files = [{name: 'project.ada', size: bytes.length,
     arrayBuffer: async () => bytes.buffer}];
-  await ui.dispatch('adacad-recovery-file', 'change');
-  await waitForUI(ui, () => ui.get('adacad-recovery-draft').options.length === 1);
+  assert.match(ui.get('source-file').getAttribute('accept'), /[.]ada/u);
+  await ui.dispatch('source-file', 'change');
+  await waitForUI(ui, () => ui.get('adacad-recovery-draft').options.length === 2);
   assert.equal(ui.get('adacad-recovery-open').disabled, false);
+  assert.equal(ui.get('adacad-recovery-preview').hidden, false);
+  assert.equal(ui.get('adacad-recovery-grid').width, 3);
+  assert.match(ui.get('adacad-recovery-caption').textContent, /3 经 × 2 梭/u);
   assert.match(ui.get('adacad-recovery-draft-info').textContent, /未导出 1 个空白稿格／运算图节点/u);
+  ui.get('adacad-recovery-draft').value = '1';
+  await ui.dispatch('adacad-recovery-draft', 'change');
+  assert.equal(ui.get('adacad-recovery-grid').width, 2);
+  assert.match(ui.get('adacad-recovery-caption').textContent, /compressed seed · 2 经 × 2 梭/u);
   await ui.click('adacad-recovery-open');
-  await waitForUI(ui, () => ui.get('source-name').textContent === 'adacad-recovered-node-101.wif');
+  await waitForUI(ui, () => ui.get('source-name').textContent === 'adacad-recovered-node-202.wif');
   const output = await ui.download('download-current');
   const recovered = parseWholeWifForSequenceRecord(output);
-  assert.equal(recovered.columns, 3);
+  assert.equal(recovered.columns, 2);
   assert.equal(recovered.rows, 2);
-  assert.deepEqual([...recovered.cells], [1, 0, 0, 1, 1, 0]);
+  assert.deepEqual([...recovered.cells], [0, 1, 1, 0]);
   assert.equal(output.includes('woven image'), false);
 });
 
