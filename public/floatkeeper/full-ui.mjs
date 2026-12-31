@@ -50,7 +50,8 @@ const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', structuralPrevious: '', structuralPreviousPickChange: null,
   threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
   colors: null, colorMode: 'source', sheetSource: '', treadleDelivery: null, progressPackage: null, threadingRepairPackage: null,
-  review: null, handoff: null, handoffMerge: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
+  review: null, handoff: null, handoffMerge: null, checkpointReview: null, checkpoints: [], targetSearch: null, traceTarget: null,
+  nearestPeriodDiagnostic: null, floatViews: new Map(), motifs: null, reduction: null, treadleReduction: null,
   lockedPicks: new Set(), protectedRegions: [], protectedMask: new Uint8Array(), pickEditorRow: null, pickEditorModel: null,
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
@@ -1429,6 +1430,56 @@ function repeatingPickPeriod(model) {
   return null;
 }
 
+function periodProfileContext() {
+  return {source: state.source, model: state.model,
+    limits: ['warp-face-limit', 'warp-back-limit', 'weft-face-limit', 'weft-back-limit']
+      .map(id => byId(id).value).join('|'),
+    preservedPeriod: byId('profile-preserve-period').checked, budget: byId('profile-max-changed-cells').value,
+    start: state.start, end: state.end, locked: [...state.lockedPicks].join(','),
+    protected: JSON.stringify(state.protectedRegions)};
+}
+
+function periodProfileContextMatches(previous, current) {
+  return previous && previous.source === current.source && previous.model === current.model
+    && previous.limits === current.limits && previous.preservedPeriod === current.preservedPeriod
+    && previous.budget === current.budget && previous.start === current.start && previous.end === current.end
+    && previous.locked === current.locked && previous.protected === current.protected;
+}
+
+function clearNearestPeriodDiagnostic() {
+  state.nearestPeriodDiagnostic = null;
+  byId('period-nearest-panel').hidden = true;
+  byId('period-nearest-summary').textContent = '';
+  byId('period-nearest-spans').replaceChildren();
+}
+
+function renderNearestPeriodDiagnostic() {
+  const diagnostic = state.nearestPeriodDiagnostic;
+  const panel = byId('period-nearest-panel');
+  const nearest = diagnostic?.result;
+  if (!nearest?.spans?.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  byId('period-nearest-summary').textContent = '最低罚分 ' + nearest.minimumPenalty + ' · 改格 ' + nearest.minimumChangedCells
+    + ' · 显示前 ' + nearest.spans.length + ' 段'
+    + (nearest.omittedSpanCount ? ' · 其余 ' + nearest.omittedSpanCount + ' 段未列出' : '') + '。';
+  byId('period-nearest-spans').replaceChildren(...nearest.spans.map(span => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '候选假设位置 · ' + spanLabel(span) + ' · 上限 ' + span.limit + ' 格';
+    button.addEventListener('click', () => {
+      if (!periodProfileContextMatches(diagnostic.context, periodProfileContext())) return;
+      state.preview = false;
+      jumpTo(span);
+      say('最近周期候选假设位置：' + spanLabel(span)
+        + '。画布仍显示当前原稿；相同坐标不证明原稿此处超限，且没有生成或采用候选。');
+      byId('detail-current').focus();
+    });
+    item.append(button);
+    return item;
+  }));
+}
+
 function repairable(model = state.model) {
   return Boolean(model && (model.mode === 'liftplan' && Array.isArray(model.liftplan)
     || ['tieup', 'both'].includes(model.mode) && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
@@ -1755,6 +1806,10 @@ function downloadCandidate() {
 }
 
 function controls() {
+  if (state.nearestPeriodDiagnostic
+    && !periodProfileContextMatches(state.nearestPeriodDiagnostic.context, periodProfileContext())) {
+    clearNearestPeriodDiagnostic();
+  }
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
   candidateChangeControls(idle);
@@ -5660,6 +5715,10 @@ async function reviewChanges() {
 }
 
 function render() {
+  if (state.nearestPeriodDiagnostic
+    && !periodProfileContextMatches(state.nearestPeriodDiagnostic.context, periodProfileContext())) {
+    clearNearestPeriodDiagnostic();
+  }
   settingsUI();
   if (!state.review) byId('revision-record-status').textContent = '';
   renderProtectedRegions();
@@ -5720,6 +5779,7 @@ async function searchTarget() {
 
 async function repair(edit = null, targeted = null, sequence = false, iterative = false, strictBound = false, strictProfile = false) {
   if (!state.model || state.busy || !repairable()) return;
+  clearNearestPeriodDiagnostic();
   let budget = {};
   try {
     if (strictProfile) budget = sequenceProfileBudgetState();
@@ -5761,7 +5821,10 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
             : !Number.isSafeInteger(infeasible.minimumChangedCells)))) {
         throw new Error('严格上限的不可行性结果不完整；当前稿未变。');
       }
+      state.nearestPeriodDiagnostic = infeasible.nearestPeriodResult
+        ? {context: periodProfileContext(), result: infeasible.nearestPeriodResult} : null;
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
+      renderNearestPeriodDiagnostic();
       say(strictProfile ? (infeasible.profileInfeasible
         ? '四类上限在本次动作域、选区与保护条件下不可行'
           + (infeasible.preservedPickPeriod ? '；保持原稿 ' + infeasible.preservedPickPeriod + ' 梭精确循环时'

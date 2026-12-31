@@ -163,6 +163,12 @@
       <div id="profile-budget-panel" class="sequence-budget" hidden><label for="profile-max-changed-cells">可选硬改格上限<span>按当前稿的实际交点差异计数；留空不设上限，不保存到 WIF</span><input id="profile-max-changed-cells" type="number" min="0" step="1" placeholder="留空：不设改格上限" aria-describedby="profile-budget-status" /></label><p id="profile-budget-status" role="status" aria-live="polite">未设置改格上限。</p></div>
       <label class="profile-pick-objective"><input id="profile-preserve-period" type="checkbox" /><span id="profile-preserve-period-help">保留输入稿的精确循环</span></label>
       <p id="profile-status" class="muted" role="status" aria-live="polite">尚未检查。</p>
+      <section id="period-nearest-panel" class="period-nearest" hidden aria-labelledby="period-nearest-title">
+        <h3 id="period-nearest-title">最近周期候选 · 假设位置</h3>
+        <p id="period-nearest-summary" class="muted"></p>
+        <p class="muted">下列位置只属于未生成的最近周期候选；点击仅在当前稿同坐标标示，不证明当前稿在此处超限，也不修改或启用候选。</p>
+        <ul id="period-nearest-spans" class="violation-list" aria-label="最近周期候选的残余浮线位置"></ul>
+      </section>
       <div class="file-actions"><button id="analyze-profile" class="button ghost" type="button" disabled>检查四类阈值</button><button id="download-profile" class="button ghost" type="button" disabled>下载剖面 JSON</button><button id="solve-sequence-profile" class="button primary" type="button" disabled>按四类上限生成修补候选</button></div>
       <p id="profile-solve-help" class="muted"></p>
     </details>

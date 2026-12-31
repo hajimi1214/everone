@@ -4633,6 +4633,13 @@ test('strict repair can refuse a float-perfect two-pick collapse when it breaks 
   await ui.click('solve-sequence-profile');
   assert.equal(ui.get('candidate-panel').hidden, true);
   assert.match(ui.get('task-status').textContent, /最低罚分仍为 132.*最接近的周期候选至少改 288 格；剩余超限段：经面 132 段/u);
+  assert.equal(ui.get('period-nearest-panel').hidden, false);
+  assert.equal(ui.get('period-nearest-spans').children.length, 24);
+  ui.get('period-nearest-spans').children[0].children[0].click();
+  assert.match(ui.get('task-status').textContent, /最近周期候选假设位置.*当前原稿.*不证明原稿此处超限/u);
+  ui.get('weft-face-limit').value = '3';
+  await ui.dispatch('weft-face-limit', 'input');
+  assert.equal(ui.get('period-nearest-panel').hidden, true);
   assert.equal(await ui.download('download-current'), source);
 });
 

@@ -181,9 +181,14 @@ test('period-preserving strict repair retains the input period and binds it to r
   assert.equal(constrained.sequence.preservedPickPeriod, 4);
   assert.equal(constrained.sequence.profileInfeasible, true);
   assert.equal(constrained.sequence.minimumPenalty, 132);
-  assert.deepEqual(constrained.sequence.nearestPeriodResult, {minimumPenalty: 132, minimumChangedCells: 288,
+  const nearest = constrained.sequence.nearestPeriodResult;
+  assert.deepEqual({minimumPenalty: nearest.minimumPenalty, minimumChangedCells: nearest.minimumChangedCells,
+    counts: nearest.counts, longest: nearest.longest}, {minimumPenalty: 132, minimumChangedCells: 288,
     counts: {warpFace: 132, warpBack: 0, weftFace: 0, weftBack: 0},
     longest: {warpFace: 2, warpBack: 2, weftFace: 2, weftBack: 2}});
+  assert.equal(nearest.spans.length, 24);
+  assert.equal(nearest.omittedSpanCount, 108);
+  assert.ok(nearest.spans.every(span => span.axis === 'warp' && span.profileKey === 'warpFace'));
 });
 
 function makeLargeDomainWif() {

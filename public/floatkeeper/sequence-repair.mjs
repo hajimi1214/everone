@@ -142,7 +142,7 @@ function solvePreservedPeriod(model, settings, limits, initial, patterns, period
     const profile = summarizeFloatProfile(after);
     if (!nearest || profile.penalty < nearest.profile.penalty
       || profile.penalty === nearest.profile.penalty && edits < nearest.edits) {
-      nearest = {profile, edits};
+      nearest = {profile, edits, spans: after.violations};
     }
     if (after.valid && (!best || edits < best.edits || edits === best.edits && changedPicks < best.changedPicks)) {
       best = {phases, cells, after, edits, changedPicks};
@@ -155,7 +155,9 @@ function solvePreservedPeriod(model, settings, limits, initial, patterns, period
     patternCount: patterns.length, states: assignments, evaluated: assignments, minimumPenalty: best ? 0 : nearest?.profile.penalty ?? null,
     minimumChangedCells: best?.edits ?? null, minimumChangedPicks: best?.changedPicks ?? null,
     ...(!best && nearest ? {nearestPeriodResult: {minimumPenalty: nearest.profile.penalty,
-      minimumChangedCells: nearest.edits, counts: nearest.profile.counts, longest: nearest.profile.longest}} : {}),
+      minimumChangedCells: nearest.edits, counts: nearest.profile.counts, longest: nearest.profile.longest,
+      spans: nearest.spans.slice(0, 24).map(({axis, line, start, length, value, limit, profileKey}) =>
+        ({axis, line, start, length, value, limit, profileKey})), omittedSpanCount: Math.max(0, nearest.spans.length - 24)}} : {}),
     preservedPickPeriod: period, startPick: settings.start, endPick: settings.end, profile: profileEvidence(best?.after)};
   if (!best) return {status: 'sequence-infeasible', sequence: {...sequence, profileInfeasible: true}};
   const cells = [...best.cells];
