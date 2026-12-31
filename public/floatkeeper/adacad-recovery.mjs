@@ -2,6 +2,10 @@ import {createBitmapWif} from './bitmap-wif.mjs';
 
 export const ADACAD_RECOVERY_LIMITS = Object.freeze({bytes: 32 * 1024 * 1024, dimension: 1024,
   cells: 1024 * 1024, savedDrafts: 4096});
+export const ADACAD_SHARE_LIMITS = Object.freeze({metadataBytes: 64 * 1024,
+  payloadBytes: ADACAD_RECOVERY_LIMITS.bytes + 1024 * 1024, requestTimeoutMs: 15_000});
+
+const shareDatabase = 'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/';
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -145,6 +149,103 @@ export function readAdaCadDraftRecovery(sourceText) {
   }
   return {version: project.version, nodeCount: project.nodes?.length ?? null,
     draftNodeCount: project.draft_nodes.length, recoverable, skipped};
+}
+
+export function parseAdaCadShareUrl(value) {
+  if (typeof value !== 'string') throw new TypeError('请粘贴 AdaCAD 分享链接。');
+  let url;
+  try { url = new URL(value); }
+  catch { throw new TypeError('AdaCAD 分享链接不是有效的网址。'); }
+  const shareValues = url.searchParams.getAll('share');
+  if (url.protocol !== 'https:' || url.origin !== 'https://adacad.org' || url.pathname !== '/'
+    || url.hash || shareValues.length !== 1 || url.searchParams.size !== 1
+    || !/^[1-9]\d{0,15}$/u.test(shareValues[0]) || !Number.isSafeInteger(Number(shareValues[0]))) {
+    throw new TypeError('只接受 https://adacad.org/?share=数字 格式的公开分享链接。');
+  }
+  return Number(shareValues[0]);
+}
+
+async function readBoundedJson(response, maximumBytes, label) {
+  if (!response.ok) throw new Error(label + '读取失败（HTTP ' + response.status + '）。');
+  const declaredLength = Number(response.headers?.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maximumBytes) {
+    throw new RangeError(label + '超过读取上限；没有解析或截断。');
+  }
+  let bytes;
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maximumBytes) {
+          await reader.cancel();
+          throw new RangeError(label + '超过读取上限；没有解析或截断。');
+        }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  } else {
+    bytes = new TextEncoder().encode(await response.text());
+    if (bytes.byteLength > maximumBytes) throw new RangeError(label + '超过读取上限；没有解析或截断。');
+  }
+  let text;
+  try { text = new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
+  catch { throw new TypeError(label + '不是有效的 UTF-8 JSON。'); }
+  try { return JSON.parse(text); }
+  catch { throw new TypeError(label + '不是完整有效的 JSON。'); }
+}
+
+async function fetchShareJson(fetchImpl, path, maximumBytes, label) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ADACAD_SHARE_LIMITS.requestTimeoutMs);
+  try {
+    let response;
+    try {
+      response = await fetchImpl(new URL(path + '.json', shareDatabase), {method: 'GET', mode: 'cors',
+        credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal});
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error(label + '读取超时；本机稿件未更改。');
+      throw new Error(label + '网络或跨域请求失败；本机稿件与上一份有效救援清单未改变。');
+    }
+    return await readBoundedJson(response, maximumBytes, label);
+  } finally { clearTimeout(timeout); }
+}
+
+export async function readAdaCadShare(value, {fetchImpl = globalThis.fetch} = {}) {
+  const shareId = parseAdaCadShareUrl(value);
+  if (typeof fetchImpl !== 'function') throw new Error('当前浏览器不支持分享读取。');
+  const share = await fetchShareJson(fetchImpl, 'shared/' + shareId, ADACAD_SHARE_LIMITS.metadataBytes, '分享索引');
+  if (!isRecord(share)) throw new TypeError('分享链接不存在或无权读取；没有读取稿件数据。');
+  const record = await fetchShareJson(fetchImpl, 'filedata/' + shareId, ADACAD_SHARE_LIMITS.payloadBytes, '分享稿件');
+  if (!isRecord(record) || !Object.hasOwn(record, 'ada')) throw new TypeError('分享中没有完整 AdaCAD 稿件对象。');
+  let project = record.ada;
+  let sourceText;
+  if (typeof project === 'string') {
+    sourceText = project;
+    try { project = JSON.parse(sourceText); }
+    catch { throw new TypeError('分享中的 AdaCAD 稿件不是完整 JSON。'); }
+  } else {
+    if (!isRecord(project)) throw new TypeError('分享中的 AdaCAD 稿件对象无效。');
+    sourceText = JSON.stringify(project);
+  }
+  if (!isRecord(project) || typeof project.version !== 'string' || !supportedVersion(project.version)) {
+    throw new RangeError('分享使用的 AdaCAD 版本或数据结构不受支持。');
+  }
+  if (new TextEncoder().encode(sourceText).byteLength > ADACAD_RECOVERY_LIMITS.bytes) {
+    throw new RangeError('分享中的 AdaCAD 项目超过 32 MiB 恢复上限；没有解析或截断。');
+  }
+  if (!Object.hasOwn(project, 'draft_nodes')) {
+    return {version: project.version, nodeCount: Array.isArray(project.nodes) ? project.nodes.length : null,
+      draftNodeCount: 0, recoverable: [], skipped: [], missingSavedDrafts: true, shareId};
+  }
+  return {...readAdaCadDraftRecovery(sourceText), shareId};
 }
 
 export function createAdaCadRecoveredWif(candidate) {

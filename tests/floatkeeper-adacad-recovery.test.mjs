@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createAdaCadRecoveredWif, readAdaCadDraftRecovery} from '../public/floatkeeper/adacad-recovery.mjs';
+import {ADACAD_SHARE_LIMITS, createAdaCadRecoveredWif, parseAdaCadShareUrl,
+  readAdaCadDraftRecovery, readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
 import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
 
 function projectFixture() {
@@ -56,4 +57,74 @@ test('AdaCAD rescue rejects broken files and skips ambiguous or out-of-bound sto
   assert.equal(recovery.skipped.length, 4);
   assert.match(recovery.skipped[2].skippedReason, /尺寸不一致/u);
   assert.match(recovery.skipped[3].skippedReason, /1–1024/u);
+});
+
+test('shared-link recovery fetches only its fixed ID and reuses verified saved-draft decoding', async () => {
+  const calls = [];
+  const values = {shared: {public: false, filename: 'private filename is not returned'},
+    filedata: {ada: projectFixture()}};
+  const result = await readAdaCadShare('https://adacad.org/?share=73', {fetchImpl: async (url, options) => {
+    calls.push({url: String(url), options});
+    return new Response(JSON.stringify(values[new URL(url).pathname.split('/')[1]]), {status: 200,
+      headers: {'content-type': 'application/json'}});
+  }});
+  assert.equal(result.shareId, 73);
+  assert.equal(result.recoverable.length, 2);
+  assert.deepEqual(result.recoverable.map(draft => [draft.columns, draft.rows]), [[3, 2], [2, 2]]);
+  assert.deepEqual(calls.map(call => call.url), [
+    'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/shared/73.json',
+    'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/filedata/73.json'
+  ]);
+  assert.equal(calls.every(call => call.options.credentials === 'omit' && call.options.redirect === 'error'), true);
+  assert.equal(result.filename, undefined);
+});
+
+test('shared-link recovery reports when a cloud record contains no saved draft payload', async () => {
+  const values = {shared: {public: true}, filedata: {ada: {
+    version: '5.1.9', type: 'mixer', materials: [], notes: [], workspace: {}, zoom: {}
+  }}};
+  const result = await readAdaCadShare('https://adacad.org/?share=99256730', {
+    fetchImpl: async url => new Response(JSON.stringify(values[new URL(url).pathname.split('/')[1]]), {status: 200})
+  });
+  assert.deepEqual({shareId: result.shareId, missingSavedDrafts: result.missingSavedDrafts,
+    draftNodeCount: result.draftNodeCount, recoverable: result.recoverable.length},
+  {shareId: 99256730, missingSavedDrafts: true, draftNodeCount: 0, recoverable: 0});
+});
+
+test('shared-link recovery rejects other hosts, missing records and oversized responses before parsing', async () => {
+  for (const input of ['http://adacad.org/?share=73', 'https://adacad.org.evil.example/?share=73',
+    'https://adacad.org/projects/?share=73', 'https://adacad.org/?share=73&share=74',
+    'https://adacad.org/?share=73&redirect=https%3A%2F%2Fevil.example', 'https://adacad.org/?share=0']) {
+    await assert.rejects(readAdaCadShare(input, {fetchImpl: () => { throw new Error('fetch must not run'); }}), /只接受/u);
+  }
+  const calls = [];
+  await assert.rejects(readAdaCadShare('https://adacad.org/?share=73', {fetchImpl: async url => {
+    calls.push(String(url));
+    return new Response('null', {status: 200});
+  }}), /分享链接不存在或无权读取/u);
+  assert.equal(calls.length, 1);
+
+  let count = 0;
+  await assert.rejects(readAdaCadShare('https://adacad.org/?share=73', {fetchImpl: async () => {
+    count += 1;
+    if (count === 1) return new Response(JSON.stringify({public: true}), {status: 200});
+    return new Response('ignored', {status: 200,
+      headers: {'content-length': String(ADACAD_SHARE_LIMITS.payloadBytes + 1)}});
+  }}), /超过读取上限/u);
+});
+
+test('share parser preserves numeric identity and rejects unsupported data versions', () => {
+  assert.equal(parseAdaCadShareUrl('https://adacad.org/?share=99256730'), 99256730);
+  const values = {shared: {public: true}, filedata: {ada: {
+    version: '6.0.0', type: 'mixer', draft_nodes: []
+  }}};
+  return assert.rejects(readAdaCadShare('https://adacad.org/?share=99256730', {
+    fetchImpl: async url => new Response(JSON.stringify(values[new URL(url).pathname.split('/')[1]]), {status: 200})
+  }), /不受支持/u);
+});
+
+test('share network failures return an actionable message without leaking raw browser errors', async () => {
+  await assert.rejects(readAdaCadShare('https://adacad.org/?share=73', {
+    fetchImpl: async () => { throw new TypeError('private network detail'); }
+  }), error => error.message.includes('网络或跨域请求失败') && !error.message.includes('private network detail'));
 });

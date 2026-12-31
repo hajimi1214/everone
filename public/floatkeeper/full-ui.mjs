@@ -31,7 +31,7 @@ import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumSh
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
-import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from './adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
@@ -429,6 +429,16 @@ function renderAdaCadRecovery() {
     renderAdaCadRecoveryPreview();
     return;
   }
+  if (recovery?.missingSavedDrafts) {
+    renderAdaCadRecoveryPreview();
+    select.disabled = true;
+    byId('adacad-recovery-open').disabled = true;
+    byId('adacad-recovery-download').disabled = true;
+    byId('adacad-recovery-status').textContent = '已读取 AdaCAD 分享 #' + recovery.shareId
+      + '（版本 ' + recovery.version + '），但分享文件没有 draft_nodes；没有可恢复的已保存稿格，未生成 WIF。';
+    byId('adacad-recovery-draft-info').textContent = '运算图或失败的远程保存不会包含可重建的完整交点；不会从链接 ID、材料或节点名称猜补。';
+    return;
+  }
   renderAdaCadRecoveryPreview();
   select.disabled = true;
   byId('adacad-recovery-open').disabled = true;
@@ -458,6 +468,32 @@ async function readAdaCadRecoveryFile(file) {
     if (revision !== adacadRecoveryRevision) return;
     byId('adacad-recovery-status').textContent = '项目未读取：' + error.message + ' 当前工作台与上一份有效救援清单保持不变。';
     say('AdaCAD 救援读取失败：' + error.message + ' 当前工作台保持不变。', true);
+  }
+}
+
+async function readAdaCadShareLink() {
+  if (state.busy || state.pending) return;
+  const value = byId('adacad-recovery-share-url').value.trim();
+  if (!value) {
+    byId('adacad-recovery-status').textContent = '请粘贴公开的 AdaCAD 分享链接；本机项目与现有救援清单未改变。';
+    byId('adacad-recovery-share-url').focus();
+    return;
+  }
+  const revision = ++adacadRecoveryRevision;
+  const button = byId('adacad-recovery-share-read');
+  button.disabled = true;
+  byId('adacad-recovery-status').textContent = '正在从 AdaCAD 公开读取该分享 ID；不会发送本机稿件…';
+  try {
+    const recovery = await readAdaCadShare(value, {fetchImpl: fetch});
+    if (revision !== adacadRecoveryRevision) return;
+    state.adacadRecovery = recovery;
+    renderAdaCadRecovery();
+  } catch (error) {
+    if (revision !== adacadRecoveryRevision) return;
+    byId('adacad-recovery-status').textContent = 'AdaCAD 分享未读取：' + error.message + ' 当前 Floatkeeper 稿与上一份有效救援清单保持不变。';
+    say('AdaCAD 分享未读取：' + error.message + ' 当前工作台保持不变。', true);
+  } finally {
+    if (revision === adacadRecoveryRevision) button.disabled = state.busy || Boolean(state.pending);
   }
 }
 
@@ -1607,6 +1643,8 @@ function controls() {
   }
   byId('source-file').disabled = Boolean(state.pending);
   byId('adacad-recovery-file').disabled = Boolean(state.pending);
+  byId('adacad-recovery-share-url').disabled = Boolean(state.pending);
+  byId('adacad-recovery-share-read').disabled = state.busy || Boolean(state.pending);
   byId('adacad-recovery-draft').disabled = !state.adacadRecovery?.recoverable.length;
   byId('adacad-recovery-open').disabled = state.busy || Boolean(state.pending) || !selectedAdaCadRecoveryDraft();
   byId('adacad-recovery-download').disabled = state.busy || Boolean(state.pending) || !selectedAdaCadRecoveryDraft();
@@ -5901,6 +5939,7 @@ byId('source-file').addEventListener('change', (event) => { const file = event.t
 byId('adacad-recovery-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryFile(file);
 });
+byId('adacad-recovery-share-read').addEventListener('click', () => { void readAdaCadShareLink(); });
 byId('adacad-recovery-draft').addEventListener('change', renderAdaCadRecoveryPreview);
 byId('adacad-recovery-audit').addEventListener('click', auditAdaCadRecoveryDraft);
 byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });

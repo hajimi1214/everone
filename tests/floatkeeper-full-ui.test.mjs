@@ -18,7 +18,8 @@ import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as bitmapPng from '../public/floatkeeper/bitmap-png.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
-import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from '../public/floatkeeper/adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery,
+  readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
 import * as actionNormalizationRecord from '../public/floatkeeper/action-normalization-record.mjs';
@@ -293,7 +294,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
   window.bitmapPng = bitmapPng;
   window.createTextWeaveDraft = input => createTextWeaveDraft(input, {canvasFactory: () => document.createElement('canvas')});
-  window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery};
+  window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery,
+    readAdaCadShare};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
@@ -356,8 +358,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = {...wholeWif, MAX_WIF_BYTES: 8 * 1024 * 1024};\n')
     .replace("import {createTextWeaveDraft} from './text-to-weave.mjs';", 'const {createTextWeaveDraft} = window;')
-    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from './adacad-recovery.mjs';",
-      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} = window.adacadRecovery;')
+    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';",
+      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery, readAdaCadShare} = window.adacadRecovery;')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
@@ -4641,6 +4643,34 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   assert.equal(recovered.rows, 2);
   assert.deepEqual([...recovered.cells], [0, 1, 1, 0]);
   assert.equal(output.includes('woven image'), false);
+});
+
+test('AdaCAD share link with no saved draft reports the missing payload without changing the workbench', async () => {
+  const requested = [];
+  const fetchShare = async (url, options) => {
+    const address = String(url);
+    requested.push({address, options});
+    const record = address.includes('/shared/') ? {public: true} : {ada: {
+      version: '5.1.9', type: 'mixer', materials: [], notes: [], workspace: {}, zoom: {}
+    }};
+    return new Response(JSON.stringify(record), {status: 200, headers: {'content-type': 'application/json'}});
+  };
+  const ui = createUI(new Map(), {fetchSample: fetchShare});
+  await ui.open('current.wif', openSampleWif);
+  ui.get('adacad-recovery').open = true;
+  ui.get('adacad-recovery-share-url').value = 'https://adacad.org/?share=99256730';
+  await ui.click('adacad-recovery-share-read');
+  await waitForUI(ui, () => /没有可恢复的已保存稿格/u.test(ui.get('adacad-recovery-status').textContent));
+  assert.match(ui.get('adacad-recovery-status').textContent, /分享 #99256730.*没有 draft_nodes/u);
+  assert.match(ui.get('adacad-recovery-draft-info').textContent, /不会从链接 ID.*猜补/u);
+  assert.equal(ui.get('adacad-recovery-open').disabled, true);
+  assert.equal(ui.get('adacad-recovery-download').disabled, true);
+  assert.equal(await ui.download('download-current'), openSampleWif);
+  assert.deepEqual(requested.map(item => item.address), [
+    'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/shared/99256730.json',
+    'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/filedata/99256730.json'
+  ]);
+  assert.equal(requested.every(item => item.options.credentials === 'omit'), true);
 });
 
 test('AdaCAD saved cells can be compared directly to a binary reference without changing the open WIF', async () => {
