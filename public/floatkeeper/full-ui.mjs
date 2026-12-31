@@ -63,6 +63,7 @@ let requestId = 0;
 let drawFrame = null;
 let textWeaveRevision = 0;
 let adacadRecoveryRevision = 0;
+const adacadRecoveryShaftCounts = new WeakMap();
 const textStructureReadRevision = {fill: 0, background: 0};
 let textFillStructure = null;
 let textBackgroundStructure = null;
@@ -391,8 +392,26 @@ function selectedAdaCadRecoveryDraft() {
   return recovery && Number.isSafeInteger(index) ? recovery.recoverable[index] ?? null : null;
 }
 
+function renderAdaCadRecoveryExports(draft = selectedAdaCadRecoveryDraft()) {
+  const idle = !state.busy && !state.pending;
+  if (draft && !adacadRecoveryShaftCounts.has(draft)) {
+    adacadRecoveryShaftCounts.set(draft, minimumShaftsForBinaryDrawdown({columns: draft.columns, rows: draft.rows, cells: draft.cells}));
+  }
+  const shafts = draft ? adacadRecoveryShaftCounts.get(draft) : null;
+  const wifAllowed = idle && Boolean(draft) && shafts <= MAX_SHAFTS_AND_TREADLES;
+  byId('adacad-recovery-open').disabled = !wifAllowed;
+  byId('adacad-recovery-download').disabled = !wifAllowed;
+  byId('adacad-recovery-png').disabled = !idle || !draft;
+  const note = byId('adacad-recovery-export-info');
+  note.hidden = !draft;
+  note.textContent = !draft ? '' : shafts > MAX_SHAFTS_AND_TREADLES
+    ? '按相同经线历史分组需 ' + shafts + ' 综，超过全稿工作台的 ' + MAX_SHAFTS_AND_TREADLES + ' 综上限。可直接另存 PNG，不改格、不缩放。'
+    : 'PNG 一像素对应一个交点，不受综片数限制。恢复 WIF 会以相同经线历史重建 ' + shafts + ' 综，不保留原穿综。';
+}
+
 function renderAdaCadRecoveryPreview() {
   const draft = selectedAdaCadRecoveryDraft();
+  renderAdaCadRecoveryExports(draft);
   byId('adacad-recovery-audit').disabled = !draft || !state.bitmapReference || state.busy || Boolean(state.pending);
   byId('adacad-recovery-preview').hidden = !draft;
   if (!draft) return;
@@ -403,6 +422,7 @@ function renderAdaCadRecoveryPreview() {
 
 function renderAdaCadRecovery() {
   const recovery = state.adacadRecovery;
+  const profile = recovery?.version === null ? '无版本号的 AdaCAD 旧式文件' : 'AdaCAD ' + recovery?.version;
   const select = byId('adacad-recovery-draft');
   select.replaceChildren();
   if (recovery) {
@@ -416,24 +436,21 @@ function renderAdaCadRecovery() {
   }
   if (recovery?.recoverable.length) {
     select.value = '0';
-    const draft = selectedAdaCadRecoveryDraft();
     const firstSkipped = recovery.skipped.slice(0, 3).map(item => item.name + '：' + item.skippedReason.replace(/。$/u, '')).join('；');
-    byId('adacad-recovery-draft-info').textContent = '版本 ' + recovery.version + ' · 已保存的完整二值稿 ' + recovery.recoverable.length
+    byId('adacad-recovery-draft-info').textContent = profile + ' · 已保存的完整二值稿 ' + recovery.recoverable.length
       + (recovery.skipped.length ? ' · 未导出 ' + recovery.skipped.length + ' 个空白稿格／运算图节点' : '')
       + (firstSkipped ? ' · ' + firstSkipped : '')
       + '。选中项仅按经线完整升综历史重组最少等价综片，不保留原穿综／踏综、材料、系统、注释、运算图或织机设置。';
-    byId('adacad-recovery-status').textContent = '本机已完整读取 JSON；来源 .ada 和现有 Floatkeeper 稿均未修改或上传。';
+    byId('adacad-recovery-status').textContent = recovery.shareId === undefined
+      ? '本机已完整读取 JSON；来源 .ada 和现有 Floatkeeper 稿均未修改或上传。'
+      : '已读取 AdaCAD 分享 #' + recovery.shareId + ' 的已存稿；当前稿未改动或上传。';
     select.disabled = false;
-    byId('adacad-recovery-open').disabled = state.busy || Boolean(state.pending) || !draft;
-    byId('adacad-recovery-download').disabled = state.busy || Boolean(state.pending) || !draft;
     renderAdaCadRecoveryPreview();
     return;
   }
   if (recovery?.missingSavedDrafts) {
     renderAdaCadRecoveryPreview();
     select.disabled = true;
-    byId('adacad-recovery-open').disabled = true;
-    byId('adacad-recovery-download').disabled = true;
     const missingFields = recovery.missingSavedFields?.join('、') || 'draft_nodes';
     byId('adacad-recovery-status').textContent = '已读取 AdaCAD 分享 #' + recovery.shareId
       + '（版本 ' + recovery.version + '），但分享文件缺少 ' + missingFields
@@ -443,9 +460,7 @@ function renderAdaCadRecovery() {
   }
   renderAdaCadRecoveryPreview();
   select.disabled = true;
-  byId('adacad-recovery-open').disabled = true;
-  byId('adacad-recovery-download').disabled = true;
-  if (recovery) byId('adacad-recovery-status').textContent = '已读取 AdaCAD ' + recovery.version + ' 工程；包含 '
+  if (recovery) byId('adacad-recovery-status').textContent = '已读取 ' + profile + '；包含 '
     + recovery.draftNodeCount + ' 个已保存稿节点，未找到可以不猜补交点的完整二值种子稿。';
   byId('adacad-recovery-draft-info').textContent = recovery?.skipped.length
     ? '工程结构已识别，但没有可直接导出的完整二值种子稿。运算图节点不含已计算稿格；本工具不会重新执行 AdaCAD 运算。'
@@ -532,6 +547,20 @@ function downloadAdaCadRecoveryDraft() {
   } catch (error) {
     byId('adacad-recovery-status').textContent = '恢复 WIF 未生成：' + error.message + ' 来源工程与工作台稿件未改动。';
     say('恢复 WIF 未生成：' + error.message, true);
+  }
+}
+
+function downloadAdaCadRecoveryPng() {
+  const draft = selectedAdaCadRecoveryDraft();
+  if (!draft || state.busy || state.pending) return;
+  try {
+    const png = createBinaryBitmapPng(draft);
+    const name = 'adacad-recovered-node-' + (draft.nodeId ?? draft.index + 1) + '.png';
+    download(png, 'image/png', '', name);
+    byId('adacad-recovery-status').textContent = '已发起下载 ' + name + '：' + draft.columns + ' 经 × '
+      + draft.rows + ' 梭，原保存顺序，黑色＝经线在上。来源文件与当前工程未改动。';
+  } catch (error) {
+    byId('adacad-recovery-status').textContent = '恢复 PNG 未生成：' + error.message;
   }
 }
 
@@ -1652,8 +1681,7 @@ function controls() {
   byId('adacad-recovery-share-url').disabled = Boolean(state.pending);
   byId('adacad-recovery-share-read').disabled = state.busy || Boolean(state.pending);
   byId('adacad-recovery-draft').disabled = !state.adacadRecovery?.recoverable.length;
-  byId('adacad-recovery-open').disabled = state.busy || Boolean(state.pending) || !selectedAdaCadRecoveryDraft();
-  byId('adacad-recovery-download').disabled = state.busy || Boolean(state.pending) || !selectedAdaCadRecoveryDraft();
+  renderAdaCadRecoveryExports();
   byId('bitmap-file').disabled = state.busy || Boolean(state.pending);
   for (const id of ['drawdown-text-columns', 'drawdown-text-value', 'drawdown-text-preview', 'drawdown-text-orientation',
     'drawdown-resample-mode', 'drawdown-resample-columns', 'drawdown-resample-rows', 'drawdown-resample-method']) {
@@ -5950,6 +5978,7 @@ byId('adacad-recovery-draft').addEventListener('change', renderAdaCadRecoveryPre
 byId('adacad-recovery-audit').addEventListener('click', auditAdaCadRecoveryDraft);
 byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });
 byId('adacad-recovery-download').addEventListener('click', downloadAdaCadRecoveryDraft);
+byId('adacad-recovery-png').addEventListener('click', downloadAdaCadRecoveryPng);
 byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
 byId('drawdown-text-preview').addEventListener('click', readDrawdownText);
 byId('text-weave-preview').addEventListener('click', previewTextWeave);

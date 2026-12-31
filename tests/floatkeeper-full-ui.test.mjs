@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {inflateSync} from 'node:zlib';
 import test from 'node:test';
 import * as project from '../public/floatkeeper/full-project.mjs';
 import * as targetTrace from '../public/floatkeeper/target-trace.mjs';
@@ -4645,6 +4646,33 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   assert.equal(output.includes('woven image'), false);
 });
 
+test('AdaCAD recovery exports exact PNG for a saved draft that exceeds the WIF shaft limit', async () => {
+  const columns = 513;
+  const rows = 10;
+  const cells = Array.from({length: columns * rows}, (_unused, index) =>
+    (index % columns >> Math.floor(index / columns)) & 1);
+  const ui = createUI();
+  await ui.open('current.wif', openSampleWif);
+  await ui.open('local.ada', JSON.stringify({version: '5.1.9', draft_nodes: [{node_id: 203,
+    compressed_draft: {warps: columns, wefts: rows, compressed_drawdown: cells}}]}), 'adacad-recovery-file');
+  await waitForUI(ui, () => !ui.get('adacad-recovery-png').disabled);
+  assert.equal(ui.get('adacad-recovery-open').disabled, true);
+  assert.equal(ui.get('adacad-recovery-download').disabled, true);
+  assert.match(ui.get('adacad-recovery-export-info').textContent, /513 综.*512 综上限/u);
+  const png = await downloadAfterAsyncAction(ui, 'adacad-recovery-png', true);
+  assert.equal(png.readUInt32BE(16), columns);
+  assert.equal(png.readUInt32BE(20), rows);
+  assert.equal(png.subarray(37, 41).toString('ascii'), 'IDAT');
+  const pixels = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+  for (let row = 0; row < rows; row += 1) {
+    const offset = row * (columns + 1);
+    assert.equal(pixels[offset], 0);
+    assert.deepEqual(pixels.subarray(offset + 1, offset + 1 + columns),
+      Buffer.from(cells.slice(row * columns, (row + 1) * columns).map(cell => cell ? 0 : 255)));
+  }
+  assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
 test('AdaCAD share link with no saved draft reports the missing payload without changing the workbench', async () => {
   const requested = [];
   const fetchShare = async (url, options) => {
@@ -4665,6 +4693,7 @@ test('AdaCAD share link with no saved draft reports the missing payload without 
   assert.match(ui.get('adacad-recovery-draft-info').textContent, /不会从链接 ID.*猜补/u);
   assert.equal(ui.get('adacad-recovery-open').disabled, true);
   assert.equal(ui.get('adacad-recovery-download').disabled, true);
+  assert.equal(ui.get('adacad-recovery-png').disabled, true);
   assert.equal(await ui.download('download-current'), openSampleWif);
   assert.deepEqual(requested.map(item => item.address), [
     'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/shared/99256730.json',

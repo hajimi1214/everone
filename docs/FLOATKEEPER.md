@@ -90,11 +90,13 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 ## 本机 AdaCAD .ada 已保存稿提取
 
-公开未结的 [AdaCAD #45「Can't open my project」](https://github.com/UnstableDesign/AdaCAD/issues/45) 报告，大项目加入图像、tabby／satin 操作后无法重开；作者只有共享链接，Issue 不接收 .ada 附件。本机工作台新增的是有限的种子稿格提取，不尝试修复或重演 AdaCAD 项目。需要手头有完整 .ada JSON 文件；共享链接不被读取、网络访问或上传。会把源文件读入本机内存，但不会改写或导出它。
+公开的 [AdaCAD #45「Can't open my project」](https://github.com/UnstableDesign/AdaCAD/issues/45) 报告，大项目加入图像、tabby／satin 操作后无法重开。补纬只提取已明确保存的稿格，不修复或重演 AdaCAD 项目。选择本机 .ada 时只在内存读取，不请求网络、不改写或上传文件；若改用分享链接，只有显式点击才会访问 AdaCAD 数据库。
 
-只接受不超过 32 MiB、具备 version 与 draft_nodes 的 AdaCAD JSON（见本机 AdaCAD 5.1.9 格式）；最多 4096 个已保存节点，每份稿最多 1,048,576 个交点、单轴 1–1024。可识别已保存 flat three-state、two-bit 压缩及完整 cell-grid；任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。用源版本与节点 ID 点选可恢复稿，再选择在工作台打开 WIF 或另存 WIF；打开遵循现有“未保存修改须确认”的替换流程。
+本机读取不超过 32 MiB 的 AdaCAD JSON。支持 4.x／5.x 的 draft_nodes 和官方旧式无版本号 mixer 工程中通过 ID 唯一匹配织稿节点的 drafts[].pattern。最多 4096 个已保存稿，每份稿最多 1,048,576 个交点、单轴 1–1024。支持已保存 flat three-state、two-bit 压缩及完整 cell-grid；早期 cell-grid 未声明的尺寸由矩形边界确定，已声明尺寸仍须一致。任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。选中稿件后可另存 PNG 或 WIF；在工作台打开 WIF 时遵循“未保存修改须确认”的替换流程。
 
 输出 WIF 重新分组等价经线历史，重建升综 LIFTPLAN；只代表所选节点的二值交点。它不保留原穿综／踏综、原综片编号、材料与颜色、系统、备注、工程／运算图、图像来源、版式或织机设定，也不保证是原工程的最终输出。图像织造失败可能只恢复到保存的种子稿；派生节点和运算操作没有可提取的完整稿格。示例 AdaCAD 5.1.0 imagemap.ada 的 5 × 5 已存稿已提取并生成 WIF，锁定 5.1.9 FileService 往返核对 25 个交点；这是格式路径验证，不是 Issue #45 的项目或恢复结果。仅有该 Issue 的共享链接、没有 .ada 文件时，本功能**不能救回那份项目**。
+
+**直接另存黑白 PNG。** 按节点保存的行列次序一交点一像素（不应用 AdaCAD 界面展示原点），黑色表示经线在上，白色表示纬线在上；不缩放、不改格、不依赖 WIF。若不同经线历史超过工作台的 512 综上限，PNG 仍可下载，WIF 入口会明确显示所需综数和上限。可将 PNG 直接用于图像织造工作流，也可在补纬的位图入口重开作为二值参照；它不含机台参数。
 
 ## 目标经梭数重采样
 

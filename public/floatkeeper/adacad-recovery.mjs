@@ -85,8 +85,13 @@ function recoverDrawdown(record, index, nodeId, draftId, name) {
   const label = '已保存节点 ' + (nodeId ?? draftId ?? index + 1);
   try {
     if (!isRecord(record)) throw new TypeError('不是完整织稿记录。');
-    const columns = dimension(record.warps, label + ' 经线数');
-    const rows = dimension(record.wefts, label + ' 梭数');
+    const rawGrid = Array.isArray(record.drawdown) ? record.drawdown : null;
+    const hasCompression = Object.hasOwn(record, 'super_compressed_drawdown') || Object.hasOwn(record, 'compressed_drawdown');
+    const canReadGridDimensions = rawGrid && !hasCompression;
+    const columns = dimension(!Object.hasOwn(record, 'warps') && canReadGridDimensions ? rawGrid[0]?.length : record.warps,
+      label + ' 经线数');
+    const rows = dimension(!Object.hasOwn(record, 'wefts') && canReadGridDimensions ? rawGrid.length : record.wefts,
+      label + ' 梭数');
     if (columns * rows > ADACAD_RECOVERY_LIMITS.cells) throw new RangeError(label + ' 超过百万交点恢复上限。');
     let cells;
     if (Array.isArray(record.super_compressed_drawdown)) {
@@ -111,6 +116,41 @@ function recoverDrawdown(record, index, nodeId, draftId, name) {
   }
 }
 
+function recoverLegacyProject(project) {
+  if (project.drafts.length > ADACAD_RECOVERY_LIMITS.savedDrafts) {
+    throw new RangeError('旧式工程的 drafts 超过 4096 个；没有展开。');
+  }
+  const nodes = new Map();
+  for (const node of project.nodes) {
+    if (!isRecord(node) || node.type !== 'draft' || !Number.isSafeInteger(node.node_id)) continue;
+    nodes.set(node.node_id, nodes.has(node.node_id) ? null : node);
+  }
+  const seen = new Set();
+  const duplicates = new Set();
+  for (const draft of project.drafts) {
+    if (!isRecord(draft) || !Number.isSafeInteger(draft.id)) continue;
+    if (seen.has(draft.id)) duplicates.add(draft.id);
+    seen.add(draft.id);
+  }
+  const recoverable = [];
+  const skipped = [];
+  for (const [index, draft] of project.drafts.entries()) {
+    const id = isRecord(draft) && Number.isSafeInteger(draft.id) ? draft.id : null;
+    const node = nodes.get(id);
+    if (!node || duplicates.has(id) || !Array.isArray(draft.pattern)) {
+      skipped.push({index, nodeId: id, name: '旧式稿 ' + (index + 1),
+        skippedReason: '没有唯一对应的织稿节点或明确保存的 pattern 网格。'});
+      continue;
+    }
+    const result = recoverDrawdown({drawdown: draft.pattern,
+      ...(Object.hasOwn(draft, 'warps') ? {warps: draft.warps} : {}),
+      ...(Object.hasOwn(draft, 'wefts') ? {wefts: draft.wefts} : {})},
+    index, id, id, node.draft_name || draft.ud_name || draft.gen_name);
+    (result.cells ? recoverable : skipped).push(result);
+  }
+  return {version: null, nodeCount: project.nodes.length, draftNodeCount: project.drafts.length, recoverable, skipped};
+}
+
 export function readAdaCadDraftRecovery(sourceText) {
   if (typeof sourceText !== 'string') throw new TypeError('请选择 UTF-8 AdaCAD .ada JSON 文件。');
   if (new TextEncoder().encode(sourceText).byteLength > ADACAD_RECOVERY_LIMITS.bytes) {
@@ -119,6 +159,10 @@ export function readAdaCadDraftRecovery(sourceText) {
   let project;
   try { project = JSON.parse(sourceText); }
   catch { throw new TypeError('文件不是完整有效的 AdaCAD JSON；不会尝试修补或局部猜测。'); }
+  if (isRecord(project) && !Object.hasOwn(project, 'version') && !Object.hasOwn(project, 'draft_nodes')
+    && project.type === 'mixer' && Array.isArray(project.drafts) && Array.isArray(project.nodes)) {
+    return recoverLegacyProject(project);
+  }
   if (!isRecord(project) || typeof project.version !== 'string' || !Array.isArray(project.draft_nodes)) {
     throw new TypeError('未找到 AdaCAD version 与 draft_nodes；不是受支持的完整工程结构。');
   }

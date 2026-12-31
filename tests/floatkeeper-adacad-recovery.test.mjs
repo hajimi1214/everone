@@ -59,6 +59,31 @@ test('AdaCAD rescue rejects broken files and skips ambiguous or out-of-bound sto
   assert.match(recovery.skipped[3].skippedReason, /1–1024/u);
 });
 
+test('AdaCAD 4.0 raw grids recover their bounded rectangular dimensions without guessing unset cells', () => {
+  const grid = [[true, false, false], [false, true, true]];
+  const result = readAdaCadDraftRecovery(JSON.stringify({version: '4.0.0', draft_nodes: [
+    {node_id: 7, draft: {drawdown: grid}},
+    {node_id: 8, draft: {drawdown: [grid[0], [false]]}},
+    {node_id: 9, draft: {warps: 1, drawdown: grid}},
+    {node_id: 10, draft: {drawdown: [[{is_set: false, is_up: false}]]}}
+  ]}));
+  assert.deepEqual(result.recoverable.map(draft => [draft.nodeId, draft.columns, draft.rows, [...draft.cells]]),
+    [[7, 3, 2, [1, 0, 0, 0, 1, 1]]]);
+  assert.equal(result.skipped.length, 3);
+});
+
+test('unversioned AdaCAD mixer recovery extracts only a uniquely matched saved pattern', () => {
+  const pattern = [[{is_set: true, is_up: false}, {is_set: true, is_up: true}]];
+  const project = {type: 'mixer', nodes: [{type: 'draft', node_id: 11, draft_name: 'Old draft'},
+    {type: 'op', node_id: 12}, {type: 'draft', node_id: 13}, {type: 'draft', node_id: 13},
+    {type: 'draft', node_id: 14}], drafts: [11, 12, 13, 14, 14].map(id => ({id, warps: 2, wefts: 1, pattern}))};
+  const result = readAdaCadDraftRecovery(JSON.stringify(project));
+  assert.equal(result.version, null);
+  assert.equal(result.skipped.length, 4);
+  assert.deepEqual(result.recoverable.map(draft => [draft.nodeId, draft.name, [...draft.cells]]), [[11, 'Old draft', [0, 1]]]);
+  assert.throws(() => readAdaCadDraftRecovery(JSON.stringify({...project, version: '6.0.0'})), /不是受支持/u);
+});
+
 test('shared-link recovery fetches only its fixed ID and reuses verified saved-draft decoding', async () => {
   const calls = [];
   const values = {shared: {public: false, filename: 'private filename is not returned'},
