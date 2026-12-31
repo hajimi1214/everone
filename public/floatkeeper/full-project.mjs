@@ -1,10 +1,12 @@
 import {parseWholeWif, MAX_WIF_BYTES, replaceThreading} from './whole-wif.mjs';
 import {validateProtectedRegions} from './protected-regions.mjs';
 import {readTreadlePlan} from './handoff-package.mjs';
+import {LIFTPLAN_SEQUENCE_LIMITS} from './liftplan-sequence.mjs';
 
 export const MAX_PROJECT_BYTES = 32 * 1024 * 1024;
 export const MAX_CHECKPOINTS = 8;
 export const MAX_CHECKPOINT_NAME_LENGTH = 80;
+export const MAX_SEQUENCE_SUBSET_SHAFTS = LIFTPLAN_SEQUENCE_LIMITS.allShaftSubsetLimit;
 
 const MAX_SOURCE_BYTES = MAX_WIF_BYTES;
 const encoder = new TextEncoder();
@@ -253,6 +255,15 @@ function validateState(state, storedVersion) {
   const hasCellBudget = Object.hasOwn(state, 'maxChangedCells');
   const maxChangedCells = hasCellBudget
     ? integer(state.maxChangedCells, 0, current.cells.length, '实际净改格上限') : undefined;
+  const hasSequenceActionDomain = Object.hasOwn(state, 'sequenceActionDomain');
+  const sequenceActionDomain = hasSequenceActionDomain ? state.sequenceActionDomain : undefined;
+  if (hasSequenceActionDomain && !['per-pick-single-shaft-toggle', 'per-pick-original-shaft-subsets'].includes(sequenceActionDomain)) {
+    throw new RangeError('工程序列动作域无效。');
+  }
+  if (sequenceActionDomain === 'per-pick-original-shaft-subsets'
+    && (current.mode !== 'liftplan' || current.shafts > MAX_SEQUENCE_SUBSET_SHAFTS)) {
+    throw new RangeError('任意原综片子集动作域只支持最多 ' + MAX_SEQUENCE_SUBSET_SHAFTS + ' 片综的原生 LIFTPLAN 工程。');
+  }
   const hasTreadlePlan = Object.hasOwn(state, 'treadlePlan');
   const treadlePlan = hasTreadlePlan ? validatedTreadlePlan(state.treadlePlan) : undefined;
   const hasTreadleSourceWif = Object.hasOwn(state, 'treadleSourceWif');
@@ -299,6 +310,10 @@ function validateState(state, storedVersion) {
     record.structuralPreviousSource = structuralPreviousSource;
     record.structuralPreviousPickChange = structuralPreviousPickChange;
   }
+  if (storedVersion === 11 || hasSequenceActionDomain) {
+    record.version = 11;
+    record.sequenceActionDomain = sequenceActionDomain;
+  }
   projectSize(JSON.stringify(record));
   return record;
 }
@@ -333,11 +348,12 @@ function version9ProjectFields(input) {
   return [...version8ProjectFields(input), 'threadingUndo'];
 }
 
-function version10ProjectFields(input) {
+function version10ProjectFields(input, requireStructural = true) {
   const base = version8ProjectFields(input).filter(key => key !== 'checkpoints');
   return [...base, ...(Object.hasOwn(input, 'checkpoints') ? ['checkpoints'] : []),
     ...(Object.hasOwn(input, 'threadingUndo') ? ['threadingUndo'] : []),
-    'structuralPreviousSource', 'structuralPreviousPickChange'];
+    ...(requireStructural || Object.hasOwn(input, 'structuralPreviousSource') || Object.hasOwn(input, 'structuralPreviousPickChange')
+      ? ['structuralPreviousSource', 'structuralPreviousPickChange'] : [])];
 }
 
 export function readFullProject(raw) {
@@ -346,14 +362,15 @@ export function readFullProject(raw) {
     raw = JSON.parse(raw);
   }
   const version = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'version')?.value : undefined;
-  const selectedFields = version === 10 ? version10ProjectFields(raw) : version === 9 ? version9ProjectFields(raw) : version === 8 ? version8ProjectFields(raw) : version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
+  const selectedFields = version === 11 ? [...version10ProjectFields(raw, false), 'sequenceActionDomain']
+    : version === 10 ? version10ProjectFields(raw) : version === 9 ? version9ProjectFields(raw) : version === 8 ? version8ProjectFields(raw) : version === 7 ? version7ProjectFields(raw) : version === 6 ? version6ProjectFields(raw) : version === 1 ? legacyFields
     : version === 3 ? regionProjectFields : version === 4 ? budgetProjectFields : version === 5
       ? Object.hasOwn(raw, 'maxChangedCells') ? Object.hasOwn(raw, 'protectedRegions')
         ? undoBudgetRegionProjectFields : undoBudgetProjectFields
         : Object.hasOwn(raw, 'protectedRegions') ? undoRegionProjectFields : undoProjectFields : projectFields;
   const selectedInput = fields(raw, selectedFields);
-  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(selectedInput.version)) {
-    throw new TypeError('只接受 everday-full-weave v1、v2、v3、v4、v5、v6、v7、v8、v9 或 v10 完整工程。');
+  if (selectedInput.format !== 'everday-full-weave' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(selectedInput.version)) {
+    throw new TypeError('只接受 everday-full-weave v1–v11 完整工程。');
   }
   return validateState(selectedInput.version === 1
     ? {...selectedInput, originalSource: selectedInput.source, lockedPicks: []} : selectedInput, selectedInput.version);
@@ -362,6 +379,7 @@ export function readFullProject(raw) {
 export function createFullProject(state) {
   const hasRegions = state && typeof state === 'object' && Object.hasOwn(state, 'protectedRegions');
   const hasCellBudget = state && typeof state === 'object' && Object.hasOwn(state, 'maxChangedCells');
+  const hasSequenceActionDomain = state && typeof state === 'object' && Object.hasOwn(state, 'sequenceActionDomain');
   const hasPrevious = state && typeof state === 'object' && Object.hasOwn(state, 'previousSource');
   const hasThreadingUndo = state && typeof state === 'object' && Object.hasOwn(state, 'threadingUndo');
   const hasStructuralPreviousSource = state && typeof state === 'object' && Object.hasOwn(state, 'structuralPreviousSource');
@@ -379,5 +397,6 @@ export function createFullProject(state) {
     : hasThreadingUndo ? [...baseRequired, 'threadingUndo'] : baseRequired;
   const treadleFields = hasTreadlePlan ? ['treadlePlan', ...(hasTreadleSourceWif ? ['treadleSourceWif'] : [])]
     : hasTreadleSourceWif ? ['treadleSourceWif'] : [];
-  return validateState(fields(state, [...required, ...treadleFields, ...(hasCheckpoints ? ['checkpoints'] : [])]));
+  return validateState(fields(state, [...required, ...treadleFields, ...(hasCheckpoints ? ['checkpoints'] : []),
+    ...(hasSequenceActionDomain ? ['sequenceActionDomain'] : [])]));
 }

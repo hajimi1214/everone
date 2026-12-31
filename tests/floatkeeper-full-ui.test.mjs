@@ -228,7 +228,7 @@ function fakeIndexedDb() {
   }};
 }
 
-function createUI(localEntries = new Map(), {fetchSample = async () => { throw new Error('unexpected sample request'); }, indexedDB = fakeIndexedDb()} = {}) {
+function createUI(localEntries = new Map(), {fetchSample = async () => { throw new Error('unexpected sample request'); }, indexedDB = fakeIndexedDb(), hash = ''} = {}) {
   const elements = new Map();
   const frames = new Map();
   let nextFrame = 0;
@@ -259,6 +259,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     select.value = select.options[0]?.value ?? '';
   }
   const window = new Element('window', document);
+  window.location = {hash};
   window.localStorage = {
     getItem(key) { return localEntries.get(key) ?? null; },
     setItem(key, value) { localEntries.set(key, String(value)); },
@@ -768,18 +769,20 @@ test('open licensed sample uses the real file workflow and supports explicit edi
   assert.equal(await ui.download('download-current'), openSampleWif);
 });
 
-test('weaveDraft diamond sample repairs at F=2 and exports the preview, adopted and undone drafts', async () => {
+test('the portal opens its weaveDraft diamond sample at F=2 for inspection, repair, adoption and export', async () => {
   const sampleUrl = new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url);
   const sampleWif = readFileSync(sampleUrl, 'utf8');
-  const ui = createUI(new Map(), {fetchSample: async url => {
+  const ui = createUI(new Map(), {hash: '#sample-diamond', fetchSample: async url => {
     assert.equal(url.href, sampleUrl.href);
     return new Response(sampleWif);
   }});
-  await ui.click('open-weavedraft-sample');
+  await waitForUI(ui, () => !ui.get('download-current').disabled);
   assert.equal(ui.get('source-name').textContent, 'weavedraft-diamond-liftplan.wif', ui.get('task-status').textContent);
   assert.equal(ui.get('sample-provenance-weavedraft').hidden, false);
   assert.equal(ui.get('float-limit').value, '2');
   assert.equal(ui.get('violation-count').textContent, '213');
+  assert.equal(ui.get('workspace-content').dataset.view, 'inspect');
+  assert.equal(ui.get('workspace-title').ownerDocument.activeElement, ui.get('workspace-title'));
 
   await ui.click('repair');
   assert.match(ui.get('candidate-summary').textContent, /已改 8 梭、改 45 格、剩余 137 段/u);
@@ -801,6 +804,16 @@ test('weaveDraft diamond sample repairs at F=2 and exports the preview, adopted 
   await ui.click('undo-adoption');
   assert.equal(ui.get('violation-count').textContent, '213');
   assert.deepEqual(parseWholeWif(await ui.download('download-current')).cells, before.cells);
+});
+
+test('an unavailable portal sample leaves ordinary WIF import available at its default cap', async () => {
+  const ui = createUI(new Map(), {hash: '#sample-diamond', fetchSample: async () => new Response(null, {status: 404})});
+  await waitForUI(ui, () => /站开放样稿|本站 WIF 样稿暂不可用/u.test(ui.get('task-status').textContent) && !ui.get('source-file').disabled);
+  assert.match(ui.get('task-status').textContent, /本站 WIF 样稿暂不可用/u);
+  const sample = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  await ui.open('manual.wif', sample);
+  assert.equal(ui.get('float-limit').value, '3');
+  assert.equal(ui.get('violation-count').textContent, '0');
 });
 
 test('manual repeat editing preserves verified full-draft copies through preview, adoption and undo', async () => {
@@ -4338,20 +4351,30 @@ test('real weaveDraft liftplan strict search widens to exact original-shaft subs
   assert.equal(ui.get('sequence-action-domain').value, 'per-pick-single-shaft-toggle');
   ui.get('sequence-action-domain').value = 'per-pick-original-shaft-subsets';
   await ui.dispatch('sequence-action-domain', 'change');
-  assert.match(ui.get('sequence-eligibility').textContent, /任意子集.*12 片综/u);
-  await ui.click('solve-sequence-strict');
-  assert.match(ui.get('task-status').textContent, /零罚分候选/u);
-  assert.equal(ui.get('sequence-minimum').textContent, '0');
-  assert.match(ui.get('sequence-domain').textContent, /任意子集/u);
-  const recordText = await downloadAfterAsyncAction(ui, 'download-sequence-report');
+  assert.equal(ui.beforeUnload().defaultPrevented, true);
+  const projectText = await ui.download('download-project');
+  assert.equal(JSON.parse(projectText).version, 11);
+  const projectZip = await downloadAfterAsyncAction(ui, 'download-project-package', true);
+  assert.equal((await fullPackage.readFullProjectPackage(new Uint8Array(projectZip))).projectText, projectText);
+  const reopened = createUI();
+  await reopened.open('subset-domain-project.json', projectText);
+  assert.equal(reopened.get('sequence-action-domain').value, 'per-pick-original-shaft-subsets');
+  assert.match(reopened.get('sequence-eligibility').textContent, /任意子集.*12 片综/u);
+  await reopened.click('solve-sequence-strict');
+  assert.match(reopened.get('task-status').textContent, /零罚分候选/u);
+  assert.equal(reopened.get('sequence-minimum').textContent, '0');
+  assert.match(reopened.get('sequence-domain').textContent, /任意子集/u);
+  const recordText = await downloadAfterAsyncAction(reopened, 'download-sequence-report');
   const record = JSON.parse(recordText);
   assert.equal(record.version, 5);
   assert.equal(record.scope.actionDomain, 'per-pick-original-shaft-subsets');
   assert.equal(record.result.minimumPenalty, 0);
-  assert.equal(await ui.download('download-current'), source);
+  assert.equal(await reopened.download('download-current'), source);
   const replay = await sequenceRecord.verifySequenceRecord({source, recordText});
   assert.equal(replay.sequence.domain, 'per-pick-original-shaft-subsets');
   assert.equal(replay.afterPenalty, 0);
+  await reopened.open('same-source-as-new-project.wif', source);
+  assert.equal(reopened.get('sequence-action-domain').value, 'per-pick-single-shaft-toggle');
 });
 
 test('multi-round repair previews a full candidate, then saves, reopens and undoes the adopted WIF', async () => {

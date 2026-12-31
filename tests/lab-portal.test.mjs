@@ -13,6 +13,7 @@ test('Lab root advertises the full local-first portal and preserved Commonshade 
     assert.ok(html.includes(text), text);
   }
   assert.ok(html.includes('./commonshade.html'));
+  assert.ok(html.includes('href="./floatkeeper/full.html#sample-diamond"'));
   assert.ok(html.includes('./lab/lab-mark.svg'));
 });
 

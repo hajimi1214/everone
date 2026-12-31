@@ -1,4 +1,4 @@
-import {createFullProject, MAX_CHECKPOINTS, MAX_CHECKPOINT_NAME_LENGTH, MAX_PROJECT_BYTES, readFullProject} from './full-project.mjs';
+import {createFullProject, MAX_CHECKPOINTS, MAX_CHECKPOINT_NAME_LENGTH, MAX_PROJECT_BYTES, MAX_SEQUENCE_SUBSET_SHAFTS, readFullProject} from './full-project.mjs';
 import {traceFloatTarget} from './target-trace.mjs';
 import {inspectAdaCadHandoff} from './adacad-preflight.mjs';
 import {inspectWeavePointHandoff} from './weavepoint-preflight.mjs';
@@ -40,6 +40,8 @@ const byId = (id) => document.getElementById(id);
 const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const INLINE_NUMBER_LIMIT = 8;
+const DEFAULT_SEQUENCE_DOMAIN = 'per-pick-single-shaft-toggle';
+const SUBSET_SEQUENCE_DOMAIN = 'per-pick-original-shaft-subsets';
 const encoder = new TextEncoder();
 const state = {source: '', original: '', previous: '', structuralPrevious: '', structuralPreviousPickChange: null,
   threadingUndo: null, name: '', model: null, analysis: null, candidate: null,
@@ -51,7 +53,7 @@ const state = {source: '', original: '', previous: '', structuralPrevious: '', s
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
   bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null,
   actionNormalizationVerification: 0, actionAuditPage: 0, actionAuditModel: null,
-  preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null, sequenceActionDomain: 'per-pick-single-shaft-toggle',
+  preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null, sequenceActionDomain: DEFAULT_SEQUENCE_DOMAIN,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
 let drawFrame = null;
@@ -671,6 +673,7 @@ function commit(result, source, name, settings) {
   state.row = 0; state.column = 0; state.limit = settings.limit; state.start = settings.start;
   state.end = settings.end ?? result.model.rows - 1; state.maxChanges = settings.maxChanges; state.selectedViolation = -1;
   state.maxChangedCells = settings.maxChangedCells ?? null;
+  state.sequenceActionDomain = settings.sequenceActionDomain ?? DEFAULT_SEQUENCE_DOMAIN;
   byId('sequence-budget').value = state.maxChangedCells === null ? '' : String(state.maxChangedCells);
   invalidateRaster(); render(); workspace.show(atwaterSample ? 'deliver' : state.candidate ? 'compare' : 'inspect');
   if (atwaterSample) byId('tabby-title').focus();
@@ -688,7 +691,7 @@ function restoreImportedHandoffReview(settings) {
   renderHandoff(); controls();
 }
 
-async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, recoveryVersion = null} = {}) {
+async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, recoveryVersion = null, focusInspect = false} = {}) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
@@ -815,6 +818,7 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
       return;
     }
     commit(result, settings.source, settings.megadoFilename ?? file.name, settings);
+    if (focusInspect) workspace.show('inspect', {focus: true});
     say((recoveryVersion ? '已从本机副本恢复 ' : '已完整载入 ') + result.model.columns + ' 经 × ' + result.model.rows + ' 梭；未截断。'
       + packageImportNote(settings) + assessment(result.analysis));
   } catch (error) { finish(operation, error); return; }
@@ -839,8 +843,8 @@ async function openSample() {
   await openBundledSample('./samples/pankratz-herringbone.wif', 'pankratz-herringbone.wif');
 }
 
-async function openWeaveDraftSample() {
-  await openBundledSample('./samples/weavedraft-diamond-liftplan.wif', 'weavedraft-diamond-liftplan.wif', 2);
+async function openWeaveDraftSample(options) {
+  await openBundledSample('./samples/weavedraft-diamond-liftplan.wif', 'weavedraft-diamond-liftplan.wif', 2, options);
 }
 
 async function openAtwaterSample() {
@@ -3872,6 +3876,10 @@ function sequenceBudgetState() {
   return budget === null ? {} : {maxChangedCells: budget};
 }
 
+function sequenceDomainState() {
+  return state.sequenceActionDomain === DEFAULT_SEQUENCE_DOMAIN ? {} : {sequenceActionDomain: state.sequenceActionDomain};
+}
+
 function validateSequenceTradeoffs(candidate) {
   const evidence = candidate.sequence;
   if (!evidence?.budgetConstrained) return;
@@ -4691,6 +4699,7 @@ async function restoreCheckpoint() {
 function projectRecord() {
   return createFullProject({source: state.source, originalSource: state.original, limit: state.limit,
     startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
+    ...sequenceDomainState(),
     protectedRegions: state.protectedRegions,
     ...(state.threadingUndo ? {threadingUndo: state.threadingUndo}
       : state.structuralPrevious ? {structuralPreviousSource: state.structuralPrevious,
@@ -5114,7 +5123,7 @@ async function undoAdoption() {
     if (threadingUndo) {
       const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
         lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
-        shaftOrder: readSheetOrder(), ...sequenceBudgetState(), revertThreading: true};
+        shaftOrder: readSheetOrder(), ...sequenceBudgetState(), ...sequenceDomainState(), revertThreading: true};
       state.pending = {result, source, name: state.name, settings};
       renderReplacement();
       say('修前 WIF 已通过当前保护范围的检查；请确认是否恢复。');
@@ -5149,7 +5158,7 @@ async function adoptHandoff() {
   const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
     lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
     ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
-    originalSource: state.original,
+    originalSource: state.original, ...sequenceDomainState(),
     previousSource: state.source === handoff.returnedSource ? null : state.source,
     ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}), ...sequenceBudgetState()};
   try {
@@ -5195,7 +5204,7 @@ async function adoptHandoffPicks() {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
       checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint})), originalSource: state.original,
-      previousSource: state.source, ...sequenceBudgetState()};
+      previousSource: state.source, ...sequenceBudgetState(), ...sequenceDomainState()};
     const result = await loadSource(source, settings, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
     ensureProtected(result.model, '选择性回导');
@@ -5431,11 +5440,18 @@ byId('solve-sequence').addEventListener('click', () => { void repair(null, null,
 byId('solve-sequence-strict').addEventListener('click', () => { void repair(null, null, true, false, true); });
 byId('sequence-action-domain').addEventListener('change', event => {
   if (state.busy || state.pending || state.model?.mode !== 'liftplan') return;
-  if (!['per-pick-single-shaft-toggle', 'per-pick-original-shaft-subsets'].includes(event.target.value)) return;
-  state.sequenceActionDomain = event.target.value; state.candidate = null; state.preview = false; state.review = null;
+  const domain = event.target.value;
+  if (domain === state.sequenceActionDomain || ![DEFAULT_SEQUENCE_DOMAIN, SUBSET_SEQUENCE_DOMAIN].includes(domain)) return;
+  if (domain === SUBSET_SEQUENCE_DOMAIN && state.model.shafts > MAX_SEQUENCE_SUBSET_SHAFTS) {
+    event.target.value = state.sequenceActionDomain;
+    say('此稿超过 ' + MAX_SEQUENCE_SUBSET_SHAFTS + ' 片综，不能选择任意原综片子集。保留单综片动作域。');
+    return;
+  }
+  state.sequenceActionDomain = domain; state.candidate = null; state.preview = false; state.review = null;
+  markProjectEdited();
   invalidateRaster(); render();
   say(state.sequenceActionDomain === 'per-pick-original-shaft-subsets'
-    ? '已切换到任意原综片子集精确搜索；综片超过 12 片会在搜索前拒绝。'
+    ? '已切换到任意原综片子集精确搜索；保存工程可保留此设置。'
     : '已切回单综片动作域；当前稿未改。');
 });
 byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
@@ -5910,7 +5926,7 @@ async function stageThreadingDraft(previousWif, shaftOrder, draft, isCurrent) {
     const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
       lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions.map(region => ({...region})), shaftOrder,
       threadingUndo: {previousSource: previousWif, prefixRows: progress.completedThrough},
-      ...sequenceBudgetState(), threadingDraft: {column, changedPicks, progress},
+      ...sequenceBudgetState(), ...sequenceDomainState(), threadingDraft: {column, changedPicks, progress},
       importedThreadingRepairPackage: {previousWif, currentWif, progressText}};
     const result = await loadSource(currentWif, settings, operation);
     if (operation !== state.operation || !isCurrent()) {
@@ -6502,7 +6518,7 @@ async function adoptThreeWayHandoff() {
       lockedPicks: structuralLocks, protectedRegions: structuralRegions,
       ...(structuralAdoption ? {} : {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))}),
       ...(structuralAdoption ? {originalSource: source, structuralPreviousSource: state.source}
-        : {originalSource: state.original, previousSource: state.source}), ...sequenceBudgetState()};
+        : {originalSource: state.original, previousSource: state.source}), ...sequenceBudgetState(), ...sequenceDomainState()};
     if (structuralAdoption) {
       settings.start = 0;
       settings.end = result.handoffMerge.rows - 1;
@@ -6972,3 +6988,4 @@ window.addEventListener('beforeunload', event => { if (hasUnexportedWork()) { ev
 window.addEventListener('pagehide', () => { state.operation += 1; stopWorker(); if (drawFrame !== null) cancelAnimationFrame(drawFrame); });
 render();
 void readRecoverySlot();
+if (window.location?.hash === '#sample-diamond') void openWeaveDraftSample({focusInspect: true});

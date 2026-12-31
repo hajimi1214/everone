@@ -98,6 +98,43 @@ test('v10 preserves a structural adoption undo source with a different pick coun
     structuralPreviousSource: previousSource, structuralPreviousPickChange: {kind: 'deletion', pick: 3}}).version, 10);
 });
 
+test('v11 saves and restores the exact LIFTPLAN sequence action domain', () => {
+  const source = makeWif({mode: 'liftplan'});
+  const base = createFullProject(makeState(source));
+  assert.equal(base.version, 2);
+  assert.equal(Object.hasOwn(readFullProject(base), 'sequenceActionDomain'), false);
+
+  for (const sequenceActionDomain of ['per-pick-single-shaft-toggle', 'per-pick-original-shaft-subsets']) {
+    const saved = createFullProject({...makeState(source), sequenceActionDomain});
+    assert.equal(saved.version, 11);
+    assert.equal(saved.sequenceActionDomain, sequenceActionDomain);
+    assert.deepEqual(readFullProject(saved), saved);
+    assert.deepEqual(readFullProject(JSON.stringify(saved)), saved);
+  }
+
+  const previousSource = makeWif({mode: 'liftplan', rows: 5});
+  const picks = parseWholeWif(previousSource).liftplan.map(pick => [...pick]);
+  picks.splice(2, 0, [2]);
+  const currentSource = replacePickSequence(previousSource, picks);
+  const structural = createFullProject({...makeState(currentSource), sequenceActionDomain: 'per-pick-original-shaft-subsets',
+    structuralPreviousSource: previousSource, structuralPreviousPickChange: {kind: 'insertion', pick: 2}});
+  assert.deepEqual(readFullProject(JSON.stringify(structural)), structural);
+});
+
+test('v11 rejects unknown sequence domains and subset solving beyond twelve shafts', () => {
+  const source = makeWif({mode: 'liftplan'});
+  for (const invalid of [undefined, null, '', 'approximate', 1]) {
+    assert.throws(() => createFullProject({...makeState(source), sequenceActionDomain: invalid}));
+    const valid = createFullProject({...makeState(source), sequenceActionDomain: 'per-pick-single-shaft-toggle'});
+    assert.throws(() => readFullProject({...valid, sequenceActionDomain: invalid}));
+  }
+  const thirteenShafts = makeWif({mode: 'liftplan', shafts: 13});
+  assert.throws(() => createFullProject({...makeState(thirteenShafts),
+    sequenceActionDomain: 'per-pick-original-shaft-subsets'}), /最多 12 片综/u);
+  const valid = createFullProject({...makeState(source), sequenceActionDomain: 'per-pick-original-shaft-subsets'});
+  assert.throws(() => readFullProject({...valid, source: thirteenShafts, originalSource: thirteenShafts}), /最多 12 片综/u);
+});
+
 test('pick protection is detached, unique, sorted and valid across the whole inclusive zero-based range', () => {
   const state = {...makeState(), startPick: 2, endPick: 2, lockedPicks: [4, 0, 2]};
   const saved = createFullProject(state);
