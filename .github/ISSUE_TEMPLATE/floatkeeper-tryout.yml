@@ -1,0 +1,57 @@
+name: Floatkeeper 试用反馈
+description: 反馈你在完整 WIF 诊断、修补、审阅、保存或交接中的实际体验
+title: "[Floatkeeper] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        此 Issue 与账号名会公开。请勿上传、粘贴或截图原稿／候选 WIF、私人花样、客户资料、订单或联系信息；描述操作步骤即可。自有 WIF 的内容不要贴在这里。
+  - type: dropdown
+    id: entry
+    attributes:
+      label: 你用什么入口试用？
+      options:
+        - 首页公开菱形样稿
+        - 本机自有 WIF（不附文件）
+        - 命令行 repair-sequence
+        - 其他入口
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: 你当时想完成什么工作？
+      description: 只写任务类型和目标，不需要透露私人花样内容。
+      placeholder: 例如：核对整稿的经向超长段并保留指定区域
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 摩擦或结果发生在哪一步？
+      options:
+        - 打开 WIF／工程
+        - 定位浮线
+        - 设置保护或可改范围
+        - 运行有限求解
+        - 审阅候选与改动
+        - 保存、导出或交给 CAD
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: 你预期什么？实际发生了什么？
+      description: 最好给出可复现步骤、界面提示与替代软件／手工做法；不要粘贴 WIF 内容。
+      placeholder: 从哪个按钮开始，看到什么，在哪一步停住？
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境（可选）
+      description: 浏览器、操作系统和使用的 CAD 名称；不填设备身份、文件路径或账号信息。
+      placeholder: 例如：Firefox／Windows 11；只说明环境，不代表兼容认证
+    validations:
+      required: false

@@ -16,6 +16,10 @@ test('Lab root advertises the full local-first portal and preserved Commonshade 
   assert.ok(html.includes('href="./floatkeeper/full.html#sample-diamond"'));
   assert.ok(html.includes('/blob/main/docs/TRY_FLOATKEEPER.md'));
   assert.ok(html.includes('./lab/lab-mark.svg'));
+  const feedbackForm = await readFile(new URL('../.github/ISSUE_TEMPLATE/floatkeeper-tryout.yml', import.meta.url), 'utf8');
+  assert.match(feedbackForm, /账号名会公开/u);
+  assert.match(feedbackForm, /请勿上传、粘贴或截图原稿／候选 WIF/u);
+  assert.match(feedbackForm, /expected-actual/u);
 });
 
 test('portal keeps a working WebGL canvas visible while the real sample loads asynchronously', async () => {
