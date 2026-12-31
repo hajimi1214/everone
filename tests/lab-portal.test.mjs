@@ -14,6 +14,7 @@ test('Lab root advertises the full local-first portal and preserved Commonshade 
   }
   assert.ok(html.includes('./commonshade.html'));
   assert.ok(html.includes('href="./floatkeeper/full.html#sample-diamond"'));
+  assert.ok(html.includes('/blob/main/docs/TRY_FLOATKEEPER.md'));
   assert.ok(html.includes('./lab/lab-mark.svg'));
 });
 
