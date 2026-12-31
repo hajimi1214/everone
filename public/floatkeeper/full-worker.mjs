@@ -18,6 +18,7 @@ import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
 import {reduceWholeDraftShafts} from './shaft-reduction.mjs';
 import {exportOrderedShaftWif, exportReducedShaftWif} from './shaft-reduction-export.mjs';
+import {createShaftOrderTrialPackage} from './shaft-order-trial-package.mjs';
 import {optimizeReducedShaftFloats} from './shaft-reduction-float.mjs';
 import {solveTreadleReduction} from './treadle-reduction.mjs';
 import {exportTreadleReductionWif} from './shaft-reduction-export.mjs';
@@ -389,6 +390,13 @@ self.addEventListener('message', ({data}) => {
     if (data.type === 'shaft-order-export') {
       const converted = exportOrderedShaftWif(data.source, data.shaftOrder);
       self.postMessage({id: data.id, shaftOrderExport: converted});
+      return;
+    }
+    if (data.type === 'shaft-order-trial-package') {
+      const workerSelf = self;
+      Promise.resolve().then(() => createShaftOrderTrialPackage({sourceWif: data.source}))
+        .then(archive => workerSelf.postMessage({id: data.id, shaftOrderTrialPackage: archive}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
       return;
     }
     if (data.type === 'pick-sheet') {

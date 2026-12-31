@@ -26,6 +26,7 @@ import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/fl
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {verifyPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
+import {verifyShaftOrderTrialPackage} from '../public/floatkeeper/shaft-order-trial-package.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
@@ -41,6 +42,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-sequence-record INPUT.wif RECORD.json [--output CANDIDATE.wif] [--json]\n\n'
+  + '  node bin/floatkeeper.mjs verify-shaft-order-trials SOURCE.wif TRIALS.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-period-diagnostic INPUT.wif DIAGNOSTIC.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs repair-sequence INPUT.wif --float-limit N --output CANDIDATE.wif --record RECORD.json [选项]\n'
   + '  repair-sequence --strict-two-axis 要求经纬全稿零罚分，不可行时不写候选；--action-domain 仅适用于原生提综 WIF\n'
@@ -199,6 +201,13 @@ function parseArgs(argv) {
       options.output = value;
     }
     return options;
+  }
+  if (argv[0] === 'verify-shaft-order-trials') {
+    if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
+      fail('verify-shaft-order-trials 须提供来源 WIF 与方向假设 ZIP。');
+    }
+    if (argv.slice(3).some(flag => flag !== '--json')) fail('verify-shaft-order-trials 仅支持 --json。');
+    return {command: argv[0], input: argv[1], archive: argv[2], json: argv.includes('--json')};
   }
   if (argv[0] === 'verify-period-diagnostic') {
     if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
@@ -632,6 +641,26 @@ async function runPeriodDiagnosticVerification(options, stdout) {
   return report;
 }
 
+async function runShaftOrderTrialVerification(options, stdout) {
+  const [source, archiveBytes] = await Promise.all([readComparisonWif(options.input, '来源 WIF'), readFile(options.archive)]);
+  if (archiveBytes.byteLength > 32 * 1024 * 1024) fail('方向假设 ZIP 超过 32 MiB 上限。');
+  const replay = await verifyShaftOrderTrialPackage({sourceWif: source.text, packageInput: new Uint8Array(archiveBytes)});
+  const report = {format: 'everone-floatkeeper-shaft-order-trial-verification', version: 1,
+    verified: true, containsWifText: false, sourceSha256: replay.report.source.sha256,
+    columns: replay.report.source.columns, picks: replay.report.source.picks, shafts: replay.report.source.shafts,
+    assumptions: replay.report.assumptions.map(assumption => ({archiveEntry: assumption.archiveEntry,
+      sourceShaftOrder: assumption.sourceShaftOrder})),
+    nearWifBytes: new TextEncoder().encode(replay.nearWif).byteLength,
+    farWifBytes: new TextEncoder().encode(replay.farWif).byteLength,
+    claims: ['The complete package manifest, both named WIF byte streams, review JSON and static HTML were checked.',
+      'Both mappings were regenerated from the supplied source WIF and their re-parsed drawdowns match it.',
+      'Verification does not identify the physical loom or select the correct target-CAD orientation.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('综位方向对照包重放通过：' + report.columns + ' 经×' + report.picks + ' 梭×' + report.shafts
+    + ' 综；近侧／远侧两份假设均与来源逐格一致，实际方向未被推断。\n');
+  return report;
+}
+
 async function runSequenceRepair(options, stdout) {
   const paths = [options.input, options.output, options.record].map(pathKey);
   if (paths.some((file, index) => paths.indexOf(file) !== index)) {
@@ -930,6 +959,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'repair-sequence') return runSequenceRepair(options, stdout);
   if (options.command === 'verify-sequence-record') return runSequenceRecordVerification(options, stdout);
   if (options.command === 'verify-period-diagnostic') return runPeriodDiagnosticVerification(options, stdout);
+  if (options.command === 'verify-shaft-order-trials') return runShaftOrderTrialVerification(options, stdout);
   if (options.command === 'package-sequence-record') return runSequencePackageCreation(options, stdout);
   if (options.command === 'verify-sequence-package') return runSequencePackageVerification(options, stdout);
   if (options.command === 'verify-merge-package') return runThreeWayMergePackageVerification(options, stdout);

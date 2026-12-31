@@ -1846,6 +1846,7 @@ function controls() {
   for (const id of ['sheet-shaft-order', 'sheet-order-forward', 'sheet-order-reverse', 'sheet-order-clear']) {
     byId(id).disabled = !idle;
   }
+  byId('export-shaft-order-trials').disabled = !idle || !state.model || state.model.shafts < 2;
   for (const id of ['threading-impact-column', 'threading-impact-observed', 'threading-impact-preview']) byId(id).disabled = !idle;
   byId('threading-impact-download').disabled = !idle || !threadingImpact.result;
   renderSheetOrder();
@@ -6872,12 +6873,32 @@ async function exportShaftOrderWif() {
   finish(operation);
 }
 
+async function exportShaftOrderTrials() {
+  if (!state.source || state.busy || state.pending || state.model.shafts < 2) return;
+  const source = state.source;
+  const sourceModel = state.model;
+  const operation = begin('正在重编号并复核近侧 1／远侧 1 两份假设；原稿不变…');
+  try {
+    const response = await request({type: 'shaft-order-trial-package', source}, operation);
+    if (operation !== state.operation) return;
+    if (!(response.shaftOrderTrialPackage instanceof Uint8Array) || !response.shaftOrderTrialPackage.length
+      || state.source !== source || state.model !== sourceModel) {
+      throw new Error('方向假设 ZIP 与当前来源 WIF 不一致，未下载。');
+    }
+    if (operation !== state.operation || state.source !== source) return;
+    download(response.shaftOrderTrialPackage, 'application/zip', '-shaft-1-side-trials.zip');
+    say('已打包综 1 近侧／远侧两份独立 WIF 假设及逐文件清单。两份输出与来源格网一致；方向仍须在目标 CAD／实体综位核对。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
 byId('sheet-shaft-order').addEventListener('input', () => {
   megadoStock = null;
   byId('megado-stock-results').hidden = true;
   renderSheetOrder();
 });
 byId('export-shaft-order-wif').addEventListener('click', () => { void exportShaftOrderWif(); });
+byId('export-shaft-order-trials').addEventListener('click', () => { void exportShaftOrderTrials(); });
 byId('weavepoint-mode').addEventListener('change', renderWeavePointMode);
 byId('weavepoint-preservation').addEventListener('change', renderWeavePointMode);
 for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reverse', true]]) {

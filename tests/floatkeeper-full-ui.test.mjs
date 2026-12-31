@@ -20,6 +20,7 @@ import * as bitmapPng from '../public/floatkeeper/bitmap-png.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {createPeriodDiagnosticRecord, verifyPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
+import {readShaftOrderTrialPackage} from '../public/floatkeeper/shaft-order-trial-package.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage,
   estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage,
   readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
@@ -1384,12 +1385,20 @@ test('cancelling a sample request prevents a late response from replacing the cu
 test('reading desk shows adopted full-draft actions, declared positions and a bounded cursor without editing the project', async () => {
   assert.match(html, /id="sheet-order-forward"[^>]*>已确认综 1 在近侧 · 填正序/u);
   assert.match(html, /id="sheet-order-reverse"[^>]*>已确认综 1 在远侧 · 填倒序/u);
+  assert.match(html, /id="export-shaft-order-trials"[^>]*>打包综 1 近侧／远侧两种 WIF 假设/u);
   assert.match(html, /AdaCAD.*Issue #11.*综 1 在最远侧/u);
   assert.match(html, /源编号确实按 1 到 N/u);
   const ui = createUI();
   assert.equal(ui.get('open-pick-reader').disabled, true);
   const sourceWif = makeWif('Reading source', 6);
   await ui.open('reading.wif', sourceWif);
+  assert.equal(ui.get('export-shaft-order-trials').disabled, false);
+  const trialBytes = await downloadAfterAsyncAction(ui, 'export-shaft-order-trials', true);
+  const orderTrials = await readShaftOrderTrialPackage(trialBytes);
+  assert.deepEqual(orderTrials.report.assumptions.map(entry => entry.sourceShaftOrder), [[1, 2], [2, 1]]);
+  assert.deepEqual(parseWholeWifForSequenceRecord(orderTrials.nearWif).cells, parseWholeWifForSequenceRecord(sourceWif).cells);
+  assert.deepEqual(parseWholeWifForSequenceRecord(orderTrials.farWif).cells, parseWholeWifForSequenceRecord(sourceWif).cells);
+  assert.equal(await ui.download('download-current'), sourceWif);
   ui.get('pick-treadles').value = '2';
   await ui.click('preview-pick');
   await ui.click('sheet-order-reverse');

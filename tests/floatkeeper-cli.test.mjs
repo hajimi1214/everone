@@ -19,6 +19,7 @@ import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs'
 import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 import {createSequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {createPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
+import {createShaftOrderTrialPackage} from '../public/floatkeeper/shaft-order-trial-package.mjs';
 import {exportAdaCadStructure} from '../public/floatkeeper/adacad-preflight.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -202,6 +203,29 @@ test('CLI replays a source-bound periodic infeasibility diagnostic without writi
     const rejected = await runCli(['verify-period-diagnostic', input, recordPath, '--json']);
     assert.equal(rejected.code, 1);
     assert.match(rejected.stderr, /最近邻跨度或复算指标不一致/u);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI replays both physical shaft-order assumptions against the supplied source WIF', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-shaft-order-trial-'));
+  try {
+    const source = await readFile(sample, 'utf8');
+    const archive = await createShaftOrderTrialPackage({sourceWif: source});
+    const input = path.join(directory, 'source.wif'); const packagePath = path.join(directory, 'order-trials.zip');
+    await writeFile(input, source); await writeFile(packagePath, archive);
+    const verified = await runCli(['verify-shaft-order-trials', input, packagePath, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    const report = JSON.parse(verified.stdout);
+    assert.equal(report.verified, true);
+    assert.deepEqual(report.assumptions.map(value => value.sourceShaftOrder), [[1, 2, 3, 4], [4, 3, 2, 1]]);
+    assert.equal(report.containsWifText, false);
+    const differentSource = source.replace('Source Program=EVERDAY Lab parameter transcription', 'Source Program=Different source');
+    await writeFile(input, differentSource);
+    const rejected = await runCli(['verify-shaft-order-trials', input, packagePath, '--json']);
+    assert.equal(rejected.code, 1);
+    assert.match(rejected.stderr, /方向假设 ZIP 与原 WIF/u);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
