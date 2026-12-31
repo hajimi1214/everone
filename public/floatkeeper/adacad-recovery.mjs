@@ -1,0 +1,159 @@
+import {createBitmapWif} from './bitmap-wif.mjs';
+
+export const ADACAD_RECOVERY_LIMITS = Object.freeze({bytes: 32 * 1024 * 1024, dimension: 1024,
+  cells: 1024 * 1024, savedDrafts: 4096});
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+}
+
+function supportedVersion(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/u.exec(version);
+  return Boolean(match && Number(match[1]) >= 4 && Number(match[1]) <= 5);
+}
+
+function dimension(value, label) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > ADACAD_RECOVERY_LIMITS.dimension) {
+    throw new RangeError(label + ' 必须是 1–1024 的整数。');
+  }
+  return value;
+}
+
+function knownBit(value) {
+  return value === true || value === 1 ? 1 : value === false || value === 0 ? 0 : null;
+}
+
+function parseFlatCells(raw, columns, rows, label) {
+  const count = columns * rows;
+  if (!Array.isArray(raw) || raw.length !== count) throw new RangeError(label + ' 与稿件尺寸不一致。');
+  const cells = new Uint8Array(count);
+  for (let index = 0; index < count; index += 1) {
+    const bit = knownBit(raw[index]);
+    if (bit === null) throw new TypeError(label + ' 含空白或非二值交点；不会补猜。');
+    cells[index] = bit;
+  }
+  return cells;
+}
+
+function parseSuperCompressed(raw, columns, rows, label) {
+  const count = columns * rows;
+  if (!Array.isArray(raw) || raw.length !== Math.ceil(count / 4)) {
+    throw new RangeError(label + ' 的二位压缩长度与稿件尺寸不一致。');
+  }
+  const cells = new Uint8Array(count);
+  for (let index = 0; index < count; index += 1) {
+    const byte = raw[index >> 2];
+    if (!Number.isSafeInteger(byte) || byte < 0 || byte > 255) {
+      throw new TypeError(label + ' 含无效压缩字节。');
+    }
+    const shift = 6 - (index % 4) * 2;
+    const state = byte >> shift & 3;
+    if (state < 2) throw new TypeError(label + ' 含未设置交点；不会补猜。');
+    cells[index] = state - 2;
+  }
+  for (let index = count; index < raw.length * 4; index += 1) {
+    const state = raw[index >> 2] >> (6 - (index % 4) * 2) & 3;
+    if (state !== 0) throw new TypeError(label + ' 含非零尺寸外填充位。');
+  }
+  return cells;
+}
+
+function parseCellObjects(raw, columns, rows, label) {
+  if (!Array.isArray(raw) || raw.length !== rows || raw.some(row => !Array.isArray(row) || row.length !== columns)) {
+    throw new RangeError(label + ' 必须是完整矩形稿格。');
+  }
+  const cells = new Uint8Array(columns * rows);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const cell = raw[row][column];
+      let value;
+      if (typeof cell === 'boolean') value = cell;
+      else if (isRecord(cell) && cell.is_set === true && typeof cell.is_up === 'boolean') value = cell.is_up;
+      else throw new TypeError(label + ' 含未设置或无法识别的交点；不会补猜。');
+      cells[row * columns + column] = Number(value);
+    }
+  }
+  return cells;
+}
+
+function recoverDrawdown(record, index, nodeId, draftId, name) {
+  const label = '已保存节点 ' + (nodeId ?? draftId ?? index + 1);
+  try {
+    if (!isRecord(record)) throw new TypeError('不是完整织稿记录。');
+    const columns = dimension(record.warps, label + ' 经线数');
+    const rows = dimension(record.wefts, label + ' 梭数');
+    if (columns * rows > ADACAD_RECOVERY_LIMITS.cells) throw new RangeError(label + ' 超过百万交点恢复上限。');
+    let cells;
+    if (Array.isArray(record.super_compressed_drawdown)) {
+      cells = parseSuperCompressed(record.super_compressed_drawdown, columns, rows, label);
+    } else if (Array.isArray(record.compressed_drawdown)) {
+      cells = parseFlatCells(record.compressed_drawdown, columns, rows, label);
+    } else if (Array.isArray(record.drawdown)) {
+      cells = parseCellObjects(record.drawdown, columns, rows, label);
+    } else if (Array.isArray(record.pattern)) {
+      cells = parseCellObjects(record.pattern, columns, rows, label);
+    } else throw new TypeError('没有受支持的完整已保存稿格。');
+    return {index, nodeId: Number.isSafeInteger(nodeId) ? nodeId : null,
+      draftId: Number.isSafeInteger(draftId) ? draftId : null,
+      name: typeof name === 'string' && name.trim() ? name.slice(0, 160) : 'AdaCAD 已保存稿 ' + (nodeId ?? index + 1),
+      columns, rows, cells, sourceEncoding: Array.isArray(record.super_compressed_drawdown) ? 'two-bit'
+        : Array.isArray(record.compressed_drawdown) ? 'flat-three-state' : 'cell-grid'};
+  } catch (error) {
+    return {index, nodeId: Number.isSafeInteger(nodeId) ? nodeId : null,
+      draftId: Number.isSafeInteger(draftId) ? draftId : null,
+      name: typeof name === 'string' && name.trim() ? name.slice(0, 160) : 'AdaCAD 节点 ' + (index + 1),
+      skippedReason: error.message};
+  }
+}
+
+export function readAdaCadDraftRecovery(sourceText) {
+  if (typeof sourceText !== 'string') throw new TypeError('请选择 UTF-8 AdaCAD .ada JSON 文件。');
+  if (new TextEncoder().encode(sourceText).byteLength > ADACAD_RECOVERY_LIMITS.bytes) {
+    throw new RangeError('AdaCAD .ada 文件超过 32 MiB；没有解析或截断。');
+  }
+  let project;
+  try { project = JSON.parse(sourceText); }
+  catch { throw new TypeError('文件不是完整有效的 AdaCAD JSON；不会尝试修补或局部猜测。'); }
+  if (!isRecord(project) || typeof project.version !== 'string' || !Array.isArray(project.draft_nodes)) {
+    throw new TypeError('未找到 AdaCAD version 与 draft_nodes；不是受支持的完整工程结构。');
+  }
+  if (!supportedVersion(project.version)) {
+    throw new RangeError('AdaCAD 版本须为已识别的 4.x 或 5.x；未知编码不会导出。');
+  }
+  if (project.draft_nodes.length > ADACAD_RECOVERY_LIMITS.savedDrafts) {
+    throw new RangeError('工程的 draft_nodes 超过 4096 个；没有展开。');
+  }
+  const recoverable = [];
+  const skipped = [];
+  for (let index = 0; index < project.draft_nodes.length; index += 1) {
+    const entry = project.draft_nodes[index];
+    if (!isRecord(entry)) {
+      skipped.push({index, name: '节点 ' + (index + 1), skippedReason: '节点记录不是对象。'});
+      continue;
+    }
+    const record = isRecord(entry.compressed_draft) ? entry.compressed_draft : isRecord(entry.draft) ? entry.draft : null;
+    if (!record) {
+      skipped.push({index, nodeId: entry.node_id ?? null,
+        name: typeof entry.gen_name === 'string' ? entry.gen_name.slice(0, 160) : '节点 ' + (index + 1),
+        skippedReason: '只保存了运算图节点信息，没有可导出的稿格。此工具不重演 AdaCAD 运算图。'});
+      continue;
+    }
+    const result = recoverDrawdown(record, index, entry.node_id, entry.draft_id ?? record.id,
+      entry.ud_name || entry.gen_name || record.ud_name || record.gen_name);
+    (result.cells ? recoverable : skipped).push(result);
+  }
+  return {version: project.version, nodeCount: project.nodes?.length ?? null,
+    draftNodeCount: project.draft_nodes.length, recoverable, skipped};
+}
+
+export function createAdaCadRecoveredWif(candidate) {
+  if (!candidate || !(candidate.cells instanceof Uint8Array)
+    || !Number.isSafeInteger(candidate.nodeId ?? candidate.draftId ?? candidate.index)
+    || candidate.cells.length !== candidate.columns * candidate.rows) {
+    throw new TypeError('请选择一份通过完整二值核验的已保存 AdaCAD 稿。');
+  }
+  const identity = candidate.nodeId ?? candidate.draftId ?? candidate.index + 1;
+  return createBitmapWif({columns: candidate.columns, rows: candidate.rows, cells: candidate.cells,
+    sourceName: 'adacad-saved-node-' + identity});
+}

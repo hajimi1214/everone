@@ -4,6 +4,8 @@
 
 EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实工作流程的工具：补纬组织图诊断与修补；少量作品展出，其余保留在首页实验档案。仓库仍名为 EVERONE。补纬现阶段不是已验证的完整织造 CAD，入口明确区分小周期求解实验和真实织稿任务。
 
+**从 AdaCAD 工程提取已保存稿格。** 全稿工作台可在本机打开不超过 32 MiB 的 AdaCAD .ada JSON，挑选完整保存的二值种子稿另存或打开为 WIF。它不会恢复运算图／图像派生结果、原穿综／踏综或机台设置，也不读取共享链接；unset 与不完整稿格会跳过，不猜补交点。详见[操作和边界](docs/FLOATKEEPER.md)。
+
 **保守互操作副本。** 若回导 WIF 所有逐线颜色都因 COLOR PALETTE 的 Entries 声明缺失而不可读，可让工作台安全检查，单独生成“只补 Entries、不改当前稿”的候选副本；表中未被实际线程引用的行、失效引用和任何其他缺色都拒绝猜补。也可用 node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json 批量生成；随后再与原稿比较实际交点和逐线 RGB。它不是调色板重建、颜色变更建议或目标 CAD 兼容认证。
 
 **批量纯提综导出。** 若目标软件要求 LIFTPLAN，可用 node bin/floatkeeper.mjs export-liftplan SOURCE.wif --output TARGET.wif --report REPORT.json --json 将可解析的 TIEUP/TREADLING WIF 另存为同穿综、同受动综片和同二值交织的纯 LIFTPLAN WIF。拒绝覆盖输入、输出或报告；报告只含文件名、SHA-256 与复核摘要，不含 WIF 文本。这是表示转换，不是目标机台读取证明。

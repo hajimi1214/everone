@@ -30,6 +30,7 @@ import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumSh
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
@@ -53,13 +54,14 @@ const state = {source: '', original: '', previous: '', structuralPrevious: '', s
   detailSize: 16, detailWindow: null, detailFits: new Map(), overlays: true, regionDragMode: false,
   regionSelection: null, regionDrag: null,
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
-  bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null,
+  bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null, adacadRecovery: null,
   actionNormalizationVerification: 0, actionAuditPage: 0, actionAuditModel: null,
   preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null, sequenceActionDomain: DEFAULT_SEQUENCE_DOMAIN,
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
 let drawFrame = null;
 let textWeaveRevision = 0;
+let adacadRecoveryRevision = 0;
 const textStructureReadRevision = {fill: 0, background: 0};
 let textFillStructure = null;
 let textBackgroundStructure = null;
@@ -375,6 +377,102 @@ function previewTextWeave() {
   } catch (error) {
     byId('text-weave-status').textContent = '文字稿未生成：' + error.message + ' 上一份有效输入与当前工作台保持不变。';
     say('文字织稿未生成：' + error.message, true);
+  }
+}
+
+function selectedAdaCadRecoveryDraft() {
+  const recovery = state.adacadRecovery;
+  const index = Number(byId('adacad-recovery-draft').value);
+  return recovery && Number.isSafeInteger(index) ? recovery.recoverable[index] ?? null : null;
+}
+
+function renderAdaCadRecovery() {
+  const recovery = state.adacadRecovery;
+  const select = byId('adacad-recovery-draft');
+  const previous = select.value;
+  select.replaceChildren();
+  if (recovery) {
+    for (const [index, draft] of recovery.recoverable.entries()) {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = draft.name + ' · 节点 ' + (draft.nodeId ?? '—') + ' · '
+        + draft.columns + ' 经 × ' + draft.rows + ' 梭';
+      select.append(option);
+    }
+  }
+  if (recovery?.recoverable.length) {
+    select.value = recovery.recoverable.some((_draft, index) => String(index) === previous) ? previous : '0';
+    const draft = selectedAdaCadRecoveryDraft();
+    const firstSkipped = recovery.skipped.slice(0, 3).map(item => item.name + '：' + item.skippedReason.replace(/。$/u, '')).join('；');
+    byId('adacad-recovery-draft-info').textContent = '版本 ' + recovery.version + ' · 已保存的完整二值稿 ' + recovery.recoverable.length
+      + (recovery.skipped.length ? ' · 未导出 ' + recovery.skipped.length + ' 个空白稿格／运算图节点' : '')
+      + (firstSkipped ? ' · ' + firstSkipped : '')
+      + '。选中项仅按经线完整升综历史重组最少等价综片，不保留原穿综／踏综、材料、系统、注释、运算图或织机设置。';
+    byId('adacad-recovery-status').textContent = '本机已完整读取 JSON；来源 .ada 和现有 Floatkeeper 稿均未修改或上传。';
+    select.disabled = false;
+    byId('adacad-recovery-open').disabled = state.busy || Boolean(state.pending) || !draft;
+    byId('adacad-recovery-download').disabled = state.busy || Boolean(state.pending) || !draft;
+    return;
+  }
+  select.disabled = true;
+  byId('adacad-recovery-open').disabled = true;
+  byId('adacad-recovery-download').disabled = true;
+  if (recovery) byId('adacad-recovery-status').textContent = '已读取 AdaCAD ' + recovery.version + ' 工程；包含 '
+    + recovery.draftNodeCount + ' 个已保存稿节点，未找到可以不猜补交点的完整二值种子稿。';
+  byId('adacad-recovery-draft-info').textContent = recovery?.skipped.length
+    ? '工程结构已识别，但没有可直接导出的完整二值种子稿。运算图节点不含已计算稿格；本工具不会重新执行 AdaCAD 运算。'
+    : '';
+}
+
+async function readAdaCadRecoveryFile(file) {
+  if (!file) return;
+  const revision = ++adacadRecoveryRevision;
+  try {
+    if (!Number.isSafeInteger(file.size) || file.size > ADACAD_RECOVERY_LIMITS.bytes) {
+      throw new RangeError('AdaCAD 项目超过 32 MiB；没有读取或截断。');
+    }
+    const sourceText = new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(await file.arrayBuffer()));
+    if (revision !== adacadRecoveryRevision) return;
+    const recovery = readAdaCadDraftRecovery(sourceText);
+    if (revision !== adacadRecoveryRevision) return;
+    state.adacadRecovery = recovery;
+    renderAdaCadRecovery();
+  } catch (error) {
+    if (revision !== adacadRecoveryRevision) return;
+    byId('adacad-recovery-status').textContent = '项目未读取：' + error.message + ' 当前工作台与上一份有效救援清单保持不变。';
+    say('AdaCAD 救援读取失败：' + error.message + ' 当前工作台保持不变。', true);
+  }
+}
+
+function adaCadRecoveryWif(draft) {
+  return createAdaCadRecoveredWif(draft).source;
+}
+
+async function openAdaCadRecoveryDraft() {
+  const draft = selectedAdaCadRecoveryDraft();
+  if (!draft || state.busy || state.pending) return;
+  try {
+    const source = adaCadRecoveryWif(draft);
+    const bytes = encoder.encode(source);
+    const file = {name: 'adacad-recovered-node-' + (draft.nodeId ?? draft.index + 1) + '.wif',
+      size: bytes.byteLength, arrayBuffer: async () => bytes};
+    await openFile(file, 3, {focusInspect: true});
+  } catch (error) {
+    say('恢复出的 WIF 未打开：' + error.message + ' 当前工程保持不变。', true);
+  }
+}
+
+function downloadAdaCadRecoveryDraft() {
+  const draft = selectedAdaCadRecoveryDraft();
+  if (!draft || state.busy || state.pending) return;
+  try {
+    const source = adaCadRecoveryWif(draft);
+    const name = 'adacad-recovered-node-' + (draft.nodeId ?? draft.index + 1) + '.wif';
+    download(source, 'text/plain;charset=utf-8', '', name);
+    byId('adacad-recovery-status').textContent = '已发起另存 ' + name + '；浏览器是否将下载写入磁盘须另行确认。来源工程与工作台稿件未改动。';
+  } catch (error) {
+    byId('adacad-recovery-status').textContent = '恢复 WIF 未生成：' + error.message + ' 来源工程与工作台稿件未改动。';
+    say('恢复 WIF 未生成：' + error.message, true);
   }
 }
 
@@ -1339,6 +1437,10 @@ function controls() {
     item.children[1].disabled = !idle; item.children[2].disabled = !idle;
   }
   byId('source-file').disabled = Boolean(state.pending);
+  byId('adacad-recovery-file').disabled = Boolean(state.pending);
+  byId('adacad-recovery-draft').disabled = !state.adacadRecovery?.recoverable.length;
+  byId('adacad-recovery-open').disabled = state.busy || Boolean(state.pending) || !selectedAdaCadRecoveryDraft();
+  byId('adacad-recovery-download').disabled = state.busy || Boolean(state.pending) || !selectedAdaCadRecoveryDraft();
   byId('bitmap-file').disabled = state.busy || Boolean(state.pending);
   for (const id of ['drawdown-text-columns', 'drawdown-text-value', 'drawdown-text-preview', 'drawdown-text-orientation',
     'drawdown-resample-mode', 'drawdown-resample-columns', 'drawdown-resample-rows', 'drawdown-resample-method']) {
@@ -5620,6 +5722,12 @@ sourceDropzone.addEventListener('drop', event => {
   void (isBitmapFile(file) ? readBitmapFile(file) : openFile(file));
 });
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
+byId('adacad-recovery-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryFile(file);
+});
+byId('adacad-recovery-draft').addEventListener('change', () => renderAdaCadRecovery());
+byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });
+byId('adacad-recovery-download').addEventListener('click', downloadAdaCadRecoveryDraft);
 byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
 byId('drawdown-text-preview').addEventListener('click', readDrawdownText);
 byId('text-weave-preview').addEventListener('click', previewTextWeave);

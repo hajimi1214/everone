@@ -16,6 +16,7 @@ import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from '../public/floatkeeper/adacad-recovery.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
 import * as actionNormalizationRecord from '../public/floatkeeper/action-normalization-record.mjs';
@@ -289,6 +290,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.sequenceHandoffPackage = sequenceHandoffPackage;
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
   window.createTextWeaveDraft = input => createTextWeaveDraft(input, {canvasFactory: () => document.createElement('canvas')});
+  window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
@@ -350,6 +352,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = {...wholeWif, MAX_WIF_BYTES: 8 * 1024 * 1024};\n')
     .replace("import {createTextWeaveDraft} from './text-to-weave.mjs';", 'const {createTextWeaveDraft} = window;')
+    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from './adacad-recovery.mjs';",
+      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} = window.adacadRecovery;')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
@@ -4515,6 +4519,30 @@ test('local text-to-weave uses separate WIF structure drafts, then opens through
   assert.equal(output.includes('WEAVE 2048'), false);
   assert.equal(output.includes('private background source'), false);
   assert.equal(output.includes('local-text-to-weave'), true);
+});
+
+test('local AdaCAD rescue opens one complete saved seed drawdown without restoring its operation graph', async () => {
+  const project = {version: '5.1.9', type: 'mixer', nodes: [{node_id: 101}, {node_id: 202}], draft_nodes: [
+    {node_id: 101, draft_id: 101, gen_name: 'original seed', compressed_draft: {
+      warps: 3, wefts: 2, compressed_drawdown: [1, 0, 0, 1, 1, 0]}},
+    {node_id: 202, draft_id: 202, gen_name: 'derived operation', compressed_draft: null}
+  ], ops: [{node_id: 202, name: 'woven image'}], tree: [{node_id: 101}, {node_id: 202}]};
+  const bytes = new TextEncoder().encode(JSON.stringify(project));
+  const ui = createUI();
+  ui.get('adacad-recovery-file').files = [{name: 'project.ada', size: bytes.length,
+    arrayBuffer: async () => bytes.buffer}];
+  await ui.dispatch('adacad-recovery-file', 'change');
+  await waitForUI(ui, () => ui.get('adacad-recovery-draft').options.length === 1);
+  assert.equal(ui.get('adacad-recovery-open').disabled, false);
+  assert.match(ui.get('adacad-recovery-draft-info').textContent, /未导出 1 个空白稿格／运算图节点/u);
+  await ui.click('adacad-recovery-open');
+  await waitForUI(ui, () => ui.get('source-name').textContent === 'adacad-recovered-node-101.wif');
+  const output = await ui.download('download-current');
+  const recovered = parseWholeWifForSequenceRecord(output);
+  assert.equal(recovered.columns, 3);
+  assert.equal(recovered.rows, 2);
+  assert.deepEqual([...recovered.cells], [1, 0, 0, 1, 1, 0]);
+  assert.equal(output.includes('woven image'), false);
 });
 
 test('a collaborator can replay a strict two-axis certificate into an unadopted candidate', async () => {

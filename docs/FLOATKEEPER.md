@@ -78,6 +78,14 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 验证边界：本机工作台实际将 EVERDAY / WEAVE 你好预览为 48 经 × 150 梭，并在内存里生成、重读了 22 综 WIF；内置浏览器未确认下载已落盘。另将文字转稿模块接入确定性的测试画布，生成 48 × 100 二值 WIF，并用锁定 AdaCAD 5.1.9 FileService 导入／导出／重读：4,800 个交点一致。这验证的是生成的二值 WIF 交换，不是那份浏览器稿、字体排版、线上界面或实体织机的往返。
 
+## 本机 AdaCAD .ada 已保存稿提取
+
+公开未结的 [AdaCAD #45「Can't open my project」](https://github.com/UnstableDesign/AdaCAD/issues/45) 报告，大项目加入图像、tabby／satin 操作后无法重开；作者只有共享链接，Issue 不接收 .ada 附件。本机工作台新增的是有限的种子稿格提取，不尝试修复或重演 AdaCAD 项目。需要手头有完整 .ada JSON 文件；共享链接不被读取、网络访问或上传。会把源文件读入本机内存，但不会改写或导出它。
+
+只接受不超过 32 MiB、具备 version 与 draft_nodes 的 AdaCAD JSON（见本机 AdaCAD 5.1.9 格式）；最多 4096 个已保存节点，每份稿最多 1,048,576 个交点、单轴 1–1024。可识别已保存 flat three-state、two-bit 压缩及完整 cell-grid；任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。用源版本与节点 ID 点选可恢复稿，再选择在工作台打开 WIF 或另存 WIF；打开遵循现有“未保存修改须确认”的替换流程。
+
+输出 WIF 重新分组等价经线历史，重建升综 LIFTPLAN；只代表所选节点的二值交点。它不保留原穿综／踏综、原综片编号、材料与颜色、系统、备注、工程／运算图、图像来源、版式或织机设定，也不保证是原工程的最终输出。图像织造失败可能只恢复到保存的种子稿；派生节点和运算操作没有可提取的完整稿格。示例 AdaCAD 5.1.0 imagemap.ada 的 5 × 5 已存稿已提取并生成 WIF，锁定 5.1.9 FileService 往返核对 25 个交点；这是格式路径验证，不是 Issue #45 的项目或恢复结果。仅有该 Issue 的共享链接、没有 .ada 文件时，本功能**不能救回那份项目**。
+
 ## 目标经梭数重采样
 
 导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。

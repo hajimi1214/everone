@@ -22,6 +22,15 @@
     <section class="file-band" aria-labelledby="input-title">
       <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON，或本工作台生成的工程／候选审阅／交接 ZIP。</p><p id="source-mechanism" class="reader-warning" role="note" hidden></p></div>
       <div class="file-actions source-dropzone" id="source-dropzone"><label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON、完整工程、候选审阅或交接 ZIP" /><label for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，核验或生成 WIF" /><label for="bitmap-audit-file" class="button ghost">载入二值核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入二值图回读核验 JSON" /><button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button><span class="drop-hint">或拖放 WIF、工程、ZIP 或位图到这里</span></div>
+      <details class="source-link adacad-recovery" id="adacad-recovery">
+        <summary>从 AdaCAD .ada 项目提取已保存织稿 · Saved-draft rescue</summary>
+        <p>AdaCAD 项目包含绘稿、运算图、备注和材料；本机救援只读取其中已保存的完整二值稿格，另存独立 WIF。不会改写来源文件、重演运算图、恢复共享链接、线材映射、注释、踏综、机台设置或原穿综。空白交点、运算节点、无效压缩及超限数据不会猜补；这不是 AdaCAD 项目恢复或原织机配置恢复。</p>
+        <div class="file-actions"><label for="adacad-recovery-file" class="button secondary">选择本机 .ada 项目</label><input id="adacad-recovery-file" class="file-input" type="file" accept=".ada,application/json,text/plain" aria-label="本机读取 AdaCAD .ada 项目，仅提取明确保存的完整稿格" /></div>
+        <p id="adacad-recovery-status" class="muted" role="status" aria-live="polite">只读 5.1.9 常见压缩稿格式；最多 32 MiB 工程、4096 个节点、每稿 1024 × 1024。无效输入不会载入工作台。</p>
+        <div class="adacad-recovery-choice"><label for="adacad-recovery-draft">已保存的完整织稿</label><select id="adacad-recovery-draft" disabled aria-label="选择从 AdaCAD 项目找到的完整已保存稿"></select></div>
+        <p id="adacad-recovery-draft-info" class="muted"></p>
+        <div class="file-actions"><button id="adacad-recovery-open" class="button primary" type="button" disabled>在工作台打开恢复出的二值 WIF</button><button id="adacad-recovery-download" class="button secondary" type="button" disabled>另存恢复出的 WIF</button></div>
+      </details>
       <details id="text-weave" class="source-link text-weave"><summary>文字排版与组织填充 · Text to weave</summary>
         <p>文字在本机排版到设定的最大经线数；文字像素区和背景区可分别用 0/1 周期组织、本机 WIF 或当前稿填充。可换行、抗锯齿阈值二值化；稿格逐格预览后，再用下方统一入口生成独立 WIF。字体来自本机 generic 字体族，实际字形依设备而异。WIF 只包含最终二值组织，不包含输入文字或结构来源。</p>
         <label class="text-weave-copy" for="text-weave-value">排版文字<textarea id="text-weave-value" rows="3" maxlength="4096" placeholder="例如：WEAVE · 你好"></textarea></label>
