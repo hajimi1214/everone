@@ -3,7 +3,8 @@ import {access, readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {experiments, categories} from '../public/lab/catalog.mjs';
-import {analyzeDraft, solveDraft} from '../public/floatkeeper/engine.mjs';
+import {solveStrictLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
+import {parseWholeWifForSequenceRecord, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 
 const root = new URL('../public/', import.meta.url);
 
@@ -48,16 +49,21 @@ test('the searchable archive contains every unique working page without hiding o
   }
 });
 
-test('embedded repair demo runs Floatkeeper on the exact woven cells shown in the portal', () => {
-  const cells = ['11110000', '11110000', '11001100', '11001100', '00111100', '00111100', '00001111', '00001111']
-    .join('').split('').map(Number);
-  const draft = {schemaVersion: 1, columns: 8, rows: 8, maxFloat: 3, cells, locked: Array(64).fill(false)};
-  const before = analyzeDraft(draft);
-  const result = solveDraft(draft, {maxNodes: 30_000, maxShafts: null});
-  const after = analyzeDraft({...draft, cells: result.cells});
-  assert.equal(before.violationCount, 28);
-  assert.equal(result.status, 'optimal');
+test('portal WIF case proves the least edits in its strict bidirectional shaft-subset domain', async () => {
+  const source = await readFile(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const original = parseWholeWifForSequenceRecord(source);
+  const result = solveStrictLiftplanSequence(source, 2, {actionDomain: 'per-pick-original-shaft-subsets'});
+  const replay = parseWholeWifForSequenceRecord(replaceLiftplan(source, result.liftplan));
+  const editCount = original.cells.reduce((total, cell, index) => total + Number(cell !== result.cells[index]), 0);
+  assert.deepEqual([original.columns, original.rows], [30, 24]);
+  assert.equal(result.status, 'sequence-improved');
+  assert.equal(result.sequence.complete, true);
+  assert.equal(result.sequence.method, 'zero-window-pruned-dp');
+  assert.equal(result.beforePenalty, 213);
+  assert.equal(result.afterPenalty, 0);
+  assert.equal(result.sequence.minimumPenalty, 0);
+  assert.equal(result.sequence.minimumChangedCells, editCount);
+  assert.equal(editCount, 155);
   assert.equal(result.changes.length, 12);
-  assert.equal(result.lowerBound, result.changes.length);
-  assert.equal(after.violationCount, 0);
+  assert.deepEqual(replay.cells, result.cells);
 });

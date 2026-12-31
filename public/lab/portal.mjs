@@ -104,8 +104,8 @@ async function loadDemoSample() {
     render(original);
     get('solve-demo').disabled = false;
     get('reset-demo').disabled = false;
-    get('demo-status').textContent = '来自实际 30 × 24 原生提综 WIF；F=2 下初始罚分为 ' + demoBaselinePenalty
-      + '。点击后在本机求一轮，不覆盖原稿。';
+    get('demo-status').textContent = '来自实际 30 × 24 原生提综 WIF；严格搜索将同时检查经、纬两向 F=2。'
+      + '动作域为原四片综逐梭的全部子集；本机运行，不写回原稿。';
   } catch (error) {
     get('solve-demo').disabled = true;
     get('reset-demo').disabled = true;
@@ -118,31 +118,46 @@ get('solve-demo').addEventListener('click', () => {
   try {
     solveJob = new Worker(new URL('../floatkeeper/full-worker.mjs', import.meta.url), {type: 'module'});
     get('solve-demo').disabled = true;
-    get('demo-status').textContent = '全稿工作台同一 WIF 修补器正在计算一轮；只展示候选，原始 WIF 不变。';
+    get('demo-status').textContent = '正在本机穷举原有四片综的逐梭动作子集，联合检查两向 F=2 并最少化改格；原稿不动。';
     solveJob.addEventListener('message', ({data}) => {
-      if (data.progress) {
-        get('demo-status').textContent = '本机有限贪心搜索进行到第 ' + data.progress.rounds + ' 轮；原稿不变。';
+      if (data.sequenceInfeasible) {
+        finishSolve('该动作域没有找到同时满足两向 F=2 的方案。原始 WIF 保持不变。', String(demoBaselinePenalty));
         return;
       }
       const candidate = data.candidate;
-      const checkpoint = candidate?.iterative?.checkpoints?.at(-1);
-      if (data.error || !candidate?.model?.cells || !checkpoint) {
-        finishSolve(data.error || '搜索未取得可展示方案，保留原稿。', String(demoBaselinePenalty));
+      if (data.error || !candidate?.model?.cells) {
+        finishSolve('严格搜索没有返回可核验候选；原始 WIF 保持不变。', String(demoBaselinePenalty));
         return;
       }
       const cells = Array.from(candidate.model.cells);
       const changed = original.cells.flatMap((cell, index) => cell === cells[index] ? [] : [index]);
+      const sequence = candidate.sequence;
+      const exactDomain = sequence?.mode === 'liftplan'
+        && sequence.domain === 'per-pick-original-shaft-subsets'
+        && sequence.complete === true
+        && sequence.method === 'zero-window-pruned-dp'
+        && sequence.requireZeroPenalty === true
+        && sequence.minimumPenalty === 0
+        && sequence.minimumChangedCells === changed.length
+        && candidate.status === 'sequence-improved'
+        && candidate.afterPenalty === 0
+        && candidate.comparison?.changedCellCount === changed.length;
+      if (!exactDomain) {
+        finishSolve('严格求解证据未通过首页的字段核对；原始 WIF 保持不变。', String(demoBaselinePenalty));
+        return;
+      }
       render({...original, cells}, changed);
-      const message = '真实公开 WIF 的首轮候选：罚分 ' + candidate.beforePenalty + ' → ' + candidate.afterPenalty
-        + '；改 ' + checkpoint.changedCells + ' 个交点、' + checkpoint.changedPicks + ' 梭。'
-        + '这是有限域启发式改进，不是全局最优或实织结论；原始 WIF 未改。';
-      finishSolve(message);
+      const message = '真实公开 WIF：两向罚分 ' + candidate.beforePenalty + ' → 0；在原综片子集域中严格最少改 '
+        + changed.length + ' 个交点、' + candidate.changes.length + ' 梭。域内已穷尽；候选仍未采用，'
+        + '不评价纹样或实织结果。原始 WIF 未改。';
+      finishSolve(message, candidate.beforePenalty + ' → 0');
     });
     solveJob.addEventListener('error', () => {
       finishSolve('未能启动本机求解，保留原稿。', String(demoBaselinePenalty));
     }, {once: true});
-    solveJob.postMessage({id: 1, type: 'improve', source: demoSource, limit: 2,
-      startPick: 0, endPick: original.rows - 1, maxRounds: 1});
+    solveJob.postMessage({id: 1, type: 'sequence', source: demoSource, limit: 2,
+      startPick: 0, endPick: original.rows - 1, actionDomain: 'per-pick-original-shaft-subsets',
+      requireZeroPenalty: true});
   } catch {
     finishSolve('当前浏览器无法启动本机求解。', original ? String(demoBaselinePenalty) : '—');
   }
@@ -151,6 +166,7 @@ get('reset-demo').addEventListener('click', () => {
   finishSolve('已恢复原始公开 WIF；候选从未写入下载文件。', String(demoBaselinePenalty));
   render(original);
 });
+window.addEventListener('pagehide', () => solveJob?.terminate());
 view.addEventListener('click', () => {
   viewMode = viewMode === 'perspective' ? 'top' : 'perspective';
   scene?.setView(viewMode);
