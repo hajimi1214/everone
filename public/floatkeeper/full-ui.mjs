@@ -4079,6 +4079,8 @@ function candidateUI() {
   }
   if (candidate.sequence) {
     const result = candidate.sequence;
+    const alreadyMeetsLimit = result.method === 'zero-window-pruned-dp' && result.patternCount === 0;
+    byId('sequence-evidence-title').textContent = alreadyMeetsLimit ? '原稿已达标，无需改格' : '这次搜索，走完了有限动作域';
     byId('sequence-minimum').textContent = result.minimumPenalty;
     byId('sequence-edits').textContent = result.minimumChangedCells;
     byId('sequence-evidence').dataset.feasible = String(result.minimumPenalty === 0);
@@ -4089,10 +4091,12 @@ function candidateUI() {
     if (result.budgetConstrained) byId('sequence-conclusion').textContent = '加上相对本次输入最多改 '
       + result.maxChangedCells + ' 个交点的硬约束后：' + byId('sequence-conclusion').textContent;
     byId('sequence-scope').textContent = '本次以载入的当前稿计算改格；第 ' + (result.startPick + 1) + '–' + (result.endPick + 1)
-      + ' 梭可变，区外固定。' + result.patternCount + ' 种二值行模式，'
+      + ' 梭可变，区外固定。' + (alreadyMeetsLimit
+        ? '原稿的经向与纬向均未超限；零格已是最小改动，无需枚举其他路径。'
+        : result.patternCount + ' 种二值行模式，'
       + (result.boundCertified ? result.certifiedBudgets.toLocaleString('zh-CN') + ' 个逐改格预算上下界闭合，'
         : result.states.toLocaleString('zh-CN') + (result.mode === 'liftplan' ? ' 个峰值可达状态，' : ' 个记忆状态，'))
-      + '实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。'
+      + '实际评估 ' + result.evaluated.toLocaleString('zh-CN') + ' 次转移。')
       + (result.budgetConstrained ? (result.boundCertified
         ? '单综分离窗下界与完整原动作域乐观上界逐个改格预算相等。'
         : '峰值 ' + result.labels.toLocaleString('zh-CN') + ' 个非支配标签；') + '净改 '
@@ -4973,15 +4977,18 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     if (operation !== state.operation) return;
     if (result.sequenceInfeasible !== undefined) {
       const infeasible = result.sequenceInfeasible;
-      if (!strictBound || !infeasible || !Number.isSafeInteger(infeasible.minimumPenalty) || infeasible.minimumPenalty < 1
+      const strictOnly = infeasible?.method === 'zero-window-pruned-dp' && infeasible.minimumPenalty === null
+        && state.model?.mode === 'liftplan' && !Object.hasOwn(budget, 'maxChangedCells');
+      if (!strictBound || !infeasible || !strictOnly && (!Number.isSafeInteger(infeasible.minimumPenalty) || infeasible.minimumPenalty < 1
         || !Number.isSafeInteger(infeasible.violationCount) || infeasible.violationCount < 1
-        || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft)) {
+        || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft))) {
         throw new Error('严格双向上限的不可行性结果不完整；当前稿未变。');
       }
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
-      say('严格双向 F=' + state.limit + ' 在本次动作域、选区与保护条件下不可行：精确整段搜索的最低罚分为 '
-        + infeasible.minimumPenalty + '，仍有 ' + infeasible.violationCount + ' 段超限；最优路径最长经向 '
-        + infeasible.longestWarp + ' 格、纬向 ' + infeasible.longestWeft + ' 格。当前稿未变，未生成候选。');
+      say('严格双向 F=' + state.limit + ' 在本次动作域、选区与保护条件下不可行：'
+        + (strictOnly ? '已排除零罚分解，未计算最低正罚分；可用「整段求最低罚分」查看折中候选。'
+          : '精确整段搜索的最低罚分为 ' + infeasible.minimumPenalty + '，仍有 ' + infeasible.violationCount + ' 段超限；最优路径最长经向 '
+            + infeasible.longestWarp + ' 格、纬向 ' + infeasible.longestWeft + ' 格。') + '当前稿未变，未生成候选。');
       finish(operation); return;
     }
     const candidate = result.candidate;
@@ -5021,7 +5028,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     state.selectedViolation = -1; invalidateRaster(); render();
     if (candidate.model) workspace.show('compare', {focus: true});
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
-      : sequence ? (strictBound ? '严格双向整段搜索已找到零罚分候选；候选未采用。'
+      : sequence ? (strictBound ? (candidate.sequence.method === 'zero-window-pruned-dp' && candidate.sequence.patternCount === 0
+        ? '原稿已符合双向浮长上限，零格改动。' : '严格双向整段搜索已找到零罚分候选；候选未采用。')
         : '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。') + assessment(candidate.analysis)
         : iterative ? '多轮修补已停止；净改 ' + candidate.changes.length + ' 梭，候选未采用。' + assessment(candidate.analysis)
           : '候选已计算，未采用。' + assessment(candidate.analysis));

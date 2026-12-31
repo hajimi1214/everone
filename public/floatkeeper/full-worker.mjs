@@ -11,7 +11,7 @@ import {convertToLiftplan} from './liftplan-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
-import {solveLiftplanSequence} from './liftplan-sequence.mjs';
+import {solveLiftplanSequence, solveStrictLiftplanSequence} from './liftplan-sequence.mjs';
 import {createPickSheet, createTreadlePickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
@@ -527,10 +527,18 @@ self.addEventListener('message', ({data}) => {
       endPick: data.endPick, lockedPicks, protectedRegions, maxRounds: data.maxRounds ?? 64,
       allowPlainWeave: data.allowPlainWeave ?? false},
     progress => self.postMessage({id: data.id, progress}));
-    else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
-      endPick: data.endPick, lockedPicks, protectedRegions,
-      ...(lifting && data.actionDomain ? {actionDomain: data.actionDomain} : {}),
-      ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
+    else if (data.type === 'sequence') {
+      const strictLiftplan = lifting && data.requireZeroPenalty === true && !hasCellBudget;
+      const solve = strictLiftplan ? solveStrictLiftplanSequence : lifting ? solveLiftplanSequence : solveTreadlingSequence;
+      result = solve(data.source, limit, {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions,
+        ...(lifting && data.actionDomain ? {actionDomain: data.actionDomain} : {}),
+        ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
+      if (strictLiftplan && result.status === 'sequence-infeasible') {
+        self.postMessage({id: data.id, model, analysis, colors, sequenceInfeasible: {
+          method: 'zero-window-pruned-dp', minimumPenalty: null}});
+        return;
+      }
+    }
     else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
     if (result.status === 'liftplan-only') {

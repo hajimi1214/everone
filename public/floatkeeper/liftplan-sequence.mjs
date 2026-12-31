@@ -166,7 +166,7 @@ function historyEncoding(count, depth) {
   return {numeric: true, tail: depth ? power / count : 1};
 }
 
-function minimumSequence(model, limit, patterns, domains, work) {
+function minimumSequence(model, limit, patterns, domains, work, strict = false) {
   const depth = limit < model.rows ? limit : 0; const count = patterns.length;
   const {numeric, tail} = historyEncoding(count, depth); const factor = model.cells.length + 1;
   const wordCount = Math.ceil(model.columns / 32); const remainder = model.columns % 32;
@@ -211,6 +211,7 @@ function minimumSequence(model, limit, patterns, domains, work) {
       if (numeric) prefix = depth ? (state.key % tail) * count : 0;
       else { prefix = row < depth ? state.key : state.key.slice(state.key.indexOf(',') + 1); if (prefix) prefix += ','; }
       for (let action = 0; action < domainCount; action += 1) {
+        if (strict && vertical[action]) continue;
         const choice = domain[action]; const pattern = patterns[choice.pattern];
         const key = !depth ? 0 : prefix + choice.pattern;
         const cost = state.cost + (pattern.horizontal + vertical[action]) * factor + choice.edits;
@@ -224,6 +225,7 @@ function minimumSequence(model, limit, patterns, domains, work) {
         indices.set(key, next.length); next.push({key, cost, parent, action});
       }
     }
+    if (strict && !next.length) return null;
     peak = Math.max(peak, next.length); traceEntries += next.length;
     const parents = new Int32Array(next.length); const actions = new Uint16Array(next.length);
     for (let index = 0; index < next.length; index += 1) { parents[index] = next[index].parent; actions[index] = next[index].action; }
@@ -526,26 +528,43 @@ function reconstruct(model, settings, patterns, domains, solution, threadingLink
   return {cells, liftplan, changes};
 }
 
-export function solveLiftplanSequence(source, limit, options = {}) {
+function solve(source, limit, options, strict) {
   const model = parseWholeWif(source);
   if (model.mode !== 'liftplan' || model.treadling !== null) throw new RangeError('整段提综精确求解只支持单一 LIFTPLAN，不支持 TIEUP + TREADLING 或双表示。');
   integer(limit, 1, 64, '浮长上限');
   const settings = optionsFor(options, model); const work = {wordVisits: 0, reconstructionVisits: 0, transitions: 0};
-  const {patterns, domains, threadingLinks} = makeDomains(model, settings, limit, work);
   const budgetConstrained = settings.maxChangedCells !== undefined;
+  if (strict && budgetConstrained) throw new RangeError('严格提综快速求解不接受改格上限。');
+  const readInput = () => scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  if (strict) spend(work, 'reconstructionVisits', model.cells.length * 3, '原稿重扫');
+  const strictInput = strict ? readInput() : null;
+  const maxTogglesPerPick = settings.actionDomain === 'per-pick-single-shaft-toggle' ? 1 : model.shafts;
+  if (strictInput?.violationCount === 0) return {status: 'sequence-unchanged', cells: model.cells, liftplan: model.liftplan,
+    changes: [], beforePenalty: 0, afterPenalty: 0, sequence: {complete: true, mode: 'liftplan',
+      method: 'zero-window-pruned-dp', domain: settings.actionDomain, maxTogglesPerPick,
+      patternCount: 0, states: 0, traceEntries: 0, evaluated: 0, wordVisits: 0,
+      startPick: settings.start, endPick: settings.end, minimumPenalty: 0, minimumChangedCells: 0,
+      rowDomainCounts: []}};
+  const {patterns, domains, threadingLinks} = makeDomains(model, settings, limit, work);
   if (budgetConstrained) work.labelVisits = 0;
+  const searchDomains = strict ? domains.map(domain => domain.filter(choice => patterns[choice.pattern].horizontal === 0)) : domains;
   const solution = budgetConstrained
     ? minimumBudgetedSequence(model, limit, patterns, domains, settings.maxChangedCells, work)
-    : minimumSequence(model, limit, patterns, domains, work);
-  const {cells, liftplan, changes} = reconstruct(model, settings, patterns, domains, solution, threadingLinks, work);
-  spend(work, 'reconstructionVisits', model.cells.length * 6, '全稿重扫');
-  const before = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+    : strict && searchDomains.some(domain => !domain.length) ? null
+      : minimumSequence(model, limit, patterns, searchDomains, work, strict);
+  if (solution === null) return {status: 'sequence-infeasible', sequence: {complete: true, mode: 'liftplan',
+    method: 'zero-window-pruned-dp', domain: settings.actionDomain,
+    evaluated: work.transitions, minimumPenalty: null,
+    startPick: settings.start, endPick: settings.end}};
+  const {cells, liftplan, changes} = reconstruct(model, settings, patterns, searchDomains, solution, threadingLinks, work);
+  spend(work, 'reconstructionVisits', model.cells.length * (strict ? 3 : 6), '全稿重扫');
+  const before = strictInput ?? readInput();
   const after = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
   const penaltyOf = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
   const afterPenalty = penaltyOf(after); const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0);
   const expectedPenalty = budgetConstrained ? solution.penalty : Math.floor(solution.cost / solution.factor);
   const expectedEdits = budgetConstrained ? solution.edits : solution.cost % solution.factor;
-  if (afterPenalty !== expectedPenalty || changedCells !== expectedEdits
+  if (afterPenalty !== expectedPenalty || strict && afterPenalty !== 0 || changedCells !== expectedEdits
     || budgetConstrained && changedCells > settings.maxChangedCells) throw new Error('整段提综得分与全稿重扫不一致，保留当前稿。');
   if (budgetConstrained && (solution.tradeoffs[0]?.changedCells !== 0
     || solution.tradeoffs[0].minimumPenalty !== penaltyOf(before)
@@ -553,14 +572,23 @@ export function solveLiftplanSequence(source, limit, options = {}) {
     || solution.tradeoffs.at(-1).minimumPenalty !== afterPenalty)) throw new Error('预算前沿与完整稿重扫不一致，保留当前稿。');
   return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, liftplan, changes,
     beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, mode: 'liftplan',
-      domain: settings.actionDomain, maxTogglesPerPick: settings.actionDomain === 'per-pick-single-shaft-toggle' ? 1 : model.shafts,
+      domain: settings.actionDomain, maxTogglesPerPick,
       patternCount: patterns.length,
       states: solution.peak, traceEntries: solution.traceEntries, evaluated: work.transitions, wordVisits: work.wordVisits,
       startPick: settings.start, endPick: settings.end, minimumPenalty: afterPenalty, minimumChangedCells: changedCells,
       rowDomainCounts: domains.map(domain => domain.length),
+      ...(strict ? {method: 'zero-window-pruned-dp'} : {}),
       ...(budgetConstrained ? {maxChangedCells: settings.maxChangedCells, budgetConstrained: true,
         labels: solution.labels, labelVisits: work.labelVisits, reconstructionVisits: work.reconstructionVisits,
         tradeoffs: solution.tradeoffs, method: solution.method, boundCertified: solution.boundCertified,
         ...(solution.boundCertified ? {certifiedBudgets: solution.certifiedBudgets, boundCells: solution.boundCells,
           separation: solution.separation} : {})} : {})}};
+}
+
+export function solveLiftplanSequence(source, limit, options = {}) {
+  return solve(source, limit, options, false);
+}
+
+export function solveStrictLiftplanSequence(source, limit, options = {}) {
+  return solve(source, limit, options, true);
 }

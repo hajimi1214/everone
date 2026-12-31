@@ -7,7 +7,7 @@ import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 import {parseWholeWif, MAX_WIF_BYTES, parseWholeWifForSequenceRecord, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
-import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
+import {solveLiftplanSequence, solveStrictLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
 import {exportOrderedShaftWif, exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs';
@@ -548,14 +548,15 @@ async function runSequenceRepair(options, stdout) {
   if (model.mode !== 'liftplan' && options.maxChangedCells !== null) {
     fail('--max-changed-cells 仅适用于原生 LIFTPLAN WIF。');
   }
-  const solve = model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
+  const strictLiftplan = model.mode === 'liftplan' && options.strictTwoAxis && options.maxChangedCells === null;
+  const solve = strictLiftplan ? solveStrictLiftplanSequence : model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
   const solved = solve(input.text, options.floatLimit, {startPick: options.startPick, endPick,
     lockedPicks: options.lockedPicks, protectedRegions: options.protectedRegions,
     ...(model.mode === 'liftplan' && options.actionDomainExplicit ? {actionDomain: options.actionDomain} : {}),
     ...(options.maxChangedCells === null ? {} : {maxChangedCells: options.maxChangedCells})});
   if (options.strictTwoAxis && solved.sequence.minimumPenalty !== 0) {
     fail('严格双向 F=' + options.floatLimit + ' 在本次动作域、范围、保护与资源预算内不可行；最低罚分 '
-      + solved.sequence.minimumPenalty + '；没有写出候选 WIF 或求解记录。');
+      + (solved.sequence.minimumPenalty ?? '未计算（已排除零罚分）') + '；没有写出候选 WIF 或求解记录。');
   }
   const candidateSource = model.mode === 'liftplan'
     ? replaceLiftplan(input.text, solved.liftplan) : replaceTreadling(input.text, solved.treadling);

@@ -4342,7 +4342,7 @@ test('native liftplan sequence closes preview, source-bound certificate, adoptio
   assert.equal(await ui.download('download-current'), source);
 });
 
-test('real weaveDraft liftplan strict search widens to exact original-shaft subsets and exports a v5 replay record', async () => {
+test('real weaveDraft liftplan strict search widens to exact original-shaft subsets and exports a v6 replay record', async () => {
   const source = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
   const ui = createUI();
   await ui.open('weavedraft-diamond-liftplan.wif', source);
@@ -4366,7 +4366,7 @@ test('real weaveDraft liftplan strict search widens to exact original-shaft subs
   assert.match(reopened.get('sequence-domain').textContent, /任意子集/u);
   const recordText = await downloadAfterAsyncAction(reopened, 'download-sequence-report');
   const record = JSON.parse(recordText);
-  assert.equal(record.version, 5);
+  assert.equal(record.version, 6);
   assert.equal(record.scope.actionDomain, 'per-pick-original-shaft-subsets');
   assert.equal(record.result.minimumPenalty, 0);
   assert.equal(await reopened.download('download-current'), source);

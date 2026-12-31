@@ -279,6 +279,19 @@ test('CLI solves a real liftplan WIF into a replayable unadopted candidate and r
     assert.equal(JSON.parse(verified.stdout).strictTwoAxisBound, true);
     assert.deepEqual(await readFile(verifiedPath), candidate);
 
+    const strictOutput = path.join(directory, 'diamond-strict.wif');
+    const strictRecordPath = path.join(directory, 'diamond-strict.json');
+    const strict = await runCli(['repair-sequence', input, '--float-limit', '2', '--strict-two-axis',
+      '--action-domain', 'per-pick-original-shaft-subsets', '--output', strictOutput, '--record', strictRecordPath, '--json']);
+    assert.equal(strict.code, 0, strict.stderr);
+    const strictRecord = JSON.parse(await readFile(strictRecordPath, 'utf8'));
+    assert.equal(strictRecord.version, 6);
+    assert.equal(strictRecord.result.minimumChangedCrossings, 155);
+    const strictReplay = path.join(directory, 'diamond-strict-replayed.wif');
+    const verifiedStrict = await runCli(['verify-sequence-record', input, strictRecordPath, '--output', strictReplay]);
+    assert.equal(verifiedStrict.code, 0, verifiedStrict.stderr);
+    assert.deepEqual(await readFile(strictOutput), await readFile(strictReplay));
+
     const blockedCandidate = path.join(directory, 'protected-candidate.wif');
     const blockedRecord = path.join(directory, 'protected-record.json');
     const impossible = await runCli(['repair-sequence', input, '--float-limit', '2', '--strict-two-axis',

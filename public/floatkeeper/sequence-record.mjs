@@ -2,7 +2,7 @@ import {parseWholeWifForSequenceRecord, replaceLiftplan, replaceTreadling} from 
 import {compareWholeDraft} from './whole-analysis.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
-import {solveLiftplanSequence} from './liftplan-sequence.mjs';
+import {solveLiftplanSequence, solveStrictLiftplanSequence} from './liftplan-sequence.mjs';
 
 const zeroPenaltyMeaning = 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.';
 const reportLimit = 2 * 1024 * 1024;
@@ -34,10 +34,12 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
   beforePenalty, afterPenalty, lockedPicks, protectedRegions, changes}) {
   const nativeLiftplan = evidence.mode === 'liftplan';
   const fullShaftSubsets = nativeLiftplan && evidence.domain === 'per-pick-original-shaft-subsets';
+  const strictLiftplan = nativeLiftplan && evidence.method === 'zero-window-pruned-dp';
   return {
     format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-    version: nativeLiftplan ? fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
-    algorithm: evidence.budgetConstrained && evidence.boundCertified
+    version: nativeLiftplan ? strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
+    algorithm: strictLiftplan ? 'zero-edit input check, then sparse dynamic programming pruning any row or transition that completes an over-F window'
+      : evidence.budgetConstrained && evidence.boundCertified
       ? 'separated-window upper/lower certificates over '
         + (fullShaftSubsets ? 'original-shaft subset' : 'single-shaft')
         + ' pick changes compared against the full input action domain for a complete crossing-budget frontier'
@@ -64,6 +66,7 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
         : 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model',
       ...(nativeLiftplan ? {mode: evidence.mode, ...(fullShaftSubsets ? {} : {actionDomain: evidence.domain}),
         maxTogglesPerPick: evidence.maxTogglesPerPick,
+        ...(strictLiftplan && !evidence.rowDomainCounts.length ? {inputAlreadyMeetsLimit: true} : {}),
         statesMeaning: 'peak reachable frontier size', traceEntries: evidence.traceEntries,
         bitsetWordVisits: evidence.wordVisits, rowDomainCounts: [...evidence.rowDomainCounts]} : {})},
     input: {sha256: ''}, candidate: {sha256: ''},
@@ -135,12 +138,17 @@ export async function verifySequenceRecord({source, recordText}) {
   if (scope.budgetConstrained !== undefined && typeof scope.budgetConstrained !== 'boolean') {
     throw new TypeError('求解记录的预算模式无效；没有改动工程。');
   }
-  const solved = (model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence)(source, scope.floatLimit, {
-    startPick, endPick, lockedPicks, protectedRegions, ...(scope.actionDomain ? {actionDomain: scope.actionDomain} : {}),
-    ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {})});
   const requireZeroPenalty = Object.hasOwn(scope.feasibility ?? {}, 'requireZeroPenalty')
     ? scope.feasibility.requireZeroPenalty : undefined;
   if (requireZeroPenalty !== undefined && typeof requireZeroPenalty !== 'boolean') throw new TypeError('求解记录严格上限标志无效。');
+  const strictLiftplan = supplied.version === 6;
+  if (strictLiftplan && (model.mode !== 'liftplan' || requireZeroPenalty !== true || budgetConstrained)) {
+    throw new TypeError('版本 6 只用于不设改格上限的原生提综严格求解。');
+  }
+  const solve = strictLiftplan ? solveStrictLiftplanSequence : model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
+  const solved = solve(source, scope.floatLimit, {
+    startPick, endPick, lockedPicks, protectedRegions, ...(scope.actionDomain ? {actionDomain: scope.actionDomain} : {}),
+    ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {})});
   if (requireZeroPenalty && solved.sequence.minimumPenalty !== 0) throw new RangeError('严格双向记录重放未得到零罚分；没有改动工程。');
   const evidence = requireZeroPenalty === undefined ? solved.sequence : {...solved.sequence, requireZeroPenalty};
   const candidateSource = solved.changes.length
