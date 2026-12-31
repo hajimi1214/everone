@@ -484,7 +484,7 @@ self.addEventListener('message', ({data}) => {
       throw new TypeError('严格双向上限须为布尔值。');
     }
     if (hasCellBudget && (data.type !== 'sequence' || model.mode !== 'liftplan' && !hasProfile)) {
-      throw new RangeError('四类浮长改格上限只用于完整原生严格序列求解。');
+      throw new RangeError('普通硬改格上限只用于单一原生提综；原生踏板请在四类严格求解中设置专用上限。');
     }
     if (!Array.isArray(lockedPicks) || Object.keys(lockedPicks).length !== lockedPicks.length
       || lockedPicks.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)
