@@ -1,0 +1,159 @@
+import {parseWholeWifForSequenceRecord, replaceLiftplan, replaceTreadling} from './whole-wif.mjs';
+import {compareWholeDraft} from './whole-analysis.mjs';
+import {protectedCellMask} from './protected-regions.mjs';
+import {solveTreadlingSequence} from './sequence-repair.mjs';
+import {solveLiftplanSequence} from './liftplan-sequence.mjs';
+
+const zeroPenaltyMeaning = 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.';
+const reportLimit = 2 * 1024 * 1024;
+
+function draft(model) {
+  return {columns: model.columns, rows: model.rows, cells: [...model.cells]};
+}
+
+function penalty(scan) {
+  return scan.violations.reduce((sum, span) => sum + span.length - scan.limit, 0);
+}
+
+function protectedCrossings(before, after, regions) {
+  const mask = protectedCellMask(regions, before.columns, before.rows);
+  let count = 0;
+  for (let index = 0; index < mask.length; index += 1) {
+    if (mask[index] && before.cells[index] !== after.cells[index]) count += 1;
+  }
+  return count;
+}
+
+function hash(value) {
+  const bytes = new TextEncoder().encode(value);
+  return crypto.subtle.digest('SHA-256', bytes).then(digest =>
+    Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''));
+}
+
+function recordWithReport({source, candidateSource, model, candidateModel, evidence, comparison,
+  beforePenalty, afterPenalty, lockedPicks, protectedRegions, changes}) {
+  const nativeLiftplan = evidence.mode === 'liftplan';
+  return {
+    format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
+    version: nativeLiftplan ? evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
+    algorithm: evidence.budgetConstrained && evidence.boundCertified
+      ? 'separated-window upper/lower certificates over single-shaft pick changes compared against the full input action domain for a complete crossing-budget frontier'
+      : evidence.budgetConstrained ? 'resource-constrained sparse dynamic programming with nondominated edit/penalty labels over the last F binary row patterns'
+        : nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
+          : 'dynamic programming over the last F binary row patterns',
+    objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
+    scope: {columns: model.columns, rows: model.rows, floatLimit: comparison.limit,
+      editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
+      lockedPicks: [...lockedPicks].sort((left, right) => left - right),
+      protectedRegions: protectedRegions.map(region => ({...region})),
+      ...(evidence.budgetConstrained ? {maxChangedCells: evidence.maxChangedCells,
+        changedCellsBasis: 'cellwise Hamming distance from this input WIF; not changed-pick count or cumulative prior edits',
+        budgetConstrained: true, ...(evidence.boundCertified ? {boundCertified: true,
+          certifiedBudgetCaps: evidence.certifiedBudgets, pickSeparation: evidence.separation, boundCells: evidence.boundCells}
+          : {peakLabels: evidence.labels})} : {}),
+      ...(Object.hasOwn(evidence, 'requireZeroPenalty') ? {feasibility: {requireZeroPenalty: evidence.requireZeroPenalty === true,
+        satisfied: evidence.minimumPenalty === 0, interpretation: zeroPenaltyMeaning}} : {}),
+      patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
+      allowedActions: nativeLiftplan
+        ? 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
+        : 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model',
+      ...(nativeLiftplan ? {mode: evidence.mode, actionDomain: evidence.domain, maxTogglesPerPick: 1,
+        statesMeaning: 'peak reachable frontier size', traceEntries: evidence.traceEntries,
+        bitsetWordVisits: evidence.wordVisits, rowDomainCounts: [...evidence.rowDomainCounts]} : {})},
+    input: {sha256: ''}, candidate: {sha256: ''},
+    result: {minimumPenalty: evidence.minimumPenalty, minimumChangedCrossings: evidence.minimumChangedCells,
+      inputPenalty: beforePenalty, inputOverlengthSpans: comparison.before.violationCount,
+      candidatePenalty: afterPenalty, candidateOverlengthSpans: comparison.after.violationCount,
+      longestWarp: comparison.after.longestWarp, longestWeft: comparison.after.longestWeft,
+      changedPicks: changes.length,
+      protectedChangedCrossings: protectedCrossings(model, candidateModel, protectedRegions)},
+    ...(evidence.tradeoffs ? {budgetFrontier: {completeToChangedCells: evidence.maxChangedCells,
+      points: evidence.tradeoffs.map(point => ({...point})),
+      meaning: "Each point is the minimum non-periodic whole-draft penalty at that crossing cap and through every integer cap before the next point. Only the final selected candidate is reconstructed; these statistics are not other preview drafts or a textile-quality ranking."}} : {}),
+    claims: ['Minimum is exact within the listed finite row-pattern action domain, pick interval, and hard locks'
+      + (evidence.budgetConstrained ? ', also subject to at most ' + evidence.maxChangedCells + ' changed crossings from this input.' : '.'),
+      evidence.minimumPenalty === 0 ? 'The listed domain contains a sequence meeting this float limit.'
+        : 'No sequence in the listed domain and all listed constraints meets this float limit; other domains and constraints are not excluded.',
+      'Penalty counts over-limit run excess by axis; an interlacement may contribute once per axis.',
+      'This certificate does not embed WIF text, local paths, notes, user identity, loom instructions, or proof of physical suitability.']
+  };
+}
+
+function sameJson(left, right) {
+  const canonical = value => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+}
+
+export async function createSequenceRecord(input) {
+  const record = recordWithReport(input);
+  record.input.sha256 = await hash(input.source);
+  record.candidate.sha256 = await hash(input.candidateSource);
+  return record;
+}
+
+export async function verifySequenceRecord({source, recordText}) {
+  if (typeof recordText !== 'string' || new TextEncoder().encode(recordText).byteLength > reportLimit) {
+    throw new RangeError('求解记录不是有效文本或超过 2 MiB；没有改动工程。');
+  }
+  let supplied;
+  try { supplied = JSON.parse(recordText); } catch { throw new TypeError('求解记录 JSON 无法解析；没有改动工程。'); }
+  if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)
+    || supplied.complete !== true || !['everday-floatkeeper-sequence-certificate', 'everday-floatkeeper-sequence-record'].includes(supplied.format)
+    || !supplied.scope || !supplied.result || !supplied.input || !supplied.candidate) {
+    throw new TypeError('文件不是完整的 Floatkeeper 序列求解记录；没有改动工程。');
+  }
+  const model = parseWholeWifForSequenceRecord(source);
+  const scope = supplied.scope;
+  const startPick = scope.editablePicks?.start; const endPick = scope.editablePicks?.end;
+  if (!Number.isSafeInteger(scope.floatLimit) || scope.floatLimit < 1 || scope.floatLimit > 64
+    || scope.columns !== model.columns || scope.rows !== model.rows
+    || scope.editablePicks?.zeroBasedInclusive !== true || !Number.isSafeInteger(startPick)
+    || !Number.isSafeInteger(endPick) || startPick < 0 || startPick > endPick || endPick >= model.rows
+    || !Array.isArray(scope.lockedPicks) || !Array.isArray(scope.protectedRegions)) {
+    throw new RangeError('求解记录范围与当前 WIF 不符或坐标无效；没有改动工程。');
+  }
+  const lockedPicks = [...scope.lockedPicks].sort((left, right) => left - right);
+  if (lockedPicks.some((pick, index) => !Number.isSafeInteger(pick) || pick < 0 || pick >= model.rows
+    || index > 0 && pick === lockedPicks[index - 1])) throw new RangeError('求解记录的保护梭无效；没有改动工程。');
+  const protectedRegions = scope.protectedRegions.map(region => ({...region}));
+  protectedCellMask(protectedRegions, model.columns, model.rows);
+  if (!/^[0-9a-f]{64}$/u.test(supplied.input.sha256) || await hash(source) !== supplied.input.sha256) {
+    throw new RangeError('当前 WIF 与求解记录绑定的输入指纹不同；没有改动工程。');
+  }
+  const budgetConstrained = Object.hasOwn(scope, 'budgetConstrained');
+  if (scope.budgetConstrained === true && (model.mode !== 'liftplan'
+    || !Number.isSafeInteger(scope.maxChangedCells) || scope.maxChangedCells < 0 || scope.maxChangedCells > model.cells.length)) {
+    throw new RangeError('求解记录的交点上限无效；没有改动工程。');
+  }
+  if (scope.budgetConstrained !== undefined && typeof scope.budgetConstrained !== 'boolean') {
+    throw new TypeError('求解记录的预算模式无效；没有改动工程。');
+  }
+  const solved = (model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence)(source, scope.floatLimit, {
+    startPick, endPick, lockedPicks, protectedRegions, ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {})});
+  const requireZeroPenalty = Object.hasOwn(scope.feasibility ?? {}, 'requireZeroPenalty')
+    ? scope.feasibility.requireZeroPenalty : undefined;
+  if (requireZeroPenalty !== undefined && typeof requireZeroPenalty !== 'boolean') throw new TypeError('求解记录严格上限标志无效。');
+  if (requireZeroPenalty && solved.sequence.minimumPenalty !== 0) throw new RangeError('严格双向记录重放未得到零罚分；没有改动工程。');
+  const evidence = requireZeroPenalty === undefined ? solved.sequence : {...solved.sequence, requireZeroPenalty};
+  const candidateSource = solved.changes.length
+    ? model.mode === 'liftplan' ? replaceLiftplan(source, solved.liftplan) : replaceTreadling(source, solved.treadling)
+    : source;
+  const candidateModel = parseWholeWifForSequenceRecord(candidateSource);
+  const comparison = compareWholeDraft(draft(model), draft(candidateModel), scope.floatLimit, {includeChangedRows: true});
+  if (comparison.changedCellCount !== solved.sequence.minimumChangedCells
+    || solved.sequence.minimumPenalty !== penalty(comparison.after)
+    || !/^[0-9a-f]{64}$/u.test(supplied.candidate.sha256)
+    || await hash(candidateSource) !== supplied.candidate.sha256) {
+    throw new RangeError('序列记录重放所得候选或指标与证书不同；没有改动工程。');
+  }
+  const expected = await createSequenceRecord({source, candidateSource, model, candidateModel, evidence, comparison,
+    beforePenalty: penalty(comparison.before), afterPenalty: penalty(comparison.after), lockedPicks, protectedRegions, changes: solved.changes});
+  if (budgetConstrained && scope.peakLabels !== undefined && !Number.isSafeInteger(scope.peakLabels)) {
+    throw new TypeError('预算求解标签记录无效；没有改动工程。');
+  }
+  if (!sameJson(supplied, expected)) throw new RangeError('求解记录的声明、动作域、统计或复算结果不一致；没有改动工程。');
+  return {verified: true, record: expected, candidateSource, inputModel: model, model: candidateModel, comparison,
+    beforePenalty: penalty(comparison.before), afterPenalty: penalty(comparison.after),
+    sequence: evidence, changes: solved.changes};
+}

@@ -13,6 +13,10 @@ import {createReadingProgressPackage, readReadingProgressPackage, createThreeWay
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
+import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
+import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
+import {createSequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sample = path.join(root, 'public/floatkeeper/samples/pankratz-herringbone.wif');
@@ -134,6 +138,40 @@ test('CLI exports a separately named minimum-treadle WIF and JSON provenance', a
     assert.deepEqual(outputModel.effectiveLiftplan, sourceModel.effectiveLiftplan);
     assert.deepEqual(outputModel.cells, sourceModel.cells);
     assert.equal(record.generatedWifSha256.length, 64);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI replays a sequence certificate and writes no candidate when replay claims are altered', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-sequence-record-'));
+  try {
+    const source = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+      'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', '[WEAVING]', 'Shafts=3', 'Treadles=3',
+      'Rising Shed=yes', '[WARP]', 'Threads=3', '[WEFT]', 'Threads=3', '[THREADING]',
+      '1=1', '2=2', '3=3', '[TIEUP]', '1=1', '2=2', '3=3', '[TREADLING]', '1=2,3', '2=1,3', '3=0', ''].join('\n');
+    const model = parseWholeWifForSequenceRecord(source);
+    const solved = solveTreadlingSequence(source, 2);
+    const candidateSource = replaceTreadling(source, solved.treadling);
+    const candidateModel = parseWholeWifForSequenceRecord(candidateSource);
+    const comparison = compareWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells},
+      {columns: candidateModel.columns, rows: candidateModel.rows, cells: candidateModel.cells}, 2);
+    const certificate = await createSequenceRecord({source, candidateSource, model, candidateModel,
+      evidence: {...solved.sequence, requireZeroPenalty: true}, comparison, beforePenalty: solved.beforePenalty,
+      afterPenalty: solved.afterPenalty, changes: solved.changes, lockedPicks: [], protectedRegions: []});
+    const input = path.join(directory, 'input.wif'); const record = path.join(directory, 'record.json');
+    const output = path.join(directory, 'replayed.wif'); const blockedOutput = path.join(directory, 'blocked.wif');
+    await writeFile(input, source); await writeFile(record, JSON.stringify(certificate));
+    const verified = await runCli(['verify-sequence-record', input, record, '--output', output, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).strictTwoAxisBound, true);
+    assert.equal(await readFile(output, 'utf8'), candidateSource);
+
+    const tampered = structuredClone(certificate); tampered.result.minimumPenalty = 1;
+    await writeFile(record, JSON.stringify(tampered));
+    const rejected = await runCli(['verify-sequence-record', input, record, '--output', blockedOutput, '--json']);
+    assert.equal(rejected.code, 1);
+    await assert.rejects(readFile(blockedOutput), {code: 'ENOENT'});
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

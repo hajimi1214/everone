@@ -30,6 +30,7 @@ import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
 import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff} from './three-way-handoff.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from './three-way-record.mjs';
 import {createThreeWayMergePackage} from './handoff-package.mjs';
+import {verifySequenceRecord} from './sequence-record.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -44,6 +45,28 @@ function assertProtectedUnchanged(before, after, regions) {
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'verify-sequence-record') {
+      const workerSelf = self;
+      Promise.resolve().then(() => verifySequenceRecord({source: data.source, recordText: data.recordText}))
+        .then(replay => {
+          const inputModel = replay.inputModel; const model = replay.model;
+          const protectedRegions = replay.record.scope.protectedRegions;
+          assertProtectedUnchanged(inputModel, model, protectedRegions);
+          const analysis = scanWholeDraft(drawdown(model), replay.record.scope.floatLimit);
+          const comparison = compareFloatChanges(drawdown(inputModel), drawdown(model), replay.record.scope.floatLimit,
+            {includeChangedRows: true});
+          if (comparison.changedCellCount !== replay.record.result.minimumChangedCrossings
+            || comparison.after.violationCount !== replay.record.result.candidateOverlengthSpans) {
+            throw new Error('求解记录重放与工作台全稿对照不一致。');
+          }
+          return {verified: true, record: replay.record, candidate: {model, analysis, colors: readWifColors(replay.candidateSource),
+            comparison, source: replay.candidateSource, changes: replay.changes, beforePenalty: replay.beforePenalty,
+            afterPenalty: replay.afterPenalty, status: 'sequence-record-verified', sequence: replay.sequence}};
+        })
+        .then(sequenceVerification => workerSelf.postMessage({id: data.id, sequenceVerification}))
+        .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
     if (['create-treadle-record', 'verify-treadle-source'].includes(data.type)) {
       const workerSelf = self;
       Promise.resolve().then(async () => data.type === 'create-treadle-record'

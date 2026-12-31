@@ -41,6 +41,7 @@ import {createWarpWindingPlanner} from '../public/floatkeeper/warp-winding.mjs';
 import {createWarpWindingSheet} from '../public/floatkeeper/warp-winding-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, parseReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
+import * as sequenceRecord from '../public/floatkeeper/sequence-record.mjs';
 
 const moduleUrl = new URL('../public/floatkeeper/full-ui.mjs', import.meta.url);
 const html = readFileSync(new URL('../public/floatkeeper/full.html', import.meta.url), 'utf8');
@@ -265,6 +266,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.devicePixelRatio = 1;
   window.candidateChangePages = candidateChangePages;
   window.threadingImpact = threadingImpact;
+  window.sequenceRecord = sequenceRecord;
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
@@ -313,6 +315,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit\.mjs';\r?\n/mu, 'const {$1} = bitmapAudit;\n')
     .replace(/^import \{([^}]+)\} from '\.\/bitmap-audit-record\.mjs';\r?\n/mu, 'const {$1} = bitmapAuditRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/action-normalization-record\.mjs';\r?\n/mu, 'const {$1} = actionNormalizationRecord;\n')
+    .replace(/^import \{([^}]+)\} from '\.\/sequence-record\.mjs';\r?\n/mu, 'const {$1} = window.sequenceRecord;\n')
     .replace(/^import \{([^}]+)\} from '\.\/pick-reader\.mjs';\r?\n/mu, 'const {$1} = pickReaderModule;\n')
     .replace("import {parseReadingProgress} from './reading-progress.mjs';", 'const {parseReadingProgress} = window.readingProgress;')
     .replace(/^import \{([^}]+)\} from '\.\/workspace\.mjs';\r?\n/mu, 'const {$1} = workspaceModule;\n')
@@ -4235,6 +4238,39 @@ test('strict whole-sequence repair solves both axes jointly or produces no infea
   assert.match(protectedUi.get('task-status').textContent, /严格双向 F=2 在本次动作域、选区与保护条件下不可行/u);
   assert.equal(protectedUi.get('candidate-panel').hidden, true);
   assert.equal(await protectedUi.download('download-current'), source);
+});
+
+test('a collaborator can replay a strict two-axis certificate into an unadopted candidate', async () => {
+  const source = makeBindFloatsCounterexampleWif();
+  const author = createUI();
+  await author.open('issue-25.wif', source);
+  author.get('float-limit').value = '2'; await author.dispatch('float-limit', 'input');
+  await author.click('analyze');
+  await author.click('workspace-repair');
+  await author.click('solve-sequence-strict');
+  const certificateText = await downloadAfterAsyncAction(author, 'download-sequence-report');
+  const certificate = JSON.parse(certificateText);
+  assert.equal(certificate.scope.feasibility.requireZeroPenalty, true);
+
+  const receiver = createUI();
+  await receiver.open('same-issue-25.wif', source);
+  await receiver.open('strict-certificate.json', certificateText, 'sequence-record-file');
+  await waitForUI(receiver, () => !receiver.get('candidate-panel').hidden
+    && receiver.get('sequence-record-status').textContent.includes('重放通过'));
+  assert.equal(receiver.get('candidate-summary').hidden, false);
+  assert.equal(parseWholeWif(await receiver.download('download-candidate')).cells.length, 9);
+  assert.equal(await receiver.download('download-current'), source);
+  await receiver.click('accept-candidate');
+  assert.equal(parseWholeWif(await receiver.download('download-current')).cells.length, 9);
+
+  const tampered = structuredClone(certificate);
+  tampered.result.minimumPenalty = 1;
+  const rejected = createUI();
+  await rejected.open('same-issue-25.wif', source);
+  await rejected.open('tampered-strict-certificate.json', JSON.stringify(tampered), 'sequence-record-file');
+  await waitForUI(rejected, () => rejected.get('sequence-record-status').textContent.includes('重放未通过'));
+  assert.equal(rejected.get('candidate-panel').hidden, true);
+  assert.equal(await rejected.download('download-current'), source);
 });
 
 test('native liftplan sequence closes preview, source-bound certificate, adoption, project reopening and undo without inventing treadles', async () => {

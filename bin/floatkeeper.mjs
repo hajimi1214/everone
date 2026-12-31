@@ -19,6 +19,7 @@ import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries-repair.mjs';
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
+import {verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
@@ -30,6 +31,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  merge-wif --deleted-pick N 仅在 CAD 回导稿恰少一梭时使用；N 是操作者确认被删的 1-based 基线梭号\n'
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
+  + '  node bin/floatkeeper.mjs verify-sequence-record INPUT.wif RECORD.json [--output CANDIDATE.wif] [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
   + '输入稿始终只读；不会覆盖输入稿或任何已有输出文件。\n\n'
   + '选项：\n  --report FILE.json      另存机器可读结果；不写入 WIF 文本\n'
@@ -141,6 +143,21 @@ function parseArgs(argv) {
     if (!argv[1] || argv[1].startsWith('--')) fail('verify-merge-package 须提供三方合并 ZIP。');
     if (argv.slice(2).some(flag => flag !== '--json')) fail('verify-merge-package 仅支持 --json。');
     return {command: argv[0], input: argv[1], json: argv.includes('--json')};
+  }
+  if (argv[0] === 'verify-sequence-record') {
+    if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
+      fail('verify-sequence-record 须提供来源 WIF 与求解记录 JSON。');
+    }
+    const options = {command: argv[0], input: argv[1], record: argv[2], output: null, json: false};
+    for (let index = 3; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag !== '--output') fail('verify-sequence-record 仅支持 --output 与 --json。');
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail('--output 需要一个值。');
+      options.output = value;
+    }
+    return options;
   }
   if (argv[0] === 'compare-wif') {
     if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
@@ -395,6 +412,36 @@ async function runThreeWayMergeVerification(options, stdout) {
   return report;
 }
 
+async function runSequenceRecordVerification(options, stdout) {
+  if (options.output && [options.input, options.record].some(file => pathKey(file) === pathKey(options.output))) {
+    fail('--output 须与原 WIF 和求解记录使用不同路径。');
+  }
+  const [input, recordBytes] = await Promise.all([readComparisonWif(options.input, '原始 WIF'), readFile(options.record)]);
+  if (recordBytes.byteLength > 2 * 1024 * 1024) fail('求解记录 JSON 超过 2 MiB 上限。');
+  const recordText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(recordBytes);
+  const replay = await verifySequenceRecord({source: input.text, recordText});
+  if (options.output) {
+    await writeFile(options.output, replay.candidateSource, {encoding: 'utf8', flag: 'wx'});
+  }
+  const record = replay.record;
+  const report = {format: 'everone-floatkeeper-sequence-record-verification', version: 1,
+    verified: true, containsWifText: false, columns: record.scope.columns, picks: record.scope.rows,
+    floatLimit: record.scope.floatLimit, strictTwoAxisBound: record.scope.feasibility?.requireZeroPenalty === true,
+    inputSha256: record.input.sha256, candidateSha256: record.candidate.sha256,
+    minimumPenalty: record.result.minimumPenalty, minimumChangedCrossings: record.result.minimumChangedCrossings,
+    candidateOverlengthSpans: record.result.candidateOverlengthSpans,
+    candidateOutputWritten: options.output ? path.basename(options.output) : null,
+    claims: ['The WIF input and complete bounded action domain were re-parsed and re-solved locally.',
+      'The replayed full-draft metrics, protections, exact objective, candidate bytes and all record fields match.',
+      'Verification does not authenticate authorship or prove target CAD, yarn or loom compatibility.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('求解记录重放通过：' + report.columns + ' 经×' + report.picks
+    + ' 梭，F=' + report.floatLimit + '，罚分 ' + report.minimumPenalty
+    + '，改格 ' + report.minimumChangedCrossings + '；'
+    + (options.output ? '候选已另存为 ' + path.basename(options.output) + '。\n' : '未写出候选。\n'));
+  return report;
+}
+
 async function runThreeWayMergePackageVerification(options, stdout) {
   const bytes = await readFile(options.input);
   if (bytes.byteLength > 32 * 1024 * 1024) fail('三方合并 ZIP 超过 32 MiB 上限。');
@@ -565,6 +612,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'export-liftplan') return runLiftplanExport(options, stdout);
   if (options.command === 'merge-wif') return runThreeWayMerge(options, stdout);
   if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
+  if (options.command === 'verify-sequence-record') return runSequenceRecordVerification(options, stdout);
   if (options.command === 'verify-merge-package') return runThreeWayMergePackageVerification(options, stdout);
   if (options.command === 'compare-wif') return runWifComparison(options, stdout);
   if (options.command === 'review-progress') {

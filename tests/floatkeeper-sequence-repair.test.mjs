@@ -3,6 +3,9 @@ import test from 'node:test';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {SEQUENCE_LIMITS, solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
+import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 
 function makeWif({risingShed = true, mode = 'tieup', picks, singlePattern = false} = {}) {
   const columns = 5; const rows = 5; const shafts = 3; const treadles = 4;
@@ -141,6 +144,28 @@ test('the exact joint sequence search repairs AdaCAD issue 25 without trading a 
   assert.deepEqual(joint.treadling[2], [1]);
   assert.deepEqual(scan({columns: before.columns, rows: before.rows, cells: joint.cells}).violations, []);
   assert.equal(parseWholeWif(source).cells[8], 0);
+});
+
+test('sequence records independently replay the original WIF and reject altered claims or another input', async () => {
+  const source = makeBindFloatsCounterexampleWif();
+  const model = parseWholeWifForSequenceRecord(source);
+  const solved = solveTreadlingSequence(source, 2);
+  const candidateSource = replaceTreadling(source, solved.treadling);
+  const candidateModel = parseWholeWifForSequenceRecord(candidateSource);
+  const comparison = compareWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells},
+    {columns: candidateModel.columns, rows: candidateModel.rows, cells: candidateModel.cells}, 2);
+  const record = await createSequenceRecord({source, candidateSource, model, candidateModel,
+    evidence: {...solved.sequence, requireZeroPenalty: true}, comparison, beforePenalty: solved.beforePenalty,
+    afterPenalty: solved.afterPenalty, changes: solved.changes, lockedPicks: [], protectedRegions: []});
+  const replay = await verifySequenceRecord({source, recordText: JSON.stringify(record)});
+  assert.equal(replay.verified, true);
+  assert.equal(replay.candidateSource, candidateSource);
+  assert.deepEqual(replay.record, record);
+  await assert.rejects(verifySequenceRecord({source: source.replace('Version=1.1', 'Version=1.1\nSource Program=Other input'),
+    recordText: JSON.stringify(record)}), /输入指纹不同/u);
+  const tampered = structuredClone(record);
+  tampered.result.minimumPenalty += 1;
+  await assert.rejects(verifySequenceRecord({source, recordText: JSON.stringify(tampered)}), /统计或复算结果不一致/u);
 });
 
 test('exact sequence DP matches a separate exhaustive schedule oracle across shed direction, limits and hard protection', () => {

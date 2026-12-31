@@ -557,3 +557,7 @@ export function replacePickSequence(text, picks) {
     || !matchingPicks(verified.effectiveLiftplan, sequence)) invalid('梭序输出未通过完整 WIF 重解析确认。');
   return output;
 }
+
+export function parseWholeWifForSequenceRecord(text) {
+  return readWhole(text).parsed;
+}

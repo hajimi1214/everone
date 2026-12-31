@@ -8,6 +8,7 @@ import {createHandoffPackage, readHandoffPackage, createHandoffReviewPackage, re
 import {createHandoffReviewRecord, MAX_HANDOFF_REVIEW_RECORD_BYTES} from './handoff-record.mjs';
 import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
+import {createSequenceRecord, verifySequenceRecord} from './sequence-record.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';
 import {createPickReader} from './pick-reader.mjs';
@@ -980,61 +981,48 @@ async function downloadSequenceReport() {
   if (!candidate?.sequence?.complete || state.busy || state.pending) return;
   const source = state.source;
   const candidateSource = candidate.source ?? source;
-  const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))),
-    byte => byte.toString(16).padStart(2, '0')).join('');
   try {
-    const [inputSha256, candidateSha256] = await Promise.all([digest(source), digest(candidateSource)]);
+    const report = await createSequenceRecord({source, candidateSource, model: state.model, candidateModel: candidate.model,
+      evidence: candidate.sequence, comparison: candidate.comparison, beforePenalty: candidate.beforePenalty,
+      afterPenalty: candidate.afterPenalty, changes: candidate.changes, lockedPicks: [...state.lockedPicks],
+      protectedRegions: state.protectedRegions});
     if (state.candidate !== candidate || state.source !== source) { say('求解候选已改变，证书未导出。', true); return; }
-    const evidence = candidate.sequence; const comparison = candidate.comparison;
-    const nativeLiftplan = evidence.mode === 'liftplan';
-    const report = {
-      format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-      version: nativeLiftplan ? evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
-      algorithm: evidence.budgetConstrained && evidence.boundCertified
-        ? 'separated-window upper/lower certificates over single-shaft pick changes compared against the full input action domain for a complete crossing-budget frontier'
-        : evidence.budgetConstrained ? 'resource-constrained sparse dynamic programming with nondominated edit/penalty labels over the last F binary row patterns'
-        : nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
-        : 'dynamic programming over the last F binary row patterns',
-      objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
-      scope: {columns: state.model.columns, rows: state.model.rows, floatLimit: state.limit,
-        editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
-        lockedPicks: [...state.lockedPicks].sort((first, second) => first - second),
-        protectedRegions: state.protectedRegions.map(region => ({...region})),
-        ...(evidence.budgetConstrained ? {maxChangedCells: evidence.maxChangedCells,
-          changedCellsBasis: 'cellwise Hamming distance from this input WIF; not changed-pick count or cumulative prior edits',
-          budgetConstrained: true, ...(evidence.boundCertified ? {boundCertified: true,
-            certifiedBudgetCaps: evidence.certifiedBudgets, pickSeparation: evidence.separation, boundCells: evidence.boundCells}
-            : {peakLabels: evidence.labels})} : {}),
-        feasibility: {requireZeroPenalty: evidence.requireZeroPenalty === true,
-          satisfied: evidence.minimumPenalty === 0,
-          interpretation: 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.'},
-        patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
-        allowedActions: nativeLiftplan
-          ? 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
-          : 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model',
-        ...(nativeLiftplan ? {mode: evidence.mode, actionDomain: evidence.domain, maxTogglesPerPick: 1,
-          statesMeaning: 'peak reachable frontier size', traceEntries: evidence.traceEntries,
-          bitsetWordVisits: evidence.wordVisits, rowDomainCounts: [...evidence.rowDomainCounts]} : {})},
-      input: {sha256: inputSha256}, candidate: {sha256: candidateSha256},
-      result: {minimumPenalty: evidence.minimumPenalty, minimumChangedCrossings: evidence.minimumChangedCells,
-        inputPenalty: candidate.beforePenalty, inputOverlengthSpans: comparison.before.violationCount,
-        candidatePenalty: candidate.afterPenalty, candidateOverlengthSpans: comparison.after.violationCount,
-        longestWarp: comparison.after.longestWarp, longestWeft: comparison.after.longestWeft, changedPicks: candidate.changes.length,
-        protectedChangedCrossings: countProtectedChanges(state.model, candidate.model, state.protectedRegions).count},
-      ...(evidence.tradeoffs ? {budgetFrontier: {completeToChangedCells: evidence.maxChangedCells,
-        points: evidence.tradeoffs.map(point => ({...point})),
-        meaning: "Each point is the minimum non-periodic whole-draft penalty at that crossing cap and through every integer cap before the next point. Only the final selected candidate is reconstructed; these statistics are not other preview drafts or a textile-quality ranking."}} : {}),
-      claims: ['Minimum is exact within the listed finite row-pattern action domain, pick interval, and hard locks'
-        + (evidence.budgetConstrained ? ', also subject to at most ' + evidence.maxChangedCells + ' changed crossings from this input.' : '.'),
-        evidence.minimumPenalty === 0 ? 'The listed domain contains a sequence meeting this float limit.'
-          : 'No sequence in the listed domain and all listed constraints meets this float limit; other domains and constraints are not excluded.',
-        'Penalty counts over-limit run excess by axis; an interlacement may contribute once per axis.',
-        'This certificate does not embed WIF text, local paths, notes, user identity, loom instructions, or proof of physical suitability.']
-    };
     download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8',
-      nativeLiftplan ? '-sequence-record.json' : '-sequence-certificate.json');
+      report.format === 'everday-floatkeeper-sequence-record' ? '-sequence-record.json' : '-sequence-certificate.json');
     say('已单独导出本次有限动作域求解记录；不含 WIF 文本或本机路径。');
   } catch (error) { say('求解记录下载失败：' + error.message, true); }
+}
+
+async function replaySequenceRecordFile(file) {
+  if (!file || !state.model || state.busy || state.pending) return;
+  const source = state.source;
+  const operation = begin('正在本机重放求解记录与原 WIF；不会替换已采用稿…');
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new RangeError('求解记录超过 2 MiB；没有读取或采用。');
+    const recordText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
+    if (operation !== state.operation || state.source !== source) return;
+    const {sequenceVerification: result} = await request({type: 'verify-sequence-record', source, recordText}, operation);
+    if (operation !== state.operation || state.source !== source) return;
+    if (result?.verified !== true || result.record?.complete !== true || !result.candidate?.model
+      || typeof result.candidate.source !== 'string' || !Array.isArray(result.candidate.changes)
+      || !result.candidate.sequence?.complete || !result.candidate.comparison) {
+      throw new Error('求解记录重放未返回完整候选；当前原稿不变。');
+    }
+    validResponse({model: result.candidate.model, analysis: result.candidate.analysis});
+    sourceSize(result.candidate.source);
+    ensureProtected(result.candidate.model, '求解记录重放');
+    state.candidate = {...result.candidate, sequenceRecord: result.record};
+    state.preview = true; state.traceTarget = null; state.selectedViolation = -1;
+    invalidateRaster(); render(); workspace.show('compare', {focus: true});
+    byId('sequence-record-status').textContent = '重放通过：当前原 WIF 指纹、完整动作域搜索、保护条件、最低罚分、最少改格与候选 WIF 指纹都一致。候选未采用。';
+    say('求解记录已在本机独立重放；完整候选进入普通对照，当前 WIF 仍未采用或改写。' + assessment(result.candidate.analysis));
+  } catch (error) {
+    if (operation === state.operation && state.source === source) {
+      byId('sequence-record-status').textContent = '重放未通过：' + error.message + ' 当前已采用 WIF 保持不变。';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
 }
 
 function profileScanRecord(scan) {
@@ -1218,6 +1206,8 @@ function controls() {
   repairRoundChoice();
   byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
     || !state.candidate?.sequence?.complete;
+  byId('sequence-record-file').disabled = !idle || !loaded;
+  byId('sequence-record-label').setAttribute('aria-disabled', String(!idle || !loaded));
   byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate-sheet').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
@@ -5482,6 +5472,11 @@ byId('sequence-budget').addEventListener('input', () => {
     : '改格上限尚未有效；不能整段求解或另存工程，当前 WIF 保持不变。');
 });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
+byId('sequence-record-file').addEventListener('change', event => {
+  const file = event.target.files?.[0];
+  byId('sequence-record-status').textContent = file ? '已选 ' + file.name + '；即将在本机按当前 WIF 重放完整求解。' : '请选择完整求解记录 JSON。';
+  if (file) void replaySequenceRecordFile(file);
+});
 byId('download-candidate-report').addEventListener('click', () => { void downloadCandidateReport(); });
 byId('download-candidate-sheet').addEventListener('click', downloadCandidateSheet);
 byId('download-candidate').addEventListener('click', downloadCandidate);
