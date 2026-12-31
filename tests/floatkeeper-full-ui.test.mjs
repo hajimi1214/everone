@@ -4562,6 +4562,47 @@ test('published weaveDraft WIF completes an actual four-limit workbench repair',
   assert.equal(ui.get('candidate-profile-rows').children.every(row => row.children[3].textContent.endsWith('→ 0 段')), true);
 });
 
+test('published 48-by-24 herringbone WIF solves four float faces without changing its weave structure', async () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const before = parseWholeWifForSequenceRecord(source);
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', source);
+  for (const [id, value] of [['warp-face-limit', 1], ['warp-back-limit', 2],
+    ['weft-face-limit', 2], ['weft-back-limit', 2]]) ui.get(id).value = String(value);
+  await ui.click('open-profile-controls');
+  assert.equal(ui.get('solve-sequence-profile').hidden, false);
+  await ui.click('solve-sequence-profile');
+  assert.equal(ui.get('candidate-profile').hidden, false);
+  assert.equal(ui.get('candidate-profile-rows').children.every(row => row.children[3].textContent.endsWith('→ 0 段')), true);
+  assert.equal(await ui.download('download-current'), source);
+  const candidateText = await ui.download('download-candidate');
+  const candidate = parseWholeWifForSequenceRecord(candidateText);
+  assert.equal(candidate.mode, 'tieup');
+  assert.equal(candidate.columns, 48);
+  assert.equal(candidate.rows, 24);
+  assert.equal(ui.get('candidate-plain-warning').hidden, false);
+  assert.match(ui.get('candidate-plain-warning').textContent, /按 2 梭重复.*不代表保留斜纹/u);
+  assert.deepEqual(candidate.threading, before.threading);
+  assert.deepEqual(candidate.tieup, before.tieup);
+  assert.equal(candidate.treadling.length, before.treadling.length);
+  assert.equal(ui.get('sequence-minimum').textContent, '0');
+  assert.ok(Number(ui.get('sequence-edits').textContent) > 0);
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-sequence-report'));
+  assert.equal(record.version, 7);
+  assert.equal(record.scope.columns, 48);
+  assert.equal(record.scope.rows, 24);
+  assert.deepEqual(record.scope.floatProfile, {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 2});
+  assert.equal(record.result.candidateProfile.violationCount, 0);
+  const archive = await downloadAfterAsyncAction(ui, 'download-sequence-package', true);
+  const receiver = createUI();
+  await receiver.open('pankratz-replay-base.wif', source);
+  await receiver.open('pankratz-replay-profile.zip', archive, 'sequence-package-file');
+  await waitForUI(receiver, () => !receiver.get('candidate-panel').hidden);
+  assert.match(receiver.get('task-status').textContent, /完整重放/u);
+  assert.equal(receiver.get('candidate-profile').hidden, false);
+  assert.equal(await receiver.download('download-current'), source);
+});
+
 test('local text-to-weave uses separate WIF structure drafts, then opens through the existing verified WIF flow', async () => {
   const fillWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
   const backgroundWif = makeLiftplanWif('private background source', 8);

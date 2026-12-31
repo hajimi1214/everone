@@ -11,7 +11,7 @@ import {convertToLiftplan} from './liftplan-export.mjs';
 import {exportAdaCadStructure} from './adacad-preflight.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
-import {solveTreadlingSequence} from './sequence-repair.mjs';
+import {solveTreadlingSequence, solveStrictTreadlingSequenceProfile} from './sequence-repair.mjs';
 import {solveLiftplanSequence, solveStrictLiftplanSequence, solveStrictLiftplanSequenceProfile} from './liftplan-sequence.mjs';
 import {createPickSheet, createTreadlePickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
@@ -476,8 +476,9 @@ self.addEventListener('message', ({data}) => {
     const lockedPicks = data.lockedPicks ?? [];
     const hasCellBudget = Object.hasOwn(data, 'maxChangedCells');
     const hasProfile = Object.hasOwn(data, 'strictProfile');
-    if (hasProfile && (data.type !== 'sequence' || model.mode !== 'liftplan' || data.requireZeroPenalty !== true)) {
-      throw new RangeError('四类浮长求解仅用于单一原生提综的严格模式。');
+    if (hasProfile && (data.type !== 'sequence' || !['liftplan', 'tieup', 'both'].includes(model.mode)
+      || data.requireZeroPenalty !== true)) {
+      throw new RangeError('四类浮长求解仅用于原生踏板或提综的严格模式。');
     }
     if (Object.hasOwn(data, 'requireZeroPenalty') && typeof data.requireZeroPenalty !== 'boolean') {
       throw new TypeError('严格双向上限须为布尔值。');
@@ -544,7 +545,7 @@ self.addEventListener('message', ({data}) => {
     progress => self.postMessage({id: data.id, progress}));
     else if (data.type === 'sequence') {
       const strictLiftplan = lifting && data.requireZeroPenalty === true && !hasCellBudget;
-      const solve = hasProfile ? solveStrictLiftplanSequenceProfile
+      const solve = hasProfile ? lifting ? solveStrictLiftplanSequenceProfile : solveStrictTreadlingSequenceProfile
         : strictLiftplan ? solveStrictLiftplanSequence : lifting ? solveLiftplanSequence : solveTreadlingSequence;
       result = solve(data.source, hasProfile ? data.strictProfile : limit, {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions,
         ...(lifting && data.actionDomain ? {actionDomain: data.actionDomain} : {}),

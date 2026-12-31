@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
-import {SEQUENCE_LIMITS, solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
+import {SEQUENCE_LIMITS, solveStrictTreadlingSequenceProfile, solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
 import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
-import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWifForSequenceRecord, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
-import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
+
+function makeProfileTreadlingWif() {
+  return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
+    'TIEUP=yes', 'TREADLING=yes', 'LIFTPLAN=yes', '[WEAVING]', 'Shafts=2', 'Treadles=2', 'Rising Shed=yes',
+    '[WARP]', 'Threads=4', '[WEFT]', 'Threads=4', '[THREADING]', '1=1', '2=2', '3=1', '4=2',
+    '[TIEUP]', '1=1', '2=2', '[TREADLING]', '1=1', '2=1', '3=1', '4=1',
+    '[LIFTPLAN]', '1=1', '2=1', '3=1', '4=1', ''].join('\n');
+}
 
 function makeWif({risingShed = true, mode = 'tieup', picks, singlePattern = false} = {}) {
   const columns = 5; const rows = 5; const shafts = 3; const treadles = 4;
@@ -95,6 +102,54 @@ function bruteForce(source, limit, options) {
   visit(0);
   return {model, best};
 }
+
+test('four-face treadling solver matches exhaustive dual-WIF optimum and replays its certificate', async () => {
+  const source = makeProfileTreadlingWif();
+  const profile = {warpFace: 1, warpBack: 1, weftFace: 1, weftBack: 1};
+  const model = parseWholeWifForSequenceRecord(source);
+  const choices = actionsFor(model);
+  let minimum = Infinity;
+  for (let code = 0; code < choices.length ** model.rows; code += 1) {
+    let remainder = code;
+    const picks = Array.from({length: model.rows}, () => {
+      const action = choices[remainder % choices.length];
+      remainder = Math.floor(remainder / choices.length);
+      return action;
+    });
+    const cells = picks.flatMap(action => rowCells(model, action));
+    if (!scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, profile).valid) continue;
+    minimum = Math.min(minimum, cells.reduce((sum, value, index) => sum + Number(value !== model.cells[index]), 0));
+  }
+  const solved = solveStrictTreadlingSequenceProfile(source, profile);
+  assert.equal(solved.status, 'sequence-improved');
+  assert.equal(solved.sequence.mode, 'both');
+  assert.equal(solved.sequence.minimumChangedCells, minimum);
+  assert.equal(minimum, 8);
+  const candidateSource = replaceTreadling(source, solved.treadling);
+  const candidate = parseWholeWifForSequenceRecord(candidateSource);
+  assert.equal(candidate.mode, 'both');
+  assert.deepEqual(candidate.threading, model.threading);
+  assert.deepEqual(candidate.tieup, model.tieup);
+  assert.equal(scanWholeDraftProfile({columns: candidate.columns, rows: candidate.rows, cells: candidate.cells}, profile).valid, true);
+  const comparison = compareWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells},
+    {columns: candidate.columns, rows: candidate.rows, cells: candidate.cells}, 3, {includeChangedRows: true});
+  const record = await createSequenceRecord({source, candidateSource, model, candidateModel: candidate,
+    evidence: {...solved.sequence, requireZeroPenalty: true}, comparison, beforePenalty: penalty(model, model.cells, 3),
+    afterPenalty: penalty(candidate, candidate.cells, 3), lockedPicks: [], protectedRegions: [], changes: solved.changes});
+  assert.equal(record.version, 7);
+  assert.deepEqual(record.scope.floatProfile, profile);
+  const replay = await verifySequenceRecord({source, recordText: JSON.stringify(record)});
+  assert.equal(replay.verified, true);
+  assert.equal(replay.model.mode, 'both');
+  assert.equal(replay.comparison.changedCellCount, minimum);
+  const infeasible = solveStrictTreadlingSequenceProfile(source, profile, {lockedPicks: [0, 1, 2, 3]});
+  assert.equal(infeasible.status, 'sequence-infeasible');
+  assert.equal(infeasible.sequence.minimumChangedCells, null);
+  const overBudget = solveStrictTreadlingSequenceProfile(source, profile, {maxChangedCells: minimum - 1});
+  assert.equal(overBudget.status, 'sequence-over-budget');
+  assert.equal(overBudget.sequence.minimumChangedCells, minimum);
+  assert.equal(overBudget.changes, undefined);
+});
 
 function makeLargeDomainWif() {
   const lines = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',

@@ -1,7 +1,7 @@
 import {parseWholeWifForSequenceRecord, replaceLiftplan, replaceTreadling} from './whole-wif.mjs';
 import {compareWholeDraft, scanWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
-import {solveTreadlingSequence} from './sequence-repair.mjs';
+import {solveTreadlingSequence, solveStrictTreadlingSequenceProfile} from './sequence-repair.mjs';
 import {solveLiftplanSequence, solveStrictLiftplanSequence, solveStrictLiftplanSequenceProfile} from './liftplan-sequence.mjs';
 
 const zeroPenaltyMeaning = 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.';
@@ -38,7 +38,7 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
   const profile = evidence.profile;
   return {
     format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-    version: nativeLiftplan ? profile ? 7 : strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
+    version: profile ? 7 : nativeLiftplan ? strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
     algorithm: profile ? 'zero-edit input check, then sparse dynamic programming rejecting completed windows past their class-specific bound'
       : strictLiftplan ? 'zero-edit input check, then sparse dynamic programming pruning any row or transition that completes an over-F window'
       : evidence.budgetConstrained && evidence.boundCertified
@@ -57,6 +57,7 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
       lockedPicks: [...lockedPicks].sort((left, right) => left - right),
       protectedRegions: protectedRegions.map(region => ({...region})),
       ...(fullShaftSubsets ? {actionDomain: evidence.domain} : {}),
+      ...(profile && !nativeLiftplan ? {mode: evidence.mode} : {}),
       ...(evidence.budgetConstrained ? {maxChangedCells: evidence.maxChangedCells,
         changedCellsBasis: 'cellwise Hamming distance from this input WIF; not changed-pick count or cumulative prior edits',
         budgetConstrained: true, ...(evidence.boundCertified ? {boundCertified: true,
@@ -151,10 +152,12 @@ export async function verifySequenceRecord({source, recordText}) {
   if (requireZeroPenalty !== undefined && typeof requireZeroPenalty !== 'boolean') throw new TypeError('求解记录严格上限标志无效。');
   const profile = supplied.version === 7;
   const strictLiftplan = supplied.version === 6 || profile;
-  if (strictLiftplan && (model.mode !== 'liftplan' || requireZeroPenalty !== true || budgetConstrained)) {
-    throw new TypeError('此版本仅用于对应的原生提综严格求解。');
+  if (strictLiftplan && ((!profile && model.mode !== 'liftplan'
+    || profile && (!['liftplan', 'tieup', 'both'].includes(model.mode) || scope.mode !== model.mode))
+    || requireZeroPenalty !== true || budgetConstrained)) {
+    throw new TypeError('此版本仅用于对应的原生严格动作域求解。');
   }
-  const solve = profile ? solveStrictLiftplanSequenceProfile
+  const solve = profile ? model.mode === 'liftplan' ? solveStrictLiftplanSequenceProfile : solveStrictTreadlingSequenceProfile
     : strictLiftplan ? solveStrictLiftplanSequence : model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
   const solved = solve(source, profile ? scope.floatProfile : scope.floatLimit, {
     startPick, endPick, lockedPicks, protectedRegions, ...(scope.actionDomain ? {actionDomain: scope.actionDomain} : {}),

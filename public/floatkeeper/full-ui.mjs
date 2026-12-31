@@ -1408,6 +1408,15 @@ function currentView() {
   return {model: candidate ? candidate.model : state.model, analysis: candidate ? candidate.analysis : state.analysis};
 }
 
+function shortPickCycle(model) {
+  const rows = Array.from({length: model.rows}, (_unused, row) =>
+    model.cells.slice(row * model.columns, (row + 1) * model.columns).join(''));
+  for (let period = 1; period <= Math.min(2, model.rows); period += 1) {
+    if (rows.every((pattern, row) => pattern === rows[row % period])) return period;
+  }
+  return null;
+}
+
 function repairable(model = state.model) {
   return Boolean(model && (model.mode === 'liftplan' && Array.isArray(model.liftplan)
     || ['tieup', 'both'].includes(model.mode) && Array.isArray(model.tieup) && Array.isArray(model.treadling)));
@@ -1819,13 +1828,13 @@ function controls() {
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
   const budgetValid = renderSequenceBudget();
-  const canSolveProfile = loaded && state.model?.mode === 'liftplan';
+  const canSolveProfile = loaded && ['liftplan', 'tieup', 'both'].includes(state.model?.mode);
   byId('solve-sequence-profile').hidden = !canSolveProfile;
   byId('solve-sequence-profile').disabled = !idle || !canSolveProfile || !budgetValid;
   byId('open-profile-controls').hidden = !loaded;
   byId('profile-solve-help').textContent = canSolveProfile
-    ? '沿用首末梭、动作域、硬改格上限与已有保护。严格搜索仅支持单一提综 WIF；无解或最低改格数超过上限时不生成候选。'
-    : '四类检查可用于当前稿；四类联动严格求解仅支持单一原生提综。';
+    ? '沿用首末梭、实际动作域和已有保护。原生踏板只使用本稿单踏板／已用踏板组合；原生提综只使用所选综片切换域。候选精确最少改格，不重穿综或改系综。'
+    : '四类阈值可以检查任意稿；严格联动求解需要完整原生踏板／提综表示。';
   byId('solve-sequence').disabled = !idle || !repairable() || !budgetValid;
   byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
     ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
@@ -4708,7 +4717,15 @@ function candidateUI() {
   const becamePlainWeave = candidate.model.columns > 1 && candidate.model.rows > 1
     && candidate.analysis.longestWarp === 1 && candidate.analysis.longestWeft === 1
     && (state.analysis.longestWarp > 1 || state.analysis.longestWeft > 1);
-  byId('candidate-plain-warning').hidden = !becamePlainWeave;
+  const candidatePeriod = candidate.sequence && shortPickCycle(candidate.model);
+  const lostPickCycle = candidatePeriod && candidate.sequence && !shortPickCycle(state.model);
+  const warning = byId('candidate-plain-warning');
+  warning.hidden = !becamePlainWeave && !lostPickCycle;
+  if (becamePlainWeave) {
+    warning.textContent = '注意：这份候选的经纬两向最长都只有 1 格，整稿已变为平纹交织。浮长归零不代表保住原设计；蕾丝、斜纹等原组织可能被抹掉。若需要保留原花纹，请不要直接采用，先切回当前稿并保护相应花块再修补。';
+  } else if (lostPickCycle) {
+    warning.textContent = '图样变化预警：候选的二值逐梭图按 ' + candidatePeriod + ' 梭重复；输入稿不符合这类短循环。严格浮长可行与改格最少不代表保留斜纹、花梭等长程组织。先对照候选图样；不符合设计意图时不要采用，可保护需要保留的区域后重算。';
+  }
   const changedRows = candidate.status === 'manual' ? candidate.changes.length
     : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
@@ -4797,6 +4814,8 @@ function candidateUI() {
         ? '本次原生提综域：每个可改梭保持本次输入动作，或 XOR 切换原有综片的任意子集。保护交点按多综穿综的实际 OR 关系冻结；相同二值行合并。没有改穿综、升沉方向或创造踏板；不声称重新穿综、物理机台或花块样式最优。'
         : '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
       : '动作域只含当前 WIF 各单踏板与已用踏板组合，不包含所有踏板子集、新系综或穿综改变。同一二值行可用多个动作表达时，未改行保持原动作，改行使用确定的原编号表达。不是织机或材料证明。';
+    if (result.profile && result.mode !== 'liftplan') byId('sequence-domain').textContent =
+      '逐梭只在原 WIF 的单踏板与已用踏板组合中选择，保留 TIEUP 和 THREADING；完整 DP 同时检查四类经／纬正反面窗口。结果只对本机稿、原踏板域、范围和保护精确，不增加踏板或修改系综。';
   }
 }
 
@@ -5649,7 +5668,7 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   const maxRounds = Number(byId('repair-rounds').value);
   const tieupEdit = edit?.tieupEdit ?? null;
   const operation = begin(tieupEdit ? '正在修补一只空系综踏板并复算其全部受影响梭…' : iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
-    : strictProfile ? '正在精确搜索同时满足四类浮长上限的提综序列；当前稿不变，可取消…'
+    : strictProfile ? '正在精确搜索同时满足四类浮长上限的原生动作序列；当前稿不变，可取消…'
       : sequence && strictBound ? '正在精确检查是否存在经纬双向零罚分序列；当前稿不变，可取消…'
     : sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
     : edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
@@ -5674,7 +5693,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
         || !Number.isSafeInteger(infeasible.violationCount) || infeasible.violationCount < 1
         || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft))
         || strictProfile && (!infeasible.profile || !Number.isSafeInteger(infeasible.violationCount)
-          || !Number.isSafeInteger(infeasible.minimumChangedCells))) {
+          || (infeasible.profileInfeasible ? infeasible.minimumChangedCells !== null
+            : !Number.isSafeInteger(infeasible.minimumChangedCells)))) {
         throw new Error('严格上限的不可行性结果不完整；当前稿未变。');
       }
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();

@@ -1,6 +1,7 @@
 import {parseWholeWif} from './whole-wif.mjs';
-import {scanWholeDraft} from './whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
+import {parseWholeWifForSequenceRecord} from './whole-wif.mjs';
 
 export const SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 2000000, transitions: 40000000, crossingVisits: 128000000});
 
@@ -58,23 +59,37 @@ function patternFor(model, action) {
   });
 }
 
-function horizontalPenalty(cells, limit) {
+function horizontalPenalty(cells, limit, profile) {
   let penalty = 0; let length = 0; let previous;
   for (const value of cells) {
     length = value === previous ? length + 1 : 1;
-    if (length > limit) penalty += 1;
+    const bound = profile ? (value ? profile.weftBack : profile.weftFace) : limit;
+    if (length > bound) penalty += 1;
     previous = value;
   }
   return penalty;
 }
 
-function makeTransitionCosts(patterns, depth, columns, states) {
-  const count = patterns.length; const vertical = new Uint16Array(states * count);
+function makeTransitionCosts(patterns, depth, columns, states, profile) {
+  const count = patterns.length; const vertical = profile ? new Uint8Array(states * count) : new Uint16Array(states * count);
   if (!depth) return vertical;
   for (let state = 0; state < states; state += 1) {
     let remainder = state; const history = [];
-    for (let distance = 0; distance < depth; distance += 1) { history.push(remainder % count); remainder = Math.floor(remainder / count); }
+    const warpFaceDepth = profile ? profile.warpFace : depth;
+    const warpBackDepth = profile ? profile.warpBack : depth;
+    const visitedDepth = Math.max(warpFaceDepth, warpBackDepth);
+    for (let distance = 0; distance < visitedDepth; distance += 1) { history.push(remainder % count); remainder = Math.floor(remainder / count); }
     for (let column = 0; column < columns; column += 1) {
+      if (profile) {
+        for (let action = 0; action < count; action += 1) {
+          const value = patterns[action].cells[column];
+          const bound = value ? warpFaceDepth : warpBackDepth;
+          if (bound && history.slice(0, bound).every(index => patterns[index].cells[column] === value)) {
+            vertical[state * count + action] |= value ? 1 : 2;
+          }
+        }
+        continue;
+      }
       const value = patterns[history[0]].cells[column];
       if (history.some(index => patterns[index].cells[column] !== value)) continue;
       for (let action = 0; action < count; action += 1) {
@@ -174,4 +189,140 @@ export function solveTreadlingSequence(source, limit, options = {}) {
   return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, treadling, changes,
     beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, patternCount: count, states, evaluated,
       minimumPenalty: afterPenalty, minimumChangedCells: changedCells, startPick: settings.start, endPick: settings.end}};
+}
+
+export function solveStrictTreadlingSequenceProfile(source, profile, options = {}) {
+  const model = parseWholeWifForSequenceRecord(source);
+  if (!['tieup', 'both'].includes(model.mode) || !Array.isArray(model.treadling) || !Array.isArray(model.tieup)) {
+    throw new RangeError('踏板域四类严格求解需要原生 TIEUP + TREADLING；提综稿另用提综求解。');
+  }
+  const initial = scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells: model.cells}, profile);
+  const limits = {...initial.limits};
+  const settings = optionsFor({startPick: options.startPick, endPick: options.endPick,
+    lockedPicks: options.lockedPicks, protectedRegions: options.protectedRegions}, model);
+  if (Object.hasOwn(options, 'maxChangedCells')
+    && (!Number.isSafeInteger(options.maxChangedCells) || options.maxChangedCells < 0 || options.maxChangedCells > model.cells.length)) {
+    throw new RangeError('实际净改格上限无效。');
+  }
+  const actions = actionDomain(model);
+  const patternMap = new Map();
+  for (const action of actions) {
+    const cells = patternFor(model, action);
+    const key = cells.join('');
+    if (!patternMap.has(key)) patternMap.set(key, {action, cells, horizontal: horizontalPenalty(cells, null, limits)});
+  }
+  const patterns = [...patternMap.values()];
+  const patternIndices = new Map(patterns.map((pattern, index) => [pattern.cells.join(''), index]));
+  const warpFaceDepth = limits.warpFace < model.rows ? limits.warpFace : 0;
+  const warpBackDepth = limits.warpBack < model.rows ? limits.warpBack : 0;
+  const depth = Math.max(warpFaceDepth, warpBackDepth);
+  const states = patterns.length ** depth;
+  if (!Number.isSafeInteger(states) || states > SEQUENCE_LIMITS.states || states * model.rows > SEQUENCE_LIMITS.traceEntries) {
+    throw new RangeError('四类踏板严格搜索状态数超限（' + patterns.length + ' 种行模式、记忆 ' + depth + ' 行）；未降精度或改动稿件。');
+  }
+  const verticalVisits = states * patterns.length * model.columns * depth;
+  const estimatedVisits = model.rows * patterns.length * model.columns + verticalVisits;
+  if (!Number.isSafeInteger(estimatedVisits) || estimatedVisits > SEQUENCE_LIMITS.crossingVisits) {
+    throw new RangeError('四类踏板严格搜索交点预算超限；未截断搜索或改变稿件。');
+  }
+  const currentIndices = Array.from({length: model.rows}, (_unused, row) =>
+    patternIndices.get(model.cells.slice(row * model.columns, (row + 1) * model.columns).join('')));
+  const choices = [];
+  let choiceCount = 0;
+  for (let row = 0; row < model.rows; row += 1) {
+    const offset = row * model.columns;
+    const fixed = row < settings.start || row > settings.end || settings.locked.has(row);
+    const rowChoices = [];
+    for (let action = 0; action < patterns.length; action += 1) {
+      const candidate = patterns[action];
+      if (fixed && action !== currentIndices[row] || candidate.horizontal) continue;
+      let edits = 0;
+      let blocked = false;
+      for (let column = 0; column < model.columns; column += 1) {
+        if (candidate.cells[column] === model.cells[offset + column]) continue;
+        if (settings.mask[offset + column]) { blocked = true; break; }
+        edits += 1;
+      }
+      if (!blocked) rowChoices.push({action, edits});
+    }
+    choices.push(rowChoices);
+    choiceCount += rowChoices.length;
+  }
+  const transitionVisits = states * choiceCount;
+  if (!Number.isSafeInteger(transitionVisits) || transitionVisits > SEQUENCE_LIMITS.transitions) {
+    throw new RangeError('四类踏板严格搜索转移预算超限；未截断搜索或改变稿件。');
+  }
+  const vertical = makeTransitionCosts(patterns, depth, model.columns, states,
+    {...limits, warpFace: warpFaceDepth, warpBack: warpBackDepth});
+  const predecessors = new Int32Array(model.rows * states).fill(-1);
+  const selectedActions = new Uint16Array(model.rows * states);
+  const tail = depth ? patterns.length ** (depth - 1) : 1;
+  let costs = new Float64Array(states).fill(Infinity);
+  costs[0] = 0;
+  let peak = 1;
+  let traceEntries = 0;
+  let evaluated = 0;
+  for (let row = 0; row < model.rows; row += 1) {
+    const next = new Float64Array(states).fill(Infinity);
+    for (let state = 0; state < states; state += 1) {
+      if (!Number.isFinite(costs[state])) continue;
+      for (const {action, edits} of choices[row]) {
+        evaluated += 1;
+        const crossingRuns = vertical[state * patterns.length + action];
+        if (depth && ((row >= limits.warpFace && crossingRuns & 1) || (row >= limits.warpBack && crossingRuns & 2))) continue;
+        const target = depth ? (state % tail) * patterns.length + action : 0;
+        const score = costs[state] + edits;
+        if (score >= next[target]) continue;
+        next[target] = score;
+        predecessors[row * states + target] = state;
+        selectedActions[row * states + target] = action;
+      }
+    }
+    peak = Math.max(peak, next.reduce((count, cost) => count + Number(Number.isFinite(cost)), 0));
+    traceEntries += next.reduce((count, cost) => count + Number(Number.isFinite(cost)), 0);
+    if (traceEntries > SEQUENCE_LIMITS.traceEntries) throw new RangeError('四类踏板严格搜索回溯预算超限；未截断搜索或改变稿件。');
+    costs = next;
+  }
+  let finalState = -1;
+  for (let state = 0; state < states; state += 1) {
+    if (Number.isFinite(costs[state]) && (finalState < 0 || costs[state] < costs[finalState])) finalState = state;
+  }
+  const profileEvidence = after => ({limits, before: summarizeFloatProfile(initial), ...(after ? {after: summarizeFloatProfile(after)} : {}),
+    ...(options.maxChangedCells === undefined ? {} : {maxChangedCells: options.maxChangedCells})});
+  const minimumChangedCells = finalState < 0 ? null : costs[finalState];
+  const sequence = {complete: true, mode: model.mode, method: 'zero-window-pruned-dp',
+    patternCount: patterns.length, states: peak, evaluated, minimumPenalty: 0,
+    minimumChangedCells,
+    startPick: settings.start, endPick: settings.end, profile: profileEvidence(null)};
+  if (finalState < 0) return {status: 'sequence-infeasible', sequence: {...sequence, minimumChangedCells: null}};
+  if (options.maxChangedCells !== undefined && minimumChangedCells > options.maxChangedCells) {
+    return {status: 'sequence-over-budget', sequence};
+  }
+  const path = new Uint16Array(model.rows);
+  for (let row = model.rows - 1; row >= 0; row -= 1) {
+    path[row] = selectedActions[row * states + finalState];
+    finalState = predecessors[row * states + finalState];
+    if (finalState < 0 && row > 0) throw new Error('四类踏板严格搜索回溯缺失，保留当前稿。');
+  }
+  const cells = [...model.cells];
+  const treadling = model.treadling.map(action => [...action]);
+  const changes = [];
+  for (let row = 0; row < model.rows; row += 1) {
+    const chosen = patterns[path[row]];
+    if (path[row] === currentIndices[row]) continue;
+    let changedCells = 0;
+    for (let column = 0; column < model.columns; column += 1) {
+      const index = row * model.columns + column;
+      if (cells[index] !== chosen.cells[column]) changedCells += 1;
+      cells[index] = chosen.cells[column];
+    }
+    treadling[row] = [...chosen.action];
+    changes.push({row, before: [...model.treadling[row]], after: [...chosen.action], changedCells});
+  }
+  const after = scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, limits);
+  const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0);
+  if (!after.valid || changedCells !== minimumChangedCells) throw new Error('四类踏板严格解与完整稿重扫不一致，保留当前稿。');
+  return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, treadling, changes,
+    beforePenalty: initial.violations.reduce((sum, span) => sum + span.length - span.limit, 0), afterPenalty: 0,
+    sequence: {...sequence, minimumChangedCells: changedCells, profile: profileEvidence(after)}};
 }
