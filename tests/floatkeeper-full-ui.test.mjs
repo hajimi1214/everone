@@ -754,6 +754,17 @@ test('a published draft can be audited directly from a bitmap and replayed witho
     assert.equal(record.currentWifSha256, digest(returned));
     assert.equal(record.audit.identityMismatchCount, 48);
 
+    await ui.click('bitmap-reconcile-run');
+    await waitForUI(ui, () => !ui.get('bitmap-reconcile-download').disabled);
+    assert.match(ui.get('bitmap-reconcile-status').textContent, /48 处差异已归零，改动 1 梭/u);
+    const reconciled = await ui.download('bitmap-reconcile-download');
+    assert.deepEqual(parseWholeWif(reconciled).cells, original.cells);
+    assert.equal(ui.get('download-current').disabled, true, 'the corrected side copy never becomes the current WIF');
+    await ui.open('corrected.wif', reconciled, 'bitmap-audit-wif');
+    await waitForUI(ui, () => /原方向逐格一致/.test(ui.get('bitmap-audit-status').textContent));
+    assert.equal(ui.get('bitmap-reconcile').hidden, true);
+    assert.equal(ui.get('bitmap-reconcile-download').disabled, true, 'a previous candidate cannot be exported for a new target');
+
     const receiver = createUI();
     assert.equal(receiver.get('bitmap-audit').hidden, true);
     await receiver.open('audit.json', recordText, 'bitmap-audit-file');

@@ -628,6 +628,7 @@ function renderBitmapAudit() {
   byId('bitmap-audit-clear').disabled = !idle;
   byId('bitmap-audit-run').disabled = !idle || !reference || !state.model;
   byId('bitmap-audit-download').disabled = !idle || !state.bitmapAudit?.result || !state.bitmapAudit?.sha256;
+  renderBitmapReconciliation(idle);
   if (!reference) return;
   byId('bitmap-audit-reference').textContent = '二值基准：' + reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
   const audit = state.bitmapAudit;
@@ -667,6 +668,71 @@ function renderBitmapAudit() {
       + ' 原方向交点举例：' + witnesses);
 }
 
+function renderBitmapReconciliation(idle) {
+  const audit = state.bitmapAudit;
+  const eligible = Boolean(state.bitmapReference && audit?.wifSource && audit.result?.identityMismatchCount);
+  byId('bitmap-reconcile').hidden = !eligible;
+  byId('bitmap-reconcile-run').disabled = !eligible || !idle || Boolean(audit?.reconciliation);
+  const result = eligible ? audit.reconciliation : null;
+  const save = byId('bitmap-reconcile-download');
+  save.hidden = result?.status !== 'reconciled';
+  save.disabled = save.hidden || !idle;
+  const status = byId('bitmap-reconcile-status');
+  const witnesses = byId('bitmap-reconcile-witnesses');
+  status.dataset.tone = result?.status === 'unrepresentable' || audit?.reconciliationError ? 'error' : 'normal';
+  witnesses.replaceChildren();
+  witnesses.hidden = true;
+  if (!eligible) { status.textContent = ''; return; }
+  if (audit.reconciliationError) { status.textContent = audit.reconciliationError; return; }
+  if (!result) {
+    status.textContent = audit.result.exact
+      ? '已有一种镜像或反色可解释全部差异。如果只是视图方向不同，应先回到位图预览调整方向，而非修改织稿动作。'
+      : '先求解，再自行决定是否下载；不会覆盖文件或当前工程。';
+    return;
+  }
+  if (result.status === 'reconciled') {
+    const picks = result.changedRows.slice(0, 12).join('、');
+    status.textContent = result.changedCells + ' 处差异已归零，改动 ' + result.changedRows.length
+      + ' 梭（' + picks + (result.changedRows.length > 12 ? ' 等' : '')
+      + '）。副本重解析后全部交点与基准一致；原回导文件与当前工程未改。';
+  } else if (result.status === 'unrepresentable') {
+    status.textContent = result.blockedRows.length + ' 梭无法用原穿综及所列动作域表达；没有生成部分稿。'
+      + (result.blockedRows.length > 12 ? ' 以下列出前 12 梭。' : '');
+    for (const {pick, reason} of result.blockedRows.slice(0, 12)) {
+      const item = document.createElement('li');
+      item.textContent = '第 ' + pick + ' 梭：' + reason;
+      witnesses.append(item);
+    }
+    witnesses.hidden = false;
+  } else status.textContent = '回导稿已与二值基准一致；没有生成副本。';
+}
+
+async function reconcileAuditedWif() {
+  const audit = state.bitmapAudit;
+  const reference = state.bitmapReference;
+  if (!audit?.wifSource || !audit.result?.identityMismatchCount || !reference || state.busy || state.pending) return;
+  const {columns, rows, cells} = reference;
+  audit.reconciliationError = null;
+  const operation = begin('正在保留回导稿穿综，按原方向二值基准重建逐梭动作…');
+  try {
+    const {reconciliation} = await request({type: 'reconcile-bitmap-wif', source: audit.wifSource,
+      reference: {columns, rows, cells}}, operation);
+    if (operation !== state.operation || audit !== state.bitmapAudit || reference !== state.bitmapReference) return;
+    audit.reconciliation = reconciliation;
+    say('回导 WIF 校正已计算；结果显示在二值核验面板。当前工程未改。');
+  } catch (error) {
+    if (operation === state.operation) audit.reconciliationError = '未生成校正 WIF：' + error.message;
+  } finally { finish(operation); }
+}
+
+function downloadReconciledBitmapWif() {
+  const audit = state.bitmapAudit;
+  if (state.busy || state.pending || audit?.reconciliation?.status !== 'reconciled') return;
+  const name = (audit.name.replace(/[.]wif$/iu, '') || 'floatkeeper') + '-bitmap-corrected.wif';
+  download(audit.reconciliation.source, 'text/plain;charset=utf-8', '', name);
+  say('已另存校正 WIF 副本；原回导文件与当前工程未改。');
+}
+
 function drawBitmapAuditMap() {
   const canvas = byId('bitmap-audit-preview');
   const reference = state.bitmapReference;
@@ -687,7 +753,7 @@ function drawBitmapAuditMap() {
   }
 }
 
-async function auditBitmapTarget({model, name, bytes, detached}, operation) {
+async function auditBitmapTarget({model, name, bytes, detached, wifSource}, operation) {
   const reference = state.bitmapReference;
   const sameSize = model.columns === reference.columns && model.rows === reference.rows;
   const digest = sameSize ? await crypto.subtle.digest('SHA-256', bytes) : null;
@@ -695,7 +761,7 @@ async function auditBitmapTarget({model, name, bytes, detached}, operation) {
   const result = sameSize ? compareBitmapCells({expected: reference.cells, actual: model.cells,
     columns: model.columns, rows: model.rows}) : null;
   const sha256 = digest && Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  state.bitmapAudit = {model, name, detached, result, sha256};
+  state.bitmapAudit = {model, name, detached, result, sha256, wifSource};
     say(!result ? '二值基准与被核验的 WIF 尺寸不一致；工作台当前稿未改变。'
     : result.identityMismatchCount === 0 ? '原方向逐格一致；工作台当前稿未改变。'
       : '原方向存在差异；工作台当前稿未改变。', !result || result.identityMismatchCount !== 0);
@@ -764,7 +830,7 @@ async function auditBitmapWifFile(file) {
     const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     const result = await loadSource(source, {limit: state.limit, start: 0, end: null, maxChanges: state.maxChanges}, operation);
     if (operation !== state.operation) return;
-    await auditBitmapTarget({model: result.model, name: file.name, bytes, detached: true}, operation);
+    await auditBitmapTarget({model: result.model, name: file.name, bytes, detached: true, wifSource: source}, operation);
   } catch (error) {
     if (operation === state.operation) say('回导 WIF 未核验：' + error.message + ' 当前工程未改变。'
       + (state.bitmapAudit ? ' 面板仍显示上一次成功读取的文件。' : ''), true);
@@ -5856,6 +5922,8 @@ byId('bitmap-tc2-download').addEventListener('click', downloadTc2Bitmap);
 byId('bitmap-tc2-package-download').addEventListener('click', () => { void downloadTc2Handoff(); });
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
+byId('bitmap-reconcile-run').addEventListener('click', () => { void reconcileAuditedWif(); });
+byId('bitmap-reconcile-download').addEventListener('click', downloadReconciledBitmapWif);
 byId('bitmap-audit-ada').addEventListener('click', showAdaCadBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });
 byId('bitmap-audit-file').addEventListener('change', event => {

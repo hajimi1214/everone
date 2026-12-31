@@ -33,6 +33,7 @@ import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from './three-way-
 import {createThreeWayMergePackage} from './handoff-package.mjs';
 import {verifySequenceRecord} from './sequence-record.mjs';
 import {readSequenceHandoffPackage} from './sequence-handoff-package.mjs';
+import {reconcileBitmapWif} from './bitmap-reconcile.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -47,6 +48,10 @@ function assertProtectedUnchanged(before, after, regions) {
 
 self.addEventListener('message', ({data}) => {
   try {
+    if (data.type === 'reconcile-bitmap-wif') {
+      self.postMessage({id: data.id, reconciliation: reconcileBitmapWif(data.source, data.reference)});
+      return;
+    }
     if (data.type === 'verify-sequence-record') {
       const workerSelf = self;
       Promise.resolve().then(() => verifySequenceRecord({source: data.source, recordText: data.recordText}))

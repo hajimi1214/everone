@@ -84,6 +84,13 @@
         <p id="bitmap-audit-target" class="muted"></p>
         <p id="bitmap-audit-status" class="bitmap-audit-status" role="status" aria-live="polite"></p>
         <figure id="bitmap-audit-figure" class="bitmap-audit-map" hidden><figcaption>原方向差异热图：黑／白为被核验的稿格，橙色为与二值基准不同的交点</figcaption><canvas id="bitmap-audit-preview" aria-label="二值基准回读原方向差异热图" hidden></canvas></figure>
+        <section id="bitmap-reconcile" class="bitmap-reconcile" aria-labelledby="bitmap-reconcile-title" hidden>
+          <h4 id="bitmap-reconcile-title">按二值基准校正回导 WIF</h4>
+          <p>确认热图的梭序、经序与黑白含义后再校正。只改回导 WIF 的逐梭动作，保留其原穿综、系综和升沉方向。踏法限定原有单踏板、原稿已用组合与空动作。只有候选重新读入后与原方向基准逐格一致，才提供下载。</p>
+          <div class="bitmap-audit-actions"><button id="bitmap-reconcile-run" class="button secondary" type="button">求固定穿综的校正稿</button><button id="bitmap-reconcile-download" class="button primary" type="button" hidden>另存校正 WIF 副本</button></div>
+          <p id="bitmap-reconcile-status" role="status" aria-live="polite"></p>
+          <ul id="bitmap-reconcile-witnesses" hidden></ul>
+        </section>
       </section>
       <details class="source-link"><summary>支持哪些文件？</summary><p>WIF 打开完整原稿；工程 JSON 或完整工程 ZIP 恢复原稿、当前稿、保护、设置和已有的一次撤销。候选审阅 ZIP 会重新计算两份织稿及报告，再打开未采用的对照；保留包内浮长上限、可改范围与保护，不恢复发送者的原稿历史或求解证书。当前稿与阅读单交接 ZIP 只重开 WIF、综位声明与浮长上限，不恢复工程历史；现场续织包 ZIP 还会在明确打开逐梭阅读台时核对并载入现场进度前缀。ZIP 须为本工具原样导出的格式（≤ 32 MiB），导入不执行包内 HTML。</p><p>另一个实作来源是 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a>，须自行取得来源 WIF；本页不捆绑该文件。蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>
       <p class="muted">单根经线修复交接 ZIP 包含修正前／后 WIF、旧现场进度与 SHA-256 清单；接收方须重新核验前缀，并明确选择是否绑定，包不证明实体修织或设备状态。</p>
