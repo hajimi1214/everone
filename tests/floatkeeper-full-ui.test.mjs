@@ -19,6 +19,7 @@ import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as bitmapPng from '../public/floatkeeper/bitmap-png.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {createPeriodDiagnosticRecord, verifyPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage,
   estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage,
   readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
@@ -290,6 +291,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   };
   window.devicePixelRatio = 1;
   window.candidateChangePages = candidateChangePages;
+  window.periodDiagnostic = {createPeriodDiagnosticRecord, verifyPeriodDiagnosticRecord};
   window.threadingImpact = threadingImpact;
   window.sequenceRecord = sequenceRecord;
   window.sequenceHandoffPackage = sequenceHandoffPackage;
@@ -363,6 +365,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';",
       'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} = window.adacadRecovery;')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
+    .replace("import {createPeriodDiagnosticRecord} from './period-diagnostic.mjs';", 'const {createPeriodDiagnosticRecord} = window.periodDiagnostic;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
     .replace("import {createWarpWindingSheet} from './warp-winding-sheet.mjs';", 'const {createWarpWindingSheet} = window.warpWinding;')
@@ -4637,6 +4640,13 @@ test('strict repair can refuse a float-perfect two-pick collapse when it breaks 
   assert.equal(ui.get('period-nearest-spans').children.length, 24);
   ui.get('period-nearest-spans').children[0].children[0].click();
   assert.match(ui.get('task-status').textContent, /最近周期候选假设位置.*当前原稿.*不证明原稿此处超限/u);
+  const diagnosticText = await downloadAfterAsyncAction(ui, 'period-nearest-download');
+  const diagnostic = JSON.parse(diagnosticText);
+  assert.equal(diagnostic.format, 'everone-floatkeeper-period-diagnostic');
+  assert.equal(diagnostic.result.minimumPenalty, 132);
+  assert.equal(diagnostic.result.spans.length, 24);
+  assert.equal(diagnosticText.includes(source), false);
+  assert.equal((await verifyPeriodDiagnosticRecord({source, recordText: diagnosticText})).verified, true);
   ui.get('weft-face-limit').value = '3';
   await ui.dispatch('weft-face-limit', 'input');
   assert.equal(ui.get('period-nearest-panel').hidden, true);

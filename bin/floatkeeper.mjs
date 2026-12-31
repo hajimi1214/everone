@@ -24,6 +24,7 @@ import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 import {exportAdaCadStructure} from '../public/floatkeeper/adacad-preflight.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
+import {verifyPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
@@ -40,6 +41,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-sequence-record INPUT.wif RECORD.json [--output CANDIDATE.wif] [--json]\n\n'
+  + '  node bin/floatkeeper.mjs verify-period-diagnostic INPUT.wif DIAGNOSTIC.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs repair-sequence INPUT.wif --float-limit N --output CANDIDATE.wif --record RECORD.json [选项]\n'
   + '  repair-sequence --strict-two-axis 要求经纬全稿零罚分，不可行时不写候选；--action-domain 仅适用于原生提综 WIF\n'
   + '  --start-pick / --end-pick / --locked-picks 使用 1-based 梭号；--protected-region 为起止梭号:起止经号\n'
@@ -197,6 +199,13 @@ function parseArgs(argv) {
       options.output = value;
     }
     return options;
+  }
+  if (argv[0] === 'verify-period-diagnostic') {
+    if (argv.slice(1, 3).length !== 2 || argv.slice(1, 3).some(value => !value || value.startsWith('--'))) {
+      fail('verify-period-diagnostic 须提供来源 WIF 与周期诊断 JSON。');
+    }
+    if (argv.slice(3).some(flag => flag !== '--json')) fail('verify-period-diagnostic 仅支持 --json。');
+    return {command: argv[0], input: argv[1], record: argv[2], json: argv.includes('--json')};
   }
   if (argv[0] === 'repair-sequence') {
     if (!argv[1] || argv[1].startsWith('--')) fail('repair-sequence 须提供来源 WIF。');
@@ -601,6 +610,28 @@ async function runSequenceRecordVerification(options, stdout) {
   return report;
 }
 
+async function runPeriodDiagnosticVerification(options, stdout) {
+  const [input, recordBytes] = await Promise.all([readComparisonWif(options.input, '来源 WIF'), readFile(options.record)]);
+  if (recordBytes.byteLength > 2 * 1024 * 1024) fail('周期诊断 JSON 超过 2 MiB 上限。');
+  const recordText = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(recordBytes);
+  const replay = await verifyPeriodDiagnosticRecord({source: input.text, recordText});
+  const record = replay.record;
+  const report = {format: 'everone-floatkeeper-period-diagnostic-verification', version: 1,
+    verified: true, containsWifText: false, columns: record.scope.columns, picks: record.scope.rows,
+    preservedPickPeriod: record.scope.preservedPickPeriod, minimumPenalty: record.result.minimumPenalty,
+    minimumChangedCrossings: record.result.minimumChangedCells, residualCounts: record.result.counts,
+    spanWitnesses: record.result.spans.length, omittedSpanCount: record.result.omittedSpanCount,
+    inputSha256: record.input.sha256,
+    claims: ['The source WIF, period, finite action domain, bounds, locks and protected regions were replayed locally.',
+      'The nearest-period diagnostic fields and listed span witnesses exactly match the replay.',
+      'No candidate WIF is produced by this report; verification does not establish loom or physical suitability.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('周期诊断重放通过：' + report.columns + ' 经×' + report.picks + ' 梭，保留周期 '
+    + report.preservedPickPeriod + '；最小罚分 ' + report.minimumPenalty + '，改格 '
+    + report.minimumChangedCrossings + '；没有候选 WIF。\n');
+  return report;
+}
+
 async function runSequenceRepair(options, stdout) {
   const paths = [options.input, options.output, options.record].map(pathKey);
   if (paths.some((file, index) => paths.indexOf(file) !== index)) {
@@ -898,6 +929,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
   if (options.command === 'repair-sequence') return runSequenceRepair(options, stdout);
   if (options.command === 'verify-sequence-record') return runSequenceRecordVerification(options, stdout);
+  if (options.command === 'verify-period-diagnostic') return runPeriodDiagnosticVerification(options, stdout);
   if (options.command === 'package-sequence-record') return runSequencePackageCreation(options, stdout);
   if (options.command === 'verify-sequence-package') return runSequencePackageVerification(options, stdout);
   if (options.command === 'verify-merge-package') return runThreeWayMergePackageVerification(options, stdout);

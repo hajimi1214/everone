@@ -18,6 +18,7 @@ import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
 import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 import {createSequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
+import {createPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
 import {exportAdaCadStructure} from '../public/floatkeeper/adacad-preflight.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -174,6 +175,33 @@ test('CLI replays a sequence certificate and writes no candidate when replay cla
     const rejected = await runCli(['verify-sequence-record', input, record, '--output', blockedOutput, '--json']);
     assert.equal(rejected.code, 1);
     await assert.rejects(readFile(blockedOutput), {code: 'ENOENT'});
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI replays a source-bound periodic infeasibility diagnostic without writing a candidate', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-period-diagnostic-'));
+  try {
+    const source = await readFile(sample, 'utf8');
+    const diagnostic = await createPeriodDiagnosticRecord({source,
+      floatProfile: {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 2}, preservePeriod: 4,
+      startPick: 0, endPick: 23, lockedPicks: [], protectedRegions: []});
+    const input = path.join(directory, 'source.wif'); const recordPath = path.join(directory, 'diagnostic.json');
+    await writeFile(input, source); await writeFile(recordPath, JSON.stringify(diagnostic));
+    const verified = await runCli(['verify-period-diagnostic', input, recordPath, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    const report = JSON.parse(verified.stdout);
+    assert.equal(report.verified, true);
+    assert.equal(report.minimumPenalty, 132);
+    assert.equal(report.minimumChangedCrossings, 288);
+    assert.equal(report.containsWifText, false);
+    const modified = structuredClone(diagnostic);
+    modified.result.spans[0].line += 1;
+    await writeFile(recordPath, JSON.stringify(modified));
+    const rejected = await runCli(['verify-period-diagnostic', input, recordPath, '--json']);
+    assert.equal(rejected.code, 1);
+    assert.match(rejected.stderr, /最近邻跨度或复算指标不一致/u);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

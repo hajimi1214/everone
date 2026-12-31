@@ -10,6 +10,7 @@ import {handoffColorSummary, formatHandoffColor} from './handoff-review.mjs';
 import {createFullProjectPackage, readFullProjectPackage} from './full-package.mjs';
 import {createSequenceRecord, verifySequenceRecord} from './sequence-record.mjs';
 import {createSequenceHandoffPackage} from './sequence-handoff-package.mjs';
+import {createPeriodDiagnosticRecord} from './period-diagnostic.mjs';
 import {createCandidatePackage, readCandidatePackage} from './candidate-package.mjs';
 import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';
 import {createPickReader} from './pick-reader.mjs';
@@ -1478,6 +1479,31 @@ function renderNearestPeriodDiagnostic() {
     item.append(button);
     return item;
   }));
+}
+
+async function downloadNearestPeriodDiagnostic() {
+  const diagnostic = state.nearestPeriodDiagnostic;
+  if (!diagnostic || state.busy || state.pending
+    || !periodProfileContextMatches(diagnostic.context, periodProfileContext())) return;
+  const exportButton = byId('period-nearest-download');
+  exportButton.disabled = true;
+  try {
+    const budget = readProfileChangedCellBudget();
+    const record = await createPeriodDiagnosticRecord({source: state.source,
+      floatProfile: readProfile(), preservePeriod: repeatingPickPeriod(state.model),
+      startPick: state.start, endPick: state.end, lockedPicks: [...state.lockedPicks],
+      protectedRegions: state.protectedRegions.map(region => ({...region})),
+      ...(budget === null ? {} : {maxChangedCells: budget})});
+    if (!periodProfileContextMatches(diagnostic.context, periodProfileContext())) {
+      throw new Error('诊断约束在导出期间发生变化；请重新运行并确认本机当前值。');
+    }
+    download(JSON.stringify(record, null, 2) + '\n', 'application/json;charset=utf-8', '-period-diagnostic.json');
+    byId('period-nearest-export-status').textContent = '已另存来源指纹绑定的无解诊断 JSON；不含 WIF 文本、路径或候选。接收方可用 verify-period-diagnostic 本机重算。';
+  } catch (error) {
+    byId('period-nearest-export-status').textContent = '诊断未导出：' + error.message;
+  } finally {
+    exportButton.disabled = false;
+  }
 }
 
 function repairable(model = state.model) {
@@ -6507,6 +6533,7 @@ byId('profile-preserve-period').addEventListener('change', () => {
     ? '下一次四类修补将限于输入稿的精确梭序周期；候选仍须人工审阅。当前 WIF 未改。'
     : '下一次四类修补不再限制梭序周期；当前 WIF 未改。');
 });
+byId('period-nearest-download').addEventListener('click', () => { void downloadNearestPeriodDiagnostic(); });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('sequence-record-file').addEventListener('change', event => {
   const file = event.target.files?.[0];

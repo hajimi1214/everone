@@ -8,6 +8,7 @@ import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft} from '../publi
 import {parseWholeWifForSequenceRecord, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
+import {createPeriodDiagnosticRecord, verifyPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
 
 function makeProfileTreadlingWif() {
   return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes', 'THREADING=yes',
@@ -189,6 +190,17 @@ test('period-preserving strict repair retains the input period and binds it to r
   assert.equal(nearest.spans.length, 24);
   assert.equal(nearest.omittedSpanCount, 108);
   assert.ok(nearest.spans.every(span => span.axis === 'warp' && span.profileKey === 'warpFace'));
+  const diagnostic = await createPeriodDiagnosticRecord({source: herringbone,
+    floatProfile: {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 2}, preservePeriod: 4,
+    startPick: 0, endPick: 23, lockedPicks: [], protectedRegions: []});
+  assert.equal(diagnostic.result.minimumPenalty, 132);
+  assert.equal(JSON.stringify(diagnostic).includes(herringbone), false);
+  assert.equal((await verifyPeriodDiagnosticRecord({source: herringbone, recordText: JSON.stringify(diagnostic)})).verified, true);
+  const alteredDiagnostic = structuredClone(diagnostic);
+  alteredDiagnostic.result.spans[0].start += 1;
+  await assert.rejects(verifyPeriodDiagnosticRecord({source: herringbone, recordText: JSON.stringify(alteredDiagnostic)}), /声明、最近邻跨度或复算指标不一致/u);
+  await assert.rejects(verifyPeriodDiagnosticRecord({source: herringbone.replace('Version=1.1', 'Version=1.1\nSource Program=Different'),
+    recordText: JSON.stringify(diagnostic)}), /指纹与周期诊断记录不同/u);
 });
 
 function makeLargeDomainWif() {
