@@ -1,5 +1,11 @@
 # 补纬 / Floatkeeper
 
+## 四类浮长严格修补
+
+工作台顶部按经面、经背、纬面、纬背输入 1–64 格独立阈值。历史只读检查与 JSON 使用同一输入。单一原生 LIFTPLAN 可用「按四类上限生成修补候选」将四项同时作为严格约束，沿用当前首／末梭、动作域、锁梭和保护块；每梭保留原动作或切换当前原有综片，不重穿综。完整 DP 剪枝全部四类超限窗口，在严格可行解中精确求相对输入稿的最少交点改动。所设硬改格预算不够时拒绝而不出候选；无可行解同样保留当前稿。候选须经已有逐梭对照和明确采用；求解记录 v7／ZIP 绑定四项阈值、约束和 WIF 摘要，接收者重新计算。旧证书继续用原标量 F 逻辑重放。
+
+公开 weaveDraft 30×24 菱形提综样稿以 F=2 可实际试跑此流程；这只是有限二值模型演练，不是织者规格或推荐纱线长度。“经面／纬面”按经线／纬线在上判定，不代表观看侧、成布观感、材料性能或机台适配。ArahWeave 已有独立经纬限值先例；本功能不宣称首创或替代 CAD，也不替代用户采用证据。
+
 ## Read-only WIF spacing, thickness and zoom comparison
 
 The round-trip review compares WIF spacing, thickness, spacing-zoom and thickness-zoom defaults plus sparse per-end/per-pick overrides at the original warp/pick indices. It separates a changed default, changed effective rows, changed declarations, invalid data and values it cannot resolve. For spacing and thickness, Decipoints, Inches and Centimeters are compared as exact rational physical quantities; equivalent measurements entered in different units remain equal-valued but the unit change is still shown. Missing values remain unspecified. Unknown units or malformed values never become guessed measurements. Zoom is an independent integer comparison, not a physical scale conversion. Reports and re-verifiable handoff JSON contain only bounded numeric field evidence, not WIF text. This is a comparison of file metadata only, not fabric width, yarn diameter, loom calibration, a CAD render, or proof that the target program uses the setting.

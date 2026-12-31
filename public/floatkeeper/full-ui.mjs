@@ -927,7 +927,7 @@ function profileSummary(analysis) {
 function renderProfile() {
   const status = byId('profile-status');
   if (!state.profile) {
-    status.textContent = '尚未运行；只影响这次读图，不改变当前 F、求解器、工程或 WIF。';
+    status.textContent = '尚未检查；没有改动当前稿。';
     return;
   }
   const {before, after} = state.profile;
@@ -940,7 +940,7 @@ async function analyzeProfile() {
   if (!state.source || state.busy || state.pending) return;
   let profile;
   try { profile = readProfile(); } catch (error) { say(error.message, true); return; }
-  const operation = begin('正在按四类读图阈值扫描当前稿；不改变 F 求解或工程…');
+  const operation = begin('正在按四类读图阈值扫描当前稿；不改变全局 F 或工程…');
   try {
     const result = await request({type: 'profile', source: state.source,
       candidateSource: state.candidate?.source ?? null, profile}, operation);
@@ -1250,6 +1250,7 @@ function controls() {
   byId('open-atwater-sample').disabled = state.busy || Boolean(state.pending);
   for (const id of ['analyze', 'axis-weft', 'axis-warp', 'face-front', 'face-back', 'line-number', 'float-limit', 'start-pick', 'end-pick', 'max-changes', 'view-current', 'detail-row', 'detail-column', 'detail-go', 'detail-center', 'detail-size', 'detail-overlays', 'color-mode', 'candidate-float-filter', 'review-float-filter', 'candidate-float-more', 'review-float-more']) byId(id).disabled = !idle;
   for (const [id] of profileFields) byId(id).disabled = !idle;
+  byId('float-profile-controls').hidden = !loaded;
   byId('analyze-profile').disabled = !idle;
   byId('download-profile').disabled = !idle || !state.profile;
   renderProfile();
@@ -1279,6 +1280,13 @@ function controls() {
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
   const budgetValid = renderSequenceBudget();
+  const canSolveProfile = loaded && state.model?.mode === 'liftplan';
+  byId('solve-sequence-profile').hidden = !canSolveProfile;
+  byId('solve-sequence-profile').disabled = !idle || !canSolveProfile || !budgetValid;
+  byId('open-profile-controls').hidden = !loaded;
+  byId('profile-solve-help').textContent = canSolveProfile
+    ? '沿用首末梭、动作域、硬改格上限与已有保护。严格搜索仅支持单一提综 WIF；无解或最低改格数超过上限时不生成候选。'
+    : '四类检查可用于当前稿；四类联动严格求解仅支持单一原生提综。';
   byId('solve-sequence').disabled = !idle || !repairable() || !budgetValid;
   byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
     ? '在 ' + state.maxChangedCells + ' 格上限内求解' : '整段求最低罚分';
@@ -4047,6 +4055,23 @@ function renderSequenceTradeoff() {
     || point.changedCells === state.maxChangedCells;
 }
 
+function renderCandidateProfile(profile) {
+  const table = byId('candidate-profile');
+  const rows = byId('candidate-profile-rows');
+  table.hidden = !profile;
+  rows.replaceChildren();
+  if (!profile) return;
+  for (const [key, label] of [['warpFace', '经面'], ['warpBack', '经背'],
+    ['weftFace', '纬面'], ['weftBack', '纬背']]) {
+    const row = document.createElement('tr');
+    for (const value of [label, profile.limits[key], profile.before.longest[key] + ' → ' + profile.after.longest[key],
+      profile.before.counts[key] + ' → ' + profile.after.counts[key] + ' 段']) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    rows.append(row);
+  }
+}
+
 function drawSequenceTradeoff() {
   if (byId('sequence-tradeoff').hidden || !sequenceTradeoff.evidence) return;
   const evidence = sequenceTradeoff.evidence; const points = evidence.tradeoffs;
@@ -4127,7 +4152,9 @@ function candidateUI() {
     || candidate.iterative.selectedRound !== candidate.iterative.rounds;
   renderRepairTradeoff(candidate?.iterative);
   renderSequenceTradeoff();
+  renderCandidateProfile(candidate?.sequence?.profile);
   byId('candidate-plain-warning').hidden = true;
+  renderCandidateProfile(candidate?.sequence?.profile);
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
   byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model;
@@ -4152,8 +4179,9 @@ function candidateUI() {
       : candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
     + ' 格；只改一梭，不代表其他浮线达标。'
     : candidate.sequence ? '已完整求解当前有限行模式序列：'
-      + (candidate.sequence.budgetConstrained ? '限制最多改 ' + candidate.sequence.maxChangedCells + ' 格；' : '')
-      + '先最小全稿罚分，再最少改格。'
+      + (candidate.sequence.profile ? '按四类独立严格上限、先检查零罚分可行再最少改格。'
+        : (candidate.sequence.budgetConstrained ? '限制最多改 ' + candidate.sequence.maxChangedCells + ' 格；' : '')
+      + '先最小全稿罚分，再最少改格。')
       + (candidate.sequence.mode === 'liftplan'
         ? candidate.sequence.domain === 'per-pick-original-shaft-subsets' ? '每梭精确枚举原有综片的任意 XOR 子集；不是重新穿综或物理机台最优。'
           : '每梭最多增／删一片综；不是任意提综集合的最优。'
@@ -4197,18 +4225,22 @@ function candidateUI() {
   if (candidate.sequence) {
     const result = candidate.sequence;
     const alreadyMeetsLimit = result.method === 'zero-window-pruned-dp' && result.patternCount === 0;
-    byId('sequence-evidence-title').textContent = alreadyMeetsLimit ? '原稿已达标，无需改格' : '这次搜索，走完了有限动作域';
+    byId('sequence-evidence-title').textContent = result.profile ? '四类上限 · 严格有限动作域'
+      : alreadyMeetsLimit ? '原稿已达标，无需改格' : '这次搜索，走完了有限动作域';
     byId('sequence-minimum').textContent = result.minimumPenalty;
     byId('sequence-edits').textContent = result.minimumChangedCells;
     byId('sequence-evidence').dataset.feasible = String(result.minimumPenalty === 0);
-    byId('sequence-conclusion').textContent = result.minimumPenalty === 0
+    byId('sequence-conclusion').textContent = result.profile
+      ? '经面、经背、纬面、纬背四类连续段均未超过各自上限；候选在这份当前稿、明确动作域、可改梭范围与保护内达到改格最少。'
+      : result.minimumPenalty === 0
       ? '在下面明确的动作域与保护约束内，可以满足 F=' + state.limit + '；此候选达到最低罚分 0，并在达到 0 的序列中改格最少。'
       : '最低罚分仍为 ' + result.minimumPenalty + '：在下面明确的动作域、首末梭范围和保护约束内，不存在全部浮长达到 F='
         + state.limit + ' 的序列。改变约束可能改变结论；不表示织稿在其他方法下不可修。';
     if (result.budgetConstrained) byId('sequence-conclusion').textContent = '加上相对本次输入最多改 '
       + result.maxChangedCells + ' 个交点的硬约束后：' + byId('sequence-conclusion').textContent;
     byId('sequence-scope').textContent = '本次以载入的当前稿计算改格；第 ' + (result.startPick + 1) + '–' + (result.endPick + 1)
-      + ' 梭可变，区外固定。' + (alreadyMeetsLimit
+      + ' 梭可变，区外固定。' + (result.profile ? '四类独立严格上限下，按交点数求精确最小改动；'
+        : alreadyMeetsLimit
         ? '原稿的经向与纬向均未超限；零格已是最小改动，无需枚举其他路径。'
         : result.patternCount + ' 种二值行模式，'
       + (result.boundCertified ? result.certifiedBudgets.toLocaleString('zh-CN') + ' 个逐改格预算上下界闭合，'
@@ -4218,8 +4250,10 @@ function candidateUI() {
         ? '单综分离窗下界与完整原动作域乐观上界逐个改格预算相等。'
         : '峰值 ' + result.labels.toLocaleString('zh-CN') + ' 个非支配标签；') + '净改 '
         + result.minimumChangedCells + ' / 上限 ' + result.maxChangedCells + ' 格。' : '')
-      + '罚分为两向超限总超出量，不是段数或物理长度。';
-    byId('sequence-domain').textContent = result.mode === 'liftplan'
+      + (result.profile ? '目标是最少改格，不是罚分。' : '罚分为两向超限总超出量，不是段数或物理长度。');
+    byId('sequence-domain').textContent = result.profile
+      ? '逐梭保持原提综动作或 XOR 切换原有综片；完整 DP 同时检查四类经／纬正反面窗口。结果只对当前二值上限、单一 LIFTPLAN、有界动作域、范围和保护精确；不改变穿综，不换算纱线物性或物理长度。'
+      : result.mode === 'liftplan'
       ? result.domain === 'per-pick-original-shaft-subsets'
         ? '本次原生提综域：每个可改梭保持本次输入动作，或 XOR 切换原有综片的任意子集。保护交点按多综穿综的实际 OR 关系冻结；相同二值行合并。没有改穿综、升沉方向或创造踏板；不声称重新穿综、物理机台或花块样式最优。'
         : '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
@@ -5068,7 +5102,7 @@ async function searchTarget() {
   finish(operation);
 }
 
-async function repair(edit = null, targeted = null, sequence = false, iterative = false, strictBound = false) {
+async function repair(edit = null, targeted = null, sequence = false, iterative = false, strictBound = false, strictProfile = false) {
   if (!state.model || state.busy || !repairable()) return;
   let budget = {};
   try { if (sequence) budget = sequenceBudgetState(); }
@@ -5076,13 +5110,14 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   const maxRounds = Number(byId('repair-rounds').value);
   const tieupEdit = edit?.tieupEdit ?? null;
   const operation = begin(tieupEdit ? '正在修补一只空系综踏板并复算其全部受影响梭…' : iterative ? '正在多轮降低全稿罚分；当前稿不变，可取消…'
-    : sequence && strictBound ? '正在精确检查是否存在经纬双向零罚分序列；当前稿不变，可取消…'
+    : strictProfile ? '正在精确搜索同时满足四类浮长上限的提综序列；当前稿不变，可取消…'
+      : sequence && strictBound ? '正在精确检查是否存在经纬双向零罚分序列；当前稿不变，可取消…'
     : sequence ? '正在完整求解允许的行模式序列；当前稿不变，可取消…'
     : edit ? '正在重算这一梭对全稿的影响…' : '正在限定范围内寻找逐梭动作候选；当前稿不变，可取消…');
   try {
     const result = validResponse(await request({type: tieupEdit ? 'tieup-edit' : iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-      protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds,
+      protectedRegions: state.protectedRegions, ...(strictProfile ? {strictProfile: readProfile()} : {}), ...(iterative ? {maxRounds,
         allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...(sequence ? {requireZeroPenalty: strictBound} : {}),
       ...budget, ...(sequence && state.model?.mode === 'liftplan' ? {actionDomain: state.sequenceActionDomain} : {}), ...(tieupEdit ?? edit)}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
@@ -5096,13 +5131,19 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
       const infeasible = result.sequenceInfeasible;
       const strictOnly = infeasible?.method === 'zero-window-pruned-dp' && infeasible.minimumPenalty === null
         && state.model?.mode === 'liftplan' && !Object.hasOwn(budget, 'maxChangedCells');
-      if (!strictBound || !infeasible || !strictOnly && (!Number.isSafeInteger(infeasible.minimumPenalty) || infeasible.minimumPenalty < 1
+      if ((!strictBound && !strictProfile) || !infeasible || !strictOnly && !strictProfile && (!Number.isSafeInteger(infeasible.minimumPenalty) || infeasible.minimumPenalty < 1
         || !Number.isSafeInteger(infeasible.violationCount) || infeasible.violationCount < 1
-        || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft))) {
-        throw new Error('严格双向上限的不可行性结果不完整；当前稿未变。');
+        || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft))
+        || strictProfile && (!infeasible.profile || !Number.isSafeInteger(infeasible.violationCount)
+          || !Number.isSafeInteger(infeasible.minimumChangedCells))) {
+        throw new Error('严格上限的不可行性结果不完整；当前稿未变。');
       }
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
-      say('严格双向 F=' + state.limit + ' 在本次动作域、选区与保护条件下不可行：'
+      say(strictProfile ? (infeasible.profileInfeasible
+        ? '四类上限在本次动作域、选区与保护条件下不可行；现稿仍有 ' + infeasible.violationCount + ' 段超限。'
+        : '四类上限存在严格解，但至少需改 ' + infeasible.minimumChangedCells + ' 格，超过当前硬改格上限。')
+        + '原稿未变，未生成候选。'
+        : '严格双向 F=' + state.limit + ' 在本次动作域、选区与保护条件下不可行：'
         + (strictOnly ? '已排除零罚分解，未计算最低正罚分；可用「整段求最低罚分」查看折中候选。'
           : '精确整段搜索的最低罚分为 ' + infeasible.minimumPenalty + '，仍有 ' + infeasible.violationCount + ' 段超限；最优路径最长经向 '
             + infeasible.longestWarp + ' 格、纬向 ' + infeasible.longestWeft + ' 格。') + '当前稿未变，未生成候选。');
@@ -5110,19 +5151,22 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     }
     const candidate = result.candidate;
     if (!candidate || !Array.isArray(candidate.changes)) throw new Error('worker 没有返回完整候选状态。');
-    if (sequence && (!candidate.sequence?.complete || candidate.sequence.minimumPenalty !== candidate.afterPenalty
+    if (sequence && (!candidate.sequence?.complete || (!strictProfile && candidate.sequence.minimumPenalty !== candidate.afterPenalty)
       || candidate.sequence.minimumChangedCells !== candidate.comparison?.changedCellCount)) throw new Error('整段求解证据不完整，不采用候选。');
     if (sequence && candidate.sequence.requireZeroPenalty !== strictBound) throw new Error('严格双向上限选择与求解记录不一致。');
     if (strictBound && candidate.sequence.minimumPenalty !== 0) throw new Error('严格双向候选仍有超限罚分，未展示或采用。');
-    if (strictBound && candidate.changes.length === 0) {
+    if (strictProfile && (!candidate.sequence.profile || candidate.sequence.profile.after.violationCount !== 0
+      || candidate.sequence.profile.maxChangedCells !== budget.maxChangedCells)) throw new Error('四类严格候选约束与报告不一致。');
+    if ((strictBound || strictProfile) && candidate.changes.length === 0) {
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
-      say('当前稿已经满足 F=' + state.limit + ' 的经纬双向全稿上限；无需生成或采用候选。');
+      say(strictProfile ? '当前稿已经符合四类浮长上限；改格为零，无需生成或采用候选。'
+        : '当前稿已经满足 F=' + state.limit + ' 的经纬双向全稿上限；无需生成或采用候选。');
       finish(operation); return;
     }
     if (Object.hasOwn(budget, 'maxChangedCells') && (candidate.sequence.budgetConstrained !== true
       || candidate.sequence.maxChangedCells !== budget.maxChangedCells
       || candidate.comparison.changedCellCount > budget.maxChangedCells)) throw new Error('候选没有满足所选改格上限，保留当前稿。');
-    validateSequenceTradeoffs(candidate);
+    if (!strictProfile) validateSequenceTradeoffs(candidate);
     if (candidate.status !== 'liftplan-only') { sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '这份候选'); }
     if (candidate.iterative) renderRepairTradeoff(candidate.iterative);
     if (targeted) {
@@ -5145,7 +5189,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     state.selectedViolation = -1; invalidateRaster(); render();
     if (candidate.model) workspace.show('compare', {focus: true});
     say(candidate.status === 'liftplan-only' ? '只读模式：不提供踏法修补。'
-      : sequence ? (strictBound ? (candidate.sequence.method === 'zero-window-pruned-dp' && candidate.sequence.patternCount === 0
+      : sequence ? (strictProfile ? '四类严格搜索已找到零罚分候选；候选未采用。'
+        : strictBound ? (candidate.sequence.method === 'zero-window-pruned-dp' && candidate.sequence.patternCount === 0
         ? '原稿已符合双向浮长上限，零格改动。' : '严格双向整段搜索已找到零罚分候选；候选未采用。')
         : '有限动作域整段搜索已完成；最低罚分 ' + candidate.sequence.minimumPenalty + '，候选未采用。') + assessment(candidate.analysis)
         : iterative ? '多轮修补已停止；净改 ' + candidate.changes.length + ' 梭，候选未采用。' + assessment(candidate.analysis)
@@ -5524,6 +5569,17 @@ byId('bitmap-audit-clear').addEventListener('click', () => {
 });
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
 byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
+for (const [id] of profileFields) byId(id).addEventListener('input', () => {
+  state.profile = null;
+  renderProfile();
+  controls();
+});
+byId('open-profile-controls').addEventListener('click', () => {
+  const panel = byId('float-profile-controls'); panel.open = true;
+  panel.scrollIntoView?.({behavior: 'smooth', block: 'start'});
+  byId('float-profile-summary').focus();
+});
+byId('solve-sequence-profile').addEventListener('click', () => { void repair(null, null, true, false, true, true); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('open-weavedraft-sample').addEventListener('click', () => { void openWeaveDraftSample(); });
 byId('open-atwater-sample').addEventListener('click', () => { void openAtwaterSample(); });

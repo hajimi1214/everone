@@ -1,8 +1,8 @@
 import {parseWholeWifForSequenceRecord, replaceLiftplan, replaceTreadling} from './whole-wif.mjs';
-import {compareWholeDraft} from './whole-analysis.mjs';
+import {compareWholeDraft, scanWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
-import {solveLiftplanSequence, solveStrictLiftplanSequence} from './liftplan-sequence.mjs';
+import {solveLiftplanSequence, solveStrictLiftplanSequence, solveStrictLiftplanSequenceProfile} from './liftplan-sequence.mjs';
 
 const zeroPenaltyMeaning = 'Zero means no over-F warp or weft runs anywhere in the scanned full draft; otherwise the exact minimum remains within the stated action domain and protections.';
 const reportLimit = 2 * 1024 * 1024;
@@ -35,10 +35,12 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
   const nativeLiftplan = evidence.mode === 'liftplan';
   const fullShaftSubsets = nativeLiftplan && evidence.domain === 'per-pick-original-shaft-subsets';
   const strictLiftplan = nativeLiftplan && evidence.method === 'zero-window-pruned-dp';
+  const profile = evidence.profile;
   return {
     format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-    version: nativeLiftplan ? strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
-    algorithm: strictLiftplan ? 'zero-edit input check, then sparse dynamic programming pruning any row or transition that completes an over-F window'
+    version: nativeLiftplan ? profile ? 7 : strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
+    algorithm: profile ? 'zero-edit input check, then sparse dynamic programming rejecting completed windows past their class-specific bound'
+      : strictLiftplan ? 'zero-edit input check, then sparse dynamic programming pruning any row or transition that completes an over-F window'
       : evidence.budgetConstrained && evidence.boundCertified
       ? 'separated-window upper/lower certificates over '
         + (fullShaftSubsets ? 'original-shaft subset' : 'single-shaft')
@@ -46,8 +48,11 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
       : evidence.budgetConstrained ? 'resource-constrained sparse dynamic programming with nondominated edit/penalty labels over the last F binary row patterns'
         : nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
           : 'dynamic programming over the last F binary row patterns',
-    objective: 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
+    objective: profile ? 'minimum changed crossings satisfying all four non-periodic float bounds'
+      : 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
     scope: {columns: model.columns, rows: model.rows, floatLimit: comparison.limit,
+      ...(profile ? {floatLimitUse: 'comparison display only', floatProfile: {...profile.limits},
+        ...(profile.maxChangedCells === undefined ? {} : {profileMaxChangedCells: profile.maxChangedCells})} : {}),
       editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
       lockedPicks: [...lockedPicks].sort((left, right) => left - right),
       protectedRegions: protectedRegions.map(region => ({...region})),
@@ -58,7 +63,7 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
           certifiedBudgetCaps: evidence.certifiedBudgets, pickSeparation: evidence.separation, boundCells: evidence.boundCells}
           : {peakLabels: evidence.labels})} : {}),
       ...(Object.hasOwn(evidence, 'requireZeroPenalty') ? {feasibility: {requireZeroPenalty: evidence.requireZeroPenalty === true,
-        satisfied: evidence.minimumPenalty === 0, interpretation: zeroPenaltyMeaning}} : {}),
+        satisfied: evidence.minimumPenalty === 0, interpretation: profile ? 'Zero means no run exceeds its class-specific float bound.' : zeroPenaltyMeaning}} : {}),
       patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
       allowedActions: nativeLiftplan
         ? fullShaftSubsets ? 'for each editable pick, its input LIFTPLAN selection unchanged or XOR-toggled by any subset of original-number shafts; no rethreading, treadles, or physical-machine model'
@@ -71,8 +76,9 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
         bitsetWordVisits: evidence.wordVisits, rowDomainCounts: [...evidence.rowDomainCounts]} : {})},
     input: {sha256: ''}, candidate: {sha256: ''},
     result: {minimumPenalty: evidence.minimumPenalty, minimumChangedCrossings: evidence.minimumChangedCells,
-      inputPenalty: beforePenalty, inputOverlengthSpans: comparison.before.violationCount,
-      candidatePenalty: afterPenalty, candidateOverlengthSpans: comparison.after.violationCount,
+      inputPenalty: profile?.before.penalty ?? beforePenalty, inputOverlengthSpans: profile?.before.violationCount ?? comparison.before.violationCount,
+      candidatePenalty: profile?.after.penalty ?? afterPenalty, candidateOverlengthSpans: profile?.after.violationCount ?? comparison.after.violationCount,
+      ...(profile ? {inputProfile: profile.before, candidateProfile: profile.after} : {}),
       longestWarp: comparison.after.longestWarp, longestWeft: comparison.after.longestWeft,
       changedPicks: changes.length,
       protectedChangedCrossings: protectedCrossings(model, candidateModel, protectedRegions)},
@@ -80,8 +86,10 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
       points: evidence.tradeoffs.map(point => ({...point})),
       meaning: "Each point is the minimum non-periodic whole-draft penalty at that crossing cap and through every integer cap before the next point. Only the final selected candidate is reconstructed; these statistics are not other preview drafts or a textile-quality ranking."}} : {}),
     claims: ['Minimum is exact within the listed finite row-pattern action domain, pick interval, and hard locks'
-      + (evidence.budgetConstrained ? ', also subject to at most ' + evidence.maxChangedCells + ' changed crossings from this input.' : '.'),
-      evidence.minimumPenalty === 0 ? 'The listed domain contains a sequence meeting this float limit.'
+      + (evidence.budgetConstrained || profile?.maxChangedCells !== undefined
+        ? ', also subject to at most ' + (profile?.maxChangedCells ?? evidence.maxChangedCells) + ' changed crossings from this input.' : '.'),
+      profile ? 'The listed domain contains a sequence meeting all four float bounds; faces follow the binary WIF convention.'
+        : evidence.minimumPenalty === 0 ? 'The listed domain contains a sequence meeting this float limit.'
         : 'No sequence in the listed domain and all listed constraints meets this float limit; other domains and constraints are not excluded.',
       'Penalty counts over-limit run excess by axis; an interlacement may contribute once per axis.',
       'This certificate does not embed WIF text, local paths, notes, user identity, loom instructions, or proof of physical suitability.']
@@ -141,23 +149,30 @@ export async function verifySequenceRecord({source, recordText}) {
   const requireZeroPenalty = Object.hasOwn(scope.feasibility ?? {}, 'requireZeroPenalty')
     ? scope.feasibility.requireZeroPenalty : undefined;
   if (requireZeroPenalty !== undefined && typeof requireZeroPenalty !== 'boolean') throw new TypeError('求解记录严格上限标志无效。');
-  const strictLiftplan = supplied.version === 6;
+  const profile = supplied.version === 7;
+  const strictLiftplan = supplied.version === 6 || profile;
   if (strictLiftplan && (model.mode !== 'liftplan' || requireZeroPenalty !== true || budgetConstrained)) {
-    throw new TypeError('版本 6 只用于不设改格上限的原生提综严格求解。');
+    throw new TypeError('此版本仅用于对应的原生提综严格求解。');
   }
-  const solve = strictLiftplan ? solveStrictLiftplanSequence : model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
-  const solved = solve(source, scope.floatLimit, {
+  const solve = profile ? solveStrictLiftplanSequenceProfile
+    : strictLiftplan ? solveStrictLiftplanSequence : model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
+  const solved = solve(source, profile ? scope.floatProfile : scope.floatLimit, {
     startPick, endPick, lockedPicks, protectedRegions, ...(scope.actionDomain ? {actionDomain: scope.actionDomain} : {}),
-    ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {})});
-  if (requireZeroPenalty && solved.sequence.minimumPenalty !== 0) throw new RangeError('严格双向记录重放未得到零罚分；没有改动工程。');
+    ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {}),
+    ...(profile && Object.hasOwn(scope, 'profileMaxChangedCells') ? {maxChangedCells: scope.profileMaxChangedCells} : {})});
+  if (requireZeroPenalty && (solved.sequence.minimumPenalty !== 0 || !Array.isArray(solved.changes))) {
+    throw new RangeError('严格记录重放未得到符合约束的零罚分候选；没有改动工程。');
+  }
   const evidence = requireZeroPenalty === undefined ? solved.sequence : {...solved.sequence, requireZeroPenalty};
   const candidateSource = solved.changes.length
     ? model.mode === 'liftplan' ? replaceLiftplan(source, solved.liftplan) : replaceTreadling(source, solved.treadling)
     : source;
   const candidateModel = parseWholeWifForSequenceRecord(candidateSource);
   const comparison = compareWholeDraft(draft(model), draft(candidateModel), scope.floatLimit, {includeChangedRows: true});
+  const profileAfter = profile && summarizeFloatProfile(scanWholeDraftProfile(draft(candidateModel), scope.floatProfile));
   if (comparison.changedCellCount !== solved.sequence.minimumChangedCells
-    || solved.sequence.minimumPenalty !== penalty(comparison.after)
+    || solved.sequence.minimumPenalty !== (profile ? profileAfter.penalty : penalty(comparison.after))
+    || (profile && !sameJson(profileAfter, evidence.profile.after))
     || !/^[0-9a-f]{64}$/u.test(supplied.candidate.sha256)
     || await hash(candidateSource) !== supplied.candidate.sha256) {
     throw new RangeError('序列记录重放所得候选或指标与证书不同；没有改动工程。');

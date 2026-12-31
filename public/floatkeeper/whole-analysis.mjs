@@ -168,6 +168,16 @@ export function scanWholeDraftProfile(input, profile, options = {}) {
   return scanValidatedDraft(readDraft(input, '织稿'), null, periodic, limits);
 }
 
+export function summarizeFloatProfile(analysis) {
+  const counts = Object.fromEntries(profileKeys.map(key => [key, 0]));
+  let penalty = 0;
+  for (const span of analysis.violations) {
+    counts[span.profileKey] += 1;
+    penalty += span.length - span.limit;
+  }
+  return {counts, longest: {...analysis.longestByProfile}, violationCount: analysis.violationCount, penalty};
+}
+
 export function compareWholeDraft(beforeInput, afterInput, limit, options = {}) {
   readLimit(limit);
   const {periodic, includeChangedRows} = readOptions(options, '比较选项', true);

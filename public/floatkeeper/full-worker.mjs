@@ -1,6 +1,6 @@
 import {parseWholeWif, planManualPickEdit, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
 import {createDrawdownPngDataUrl} from './candidate-drawdown.mjs';
-import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft} from './whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft, summarizeFloatProfile} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
@@ -12,7 +12,7 @@ import {exportAdaCadStructure} from './adacad-preflight.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
-import {solveLiftplanSequence, solveStrictLiftplanSequence} from './liftplan-sequence.mjs';
+import {solveLiftplanSequence, solveStrictLiftplanSequence, solveStrictLiftplanSequenceProfile} from './liftplan-sequence.mjs';
 import {createPickSheet, createTreadlePickSheet} from './pick-sheet.mjs';
 import {improveWholeDraft, replayRepairRound} from './iterative-repair.mjs';
 import {findMotifMatches} from './motif-matches.mjs';
@@ -58,7 +58,7 @@ self.addEventListener('message', ({data}) => {
           const comparison = compareFloatChanges(drawdown(inputModel), drawdown(model), replay.record.scope.floatLimit,
             {includeChangedRows: true});
           if (comparison.changedCellCount !== replay.record.result.minimumChangedCrossings
-            || comparison.after.violationCount !== replay.record.result.candidateOverlengthSpans) {
+            || (!replay.sequence.profile && comparison.after.violationCount !== replay.record.result.candidateOverlengthSpans)) {
             throw new Error('求解记录重放与工作台全稿对照不一致。');
           }
           return {verified: true, record: replay.record, candidate: {model, analysis, colors: readWifColors(replay.candidateSource),
@@ -469,6 +469,10 @@ self.addEventListener('message', ({data}) => {
     }
     const lockedPicks = data.lockedPicks ?? [];
     const hasCellBudget = Object.hasOwn(data, 'maxChangedCells');
+    const hasProfile = Object.hasOwn(data, 'strictProfile');
+    if (hasProfile && (data.type !== 'sequence' || model.mode !== 'liftplan' || data.requireZeroPenalty !== true)) {
+      throw new RangeError('四类浮长求解仅用于单一原生提综的严格模式。');
+    }
     if (Object.hasOwn(data, 'requireZeroPenalty') && typeof data.requireZeroPenalty !== 'boolean') {
       throw new TypeError('严格双向上限须为布尔值。');
     }
@@ -534,10 +538,21 @@ self.addEventListener('message', ({data}) => {
     progress => self.postMessage({id: data.id, progress}));
     else if (data.type === 'sequence') {
       const strictLiftplan = lifting && data.requireZeroPenalty === true && !hasCellBudget;
-      const solve = strictLiftplan ? solveStrictLiftplanSequence : lifting ? solveLiftplanSequence : solveTreadlingSequence;
-      result = solve(data.source, limit, {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions,
+      const solve = hasProfile ? solveStrictLiftplanSequenceProfile
+        : strictLiftplan ? solveStrictLiftplanSequence : lifting ? solveLiftplanSequence : solveTreadlingSequence;
+      result = solve(data.source, hasProfile ? data.strictProfile : limit, {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions,
         ...(lifting && data.actionDomain ? {actionDomain: data.actionDomain} : {}),
         ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
+      if (hasProfile && ['sequence-infeasible', 'sequence-over-budget'].includes(result.status)) {
+        const profile = result.sequence.profile;
+        self.postMessage({id: data.id, model, analysis, colors, sequenceInfeasible: {
+          ...result.sequence, profileInfeasible: result.status === 'sequence-infeasible',
+          minimumPenalty: result.status === 'sequence-infeasible' ? null : 0,
+          violationCount: profile.before.violationCount,
+          longestWarp: Math.max(profile.before.longest.warpFace, profile.before.longest.warpBack),
+          longestWeft: Math.max(profile.before.longest.weftFace, profile.before.longest.weftBack)}});
+        return;
+      }
       if (strictLiftplan && result.status === 'sequence-infeasible') {
         self.postMessage({id: data.id, model, analysis, colors, sequenceInfeasible: {
           method: 'zero-window-pruned-dp', minimumPenalty: null}});
@@ -560,6 +575,7 @@ self.addEventListener('message', ({data}) => {
     }
     assertProtectedUnchanged(model, candidateModel, protectedRegions);
     const comparison = compareFloatChanges(drawdown(model), drawdown(candidateModel), limit, {includeChangedRows: true});
+    const scalarPenalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
     if (result.iterative) {
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
       if (result.beforePenalty !== penalty(comparison.before) || result.afterPenalty !== penalty(comparison.after)
@@ -572,12 +588,21 @@ self.addEventListener('message', ({data}) => {
         || result.sequence.maxTogglesPerPick !== (result.sequence.domain === 'per-pick-single-shaft-toggle' ? 1 : model.shafts))) {
         throw new Error('原生提综整段动作域不一致，保留当前稿。');
       }
-      if (hasCellBudget && (result.sequence.budgetConstrained !== true || result.sequence.maxChangedCells !== data.maxChangedCells
+      if (hasCellBudget && ((!hasProfile && result.sequence.budgetConstrained !== true)
+        || (hasProfile ? result.sequence.profile?.maxChangedCells : result.sequence.maxChangedCells) !== data.maxChangedCells
         || comparison.changedCellCount > data.maxChangedCells)) {
         throw new Error('整段提综的改格上限与完整 WIF 复算不一致，保留当前稿。');
       }
-      if (!result.sequence.complete || result.beforePenalty !== penalty(comparison.before)
-        || result.afterPenalty !== penalty(comparison.after) || result.sequence.minimumPenalty !== result.afterPenalty
+      const profile = result.sequence.profile;
+      const checkedProfile = hasProfile && summarizeFloatProfile(scanWholeDraftProfile(drawdown(candidateModel), data.strictProfile));
+      if (hasProfile && (!profile || checkedProfile.violationCount !== 0
+        || JSON.stringify(checkedProfile) !== JSON.stringify(profile.after))) {
+        throw new Error('候选四类浮长与完整 WIF 重扫不一致，保留当前稿。');
+      }
+      const beforePenalty = hasProfile ? profile.before.penalty : penalty(comparison.before);
+      const afterPenalty = hasProfile ? checkedProfile.penalty : penalty(comparison.after);
+      if (!result.sequence.complete || !hasProfile && (result.beforePenalty !== beforePenalty
+        || result.afterPenalty !== afterPenalty) || result.sequence.minimumPenalty !== afterPenalty
         || result.sequence.minimumChangedCells !== comparison.changedCellCount) {
         throw new Error('整段求解与完整 WIF 复算不一致，保留当前稿。');
       }
@@ -592,7 +617,8 @@ self.addEventListener('message', ({data}) => {
     }
     self.postMessage({id: data.id, model, analysis, colors, candidate: {model: candidateModel,
       analysis: comparison.after, comparison, source, changes: result.changes,
-      beforePenalty: result.beforePenalty, afterPenalty: result.afterPenalty, status: result.status,
+      beforePenalty: hasProfile ? scalarPenalty(comparison.before) : result.beforePenalty,
+      afterPenalty: hasProfile ? scalarPenalty(comparison.after) : result.afterPenalty, status: result.status,
       ...(result.tieupChanges ? {tieupChanges: result.tieupChanges} : {}),
       ...(result.sequence ? {sequence: result.sequence} : {}),
       ...(result.iterative ? {iterative: result.iterative} : {})}});

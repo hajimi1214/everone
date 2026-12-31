@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {solveLiftplanSequence, solveStrictLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
+import {readFileSync} from 'node:fs';
+import {solveLiftplanSequence, solveStrictLiftplanSequence, solveStrictLiftplanSequenceProfile} from '../public/floatkeeper/liftplan-sequence.mjs';
+import {scanWholeDraftProfile} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWif, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 
 const subsets = {actionDomain: 'per-pick-original-shaft-subsets'};
@@ -101,4 +103,67 @@ test('a compliant source retains its exact actions and rejects a strict-path edi
   assert.deepEqual(actual.liftplan, picks);
   assert.deepEqual(actual.changes, []);
   assert.throws(() => solveStrictLiftplanSequence(source, 1, {maxChangedCells: 0}));
+});
+
+test('four independent face and axis bounds match an exhaustive small-draft edit oracle', () => {
+  const profile = {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 1};
+  const source = makeWif({shafts: 3, threading: [1, 2, 3], picks: [[1], [1], [2], [2]]});
+  const input = parseWholeWif(source);
+  let minimum = Infinity;
+  const rowChoices = Array.from({length: 8}, (_unused, mask) => Array.from({length: 3}, (_entry, column) => (mask >>> column) & 1));
+  for (let encoded = 0; encoded < 8 ** input.rows; encoded += 1) {
+    let digits = encoded; const cells = [];
+    for (let row = 0; row < input.rows; row += 1) {
+      cells.push(...rowChoices[digits % 8]); digits = Math.floor(digits / 8);
+    }
+    const result = scanWholeDraftProfile({columns: input.columns, rows: input.rows, cells}, profile);
+    if (result.violationCount) continue;
+    const edits = cells.reduce((count, value, index) => count + Number(value !== input.cells[index]), 0);
+    minimum = Math.min(minimum, edits);
+  }
+  const actual = solveStrictLiftplanSequenceProfile(source, profile, {actionDomain: 'per-pick-original-shaft-subsets'});
+  assert.equal(actual.sequence.complete, true);
+  assert.equal(actual.sequence.profile.after.violationCount, 0);
+  assert.equal(actual.sequence.minimumPenalty, 0);
+  assert.equal(actual.sequence.minimumChangedCells, minimum);
+  assert.equal(actual.changes.reduce((count, change) => count + change.changedCells, 0), minimum);
+  assert.deepEqual(actual.sequence.profile.limits, profile);
+});
+
+test('four-class strict search respects frozen picks, invalid bounds and exact edit caps', () => {
+  const profile = {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 1};
+  const source = makeWif({shafts: 3, threading: [1, 2, 3], picks: [[1], [1], [2], [2]]});
+  const exact = solveStrictLiftplanSequenceProfile(source, profile, {actionDomain: 'per-pick-original-shaft-subsets'});
+  assert.equal(exact.sequence.minimumChangedCells > 0, true);
+  const below = solveStrictLiftplanSequenceProfile(source, profile, {actionDomain: 'per-pick-original-shaft-subsets',
+    maxChangedCells: exact.sequence.minimumChangedCells - 1});
+  assert.equal(below.status, 'sequence-over-budget');
+  assert.equal(below.sequence.minimumChangedCells, exact.sequence.minimumChangedCells);
+  assert.equal(Object.hasOwn(below, 'cells'), false);
+  assert.equal(solveStrictLiftplanSequenceProfile(source, profile, {actionDomain: 'per-pick-original-shaft-subsets',
+    maxChangedCells: exact.sequence.minimumChangedCells}).sequence.minimumChangedCells, exact.sequence.minimumChangedCells);
+  assert.throws(() => solveStrictLiftplanSequenceProfile(source, {...profile, warpFace: 0}));
+  const blocked = solveStrictLiftplanSequenceProfile(source, profile, {actionDomain: 'per-pick-original-shaft-subsets',
+    lockedPicks: [0, 1, 2, 3]});
+  assert.equal(blocked.status, 'sequence-infeasible');
+  assert.equal(Object.hasOwn(blocked, 'cells'), false);
+});
+
+test('four-class strict repair finds a verified minimum-edit candidate on the published weaveDraft WIF', () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const profile = {warpFace: 2, warpBack: 2, weftFace: 2, weftBack: 2};
+  const before = scanWholeDraftProfile({columns: parseWholeWif(source).columns, rows: parseWholeWif(source).rows,
+    cells: parseWholeWif(source).cells}, profile);
+  const actual = solveStrictLiftplanSequenceProfile(source, profile,
+    {actionDomain: 'per-pick-original-shaft-subsets'});
+  assert.ok(before.violationCount > 0);
+  assert.equal(actual.status, 'sequence-improved');
+  const after = scanWholeDraftProfile({columns: parseWholeWif(source).columns, rows: parseWholeWif(source).rows,
+    cells: actual.cells}, profile);
+  assert.equal(after.violationCount, 0);
+  assert.equal(after.longestByProfile.warpFace <= profile.warpFace, true);
+  assert.equal(after.longestByProfile.warpBack <= profile.warpBack, true);
+  assert.equal(after.longestByProfile.weftFace <= profile.weftFace, true);
+  assert.equal(after.longestByProfile.weftBack <= profile.weftBack, true);
+  assert.equal(actual.sequence.minimumChangedCells, actual.changes.reduce((sum, change) => sum + change.changedCells, 0));
 });

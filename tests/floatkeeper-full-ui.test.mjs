@@ -4391,6 +4391,63 @@ test('strict whole-sequence repair solves both axes jointly or produces no infea
   assert.equal(await protectedUi.download('download-current'), source);
 });
 
+test('profile-bound strict repair previews four independent limits and replays a version-7 handoff', async () => {
+  const source = makeLiftplanWif('Four-profile repair', 8);
+  const sender = createUI();
+  await sender.open('profile-liftplan.wif', source);
+  sender.get('warp-face-limit').value = '1';
+  sender.get('warp-back-limit').value = '1';
+  sender.get('weft-face-limit').value = '1';
+  sender.get('weft-back-limit').value = '1';
+  sender.get('sequence-action-domain').value = 'per-pick-original-shaft-subsets';
+  await sender.dispatch('sequence-action-domain', 'change');
+  await sender.click('open-profile-controls');
+  assert.equal(sender.get('float-profile-controls').open, true);
+  assert.equal(sender.get('solve-sequence-profile').hidden, false);
+  await sender.click('solve-sequence-profile');
+  assert.equal(sender.get('sequence-evidence').hidden, false);
+  assert.equal(sender.get('sequence-edits').textContent, '32');
+  assert.equal(sender.get('candidate-profile').hidden, false);
+  assert.equal(sender.get('candidate-profile-rows').children.length, 4);
+  assert.equal(await sender.download('download-current'), source);
+
+  const record = JSON.parse(await downloadAfterAsyncAction(sender, 'download-sequence-report'));
+  assert.equal(record.version, 7);
+  assert.deepEqual(record.scope.floatProfile, {warpFace: 1, warpBack: 1, weftFace: 1, weftBack: 1});
+  assert.equal(record.result.candidateProfile.violationCount, 0);
+  assert.equal(record.result.minimumPenalty, 0);
+  assert.equal(record.result.minimumChangedCrossings, 32);
+
+  const archive = await downloadAfterAsyncAction(sender, 'download-sequence-package', true);
+  const receiver = createUI();
+  await receiver.open('profile-base.wif', source);
+  await receiver.open('profile-handoff.zip', archive, 'sequence-package-file');
+  await waitForUI(receiver, () => !receiver.get('candidate-panel').hidden);
+  assert.match(receiver.get('task-status').textContent, /完整重放/u);
+  assert.equal(receiver.get('candidate-profile').hidden, false);
+  assert.equal(await receiver.download('download-current'), source);
+});
+
+test('published weaveDraft WIF completes an actual four-limit workbench repair', async () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI();
+  await ui.open('weavedraft-diamond-liftplan.wif', source);
+  for (const id of ['warp-face-limit', 'warp-back-limit', 'weft-face-limit', 'weft-back-limit']) {
+    ui.get(id).value = '2';
+  }
+  ui.get('sequence-action-domain').value = 'per-pick-original-shaft-subsets';
+  await ui.dispatch('sequence-action-domain', 'change');
+  await ui.click('solve-sequence-profile');
+  assert.equal(ui.get('sequence-evidence').hidden, false);
+  assert.equal(ui.get('candidate-profile').hidden, false);
+  assert.equal(ui.get('candidate-profile-rows').children.length, 4);
+  assert.equal(await ui.download('download-current'), source);
+  const candidate = parseWholeWif(await ui.download('download-candidate'));
+  assert.equal(candidate.columns, 30);
+  assert.equal(candidate.rows, 24);
+  assert.equal(ui.get('candidate-profile-rows').children.every(row => row.children[3].textContent.endsWith('→ 0 段')), true);
+});
+
 test('a collaborator can replay a strict two-axis certificate into an unadopted candidate', async () => {
   const source = makeBindFloatsCounterexampleWif();
   const author = createUI();

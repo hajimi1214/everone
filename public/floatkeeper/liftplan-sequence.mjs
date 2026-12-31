@@ -1,5 +1,5 @@
 import {parseWholeWif} from './whole-wif.mjs';
-import {scanWholeDraft} from './whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {protectedCellMask} from './protected-regions.mjs';
 
 export const LIFTPLAN_SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 8000000,
@@ -70,7 +70,7 @@ function packRow(cells, offset, columns, work) {
   return words;
 }
 
-function horizontalPenalty(words, columns, limit, work) {
+function horizontalPenalty(words, columns, limit, work, profile) {
   spend(work, 'reconstructionVisits', columns, '行模式重建');
   spend(work, 'wordVisits', words.length, '位集访问');
   let penalty = 0; let length = 0; let previous;
@@ -79,14 +79,14 @@ function horizontalPenalty(words, columns, limit, work) {
     for (let bit = 0; bit < Math.min(32, columns - word * 32); bit += 1) {
       const value = (bits >>> bit) & 1;
       length = value === previous ? length + 1 : 1;
-      if (length > limit) penalty += 1;
+      if (length > (profile ? (value === 0 ? profile.weftFace : profile.weftBack) : limit)) penalty += 1;
       previous = value;
     }
   }
   return penalty;
 }
 
-function makeDomains(model, settings, limit, work) {
+function makeDomains(model, settings, limit, work, profile) {
   const shaftColumns = Array.from({length: model.shafts + 1}, () => []);
   let threadingLinks = 0;
   for (let column = 0; column < model.columns; column += 1) {
@@ -101,7 +101,7 @@ function makeDomains(model, settings, limit, work) {
     const key = words.join(',');
     if (patternMap.has(key)) return patternMap.get(key);
     const index = patterns.length;
-    patterns.push({words, horizontal: horizontalPenalty(words, model.columns, limit, work)});
+    patterns.push({words, horizontal: horizontalPenalty(words, model.columns, limit, work, profile)});
     patternMap.set(key, index);
     return index;
   }
@@ -166,8 +166,11 @@ function historyEncoding(count, depth) {
   return {numeric: true, tail: depth ? power / count : 1};
 }
 
-function minimumSequence(model, limit, patterns, domains, work, strict = false) {
-  const depth = limit < model.rows ? limit : 0; const count = patterns.length;
+function minimumSequence(model, limit, patterns, domains, work, strict = false, profile = null) {
+  const warpFace = profile ? profile.warpFace : limit;
+  const warpBack = profile ? profile.warpBack : limit;
+  const depth = Math.max(warpFace < model.rows ? warpFace : 0, warpBack < model.rows ? warpBack : 0);
+  const count = patterns.length;
   const {numeric, tail} = historyEncoding(count, depth); const factor = model.cells.length + 1;
   const wordCount = Math.ceil(model.columns / 32); const remainder = model.columns % 32;
   const finalMask = remainder ? 2 ** remainder - 1 : 0xffffffff;
@@ -186,20 +189,25 @@ function minimumSequence(model, limit, patterns, domains, work, strict = false) 
       const state = frontier[parent];
       spend(work, 'transitions', domainCount, '状态转移');
       vertical.fill(0, 0, domainCount);
-      if (depth && row >= limit) {
+      const onesDepth = row >= warpFace ? warpFace : 0;
+      const zerosDepth = row >= warpBack ? warpBack : 0;
+      const visitedDepth = Math.max(onesDepth, zerosDepth);
+      if (visitedDepth) {
         if (numeric) {
           let value = state.key;
-          for (let distance = 0; distance < depth; distance += 1) { history[distance] = value % count; value = Math.floor(value / count); }
+          for (let distance = 0; distance < visitedDepth; distance += 1) { history[distance] = value % count; value = Math.floor(value / count); }
         } else {
           const values = state.key.split(',');
-          for (let distance = 0; distance < depth; distance += 1) history[distance] = Number(values[distance]);
+          for (let distance = 0; distance < visitedDepth; distance += 1) history[distance] = Number(values[values.length - 1 - distance]);
         }
-        spend(work, 'wordVisits', wordCount * (depth + domainCount), '经向位集访问');
+        spend(work, 'wordVisits', wordCount * (visitedDepth + domainCount), '经向位集访问');
         for (let word = 0; word < wordCount; word += 1) {
-          let ones = word === wordCount - 1 ? finalMask : 0xffffffff; let zeros = ones;
-          for (let distance = 0; distance < depth; distance += 1) {
+          const mask = word === wordCount - 1 ? finalMask : 0xffffffff;
+          let ones = onesDepth ? mask : 0; let zeros = zerosDepth ? mask : 0;
+          for (let distance = 0; distance < visitedDepth; distance += 1) {
             const bits = patterns[history[distance]].words[word];
-            ones &= bits; zeros &= ~bits;
+            if (distance < onesDepth) ones &= bits;
+            if (distance < zerosDepth) zeros &= ~bits;
           }
           for (let action = 0; action < domainCount; action += 1) {
             const bits = rowWords[word * domainCount + action];
@@ -528,39 +536,50 @@ function reconstruct(model, settings, patterns, domains, solution, threadingLink
   return {cells, liftplan, changes};
 }
 
-function solve(source, limit, options, strict) {
+function solve(source, limit, options, strict, profile = null) {
   const model = parseWholeWif(source);
   if (model.mode !== 'liftplan' || model.treadling !== null) throw new RangeError('整段提综精确求解只支持单一 LIFTPLAN，不支持 TIEUP + TREADLING 或双表示。');
-  integer(limit, 1, 64, '浮长上限');
+  if (!profile) integer(limit, 1, 64, '浮长上限');
   const settings = optionsFor(options, model); const work = {wordVisits: 0, reconstructionVisits: 0, transitions: 0};
-  const budgetConstrained = settings.maxChangedCells !== undefined;
+  const budgetConstrained = !profile && settings.maxChangedCells !== undefined;
   if (strict && budgetConstrained) throw new RangeError('严格提综快速求解不接受改格上限。');
-  const readInput = () => scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  const scan = cells => profile ? scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, profile)
+    : scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
+  const readInput = () => scan(model.cells);
   if (strict) spend(work, 'reconstructionVisits', model.cells.length * 3, '原稿重扫');
   const strictInput = strict ? readInput() : null;
+  const profileEvidence = after => profile ? {profile: {limits: {...strictInput.limits},
+    before: summarizeFloatProfile(strictInput), ...(after ? {after: summarizeFloatProfile(after)} : {}),
+    ...(settings.maxChangedCells === undefined ? {} : {maxChangedCells: settings.maxChangedCells})}} : {};
   const maxTogglesPerPick = settings.actionDomain === 'per-pick-single-shaft-toggle' ? 1 : model.shafts;
   if (strictInput?.violationCount === 0) return {status: 'sequence-unchanged', cells: model.cells, liftplan: model.liftplan,
     changes: [], beforePenalty: 0, afterPenalty: 0, sequence: {complete: true, mode: 'liftplan',
       method: 'zero-window-pruned-dp', domain: settings.actionDomain, maxTogglesPerPick,
       patternCount: 0, states: 0, traceEntries: 0, evaluated: 0, wordVisits: 0,
       startPick: settings.start, endPick: settings.end, minimumPenalty: 0, minimumChangedCells: 0,
-      rowDomainCounts: []}};
-  const {patterns, domains, threadingLinks} = makeDomains(model, settings, limit, work);
+      rowDomainCounts: [], ...profileEvidence(strictInput)}};
+  const {patterns, domains, threadingLinks} = makeDomains(model, settings, limit, work, profile);
   if (budgetConstrained) work.labelVisits = 0;
   const searchDomains = strict ? domains.map(domain => domain.filter(choice => patterns[choice.pattern].horizontal === 0)) : domains;
   const solution = budgetConstrained
     ? minimumBudgetedSequence(model, limit, patterns, domains, settings.maxChangedCells, work)
     : strict && searchDomains.some(domain => !domain.length) ? null
-      : minimumSequence(model, limit, patterns, searchDomains, work, strict);
+      : minimumSequence(model, limit, patterns, searchDomains, work, strict, profile);
   if (solution === null) return {status: 'sequence-infeasible', sequence: {complete: true, mode: 'liftplan',
     method: 'zero-window-pruned-dp', domain: settings.actionDomain,
     evaluated: work.transitions, minimumPenalty: null,
-    startPick: settings.start, endPick: settings.end}};
+    startPick: settings.start, endPick: settings.end, ...profileEvidence(null)}};
+  if (profile && settings.maxChangedCells !== undefined && solution.cost > settings.maxChangedCells) {
+    return {status: 'sequence-over-budget', sequence: {complete: true, mode: 'liftplan',
+      method: 'zero-window-pruned-dp', domain: settings.actionDomain,
+      evaluated: work.transitions, minimumPenalty: 0, minimumChangedCells: solution.cost,
+      startPick: settings.start, endPick: settings.end, ...profileEvidence(null)}};
+  }
   const {cells, liftplan, changes} = reconstruct(model, settings, patterns, searchDomains, solution, threadingLinks, work);
   spend(work, 'reconstructionVisits', model.cells.length * (strict ? 3 : 6), '全稿重扫');
   const before = strictInput ?? readInput();
-  const after = scanWholeDraft({columns: model.columns, rows: model.rows, cells}, limit);
-  const penaltyOf = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+  const after = scan(cells);
+  const penaltyOf = scan => scan.violations.reduce((sum, span) => sum + span.length - (profile ? span.limit : limit), 0);
   const afterPenalty = penaltyOf(after); const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0);
   const expectedPenalty = budgetConstrained ? solution.penalty : Math.floor(solution.cost / solution.factor);
   const expectedEdits = budgetConstrained ? solution.edits : solution.cost % solution.factor;
@@ -578,6 +597,7 @@ function solve(source, limit, options, strict) {
       startPick: settings.start, endPick: settings.end, minimumPenalty: afterPenalty, minimumChangedCells: changedCells,
       rowDomainCounts: domains.map(domain => domain.length),
       ...(strict ? {method: 'zero-window-pruned-dp'} : {}),
+      ...profileEvidence(after),
       ...(budgetConstrained ? {maxChangedCells: settings.maxChangedCells, budgetConstrained: true,
         labels: solution.labels, labelVisits: work.labelVisits, reconstructionVisits: work.reconstructionVisits,
         tradeoffs: solution.tradeoffs, method: solution.method, boundCertified: solution.boundCertified,
@@ -591,4 +611,9 @@ export function solveLiftplanSequence(source, limit, options = {}) {
 
 export function solveStrictLiftplanSequence(source, limit, options = {}) {
   return solve(source, limit, options, true);
+}
+
+export function solveStrictLiftplanSequenceProfile(source, profile, options = {}) {
+  if (!profile) throw new TypeError('四类浮长上限不可为空。');
+  return solve(source, null, options, true, profile);
 }
