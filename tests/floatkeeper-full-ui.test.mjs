@@ -1382,6 +1382,10 @@ test('cancelling a sample request prevents a late response from replacing the cu
 });
 
 test('reading desk shows adopted full-draft actions, declared positions and a bounded cursor without editing the project', async () => {
+  assert.match(html, /id="sheet-order-forward"[^>]*>已确认综 1 在近侧 · 填正序/u);
+  assert.match(html, /id="sheet-order-reverse"[^>]*>已确认综 1 在远侧 · 填倒序/u);
+  assert.match(html, /AdaCAD.*Issue #11.*综 1 在最远侧/u);
+  assert.match(html, /源编号确实按 1 到 N/u);
   const ui = createUI();
   assert.equal(ui.get('open-pick-reader').disabled, true);
   const sourceWif = makeWif('Reading source', 6);
