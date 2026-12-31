@@ -27,7 +27,7 @@ import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections, replacePickSequence, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {MAX_SHAFTS_AND_TREADLES, normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections, replacePickSequence, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
@@ -338,7 +338,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'handoffReview', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, MAX_SHAFTS_AND_TREADLES, parseWholeWif, readRawWifSections}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -2725,6 +2725,47 @@ test('three-way handoff keeps independent edits, merges CAD-only picks and requi
   assert.equal(ui.get('handoff-three-way').hidden, true);
   await ui.click('undo-adoption');
   assert.equal(await ui.download('download-current'), local);
+});
+
+test('three-way CAD treadle mapping shows real edits and keeps local tie-up and protected picks on adoption', async () => {
+  const ui = createUI();
+  const base = makeWif('Treadle mapping base', 4).replace('Treadles=2', 'Treadles=3')
+    .replace('[TIEUP]\n1=1\n2=2\n', '[TIEUP]\n1=1\n2=2\n3=1,2\n');
+  const local = replaceWifPick(base, 0, [2]);
+  const returned = replaceTreadling(base, [[3], [2], [3], [3]])
+    .replace('[TIEUP]\n1=1\n2=2\n3=1,2\n', '[TIEUP]\n1=2\n2=1,2\n3=1\n');
+  await ui.open('local.wif', local);
+  await ui.open('cad.wif', returned, 'handoff-file');
+  await ui.open('base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
+  const mapping = ui.get('handoff-merge-treadle-map');
+  assert.equal(mapping.hidden, false);
+  assert.equal(mapping.open, false);
+  assert.deepEqual(ui.get('handoff-merge-treadle-map-rows').children.map(row => row.children.map(cell => cell.textContent)),
+    [['1', '2'], ['2', '3'], ['3', '1']]);
+  assert.match(ui.get('handoff-merge-summary').textContent, /仅本机改 1.*仅 CAD 改 2.*审阅与候选沿用本机踏板号和系综/u);
+  const reviewRows = ui.get('handoff-merge-conflict-rows').children;
+  assert.match(reviewRows[1].children[3].textContent, /踏板 \[2\] → 踏板 \[3\]/u);
+  assert.equal(ui.get('handoff-merge-adopt').disabled, true);
+
+  await ui.click('handoff-merge-preview');
+  assert.equal(ui.get('handoff-merge-adopt').disabled, false);
+  assert.equal(await ui.download('download-current'), local);
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  assert.equal(ui.get('handoff-merge-adopt').disabled, true);
+  await ui.click('handoff-merge-preview');
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /本机保护梭跳过 1 梭/u);
+  await ui.click('handoff-merge-adopt');
+  assert.equal(ui.get('replace-panel').hidden, false);
+  await ui.click('replace-cancel');
+  assert.equal(await ui.download('download-current'), local);
+  await ui.click('handoff-merge-adopt');
+  await ui.click('replace-confirm');
+  assert.equal(await ui.download('download-current'), replaceWifPick(local, 3, [1]));
+  assert.deepEqual(JSON.parse(await ui.download('download-project')).lockedPicks, [1]);
+  assert.equal(mapping.hidden, true);
+  assert.equal(ui.get('handoff-merge-treadle-map-rows').children.length, 0);
 });
 
 test('three-way handoff requires explicit one-pick insertion mapping and preserves the inserted CAD pick', async () => {

@@ -31,6 +31,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs export-liftplan INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n\n'
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
   + '  merge-wif 可重复指定 --use-returned-section WIF_SECTION，显式采用已审阅的 CAD 非动作节\n'
+  + '  唯一一致的 TIEUP 踏板编号置换会从动作对照与求解记录中自动按完整受动综片集合对号\n'
   + '  merge-wif --inserted-pick N 仅在 CAD 回导稿恰好多一梭时使用；N 是操作者确认的 1-based 新梭号\n'
   + '  merge-wif --deleted-pick N 仅在 CAD 回导稿恰少一梭时使用；N 是操作者确认被删的 1-based 基线梭号\n'
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
@@ -438,6 +439,11 @@ async function runLiftplanExport(options, stdout) {
   return report;
 }
 
+function returnedTreadleMapSummary(map) {
+  return map ? '；CAD 回导踏板对号（回导→基线／本机）：'
+    + map.map((id, index) => (index + 1) + '→' + id).join('、') : '';
+}
+
 async function runThreeWayMerge(options, stdout) {
   const inputKeys = [options.base, options.input, options.returned].map(pathKey);
   const outputKey = pathKey(options.output); const reportKey = options.report ? pathKey(options.report) : null;
@@ -465,7 +471,9 @@ async function runThreeWayMerge(options, stdout) {
     + (report.selectedReturnedSections.length ? report.selectedReturnedSections.map(name => '[' + name + ']').join('、') : '无')
     + '；未采用的 CAD 独有／双方不同非动作节 '
     + (report.sourceSectionChanges.returnedOnly.length + report.sourceSectionChanges.divergent.length
-      - report.selectedReturnedSections.length) + ' 个留在本机文本版本；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
+      - report.selectedReturnedSections.length) + ' 个留在本机文本版本'
+    + returnedTreadleMapSummary(report.returnedTreadleMap)
+    + '；输入未改，四份指纹与全稿扫描已写入复核记录。\n');
   return report;
 }
 
@@ -489,6 +497,7 @@ async function runThreeWayMergeVerification(options, stdout) {
     sourceSectionChanges,
     selectedReturnedSections: record.selectedReturnedSections ?? [],
     selectedReturnedRows: record.selectedReturnedRows, keptLocalConflictRows: record.keptLocalConflictRows,
+    ...(record.returnedTreadleMap ? {returnedTreadleMap: record.returnedTreadleMap} : {}),
     metrics: record.metrics,
     claims: ['The record exactly matches a replay from the three supplied WIF files.',
       'Verification does not authenticate authorship or prove target CAD/loom compatibility.']};
@@ -497,6 +506,7 @@ async function runThreeWayMergeVerification(options, stdout) {
     + ' 梭；重放确认自动汇合 ' + report.automaticallyComposedRows.length
     + ' 梭，显式采用 CAD 节 ' + (report.selectedReturnedSections.length
       ? report.selectedReturnedSections.map(name => '[' + name + ']').join('、') : '无')
+    + returnedTreadleMapSummary(report.returnedTreadleMap)
     + '；四份指纹和全稿指标一致，未采用稿件。\n');
   return report;
 }
@@ -671,6 +681,7 @@ async function runThreeWayMergePackageVerification(options, stdout) {
     selectedReturnedSections: record.selectedReturnedSections ?? [],
     selectedReturnedRows: record.selectedReturnedRows,
     keptLocalConflictRows: record.keptLocalConflictRows,
+    ...(record.returnedTreadleMap ? {returnedTreadleMap: record.returnedTreadleMap} : {}),
     metrics: record.metrics,
     files: Object.fromEntries(Object.entries(bundle.manifest.files).map(([name, metadata]) =>
       [name, {bytes: metadata.bytes, sha256: metadata.sha256}])),
@@ -682,6 +693,7 @@ async function runThreeWayMergePackageVerification(options, stdout) {
     + ' 梭；重放确认自动汇合 ' + report.automaticallyComposedRows.length
     + ' 梭，显式采用 CAD 节 ' + (report.selectedReturnedSections.length
       ? report.selectedReturnedSections.map(name => '[' + name + ']').join('、') : '无')
+    + returnedTreadleMapSummary(report.returnedTreadleMap)
     + '；文件哈希与记录一致，未写出候选。\n');
   return report;
 }

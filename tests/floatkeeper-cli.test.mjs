@@ -406,11 +406,13 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     assert.deepEqual(report.automaticallyImportedRows, [4]);
     assert.equal(report.metrics.merged.limit, 3);
     assert.equal(report.containsWifText, false);
+    assert.equal(Object.hasOwn(report, 'returnedTreadleMap'), false);
     assert.equal(JSON.parse(command.stdout).candidate.sha256, report.candidate.sha256);
     const verified = await runCli(['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json']);
     assert.equal(verified.code, 0, verified.stderr);
     assert.equal(JSON.parse(verified.stdout).verified, true);
     assert.deepEqual(JSON.parse(verified.stdout).sourceSectionChanges, report.sourceSectionChanges);
+    assert.equal(Object.hasOwn(JSON.parse(verified.stdout), 'returnedTreadleMap'), false);
     const packagePath = path.join(directory, 'merge.zip');
     const archive = await createThreeWayMergePackage({baseWif: baseText,
       localWif: await readFile(localPath, 'utf8'), returnedWif: await readFile(returnedPath, 'utf8'),
@@ -420,6 +422,7 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
     assert.equal(packageVerification.code, 0, packageVerification.stderr);
     assert.equal(JSON.parse(packageVerification.stdout).verified, true);
     assert.deepEqual(JSON.parse(packageVerification.stdout).sourceSectionChanges, report.sourceSectionChanges);
+    assert.equal(Object.hasOwn(JSON.parse(packageVerification.stdout), 'returnedTreadleMap'), false);
     assert.equal(JSON.parse(packageVerification.stdout).files['merged.wif'].sha256, report.candidate.sha256);
     const altered = {...report, metrics: {...report.metrics,
       merged: {...report.metrics.merged, violationCount: report.metrics.merged.violationCount + 1}}};
@@ -436,6 +439,62 @@ test('CLI merges three WIF branches from an explicit base, chooses conflicts, an
       '--protected-region', '4:4:1:48']);
     assert.equal(protectedMerge.code, 1);
     await assert.rejects(readFile(protectedOutput), error => error.code === 'ENOENT');
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI reports normalized CAD treadles and replays a v7 merge with a returned pick edit', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const localPath = path.join(directory, 'local.wif');
+    const returnedPath = path.join(directory, 'returned.wif');
+    const output = path.join(directory, 'merged.wif');
+    const reportPath = path.join(directory, 'merge.json');
+    const packagePath = path.join(directory, 'merge.zip');
+    const originalBytes = await readFile(sample);
+    const baseText = originalBytes.toString('utf8');
+    const base = parseWholeWif(baseText);
+    const returnedTreadleMap = [3, 1, 4, 2];
+    const localActions = base.treadling.map((pick, row) => row === 0 ? [2] : pick);
+    const returnedActions = base.treadling.map((pick, row) => (row === 3 ? [1, 3] : pick)
+      .map(treadle => returnedTreadleMap.indexOf(treadle) + 1));
+    const localText = replaceTreadling(baseText, localActions);
+    const reorderedTieup = returnedTreadleMap.reduce((source, treadle, index) =>
+      replaceTieupAction(source, index + 1, base.tieup[treadle - 1]), baseText);
+    const returnedText = replaceTreadling(reorderedTieup, returnedActions);
+    await writeFile(localPath, localText);
+    await writeFile(returnedPath, returnedText);
+
+    const mapSummary = /回导→基线／本机）：1→3、2→1、3→4、4→2/u;
+    const merge = await runCli(['merge-wif', sample, localPath, returnedPath, '--output', output, '--report', reportPath]);
+    assert.equal(merge.code, 0, merge.stderr);
+    assert.match(merge.stdout, mapSummary);
+    const candidate = replaceTreadling(localText, localActions.map((pick, row) => row === 3 ? [1, 3] : pick));
+    assert.equal(await readFile(output, 'utf8'), candidate);
+    const recordText = await readFile(reportPath, 'utf8');
+    const record = JSON.parse(recordText);
+    assert.equal(record.formatVersion, 7);
+    assert.deepEqual(record.returnedTreadleMap, returnedTreadleMap);
+    assert.deepEqual(record.automaticallyImportedRows, [4]);
+    assert.equal(record.candidate.sha256, hash(candidate));
+    await writeFile(packagePath, await createThreeWayMergePackage({baseWif: baseText,
+      localWif: localText, returnedWif: returnedText, recordText}));
+    for (const command of [['verify-merge-wif', sample, localPath, returnedPath, reportPath],
+      ['verify-merge-package', packagePath]]) {
+      const checked = await runCli([...command, '--json']);
+      assert.equal(checked.code, 0, checked.stderr);
+      const summary = JSON.parse(checked.stdout);
+      assert.equal(summary.verified, true);
+      assert.deepEqual(summary.returnedTreadleMap, returnedTreadleMap);
+      assert.equal(summary.candidateSha256, record.candidate.sha256);
+      const plain = await runCli(command);
+      assert.equal(plain.code, 0, plain.stderr);
+      assert.match(plain.stdout, mapSummary);
+    }
+    assert.deepEqual(await readFile(sample), originalBytes);
+    assert.deepEqual(await readFile(localPath), Buffer.from(localText));
+    assert.deepEqual(await readFile(returnedPath), Buffer.from(returnedText));
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

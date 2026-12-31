@@ -1,4 +1,5 @@
-import {replaceLiftplan, replaceTreadling, replacePickSequence, parseWholeWif, readWholeWifSections} from './whole-wif.mjs';
+import {replaceLiftplan, replaceTreadling, replacePickSequence, parseWholeWif, readWholeWifSections,
+  isPrivateWifSectionName} from './whole-wif.mjs';
 import {countProtectedChanges, validateProtectedRegions} from './protected-regions.mjs';
 
 function sameRows(left, right) {
@@ -15,10 +16,33 @@ function sameStructure(left, right) {
     && sameRows(left.threading, right.threading) && sameRows(left.tieup ?? [], right.tieup ?? []);
 }
 
-function sameCoreStructure(left, right) {
+function sameStructureExceptTieup(left, right) {
   return left.columns === right.columns && left.mode === right.mode && left.shafts === right.shafts
     && left.treadles === right.treadles && left.risingShed === right.risingShed
-    && sameRows(left.threading, right.threading) && sameRows(left.tieup ?? [], right.tieup ?? []);
+    && sameRows(left.threading, right.threading);
+}
+
+function sameCoreStructure(left, right) {
+  return sameStructureExceptTieup(left, right) && sameRows(left.tieup ?? [], right.tieup ?? []);
+}
+
+function normalizeReturnedTreadles(base, returned) {
+  if (base.rows !== returned.rows || !base.treadling || !returned.treadling
+    || !sameStructureExceptTieup(base, returned) || sameCoreStructure(base, returned)) return null;
+  const signature = shafts => [...shafts].sort((first, second) => first - second).join(',');
+  const baseSignatures = base.tieup.map(signature);
+  const returnedSignatures = returned.tieup.map(signature);
+  const sortedBaseSignatures = [...baseSignatures].sort();
+  if ([...returnedSignatures].sort().some((key, index) => key !== sortedBaseSignatures[index])) return null;
+  const baseBySignature = new Map(baseSignatures.map((key, index) => [key, index + 1]));
+  if (baseBySignature.size !== base.treadles || new Set(returnedSignatures).size !== returned.treadles) {
+    throw new RangeError('CAD 系综与本机编号不同，且有多片踏板的受动综片相同，无法唯一对号；请在 CAD 恢复共同基线的踏板编号后再导出。');
+  }
+  const returnedTreadleMap = returnedSignatures.map(key => baseBySignature.get(key));
+  const treadling = returned.treadling.map(pick => pick.map(treadle => returnedTreadleMap[treadle - 1]).sort((a, b) => a - b));
+  const recomputed = treadling.map(pick => [...new Set(pick.flatMap(treadle => base.tieup[treadle - 1]))]);
+  if (!sameRows(recomputed, returned.effectiveLiftplan)) throw new Error('重新对号未逐梭复现 CAD 受动综片，未生成候选。');
+  return {returned: {...returned, treadling, tieup: base.tieup}, returnedTreadleMap};
 }
 
 function equalRow(left, right, offset, columns) {
@@ -263,7 +287,7 @@ function applyReturnedSections(localWif, returnedWif, selectedNames) {
 }
 
 function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true,
-  returnedInsertionIndex = null, returnedDeletionIndex = null} = {}) {
+  returnedInsertionIndex = null, returnedDeletionIndex = null, allowReturnedTreadleNormalization = true} = {}) {
   let base = parseWholeWif(baseWif);
   let local = parseWholeWif(localWif);
   const rawLocal = local;
@@ -306,6 +330,9 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
   } else if (returnedDeletionIndex !== null) {
     throw new RangeError('梭序删除映射只适用于 CAD 回导稿恰少一梭的情况。');
   }
+  const normalized = allowReturnedTreadleNormalization && returnedInsertionIndex === null && returnedDeletionIndex === null
+    ? normalizeReturnedTreadles(base, returned) : null;
+  if (normalized) returned = normalized.returned;
   sameLineage(base, local, returned);
   const rows = [];
   const counts = {unchanged: 0, localOnly: 0, returnedOnly: 0, converged: 0, conflict: 0,
@@ -342,11 +369,13 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
   const sectionChanges = sourceSectionChanges(baseWif, localWif, returnedWif);
   return {base, local, returned, counts, rows, sourceSectionChanges: sectionChanges,
     rawReturned, rawLocal, returnedInsertionIndex, returnedDeletionIndex,
+    ...(normalized ? {returnedTreadleMap: normalized.returnedTreadleMap} : {}),
     automaticallyImportedRows: rows.filter(entry => entry.kind === 'returned-only').map(entry => entry.row),
     composedRows,
     automaticallyComposedRows: composedRows.map(entry => entry.row),
     selectableReturnedSections: [...new Set([...sectionChanges.returnedOnly, ...sectionChanges.divergent])]
       .filter(name => !nonMergeableSections.has(name)
+        && (!normalized || !isPrivateWifSectionName(name))
         && (returnedInsertionIndex === null && returnedDeletionIndex === null || !['TEXT', 'WEFT', 'WEFT COLORS', 'WEFT SYMBOLS', 'WEFT SPACING',
           'WEFT SPACING ZOOM', 'WEFT THICKNESS', 'WEFT THICKNESS ZOOM'].includes(name))).sort(),
     conflictRows: rows.filter(entry => entry.kind === 'conflict').map(entry => entry.row)};
@@ -394,6 +423,7 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
         : 'Insertion position is never chosen automatically; the operator must confirm the returned pick that was inserted.']};
   return {columns: result.base.columns, rows: result.base.rows, counts: result.counts,
     returnedRows: result.rawReturned.rows,
+    ...(result.returnedTreadleMap ? {returnedTreadleMap: result.returnedTreadleMap} : {}),
     ...(result.returnedInsertionIndex === null ? {} : {returnedInsertedPick: result.returnedInsertionIndex + 1}),
     ...(result.returnedDeletionIndex === null ? {} : {returnedDeletedPick: result.returnedDeletionIndex + 1}),
     ...(result.returnedInsertionIndex === null ? {} : {insertedPick: {returnedPick: result.returnedInsertionIndex + 1,
@@ -410,6 +440,7 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
     claims: ['Rows compare both action selections and binary drawdowns against one explicit common base. Equal dimensions alone are not used to align revisions.',
       'A conflict is a pick changed differently in its recorded actions or drawdown by both branches; changes producing the same actions and row are converged.',
       'Independent action-selector differences are composed only when disjoint and when their recomputed drawdown exactly matches the per-cell three-way result.',
+      ...(result.returnedTreadleMap ? ['CAD treadle identifiers were normalized to local identifiers by unique exact tie-up shaft sets; each returned pick preserves its complete affected-shaft set.'] : []),
       ...(result.returnedInsertionIndex === null ? ['The review does not infer insertions, deletions, rotations, translations, shaft remaps, or authorship.']
         : ['One manually identified inserted returned pick is retained; the selected mapping is an operator assertion, not an inferred row identity.']),
     ]};
@@ -417,12 +448,12 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
 
 export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows = [],
   lockedPicks = [], protectedRegions = [], returnedSections = [], floatLimit = 3, composeIndependentActions = true,
-  returnedInsertionIndex = null, returnedDeletionIndex = null}) {
+  returnedInsertionIndex = null, returnedDeletionIndex = null, allowReturnedTreadleNormalization = true}) {
   if (!Number.isSafeInteger(floatLimit) || floatLimit < 1 || floatLimit > 64) {
     throw new RangeError('浮长上限须为 1–64 格。');
   }
   const inspected = inspect(baseWif, localWif, returnedWif,
-    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex});
+    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization});
   if (inspected.alignmentRequired) throw new RangeError(inspected.alignmentRequired.candidates[0]?.baseDeletedPick === undefined
     ? 'CAD 回导稿多一梭；请先逐条指定返回稿中新插入的梭号，再复核共同基线。'
     : 'CAD 回导稿少一梭；请先逐条指定被删除的基线梭号，再复核共同基线。');
@@ -527,6 +558,7 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
     changedRows.push({row, changedCells: difference.count, ranges: difference.ranges});
   }
   return {source, columns: merged.columns, rows: merged.rows, baseRows: inspected.base.rows,
+    ...(inspected.returnedTreadleMap ? {returnedTreadleMap: inspected.returnedTreadleMap} : {}),
     ...(inspected.returnedInsertionIndex === null ? {} : {returnedInsertedPick: inspected.returnedInsertionIndex + 1}),
     ...(inspected.returnedDeletionIndex === null ? {} : {returnedDeletedPick: inspected.returnedDeletionIndex + 1}), sameStructure: true,
     changedCells, changedRows, selectedRows, automaticallyImportedRows, skippedLockedRows,

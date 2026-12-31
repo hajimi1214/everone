@@ -22,7 +22,7 @@ import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './meg
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
+import {normalizeExplicitEmptyActions, MAX_SHAFTS_AND_TREADLES, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
 import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, readTc2HandoffPackage, resampleBinaryDrawdown, thresholdBitmapPixels,
@@ -2312,6 +2312,35 @@ function renderHandoff() {
 }
 
 const handoffMergePageSize = 24;
+let renderedMergeTreadleMap;
+
+function validReturnedTreadleMap(map) {
+  if (map === undefined) return true;
+  if (!Array.isArray(map) || map.length !== state.model?.treadles
+    || map.length < 2 || map.length > MAX_SHAFTS_AND_TREADLES) return false;
+  return new Set(map).size === map.length
+    && [...map].every(treadle => Number.isSafeInteger(treadle) && treadle >= 1 && treadle <= map.length)
+    && map.some((treadle, index) => treadle !== index + 1);
+}
+
+function renderMergeTreadleMap(map) {
+  if (map === renderedMergeTreadleMap) return;
+  renderedMergeTreadleMap = map;
+  const details = byId('handoff-merge-treadle-map');
+  details.hidden = !map;
+  details.open = false;
+  const body = byId('handoff-merge-treadle-map-rows');
+  body.replaceChildren();
+  if (!map) return;
+  byId('handoff-merge-treadle-map-summary').textContent = '查看 CAD → 本机踏板编号对照（' + map.length + ' 项）';
+  for (const [index, localTreadle] of map.entries()) {
+    const row = document.createElement('tr');
+    const returned = document.createElement('th');
+    returned.setAttribute('scope', 'row'); returned.textContent = String(index + 1);
+    const local = document.createElement('td'); local.textContent = String(localTreadle);
+    row.append(returned, local); body.append(row);
+  }
+}
 
 function renderThreeWayHandoff() {
   const handoff = state.handoff;
@@ -2356,6 +2385,7 @@ function renderThreeWayHandoff() {
   byId('handoff-three-way').hidden = !available;
   byId('handoff-merge-review').hidden = !current;
   byId('handoff-merge-preview-results').hidden = !merge?.preview || !current;
+  renderMergeTreadleMap(current ? merge.review.returnedTreadleMap : undefined);
   if (!merge || !current) {
     byId('handoff-merge-conflict-rows').replaceChildren();
     byId('handoff-merge-summary').textContent = '';
@@ -2377,7 +2407,8 @@ function renderThreeWayHandoff() {
       + (review.insertedPick.mode === 'liftplan' ? '提综 ' : '踏板 ')
       + (review.insertedPick.actions.length ? review.insertedPick.actions.join('、') : '空动作')
       + ' · ' + review.insertedPick.raisedCrossings + ' 根经线为经上；其后的梭按对应关系移动。' : '')
-    + (review.returnedDeletedPick ? ' 删除梭：基线第 ' + review.returnedDeletedPick + ' 梭已按确认位置移除；其后的梭按对应关系移动。' : '');
+    + (review.returnedDeletedPick ? ' 删除梭：基线第 ' + review.returnedDeletedPick + ' 梭已按确认位置移除；其后的梭按对应关系移动。' : '')
+    + (review.returnedTreadleMap ? ' 已按每块踏板唯一且完全相同的系综集合，将 CAD 踏板号换算为本机号。审阅与候选沿用本机踏板号和系综；CAD 实际改动的梭仍按换算后的动作与交点比较。' : '');
   const sourceChanges = review.sourceSectionChanges;
   const sectionNames = values => values.length ? values.map(name => name === 'FILE PREFIX' ? '文件节前缀' : '[' + name + ']').join('、') : '无';
   byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（概览只列节名；可展开逐字原文）：CAD 独有 '
@@ -6280,6 +6311,7 @@ async function checkHandoffMergeBase(file) {
       return;
     }
     if (!review || review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
+      || !validReturnedTreadleMap(review.returnedTreadleMap)
       || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)
       || !Array.isArray(review.automaticallyImportedRows) || !review.sourceSectionChanges
       || ['localOnly', 'returnedOnly', 'converged', 'divergent'].some(key =>
@@ -6316,6 +6348,7 @@ async function confirmHandoffMergeAlignment() {
       || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
     if (!review || review.status === 'alignment-required'
       || (deletion ? review.returnedDeletedPick !== selectedIndex + 1 : review.returnedInsertedPick !== selectedIndex + 1)
+      || !validReturnedTreadleMap(review.returnedTreadleMap)
       || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)) throw new Error('逐梭映射后的三方复核结果不完整。');
     state.handoffMerge = {...merge, review, returnedInsertionIndex: deletion ? null : selectedIndex,
       returnedDeletionIndex: deletion ? selectedIndex : null, alignmentCandidates: null,
@@ -6360,6 +6393,9 @@ async function previewThreeWayHandoff() {
         !Number.isSafeInteger(result.handoffMergeMetrics[key]?.violationCount)
           || !Number.isSafeInteger(result.handoffMergeMetrics[key]?.excessLengthSum))) {
       throw new Error('三方合并候选或全稿扫描结果不完整。');
+    }
+    if (JSON.stringify(candidate.returnedTreadleMap) !== JSON.stringify(merge.review.returnedTreadleMap)) {
+      throw new Error('候选的 CAD 踏板编号映射与审阅不一致。');
     }
     sourceSize(candidate.source);
     merge.preview = {...candidate, metrics: result.handoffMergeMetrics,
@@ -6511,7 +6547,8 @@ async function adoptThreeWayHandoff() {
     if (operation !== state.operation || state.handoff !== handoff || state.handoffMerge !== merge
       || state.source !== merge.localSource || handoff.returnedSource !== merge.returnedSource) return;
     if (result?.handoffMerge?.source !== preview.source || result.handoffMerge.changedCells !== preview.changedCells
-      || JSON.stringify(result.handoffMerge.selectedRows) !== JSON.stringify(preview.selectedRows)) {
+      || JSON.stringify(result.handoffMerge.selectedRows) !== JSON.stringify(preview.selectedRows)
+      || JSON.stringify(result.handoffMerge.returnedTreadleMap) !== JSON.stringify(preview.returnedTreadleMap)) {
       throw new Error('三方合并复算与已展示候选不一致。');
     }
     const source = result.handoffMerge.source;

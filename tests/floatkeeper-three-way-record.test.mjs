@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
 import {parseWholeWif, replacePickSequence} from '../public/floatkeeper/whole-wif.mjs';
+import {createThreeWayMergePackage, readThreeWayMergePackage} from '../public/floatkeeper/handoff-package.mjs';
 
 function source(actions, note) {
   return ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
@@ -10,6 +11,25 @@ function source(actions, note) {
     '[TIEUP]', '1=1', '2=2', '[TREADLING]', ...actions.map((action, row) => (row + 1) + '=' + action),
     '[NOTES]', '1=' + note, ''].join(String.fromCharCode(10));
 }
+
+test('version 7 handoff replays the reorder from the original CAD bytes and rejects a different map', async () => {
+  const baseWif = source(['1', '2', '1', '2'], 'base');
+  const localWif = source(['2', '2', '1', '2'], 'local');
+  const returnedWif = source(['2', '1', '1', '1'], 'CAD').replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=2\n2=1');
+  const options = {baseWif, localWif, returnedWif};
+  const {record, mergedSource} = await createThreeWayMergeRecord(options);
+  assert.equal(record.formatVersion, 7);
+  assert.deepEqual(record.returnedTreadleMap, [2, 1]);
+  assert.deepEqual(record.automaticallyImportedRows, [3]);
+  const recordText = JSON.stringify(record);
+  const archive = await createThreeWayMergePackage({...options, recordText});
+  const reopened = await readThreeWayMergePackage(archive);
+  assert.equal(reopened.mergedWif, mergedSource);
+  assert.equal(reopened.returnedWif, returnedWif);
+  assert.deepEqual(reopened.record.returnedTreadleMap, [2, 1]);
+  const modified = JSON.stringify({...record, returnedTreadleMap: [1, 2]});
+  await assert.rejects(verifyThreeWayMergeRecord({...options, recordText: modified}), /复算不一致/u);
+});
 
 test('three-way merge records replay four hashes, pick choices, protection and full-draft scans', async () => {
   const base = source(['1', '2', '1', '2'], 'base');

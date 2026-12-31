@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import {mergeThreeWayWifHandoff, reviewThreeWayWifHandoff, suggestReturnedPickInsertions} from '../public/floatkeeper/three-way-handoff.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {parseWholeWif, replacePickSequence, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
@@ -16,6 +17,52 @@ function source({actions = ['1=1', '2=2', '3=1', '4=2'], tieup = ['1=1', '2=2'],
 function row(model, index) {
   return model.cells.slice(index * model.columns, (index + 1) * model.columns);
 }
+
+test('real Pankratz herringbone survives a CAD-style treadle permutation without false pick changes', async () => {
+  const base = (await readFile(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8'))
+    .replaceAll('\r\n', '\n');
+  const model = parseWholeWif(base);
+  const cadTieup = base.replace('[TIEUP]\n1=1,2\n2=2,3\n3=3,4\n4=1,4', '[TIEUP]\n1=4,3\n2=2,1\n3=4,1\n4=3,2');
+  const map = [3, 1, 4, 2];
+  const returned = replaceTreadling(cadTieup, model.treadling.map(pick => pick.map(treadle => map.indexOf(treadle) + 1)));
+  assert.equal(model.cells.length, 1152);
+  assert.deepEqual(parseWholeWif(returned).cells, model.cells);
+  const localPicks = model.treadling.map((pick, index) => index === 1 ? [1] : pick);
+  const local = replaceTreadling(base, localPicks);
+  const review = reviewThreeWayWifHandoff(base, local, returned);
+  assert.deepEqual(review.returnedTreadleMap, map);
+  assert.deepEqual(review.entries.map(entry => [entry.row, entry.kind]), [[1, 'local-only']]);
+  const merged = mergeThreeWayWifHandoff({baseWif: base, localWif: local, returnedWif: returned, lockedPicks: [1]});
+  assert.equal(merged.source, local);
+  assert.equal(merged.changedCells, 0);
+});
+
+test('normalized dual representations preserve the actual CAD edit and local locks', () => {
+  const dual = (wif, lifts) => wif.replace('TIEUP=yes', 'TIEUP=yes\nLIFTPLAN=yes')
+    + '[LIFTPLAN]\n' + lifts.map((pick, index) => (index + 1) + '=' + pick).join('\n') + '\n';
+  const base = dual(source(), ['1', '2', '1', '2']);
+  const local = replaceTreadling(base, [[1], [1], [1], [2]]);
+  const returned = dual(source({tieup: ['1=2', '2=1'], actions: ['1=2', '2=1', '3=1,2', '4=1']}), ['1', '2', '1,2', '2']);
+  const reviewed = reviewThreeWayWifHandoff(base, local, returned);
+  assert.deepEqual(reviewed.returnedTreadleMap, [2, 1]);
+  assert.deepEqual(reviewed.automaticallyImportedRows, [2]);
+  const options = {baseWif: base, localWif: local, returnedWif: returned, lockedPicks: [1]};
+  const merged = parseWholeWif(mergeThreeWayWifHandoff(options).source);
+  assert.deepEqual(merged.tieup, [[1], [2]]);
+  assert.deepEqual(merged.treadling, [[1], [1], [1, 2], [2]]);
+  assert.deepEqual(merged.liftplan, merged.treadling);
+  assert.throws(() => mergeThreeWayWifHandoff({...options,
+    protectedRegions: [{startRow: 2, endRow: 2, startColumn: 2, endColumn: 3}]}), /保护花块内/u);
+});
+
+test('changed tie-up sets and ambiguous duplicate treadle signatures are not remapped', () => {
+  const base = source();
+  assert.throws(() => reviewThreeWayWifHandoff(base, base, source({tieup: ['1=1,2', '2=2']})), /不能按梭合并/u);
+  const duplicate = source({treadles: 3, tieup: ['1=1', '2=1', '3=2']});
+  const returned = source({treadles: 3, tieup: ['1=2', '2=1', '3=1']});
+  assert.throws(() => reviewThreeWayWifHandoff(duplicate, duplicate, returned), /无法唯一对号/u);
+});
+
 
 test('three-way comparison identifies independent, converged and pick-level conflicting edits', () => {
   const base = source();

@@ -34,15 +34,20 @@ function oneBased(rows) { return rows.map(row => row + 1); }
 
 async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
   returnedConflictRows = [], returnedSections = [], lockedPicks = [], protectedRegions = [], floatLimit = 3,
-  returnedInsertionIndex = null, returnedDeletionIndex = null}, formatVersion) {
-  const composeIndependentActions = formatVersion >= 2;
+  returnedInsertionIndex = null, returnedDeletionIndex = null}, suppliedVersion) {
+  const composeIndependentActions = suppliedVersion !== 1;
+  const allowReturnedTreadleNormalization = suppliedVersion === undefined || suppliedVersion === 7;
+  const review = reviewThreeWayWifHandoff(baseWif, localWif, returnedWif,
+    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization});
+  const formatVersion = suppliedVersion ?? (review.returnedTreadleMap ? 7
+    : returnedDeletionIndex !== null ? 6 : returnedInsertionIndex !== null ? 5 : 4);
+  if (formatVersion === 7 && !review.returnedTreadleMap) throw new RangeError('此三方记录的回导踏板对号无法复现。');
   const reportSectionChanges = formatVersion >= 3;
   const sectionAdoption = formatVersion >= 4;
-  const review = reviewThreeWayWifHandoff(baseWif, localWif, returnedWif,
-    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex});
+  const structuralAlignment = formatVersion === 5 || formatVersion === 6;
   const merge = mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows,
     lockedPicks, protectedRegions, returnedSections, floatLimit, composeIndependentActions,
-    returnedInsertionIndex, returnedDeletionIndex});
+    returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization});
   const [baseSha256, localSha256, returnedSha256, candidateSha256] = await Promise.all([
     digest(baseWif), digest(localWif), digest(returnedWif), digest(merge.source)]);
   const metrics = {local: metric(localWif, floatLimit), returned: metric(returnedWif, floatLimit),
@@ -51,10 +56,11 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
     status: 'reviewed-unadopted-candidate', containsWifText: false,
     base: {sha256: baseSha256}, local: {sha256: localSha256}, returned: {sha256: returnedSha256},
     candidate: {sha256: candidateSha256}, columns: review.columns, picks: review.rows,
-    ...(formatVersion >= 5 ? {alignment: {
+    ...(structuralAlignment ? {alignment: {
       ...(returnedDeletionIndex === null ? {kind: 'one-returned-insertion', returnedInsertedPick: returnedInsertionIndex + 1}
         : {kind: 'one-returned-deletion', baseDeletedPick: returnedDeletionIndex + 1}),
       basePicks: review.rows + Number(returnedDeletionIndex !== null), returnedPicks: review.returnedRows}} : {}), floatLimit,
+    ...(formatVersion === 7 ? {returnedTreadleMap: review.returnedTreadleMap} : {}),
     counts: review.counts, conflictRows: oneBased(review.conflictRows),
     selectedReturnedRows: oneBased(merge.returnedConflictRows),
     keptLocalConflictRows: oneBased(merge.keptLocalConflictRows),
@@ -78,9 +84,10 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
       'The candidate was reparsed and each pick was checked against the selected branch or explicitly recorded disjoint-action composition.',
       ...(reportSectionChanges ? ['Section names with non-action source-text changes are recorded; their WIF text is not embedded.'] : []),
       ...(sectionAdoption ? ['Only explicitly selected, eligible non-action source sections are copied from the returned WIF; all remaining source text stays local.'] : []),
-      ...(formatVersion >= 5 ? [returnedDeletionIndex === null
+      ...(structuralAlignment ? [returnedDeletionIndex === null
         ? 'The operator explicitly identified one inserted returned pick; row identity is not inferred.'
         : 'The operator explicitly identified one deleted base pick; row identity is not inferred.'] : []),
+      ...(formatVersion === 7 ? ['The map lists local treadle IDs in ascending returned treadle ID order. Unique equal tie-up shaft sets identify the correspondence, and each normalized pick preserves the full returned affected-shaft set. The candidate retains local tie-up and numbering.'] : []),
       'Local, returned and merged drafts were scanned at one float limit before adoption.',
       'This is a local handoff audit, not a CAD or loom compatibility certificate.']};
   if (!composeIndependentActions) {
@@ -90,9 +97,7 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
 }
 
 export function createThreeWayMergeRecord(options) {
-  return buildThreeWayMergeRecord(options,
-    options.returnedDeletionIndex === null || options.returnedDeletionIndex === undefined
-      ? options.returnedInsertionIndex === null || options.returnedInsertionIndex === undefined ? 4 : 5 : 6);
+  return buildThreeWayMergeRecord(options);
 }
 
 export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif, recordText}) {
@@ -103,7 +108,7 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
   catch { throw new TypeError('合并记录文件不是有效 JSON。'); }
   if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)
     || Object.getPrototypeOf(supplied) !== Object.prototype
-    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || ![1, 2, 3, 4, 5, 6].includes(supplied.formatVersion)
+    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || ![1, 2, 3, 4, 5, 6, 7].includes(supplied.formatVersion)
     || supplied.status !== 'reviewed-unadopted-candidate' || supplied.containsWifText !== false
     || !Number.isSafeInteger(supplied.floatLimit) || !Array.isArray(supplied.selectedReturnedRows)
     || !Array.isArray(supplied.lockedPicks) || !Array.isArray(supplied.protectedRegions)) {
@@ -119,12 +124,12 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
     ? supplied.alignment?.kind === 'one-returned-insertion' && Number.isSafeInteger(supplied.alignment.returnedInsertedPick)
       && supplied.alignment.returnedInsertedPick >= 1 ? supplied.alignment.returnedInsertedPick - 1 : null
     : null;
-  const returnedDeletionIndex = supplied.formatVersion >= 6
+  const returnedDeletionIndex = supplied.formatVersion === 6
     ? supplied.alignment?.kind === 'one-returned-deletion' && Number.isSafeInteger(supplied.alignment.baseDeletedPick)
       && supplied.alignment.baseDeletedPick >= 1 ? supplied.alignment.baseDeletedPick - 1 : null
     : null;
   if ((supplied.formatVersion === 5 && returnedInsertionIndex === null)
-    || (supplied.formatVersion >= 6 && returnedDeletionIndex === null)) throw new TypeError('梭序映射记录无效。');
+    || (supplied.formatVersion === 6 && returnedDeletionIndex === null)) throw new TypeError('梭序映射记录无效。');
   const {record: expected, mergedSource} = await buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
     returnedConflictRows, returnedSections, lockedPicks, protectedRegions, floatLimit: supplied.floatLimit,
     returnedInsertionIndex, returnedDeletionIndex}, supplied.formatVersion);
