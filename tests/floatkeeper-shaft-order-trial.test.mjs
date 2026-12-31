@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
+import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
 import {readShaftOrderTrialPackage, createShaftOrderTrialPackage, verifyShaftOrderTrialPackage} from '../public/floatkeeper/shaft-order-trial-package.mjs';
 
 const source = await readFile(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
@@ -9,6 +10,7 @@ const source = await readFile(new URL('../public/floatkeeper/samples/pankratz-he
 test('direct-tie shaft-order trial package carries two reparsed WIF hypotheses without the original or auto-choice', async () => {
   const archive = await createShaftOrderTrialPackage({sourceWif: source});
   const trial = await readShaftOrderTrialPackage(archive);
+  await assert.rejects(readCandidatePackage(archive), /候选审阅 ZIP/u);
   const original = parseWholeWifForSequenceRecord(source);
   const near = parseWholeWifForSequenceRecord(trial.nearWif);
   const far = parseWholeWifForSequenceRecord(trial.farWif);
