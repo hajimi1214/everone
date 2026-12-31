@@ -76,6 +76,8 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 公开的 [AdaCAD #6「Text-To-Weave」](https://github.com/UnstableDesign/AdaCAD/issues/6) 是 2026-03-02 转述自 Discord 的开放功能请求：分别填充文字和背景、提供默认组织、按经线宽度换行和缩放，并允许选字体。它提供设计线索，不是 AdaCAD 已交付该功能、Floatkeeper 已被采用或经过实织的证据。
 
+验证边界：本机工作台实际将 EVERDAY / WEAVE 你好预览为 48 经 × 150 梭，并在内存里生成、重读了 22 综 WIF；内置浏览器未确认下载已落盘。另将文字转稿模块接入确定性的测试画布，生成 48 × 100 二值 WIF，并用锁定 AdaCAD 5.1.9 FileService 导入／导出／重读：4,800 个交点一致。这验证的是生成的二值 WIF 交换，不是那份浏览器稿、字体排版、线上界面或实体织机的往返。
+
 ## 目标经梭数重采样
 
 导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。
