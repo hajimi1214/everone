@@ -22,7 +22,8 @@ import {createMegadoHandoff, suggestMegadoFilename, MEGADO_WIF_HELP} from './meg
 import {analyzeMegadoHeddleStock} from './megado-heddles.mjs';
 import {createMegadoHeddleWorksheet} from './megado-worksheet.mjs';
 import {createMegadoThreadingWorksheet} from './megado-threading-worksheet.mjs';
-import {normalizeExplicitEmptyActions, MAX_SHAFTS_AND_TREADLES, MAX_WIF_BYTES, readRawWifSections} from './whole-wif.mjs';
+import {normalizeExplicitEmptyActions, MAX_SHAFTS_AND_TREADLES, MAX_WIF_BYTES, readRawWifSections,
+  parseWholeWifForSequenceRecord} from './whole-wif.mjs';
 import {createActionNormalizationRecord, verifyActionNormalizationRecord, createActionNormalizationPackage,
   readActionNormalizationPackage} from './action-normalization-record.mjs';
 import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, readTc2HandoffPackage, resampleBinaryDrawdown, thresholdBitmapPixels,
@@ -32,6 +33,7 @@ import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-rec
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
+import {createTextWeaveDraft} from './text-to-weave.mjs';
 
 const DRAWDOWN_ORIENTATION_LABELS = Object.freeze({original: '原样', 'mirror-horizontal': '左右镜像',
   'mirror-vertical': '上下镜像', 'rotate-180': '旋转 180°', transpose: '转置',
@@ -57,6 +59,10 @@ const state = {source: '', original: '', previous: '', structuralPrevious: '', s
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
 let drawFrame = null;
+let textWeaveRevision = 0;
+const textStructureReadRevision = {fill: 0, background: 0};
+let textFillStructure = null;
+let textBackgroundStructure = null;
 let handoffOperation = null;
 let treadleSourceOperation = null;
 const recovery = {record: null, version: null, enabled: false, ready: false, busy: false,
@@ -169,15 +175,15 @@ async function loadSource(source, settings, operation) {
 function renderBitmapDraft() {
   const draft = state.bitmapDraft;
   const matrixInput = draft?.inputKind === 'matrix';
+  const textWeaveInput = draft?.textWeaveRevision !== undefined;
   const controlsPanel = byId('bitmap-draft-controls');
   controlsPanel.hidden = !draft;
-  const current = draft && (!matrixInput || (draft.sourceText === byId('drawdown-text-value').value
-    && draft.sourceColumns === Number(byId('drawdown-text-columns').value)
-    && draft.orientation === byId('drawdown-text-orientation').value));
+  const current = bitmapDraftIsCurrent(draft);
   byId('bitmap-open').disabled = !current || state.busy || Boolean(state.pending);
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
   if (!draft) return;
+  draft.conversionReady = false;
   const conversion = matrixInput ? null : bitmapConversion();
   const source = matrixInput
     ? {columns: draft.sourceColumns, rows: draft.sourceRows, cells: draft.sourceCells}
@@ -212,10 +218,12 @@ function renderBitmapDraft() {
     byId('bitmap-status').textContent = '转换设置无效：' + error.message + ' 当前稿未改变。';
     return;
   }
+  draft.conversionReady = true;
   draft.cells = cells.cells;
   draft.columns = cells.columns; draft.rows = cells.rows;
-  byId('bitmap-import-eyebrow').textContent = matrixInput ? 'TEXT MATRIX / 文本矩阵转 WIF' : 'PIXEL TO CROSSING / 本机位图转 WIF';
-  byId('bitmap-import-title').textContent = matrixInput ? '一位，一处交点' : '一像素，一处交点';
+  byId('bitmap-import-eyebrow').textContent = textWeaveInput ? 'TEXT TO WEAVE / 文字织稿转 WIF'
+    : matrixInput ? 'TEXT MATRIX / 文本矩阵转 WIF' : 'PIXEL TO CROSSING / 本机位图转 WIF';
+  byId('bitmap-import-title').textContent = textWeaveInput ? '核对文字织稿的输出网格' : matrixInput ? '一位，一处交点' : '一像素，一处交点';
   byId('bitmap-import-description').textContent = matrixInput
     ? '纯文本 0/1 不经猜测；方向和目标网格都要明确选择。黑格对应经线在上，行是纬梭，列是经线。来源矩阵不包含实体穿综或织机信息。'
     : '仅接收不超过 1024 × 1024 像素的 PNG、JPEG、BMP 或 GIF。透明区域按白色合成；可调阈值、反色和镜像，再明确选择方向、目标经／梭数和取样法。JPEG 抗锯齿仍由阈值决定，不会自动去除白点。';
@@ -245,7 +253,8 @@ function renderBitmapDraft() {
     + (draft.targetShaftCapacity === null ? ' 此数不代表具体机台适配。'
       : draft.minimumShafts > draft.targetShaftCapacity
         ? ' 高于你填写的机台上限 ' + draft.targetShaftCapacity + '；生成时不改组织也不压缩综数。'
-        : ' 未超过你填写的数量上限 ' + draft.targetShaftCapacity + '；其他机构限制仍需核对。');
+        : ' 未超过你填写的数量上限 ' + draft.targetShaftCapacity + '；其他机构限制仍需核对。')
+    + (draft.textWeaveRevision !== undefined && !current ? ' 文字、字体或组织选择已变化；请重新排版后再生成 WIF。' : '');
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
@@ -260,6 +269,113 @@ function renderBinaryGrid(canvas, drawdown) {
     image.data[index * 4] = value; image.data[index * 4 + 1] = value; image.data[index * 4 + 2] = value; image.data[index * 4 + 3] = 255;
   }
   context.putImageData(image, 0, 0);
+}
+
+function textWeaveSettings() {
+  const pattern = (selected, id) => selected
+    ? {columns: selected.columns, rows: selected.rows, cells: selected.cells} : byId(id).value;
+  return {text: byId('text-weave-value').value, columns: Number(byId('text-weave-ends').value),
+    fontFamily: byId('text-weave-font').value, fontSize: Number(byId('text-weave-font-size').value),
+    threshold: Number(byId('text-weave-threshold').value),
+    fillStructure: pattern(textFillStructure, 'text-weave-fill-pattern'),
+    backgroundStructure: pattern(textBackgroundStructure, 'text-weave-background-pattern')};
+}
+
+function bitmapDraftIsCurrent(draft = state.bitmapDraft) {
+  if (!draft) return false;
+  const matrixCurrent = draft.inputKind !== 'matrix' || (draft.sourceText === byId('drawdown-text-value').value
+    && draft.sourceColumns === Number(byId('drawdown-text-columns').value)
+    && draft.orientation === byId('drawdown-text-orientation').value);
+  return matrixCurrent && (draft.textWeaveRevision === undefined || draft.textWeaveRevision === textWeaveRevision);
+}
+
+function renderTextWeaveSources() {
+  byId('text-weave-fill-source').textContent = textFillStructure
+    ? '文字区：' + textFillStructure.name + ' · ' + textFillStructure.columns + ' 经 × ' + textFillStructure.rows + ' 梭周期格。'
+    : '文字区：当前编辑的 0/1 周期矩阵。';
+  byId('text-weave-background-source').textContent = textBackgroundStructure
+    ? '背景：' + textBackgroundStructure.name + ' · ' + textBackgroundStructure.columns + ' 经 × '
+      + textBackgroundStructure.rows + ' 梭周期格。'
+    : '背景：当前编辑的 0/1 周期矩阵。';
+  byId('text-weave-fill-clear').hidden = !textFillStructure;
+  byId('text-weave-background-clear').hidden = !textBackgroundStructure;
+  byId('text-weave-fill-pattern').disabled = Boolean(textFillStructure);
+  byId('text-weave-background-pattern').disabled = Boolean(textBackgroundStructure);
+}
+
+function invalidateTextWeave() {
+  textWeaveRevision += 1;
+  byId('text-weave-status').textContent = '排版参数或组织来源已更改；请重新预览。上次二值图仍可查看，不会自动套用新设置。';
+  if (state.bitmapDraft?.textWeaveRevision !== undefined) {
+    if (state.bitmapDraft.textWeaveRevision === textWeaveRevision - 1) renderBitmapDraft();
+    controls();
+  }
+}
+
+function setTextWeaveStructure(kind, next) {
+  textStructureReadRevision[kind] += 1;
+  if (kind === 'fill') textFillStructure = next;
+  else textBackgroundStructure = next;
+  renderTextWeaveSources();
+  invalidateTextWeave();
+}
+
+function useCurrentDraftAsTextWeaveStructure(kind) {
+  if (!state.model) return;
+  setTextWeaveStructure(kind, {name: '当前稿 · 仅取二值组织', columns: state.model.columns, rows: state.model.rows,
+    cells: Uint8Array.from(state.model.cells)});
+}
+
+async function readTextWeaveStructureFile(kind, file) {
+  if (!file) return;
+  if (state.busy || state.pending) return;
+  const revision = ++textStructureReadRevision[kind];
+  const label = kind === 'fill' ? '文字区' : '背景';
+  try {
+    if (!Number.isSafeInteger(file.size) || file.size > MAX_BYTES) throw new RangeError(label + ' WIF 超过 8 MiB。');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (revision !== textStructureReadRevision[kind]) return;
+    const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    const model = parseWholeWifForSequenceRecord(source);
+    setTextWeaveStructure(kind, {name: file.name, columns: model.columns, rows: model.rows,
+      cells: Uint8Array.from(model.cells)});
+    byId('text-weave-status').textContent = label + ' WIF 已在本机完整解析；只会按周期读取其二值组织，不嵌入来源文件或文字。重新预览后才能生成 WIF。';
+  } catch (error) {
+    if (revision !== textStructureReadRevision[kind]) return;
+    byId('text-weave-status').textContent = label + ' WIF 未载入：' + error.message + ' 原有组织选择与当前稿未改变。';
+    say(label + ' WIF 未载入：' + error.message, true);
+  }
+}
+
+function previewTextWeave() {
+  if (state.busy || state.pending) return;
+  try {
+    const result = createTextWeaveDraft(textWeaveSettings());
+    const mask = {columns: result.columns, rows: result.rows, cells: result.textMask};
+    const weave = {columns: result.columns, rows: result.rows, cells: result.cells};
+    const sourceText = Array.from({length: result.rows}, (_unused, row) =>
+      result.cells.subarray(row * result.columns, (row + 1) * result.columns).join('')).join('\n');
+    renderBinaryGrid(byId('text-weave-mask-preview'), mask);
+    renderBinaryGrid(byId('text-weave-draft-preview'), weave);
+    byId('text-weave-previews').hidden = false;
+    byId('text-weave-mask-caption').textContent = '二值文字轮廓 · ' + result.columns + ' 经 × ' + result.rows + ' 梭';
+    byId('text-weave-draft-caption').textContent = '文字区与背景组织 · ' + result.columns + ' 经 × ' + result.rows + ' 梭';
+    byId('drawdown-text-columns').value = String(result.columns);
+    byId('drawdown-text-value').value = sourceText;
+    byId('drawdown-text-orientation').value = 'original';
+    byId('drawdown-resample-mode').value = 'source';
+    state.bitmapDraft = {name: '文字组织', inputKind: 'matrix', ...weave, sourceCells: result.cells, pixels: null,
+      sourceText, sourceColumns: result.columns, sourceRows: result.rows, orientation: 'original', textWeaveRevision};
+    renderBitmapDraft();
+    byId('drawdown-text-status').textContent = '已从文字织稿填入二值矩阵；可在下方核对输出，也可在此另行编辑和解析。';
+    byId('text-weave-status').textContent = '已按宽度自动换行 · 字体 ' + result.fontFamily + ' · 字号 '
+      + result.requestedFontSize + '→' + result.renderedFontSize + ' · ' + result.lines.length + ' 行 × '
+      + result.lineHeight + ' 梭线间距 · 文字阈值 ' + result.threshold + '。核对两幅预览，再从下方生成 WIF；文字本身不进入 WIF。'
+      + (result.textMask.includes(1) ? '' : ' 此阈值下未检出文字像素；请调整字号或阈值。');
+  } catch (error) {
+    byId('text-weave-status').textContent = '文字稿未生成：' + error.message + ' 上一份有效输入与当前工作台保持不变。';
+    say('文字织稿未生成：' + error.message, true);
+  }
 }
 
 function bitmapConversion() {
@@ -292,7 +408,7 @@ function bitmapReference(draft) {
   const name = Array.from(draft.name).filter(character => character.charCodeAt(0) >= 32
     && character.charCodeAt(0) !== 127).join('').trim().slice(0, 80) || '未命名位图';
   const reference = {name: draft.inputKind === 'matrix'
-    ? draft.tc2SourceName ?? 'text-matrix-' + draft.orientation : name,
+    ? draft.tc2SourceName ?? (draft.textWeaveRevision === undefined ? 'text-matrix-' + draft.orientation : 'local-text-to-weave') : name,
     columns: draft.columns, rows: draft.rows, cells: Uint8Array.from(draft.cells)};
   if (draft.inputKind === 'matrix' && draft.tc2Conversion) {
     reference.conversion = draft.tc2Conversion;
@@ -312,11 +428,8 @@ function invalidateTc2PackageProvenance() {
 
 function useBitmapReference() {
   if (!state.bitmapDraft || state.busy || state.pending) return;
-  if (state.bitmapDraft.inputKind === 'matrix'
-    && (state.bitmapDraft.sourceText !== byId('drawdown-text-value').value
-      || state.bitmapDraft.sourceColumns !== Number(byId('drawdown-text-columns').value)
-      || state.bitmapDraft.orientation !== byId('drawdown-text-orientation').value)) {
-    say('矩阵文本、经线数或方向已改变；请重新解析并核对预览。', true);
+  if (!bitmapDraftIsCurrent(state.bitmapDraft)) {
+    say('二值输入已变化；请重新生成并核对预览。', true);
     return;
   }
   state.bitmapReference = bitmapReference(state.bitmapDraft);
@@ -330,13 +443,8 @@ function useBitmapReference() {
 function downloadTc2Bitmap() {
   const draft = state.bitmapDraft;
   if (!draft || state.busy || state.pending) return;
+  if (!bitmapDraftIsCurrent(draft)) { say('二值输入已变化；请重新预览后再导出。', true); return; }
   const matrixInput = draft.inputKind === 'matrix';
-  if (matrixInput && (draft.sourceText !== byId('drawdown-text-value').value
-    || draft.sourceColumns !== Number(byId('drawdown-text-columns').value)
-    || draft.orientation !== byId('drawdown-text-orientation').value)) {
-    say('矩阵内容、尺寸或方向已改变；请重新解析并核对预览。', true);
-    return;
-  }
   try {
     const tiff = createTc2BitmapTiff({columns: draft.columns, rows: draft.rows, cells: draft.cells});
     const stem = (matrixInput ? 'text-matrix' : draft.name.replace(/[.][^.]+$/u, ''))
@@ -352,6 +460,7 @@ function downloadTc2Bitmap() {
 async function downloadTc2Handoff() {
   const draft = state.bitmapDraft;
   if (!draft || state.busy || state.pending) return;
+  if (!bitmapDraftIsCurrent(draft)) { say('文字组织输入已变化；请重新预览后再导出。', true); return; }
   const matrixInput = draft.inputKind === 'matrix';
   if (matrixInput && (draft.sourceText !== byId('drawdown-text-value').value
     || draft.sourceColumns !== Number(byId('drawdown-text-columns').value)
@@ -555,14 +664,12 @@ function isBitmapFile(file) {
 async function importBitmap() {
   const draft = state.bitmapDraft;
   if (!draft || state.busy || state.pending) return;
-  const matrixInput = draft.inputKind === 'matrix';
-  if (matrixInput && (draft.sourceText !== byId('drawdown-text-value').value
-    || draft.sourceColumns !== Number(byId('drawdown-text-columns').value)
-    || draft.orientation !== byId('drawdown-text-orientation').value)) {
-    say('矩阵文本或经线数已改变；请先重新解析，再生成 WIF。', true);
+  if (!bitmapDraftIsCurrent(draft)) {
+    say('二值输入已变化；请重新预览后再生成 WIF。', true);
     return;
   }
-  const inputLabel = matrixInput ? '文本矩阵' : '位图';
+  const matrixInput = draft.inputKind === 'matrix';
+  const inputLabel = draft.textWeaveRevision !== undefined ? '文字组织' : matrixInput ? '文本矩阵' : '位图';
   const operation = begin('正在生成并重读' + inputLabel + ' WIF；当前稿暂不替换…');
   try {
     const reference = bitmapReference(draft);
@@ -1240,10 +1347,13 @@ function controls() {
   for (const id of ['bitmap-threshold', 'bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) {
     byId(id).disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
   }
-  byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
+  byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft?.conversionReady || !bitmapDraftIsCurrent();
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
+  byId('text-weave-preview').disabled = state.busy || Boolean(state.pending);
+  byId('text-weave-fill-current').disabled = state.busy || Boolean(state.pending) || !loaded;
+  byId('text-weave-background-current').disabled = state.busy || Boolean(state.pending) || !loaded;
   renderBitmapAudit();
   byId('open-sample').disabled = state.busy || Boolean(state.pending);
   byId('open-weavedraft-sample').disabled = state.busy || Boolean(state.pending);
@@ -5512,6 +5622,25 @@ sourceDropzone.addEventListener('drop', event => {
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openFile(file); });
 byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
 byId('drawdown-text-preview').addEventListener('click', readDrawdownText);
+byId('text-weave-preview').addEventListener('click', previewTextWeave);
+for (const id of ['text-weave-value', 'text-weave-ends', 'text-weave-font', 'text-weave-font-size',
+  'text-weave-threshold', 'text-weave-fill-pattern', 'text-weave-background-pattern']) {
+  byId(id).addEventListener('input', () => {
+    if (id === 'text-weave-fill-pattern' && textFillStructure
+      || id === 'text-weave-background-pattern' && textBackgroundStructure) return;
+    invalidateTextWeave();
+  });
+}
+byId('text-weave-fill-current').addEventListener('click', () => useCurrentDraftAsTextWeaveStructure('fill'));
+byId('text-weave-background-current').addEventListener('click', () => useCurrentDraftAsTextWeaveStructure('background'));
+byId('text-weave-fill-clear').addEventListener('click', () => setTextWeaveStructure('fill', null));
+byId('text-weave-background-clear').addEventListener('click', () => setTextWeaveStructure('background', null));
+byId('text-weave-fill-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void readTextWeaveStructureFile('fill', file);
+});
+byId('text-weave-background-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void readTextWeaveStructureFile('background', file);
+});
 for (const id of ['drawdown-text-columns', 'drawdown-text-value']) byId(id).addEventListener('input', () => {
   if (state.bitmapDraft?.inputKind !== 'matrix') return;
   invalidateTc2PackageProvenance();

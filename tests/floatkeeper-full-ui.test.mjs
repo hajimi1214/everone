@@ -15,6 +15,7 @@ import {applyHandoffPickPatch} from '../public/floatkeeper/handoff-patch.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
+import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
 import * as actionNormalizationRecord from '../public/floatkeeper/action-normalization-record.mjs';
@@ -27,7 +28,7 @@ import * as megadoHandoff from '../public/floatkeeper/megado-handoff.mjs';
 import * as megadoHeddles from '../public/floatkeeper/megado-heddles.mjs';
 import * as megadoWorksheet from '../public/floatkeeper/megado-worksheet.mjs';
 import * as megadoThreading from '../public/floatkeeper/megado-threading-worksheet.mjs';
-import {MAX_SHAFTS_AND_TREADLES, normalizeExplicitEmptyActions, parseWholeWif, readRawWifSections, replacePickSequence, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {MAX_SHAFTS_AND_TREADLES, normalizeExplicitEmptyActions, parseWholeWif, parseWholeWifForSequenceRecord, readRawWifSections, replacePickSequence, replaceThreading, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
@@ -174,10 +175,26 @@ class Element {
     this.context ??= Object.fromEntries(['setTransform', 'clearRect', 'putImageData', 'drawImage',
       'fillText', 'setLineDash', 'strokeRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke']
       .map(name => [name, () => {}]));
+    this.context.font ??= '10px sans-serif';
+    this.context.measureText = text => ({width: Array.from(text).length
+      * Number(this.context.font.match(/^(\d+)px/u)?.[1] ?? 10) * 0.5});
     this.context.createImageData = (width, height) => ({data: new Uint8ClampedArray(width * height * 4)});
-    this.context.getImageData = (_left, _top, width, height) => ({
-      data: this.context.bitmapPixels ? new Uint8ClampedArray(this.context.bitmapPixels)
-        : new Uint8ClampedArray(width * height * 4)});
+    const textRows = this.context.textRows ??= [];
+    this.context.fillText = (value, _left, baseline) => {
+      if (value && this.context.fillStyle === '#000000') textRows.push(Math.floor(baseline));
+    };
+    this.context.getImageData = (_left, _top, width, height) => {
+      if (this.context.bitmapPixels) return {data: new Uint8ClampedArray(this.context.bitmapPixels)};
+      const data = new Uint8ClampedArray(width * height * 4);
+      if (textRows.length) {
+        data.fill(255);
+        for (const row of textRows) for (let column = 0; column < Math.min(8, width); column += 1) {
+          const pixel = (row * width + column) * 4;
+          data.fill(0, pixel, pixel + 3);
+        }
+      }
+      return {data};
+    };
     this.context.drawCommands ??= [];
     this.context.fillRect = (...rectangle) => {
       this.context.drawCommands.push({kind: 'fill', color: this.context.fillStyle, rectangle});
@@ -271,6 +288,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.sequenceRecord = sequenceRecord;
   window.sequenceHandoffPackage = sequenceHandoffPackage;
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
+  window.createTextWeaveDraft = input => createTextWeaveDraft(input, {canvasFactory: () => document.createElement('canvas')});
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
@@ -331,6 +349,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoWorksheet;\n')
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = {...wholeWif, MAX_WIF_BYTES: 8 * 1024 * 1024};\n')
+    .replace("import {createTextWeaveDraft} from './text-to-weave.mjs';", 'const {createTextWeaveDraft} = window;')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
@@ -338,7 +357,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replaceAll('import.meta.url', 'moduleUrl');
   new Function('project', 'targetTrace', 'adacadPreflight', 'weavepointPreflight', 'protectedRegions', 'handoffPackage', 'handoffRecord', 'handoffReview', 'fullPackage', 'candidatePackage', 'pickReaderModule', 'workspaceModule', 'sampleAttribution', 'fullReview', 'projectRecovery', 'megadoHandoff', 'megadoHeddles', 'megadoWorksheet', 'megadoThreading', 'wholeWif', 'bitmapWif', 'bitmapAudit', 'bitmapAuditRecord', 'actionNormalizationRecord', 'document', 'window', 'Worker', 'Option', 'URL',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'moduleUrl', 'fetch',
-    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, MAX_SHAFTS_AND_TREADLES, parseWholeWif, readRawWifSections}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
+    '"use strict";\n' + script)(project, targetTrace, adacadPreflight, weavepointPreflight, protectedRegions, handoffPackage, handoffRecord, handoffReview, fullPackage, candidatePackage, pickReader, workspaceModule, sampleAttribution, fullReview, projectRecovery, megadoHandoff, megadoHeddles, megadoWorksheet, megadoThreading, {normalizeExplicitEmptyActions, MAX_SHAFTS_AND_TREADLES, parseWholeWif, parseWholeWifForSequenceRecord, readRawWifSections}, bitmapWif, bitmapAudit, bitmapAuditRecord, actionNormalizationRecord, document, window, LocalWorker,
     function Option(text, value) {
       const element = document.createElement('option'); element.textContent = text; element.value = value; return element;
     }, LocalURL, callback => { frames.set(++nextFrame, callback); return nextFrame; },
@@ -4446,6 +4465,56 @@ test('published weaveDraft WIF completes an actual four-limit workbench repair',
   assert.equal(candidate.columns, 30);
   assert.equal(candidate.rows, 24);
   assert.equal(ui.get('candidate-profile-rows').children.every(row => row.children[3].textContent.endsWith('→ 0 段')), true);
+});
+
+test('local text-to-weave uses separate WIF structure drafts, then opens through the existing verified WIF flow', async () => {
+  const fillWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const backgroundWif = makeLiftplanWif('private background source', 8);
+  const ui = createUI();
+  await ui.open('source-structure.wif', fillWif);
+  assert.equal(ui.get('text-weave-fill-current').disabled, false);
+  await ui.click('text-weave-fill-current');
+  const bytes = new TextEncoder().encode(backgroundWif);
+  ui.get('text-weave-background-file').files = [{name: 'background.wif', size: bytes.length,
+    arrayBuffer: async () => bytes.buffer}];
+  await ui.dispatch('text-weave-background-file', 'change');
+  await waitForUI(ui, () => ui.get('text-weave-background-source').textContent.includes('background.wif'));
+  ui.get('text-weave-value').value = 'WEAVE 2048\n你好';
+  ui.get('text-weave-ends').value = '24';
+  ui.get('text-weave-font-size').value = '12';
+  await ui.click('text-weave-preview');
+  assert.equal(ui.get('text-weave-previews').hidden, false);
+  assert.equal(ui.get('text-weave-draft-preview').width, 24);
+  assert.match(ui.get('text-weave-status').textContent, /自动换行.*文字本身不进入 WIF/u);
+  assert.equal(ui.get('bitmap-open').disabled, false);
+  assert.equal(await ui.download('download-current'), fillWif);
+  ui.get('text-weave-threshold').value = '150';
+  await ui.dispatch('text-weave-threshold', 'input');
+  assert.equal(ui.get('bitmap-open').disabled, true);
+  await ui.click('text-weave-preview');
+  const maskPixels = ui.get('text-weave-mask-preview').context.lastImage;
+  const fill = parseWholeWif(fillWif);
+  const background = parseWholeWif(backgroundWif);
+  await ui.click('bitmap-open');
+  await waitForUI(ui, () => ui.get('source-name').textContent === '文字组织-matrix.wif');
+  const output = await ui.download('download-current');
+  const parsed = parseWholeWif(output);
+  assert.equal(parsed.columns, 24);
+  assert.equal(parsed.rows, ui.get('text-weave-draft-preview').height);
+  let letterCells = 0;
+  const expected = Uint8Array.from({length: parsed.cells.length}, (_unused, index) => {
+    const inText = maskPixels[4 * index] < 128;
+    if (inText) letterCells += 1;
+    const structure = inText ? fill : background;
+    const row = Math.floor(index / parsed.columns) % structure.rows;
+    const column = (index % parsed.columns) % structure.columns;
+    return structure.cells[row * structure.columns + column];
+  });
+  assert.ok(letterCells > 0 && letterCells < parsed.cells.length);
+  assert.deepEqual(Uint8Array.from(parsed.cells), expected);
+  assert.equal(output.includes('WEAVE 2048'), false);
+  assert.equal(output.includes('private background source'), false);
+  assert.equal(output.includes('local-text-to-weave'), true);
 });
 
 test('a collaborator can replay a strict two-axis certificate into an unadopted candidate', async () => {

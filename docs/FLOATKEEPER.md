@@ -66,6 +66,16 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 纯文本矩阵和本机位图预览都提供原样、左右／上下镜像、180°旋转、转置、顺／逆时针 90° 和反转置八种明确方向选择；换轴时预览会同步交换经、梭尺寸。位图方向选择作用在阈值与反色／镜像之后。先用预览逐格核对，再生成独立 WIF；矩阵来源标记于 Source Program，位图转换次序写入 WIF NOTES 和 v3 可重放核验 JSON。读取旧版 v1／v2 核验 JSON 时，缺少的重采样信息按原尺寸读取；旧版 v1 未记录方向时按原轴读取。该流程不从截图或 Issue 推断正确变换，也不会自动清除白点、推断颜色或验证 CAD／织机。
 
+## 本机文字排版与组织填充
+
+在完整稿工作台展开「文字排版与组织填充」。输入文字可手动换行，也会按设定经线数自动换行；必要时缩小字号。浏览器在本机画布上排版，用灰度低于阈值的像素划出文字区。文字区默认周期为 `11 / 01`（斜线分行），背景默认 `10 / 01`。两区各自可改用矩形 0/1 矩阵、本机 WIF，或取当前稿的二值交点；各周期从整张网格的同一左上角起算。
+
+范围：文字最多 4096 个 UTF-16 代码单元；宽 4–1024 经（默认 48），高最多 1024 梭，最多 1,048,576 个交点；字号上限 8–96 px（默认 20），灰度阈值 0–255（默认 128）。低至 8 px 仍无法排入时拒绝。手输周期每轴 1–64 格、最多 32 KiB；本机来源 WIF 最多 8 MiB，须完整解析。字体仅选本机 `sans-serif`（默认）、`serif`、`monospace`，浏览器自行回退，不下载字体；字形及换行可能因设备而异。
+
+先核对文字轮廓和填充后的交点，再用统一入口生成并打开独立的 WIF 1.1 升综 LIFTPLAN；改动文字、字体或组织后须重新预览。现有生成器重读并逐格核对，仍受 WIF 解析上限约束。新 WIF 不嵌入原始输入文字或来源 WIF（含原穿综、动作与备注）；图案仍可能看得出文字。这是数字交点验证，未验证纱线、实际布面或实体织机。
+
+公开的 [AdaCAD #6「Text-To-Weave」](https://github.com/UnstableDesign/AdaCAD/issues/6) 是 2026-03-02 转述自 Discord 的开放功能请求：分别填充文字和背景、提供默认组织、按经线宽度换行和缩放，并允许选字体。它提供设计线索，不是 AdaCAD 已交付该功能、Floatkeeper 已被采用或经过实织的证据。
+
 ## 目标经梭数重采样
 
 导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。
