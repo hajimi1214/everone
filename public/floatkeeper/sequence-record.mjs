@@ -36,10 +36,13 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
   const fullShaftSubsets = nativeLiftplan && evidence.domain === 'per-pick-original-shaft-subsets';
   const strictLiftplan = nativeLiftplan && evidence.method === 'zero-window-pruned-dp';
   const profile = evidence.profile;
+  const preservedPickPeriod = profile?.preservedPickPeriod;
   return {
     format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-    version: profile ? 7 : nativeLiftplan ? strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
-    algorithm: profile ? 'zero-edit input check, then sparse dynamic programming rejecting completed windows past their class-specific bound'
+    version: profile ? preservedPickPeriod ? 8 : 7 : nativeLiftplan ? strictLiftplan ? 6 : fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
+    algorithm: profile ? preservedPickPeriod
+      ? 'bounded enumeration of repeated row-pattern assignments over the input exact pick period, with complete four-face scan and minimum changed crossings'
+      : 'zero-edit input check, then sparse dynamic programming rejecting completed windows past their class-specific bound'
       : strictLiftplan ? 'zero-edit input check, then sparse dynamic programming pruning any row or transition that completes an over-F window'
       : evidence.budgetConstrained && evidence.boundCertified
       ? 'separated-window upper/lower certificates over '
@@ -48,10 +51,13 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
       : evidence.budgetConstrained ? 'resource-constrained sparse dynamic programming with nondominated edit/penalty labels over the last F binary row patterns'
         : nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
           : 'dynamic programming over the last F binary row patterns',
-    objective: profile ? 'minimum changed crossings satisfying all four non-periodic float bounds'
+    objective: profile ? preservedPickPeriod
+      ? 'minimum changed crossings satisfying all four float bounds while preserving the input binary pick-row period'
+      : 'minimum changed crossings satisfying all four non-periodic float bounds'
       : 'minimum total non-periodic warp plus weft excess-length penalty, then minimum changed crossings from the input WIF',
     scope: {columns: model.columns, rows: model.rows, floatLimit: comparison.limit,
       ...(profile ? {floatLimitUse: 'comparison display only', floatProfile: {...profile.limits},
+        ...(preservedPickPeriod ? {preservedPickPeriod} : {}),
         ...(profile.maxChangedCells === undefined ? {} : {profileMaxChangedCells: profile.maxChangedCells})} : {}),
       editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
       lockedPicks: [...lockedPicks].sort((left, right) => left - right),
@@ -150,11 +156,14 @@ export async function verifySequenceRecord({source, recordText}) {
   const requireZeroPenalty = Object.hasOwn(scope.feasibility ?? {}, 'requireZeroPenalty')
     ? scope.feasibility.requireZeroPenalty : undefined;
   if (requireZeroPenalty !== undefined && typeof requireZeroPenalty !== 'boolean') throw new TypeError('求解记录严格上限标志无效。');
-  const profile = supplied.version === 7;
+  const preservedPeriodRecord = supplied.version === 8;
+  const profile = supplied.version === 7 || preservedPeriodRecord;
   const strictLiftplan = supplied.version === 6 || profile;
   if (strictLiftplan && ((!profile && model.mode !== 'liftplan'
     || profile && (!['liftplan', 'tieup', 'both'].includes(model.mode) || scope.mode !== model.mode))
-    || requireZeroPenalty !== true || budgetConstrained)) {
+    || requireZeroPenalty !== true || budgetConstrained
+    || (preservedPeriodRecord ? !Number.isSafeInteger(scope.preservedPickPeriod)
+      : scope.preservedPickPeriod !== undefined))) {
     throw new TypeError('此版本仅用于对应的原生严格动作域求解。');
   }
   const solve = profile ? model.mode === 'liftplan' ? solveStrictLiftplanSequenceProfile : solveStrictTreadlingSequenceProfile
@@ -162,6 +171,7 @@ export async function verifySequenceRecord({source, recordText}) {
   const solved = solve(source, profile ? scope.floatProfile : scope.floatLimit, {
     startPick, endPick, lockedPicks, protectedRegions, ...(scope.actionDomain ? {actionDomain: scope.actionDomain} : {}),
     ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {}),
+    ...(preservedPeriodRecord ? {preservePeriod: scope.preservedPickPeriod} : {}),
     ...(profile && Object.hasOwn(scope, 'profileMaxChangedCells') ? {maxChangedCells: scope.profileMaxChangedCells} : {})});
   if (requireZeroPenalty && (solved.sequence.minimumPenalty !== 0 || !Array.isArray(solved.changes))) {
     throw new RangeError('严格记录重放未得到符合约束的零罚分候选；没有改动工程。');

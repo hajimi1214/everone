@@ -1165,6 +1165,7 @@ function commit(result, source, name, settings) {
   if (state.structuralPrevious) state.previous = '';
   state.name = name;
   byId('profile-max-changed-cells').value = '';
+  byId('profile-preserve-period').checked = false;
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
   state.checkpointReview = null;
   byId('sample-provenance').hidden = !knownDraftAttribution(source);
@@ -1414,6 +1415,16 @@ function shortPickCycle(model) {
     model.cells.slice(row * model.columns, (row + 1) * model.columns).join(''));
   for (let period = 1; period <= Math.min(2, model.rows); period += 1) {
     if (rows.every((pattern, row) => pattern === rows[row % period])) return period;
+  }
+  return null;
+}
+
+function repeatingPickPeriod(model) {
+  if (!model || model.rows < 2) return null;
+  const rows = Array.from({length: model.rows}, (_unused, row) =>
+    model.cells.slice(row * model.columns, (row + 1) * model.columns).join(''));
+  for (let period = 2; period < model.rows; period += 1) {
+    if (model.rows % period === 0 && rows.every((pattern, row) => pattern === rows[row % period])) return period;
   }
   return null;
 }
@@ -1833,12 +1844,16 @@ function controls() {
   byId('profile-budget-panel').hidden = !loaded || state.model?.mode === 'liftplan';
   byId('profile-max-changed-cells').max = state.model?.cells.length ?? 0;
   byId('profile-max-changed-cells').disabled = !idle || !canSolveProfile || state.model?.mode === 'liftplan';
+  const sourcePeriod = repeatingPickPeriod(state.model);
+  byId('profile-preserve-period').disabled = !idle || !canSolveProfile || state.model?.mode === 'liftplan' || sourcePeriod === null;
+  byId('profile-preserve-period-help').textContent = sourcePeriod === null
+    ? '输入稿没有可保留的非平凡精确梭序周期' : '保留原稿的 ' + sourcePeriod + ' 梭循环';
   const profileBudgetValid = state.model?.mode === 'liftplan' ? true : renderProfileChangedCellBudget();
   byId('solve-sequence-profile').hidden = !canSolveProfile;
   byId('solve-sequence-profile').disabled = !idle || !canSolveProfile || !budgetValid || !profileBudgetValid;
   byId('open-profile-controls').hidden = !loaded;
   byId('profile-solve-help').textContent = canSolveProfile
-    ? '沿用首末梭、实际动作域和已有保护。原生踏板只使用本稿单踏板／已用踏板组合；原生提综只使用所选综片切换域。候选精确最少改格，不重穿综或改系综。LIFTPLAN 沿用上方整段提综硬上限；踏板稿可在此给四类求解单独设上限。'
+    ? '沿用首末梭、实际动作域和已有保护。原生踏板只使用本稿单踏板／已用踏板组合；原生提综只使用所选综片切换域。默认候选精确最少改格；可选按输入稿检测到的重复梭序周期搜索，并在该约束内最少改格。仍需人工对照设计意图，不重穿综或改系综。'
     : '四类阈值可以检查任意稿；严格联动求解需要完整原生踏板／提综表示。';
   byId('solve-sequence').disabled = !idle || !repairable() || !budgetValid;
   byId('solve-sequence').textContent = state.model?.mode === 'liftplan' && state.maxChangedCells !== null
@@ -4826,7 +4841,8 @@ function candidateUI() {
     byId('sequence-edits').textContent = result.minimumChangedCells;
     byId('sequence-evidence').dataset.feasible = String(result.minimumPenalty === 0);
     byId('sequence-conclusion').textContent = result.profile
-      ? '经面、经背、纬面、纬背四类连续段均未超过各自上限；候选在这份当前稿、明确动作域、可改梭范围与保护内达到改格最少。'
+      ? '经面、经背、纬面、纬背四类连续段均未超过各自上限；候选在这份当前稿、明确动作域、可改梭范围与保护内达到'
+        + (result.profile.preservedPickPeriod ? '所保留循环约束下的改格最少。' : '改格最少。')
       : result.minimumPenalty === 0
       ? '在下面明确的动作域与保护约束内，可以满足 F=' + state.limit + '；此候选达到最低罚分 0，并在达到 0 的序列中改格最少。'
       : '最低罚分仍为 ' + result.minimumPenalty + '：在下面明确的动作域、首末梭范围和保护约束内，不存在全部浮长达到 F='
@@ -4845,7 +4861,10 @@ function candidateUI() {
         ? '单综分离窗下界与完整原动作域乐观上界逐个改格预算相等。'
         : '峰值 ' + result.labels.toLocaleString('zh-CN') + ' 个非支配标签；') + '净改 '
         + result.minimumChangedCells + ' / 上限 ' + result.maxChangedCells + ' 格。' : '')
-      + (result.profile ? '目标是最少改格，不是罚分。' : '罚分为两向超限总超出量，不是段数或物理长度。');
+      + (result.profile ? result.profile.preservedPickPeriod
+        ? '严格保留输入稿 ' + result.profile.preservedPickPeriod + ' 梭二值循环；在该约束内最少改格，不推断图样审美。'
+        : '目标是最少改格，不是罚分。'
+        : '罚分为两向超限总超出量，不是段数或物理长度。');
     byId('sequence-domain').textContent = result.profile
       ? '逐梭保持原提综动作或 XOR 切换原有综片；完整 DP 同时检查四类经／纬正反面窗口。结果只对当前二值上限、单一 LIFTPLAN、有界动作域、范围和保护精确；不改变穿综，不换算纱线物性或物理长度。'
       : result.mode === 'liftplan'
@@ -5717,7 +5736,8 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
   try {
     const result = validResponse(await request({type: tieupEdit ? 'tieup-edit' : iterative ? 'improve' : sequence ? 'sequence' : edit ? 'edit' : 'repair', source: state.source, limit: state.limit,
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
-      protectedRegions: state.protectedRegions, ...(strictProfile ? {strictProfile: readProfile()} : {}), ...(iterative ? {maxRounds,
+      protectedRegions: state.protectedRegions, ...(strictProfile ? {strictProfile: readProfile(),
+        ...(byId('profile-preserve-period').checked ? {preservePeriod: repeatingPickPeriod(state.model)} : {})} : {}), ...(iterative ? {maxRounds,
         allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...(sequence ? {requireZeroPenalty: strictBound} : {}),
       ...budget, ...(sequence && state.model?.mode === 'liftplan' ? {actionDomain: state.sequenceActionDomain} : {}), ...(tieupEdit ?? edit)}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
@@ -5735,14 +5755,20 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
         || !Number.isSafeInteger(infeasible.violationCount) || infeasible.violationCount < 1
         || !Number.isSafeInteger(infeasible.longestWarp) || !Number.isSafeInteger(infeasible.longestWeft))
         || strictProfile && (!infeasible.profile || !Number.isSafeInteger(infeasible.violationCount)
+          || (infeasible.preservedPickPeriod ?? null) !== (byId('profile-preserve-period').checked
+            ? repeatingPickPeriod(state.model) : null)
           || (infeasible.profileInfeasible ? infeasible.minimumChangedCells !== null
             : !Number.isSafeInteger(infeasible.minimumChangedCells)))) {
         throw new Error('严格上限的不可行性结果不完整；当前稿未变。');
       }
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
       say(strictProfile ? (infeasible.profileInfeasible
-        ? '四类上限在本次动作域、选区与保护条件下不可行；现稿仍有 ' + infeasible.violationCount + ' 段超限。'
-        : '四类上限存在严格解，但至少需改 ' + infeasible.minimumChangedCells + ' 格，超过当前硬改格上限。')
+        ? '四类上限在本次动作域、选区与保护条件下不可行'
+          + (infeasible.preservedPickPeriod ? '；同时保持原稿 ' + infeasible.preservedPickPeriod + ' 梭精确循环时没有达标候选。'
+            : '；现稿仍有 ' + infeasible.violationCount + ' 段超限。')
+        : '四类上限存在严格解，但' + (infeasible.preservedPickPeriod
+          ? '在保留原稿 ' + infeasible.preservedPickPeriod + ' 梭周期内，' : '')
+          + '至少需改 ' + infeasible.minimumChangedCells + ' 格，超过当前硬改格上限。')
         + '原稿未变，未生成候选。'
         : '严格双向 F=' + state.limit + ' 在本次动作域、选区与保护条件下不可行：'
         + (strictOnly ? '已排除零罚分解，未计算最低正罚分；可用「整段求最低罚分」查看折中候选。'
@@ -5757,7 +5783,13 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
     if (sequence && candidate.sequence.requireZeroPenalty !== strictBound) throw new Error('严格双向上限选择与求解记录不一致。');
     if (strictBound && candidate.sequence.minimumPenalty !== 0) throw new Error('严格双向候选仍有超限罚分，未展示或采用。');
     if (strictProfile && (!candidate.sequence.profile || candidate.sequence.profile.after.violationCount !== 0
-      || candidate.sequence.profile.maxChangedCells !== budget.maxChangedCells)) throw new Error('四类严格候选约束与报告不一致。');
+      || candidate.sequence.profile.maxChangedCells !== budget.maxChangedCells
+      || (candidate.sequence.profile.preservedPickPeriod ?? null) !== (byId('profile-preserve-period').checked
+        ? repeatingPickPeriod(state.model) : null)
+      || (candidate.sequence.preservedPickPeriod ?? null) !== (byId('profile-preserve-period').checked
+        ? repeatingPickPeriod(state.model) : null))) {
+      throw new Error('四类严格候选约束与报告不一致。');
+    }
     if ((strictBound || strictProfile) && candidate.changes.length === 0) {
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
       say(strictProfile ? '当前稿已经符合四类浮长上限；改格为零，无需生成或采用候选。'
@@ -6396,6 +6428,13 @@ byId('profile-max-changed-cells').addEventListener('input', () => {
   invalidateRaster(); render();
   say(valid ? '四类严格求解的净改格上限已更新；仅用于下一次四类求解，当前稿未改。'
     : '四类改格上限无效；修正或清空后再求解，当前稿未改。', !valid);
+});
+byId('profile-preserve-period').addEventListener('change', () => {
+  if (state.busy || state.pending) return;
+  state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
+  say(byId('profile-preserve-period').checked
+    ? '下一次四类修补将限于输入稿的精确梭序周期；候选仍须人工审阅。当前 WIF 未改。'
+    : '下一次四类修补不再限制梭序周期；当前 WIF 未改。');
 });
 byId('download-sequence-report').addEventListener('click', () => { void downloadSequenceReport(); });
 byId('sequence-record-file').addEventListener('change', event => {

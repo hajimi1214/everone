@@ -70,6 +70,112 @@ function horizontalPenalty(cells, limit, profile) {
   return penalty;
 }
 
+function exactPickPeriod(model) {
+  const rows = Array.from({length: model.rows}, (_unused, row) =>
+    model.cells.slice(row * model.columns, (row + 1) * model.columns).join(''));
+  for (let period = 2; period < model.rows; period += 1) {
+    if (model.rows % period === 0 && rows.every((pattern, row) => pattern === rows[row % period])) return period;
+  }
+  return null;
+}
+
+function solvePreservedPeriod(model, settings, limits, initial, patterns, period, maxChangedCells) {
+  const rowPatterns = Array.from({length: model.rows}, (_unused, row) =>
+    model.cells.slice(row * model.columns, (row + 1) * model.columns).join(''));
+  const currentIndices = new Map(patterns.map((pattern, index) => [pattern.cells.join(''), index]));
+  const phaseOptions = Array.from({length: period}, (_unused, phase) => patterns
+    .map((pattern, index) => ({pattern, index}))
+    .filter(({pattern, index}) => pattern.horizontal === 0
+      && Array.from({length: Math.ceil((model.rows - phase) / period)}, (_unused, cycle) => phase + cycle * period)
+        .every(row => {
+          const offset = row * model.columns;
+          if ((row < settings.start || row > settings.end || settings.locked.has(row))
+            && index !== currentIndices.get(rowPatterns[row])) return false;
+          for (let column = 0; column < model.columns; column += 1) {
+            if (settings.mask[offset + column] && pattern.cells[column] !== model.cells[offset + column]) return false;
+          }
+          return true;
+        })));
+  let assignments = 1;
+  for (const options of phaseOptions) {
+    if (!options.length) { assignments = 0; break; }
+    assignments *= options.length;
+    if (!Number.isSafeInteger(assignments) || assignments > SEQUENCE_LIMITS.states) {
+      throw new RangeError('保留逐梭周期的候选数超限；未降低精度或改动稿件。');
+    }
+  }
+  if (assignments * model.cells.length * 4 > SEQUENCE_LIMITS.crossingVisits) {
+    throw new RangeError('保留逐梭周期的完整格网核验超出计算预算；未截断或改变稿件。');
+  }
+  let best = null;
+  for (let code = 0; code < assignments; code += 1) {
+    let remainder = code;
+    const phases = phaseOptions.map(options => {
+      const selected = options[remainder % options.length];
+      remainder = Math.floor(remainder / options.length);
+      return selected;
+    });
+    let collapsesPeriod = false;
+    for (let shorter = 1; shorter < period; shorter += 1) {
+      if (period % shorter === 0 && phases.every((phase, index) =>
+        phase.pattern.cells.join('') === phases[index % shorter].pattern.cells.join(''))) {
+        collapsesPeriod = true;
+        break;
+      }
+    }
+    if (collapsesPeriod) continue;
+    const cells = new Array(model.cells.length);
+    let edits = 0;
+    let changedPicks = 0;
+    for (let row = 0; row < model.rows; row += 1) {
+      const pattern = phases[row % period].pattern.cells;
+      let rowChanged = false;
+      for (let column = 0; column < model.columns; column += 1) {
+        const index = row * model.columns + column;
+        cells[index] = pattern[column];
+        if (pattern[column] !== model.cells[index]) { edits += 1; rowChanged = true; }
+      }
+      changedPicks += Number(rowChanged);
+    }
+    const after = scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, limits);
+    if (!after.valid) continue;
+    if (!best || edits < best.edits || edits === best.edits && changedPicks < best.changedPicks) {
+      best = {phases, cells, after, edits, changedPicks};
+    }
+  }
+  const profileEvidence = after => ({limits, before: summarizeFloatProfile(initial),
+    ...(after ? {after: summarizeFloatProfile(after)} : {}), preservedPickPeriod: period,
+    ...(maxChangedCells === undefined ? {} : {maxChangedCells})});
+  const sequence = {complete: true, mode: model.mode, method: 'period-preserving-enumeration',
+    patternCount: patterns.length, states: assignments, evaluated: assignments, minimumPenalty: 0,
+    minimumChangedCells: best?.edits ?? null, minimumChangedPicks: best?.changedPicks ?? null,
+    preservedPickPeriod: period, startPick: settings.start, endPick: settings.end, profile: profileEvidence(best?.after)};
+  if (!best) return {status: 'sequence-infeasible', sequence: {...sequence, profileInfeasible: true}};
+  const cells = [...best.cells];
+  const treadling = model.treadling.map(action => [...action]);
+  const changes = [];
+  for (let row = 0; row < model.rows; row += 1) {
+    const chosen = best.phases[row % period];
+    const previous = model.cells.slice(row * model.columns, (row + 1) * model.columns);
+    if (chosen.pattern.cells.every((value, column) => value === previous[column])) continue;
+    const changedCells = chosen.pattern.cells.reduce((count, value, column) => count
+      + Number(value !== previous[column]), 0);
+    treadling[row] = [...chosen.pattern.action];
+    changes.push({row, before: [...model.treadling[row]], after: [...chosen.pattern.action], changedCells});
+  }
+  const verified = scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, limits);
+  const changedCells = changes.reduce((sum, change) => sum + change.changedCells, 0);
+  if (!verified.valid || changedCells !== best.edits || changes.length !== best.changedPicks) {
+    throw new Error('逐梭周期候选与全稿重扫不一致，保留当前稿。');
+  }
+  if (maxChangedCells !== undefined && changedCells > maxChangedCells) {
+    return {status: 'sequence-over-budget', sequence};
+  }
+  return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, treadling, changes,
+    beforePenalty: initial.violations.reduce((sum, span) => sum + span.length - span.limit, 0), afterPenalty: 0,
+    sequence: {...sequence, profile: profileEvidence(verified)}};
+}
+
 function makeTransitionCosts(patterns, depth, columns, states, profile) {
   const count = patterns.length; const vertical = profile ? new Uint8Array(states * count) : new Uint16Array(states * count);
   if (!depth) return vertical;
@@ -204,6 +310,11 @@ export function solveStrictTreadlingSequenceProfile(source, profile, options = {
     && (!Number.isSafeInteger(options.maxChangedCells) || options.maxChangedCells < 0 || options.maxChangedCells > model.cells.length)) {
     throw new RangeError('实际净改格上限无效。');
   }
+  if (Object.hasOwn(options, 'preservePeriod')
+    && (!Number.isSafeInteger(options.preservePeriod) || options.preservePeriod < 2
+      || options.preservePeriod >= model.rows || options.preservePeriod !== exactPickPeriod(model))) {
+    throw new RangeError('逐梭周期必须是输入稿实际存在的精确非平凡周期。');
+  }
   const actions = actionDomain(model);
   const patternMap = new Map();
   for (const action of actions) {
@@ -212,6 +323,9 @@ export function solveStrictTreadlingSequenceProfile(source, profile, options = {
     if (!patternMap.has(key)) patternMap.set(key, {action, cells, horizontal: horizontalPenalty(cells, null, limits)});
   }
   const patterns = [...patternMap.values()];
+  if (options.preservePeriod !== undefined) {
+    return solvePreservedPeriod(model, settings, limits, initial, patterns, options.preservePeriod, options.maxChangedCells);
+  }
   const patternIndices = new Map(patterns.map((pattern, index) => [pattern.cells.join(''), index]));
   const warpFaceDepth = limits.warpFace < model.rows ? limits.warpFace : 0;
   const warpBackDepth = limits.warpBack < model.rows ? limits.warpBack : 0;

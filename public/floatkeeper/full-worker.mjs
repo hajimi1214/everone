@@ -480,6 +480,10 @@ self.addEventListener('message', ({data}) => {
       || data.requireZeroPenalty !== true)) {
       throw new RangeError('四类浮长求解仅用于原生踏板或提综的严格模式。');
     }
+    if (Object.hasOwn(data, 'preservePeriod') && (!hasProfile || !['tieup', 'both'].includes(model.mode)
+      || !Number.isSafeInteger(data.preservePeriod))) {
+      throw new TypeError('保留逐梭循环只用于原生踏板的四类严格求解。');
+    }
     if (Object.hasOwn(data, 'requireZeroPenalty') && typeof data.requireZeroPenalty !== 'boolean') {
       throw new TypeError('严格双向上限须为布尔值。');
     }
@@ -549,9 +553,12 @@ self.addEventListener('message', ({data}) => {
         : strictLiftplan ? solveStrictLiftplanSequence : lifting ? solveLiftplanSequence : solveTreadlingSequence;
       result = solve(data.source, hasProfile ? data.strictProfile : limit, {startPick: data.startPick, endPick: data.endPick, lockedPicks, protectedRegions,
         ...(lifting && data.actionDomain ? {actionDomain: data.actionDomain} : {}),
-        ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
+        ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {}),
+        ...(Object.hasOwn(data, 'preservePeriod') ? {preservePeriod: data.preservePeriod} : {})});
       if (hasProfile && ['sequence-infeasible', 'sequence-over-budget'].includes(result.status)) {
         const profile = result.sequence.profile;
+        if ((result.sequence.preservedPickPeriod ?? null) !== (Object.hasOwn(data, 'preservePeriod')
+          ? data.preservePeriod : null)) throw new Error('严格求解的保留周期与实际输入不一致；原稿未变。');
         if (hasCellBudget && profile.maxChangedCells !== data.maxChangedCells) {
           throw new Error('四类严格解的改格上限与完整求解结果不一致；原稿未变。');
         }
@@ -606,6 +613,7 @@ self.addEventListener('message', ({data}) => {
       const profile = result.sequence.profile;
       const checkedProfile = hasProfile && summarizeFloatProfile(scanWholeDraftProfile(drawdown(candidateModel), data.strictProfile));
       if (hasProfile && (!profile || checkedProfile.violationCount !== 0
+        || (profile.preservedPickPeriod ?? null) !== (Object.hasOwn(data, 'preservePeriod') ? data.preservePeriod : null)
         || JSON.stringify(checkedProfile) !== JSON.stringify(profile.after))) {
         throw new Error('候选四类浮长与完整 WIF 重扫不一致，保留当前稿。');
       }

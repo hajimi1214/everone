@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {SEQUENCE_LIMITS, solveStrictTreadlingSequenceProfile, solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
@@ -150,6 +151,35 @@ test('four-face treadling solver matches exhaustive dual-WIF optimum and replays
   assert.equal(overBudget.status, 'sequence-over-budget');
   assert.equal(overBudget.sequence.minimumChangedCells, minimum);
   assert.equal(overBudget.changes, undefined);
+});
+
+test('period-preserving strict repair retains the input period and binds it to replay evidence', async () => {
+  const source = makeProfileTreadlingWif().replace('LIFTPLAN=yes\n', '')
+    .replace('[TREADLING]\n1=1\n2=1\n3=1\n4=1\n[LIFTPLAN]\n1=1\n2=1\n3=1\n4=1\n',
+      '[TREADLING]\n1=1\n2=2\n3=1\n4=2\n');
+  const profile = {warpFace: 1, warpBack: 1, weftFace: 1, weftBack: 1};
+  const solved = solveStrictTreadlingSequenceProfile(source, profile, {preservePeriod: 2});
+  assert.equal(solved.status, 'sequence-unchanged');
+  assert.equal(solved.sequence.preservedPickPeriod, 2);
+  assert.equal(solved.sequence.profile.preservedPickPeriod, 2);
+  const model = parseWholeWifForSequenceRecord(source);
+  const comparison = compareWholeDraft({columns: model.columns, rows: model.rows, cells: [...model.cells]},
+    {columns: model.columns, rows: model.rows, cells: solved.cells}, 3, {includeChangedRows: true});
+  const record = await createSequenceRecord({source, candidateSource: source, model, candidateModel: model,
+    evidence: {...solved.sequence, requireZeroPenalty: true}, comparison, beforePenalty: 0, afterPenalty: 0,
+    changes: solved.changes, lockedPicks: [], protectedRegions: []});
+  assert.equal(record.version, 8);
+  assert.equal(record.scope.preservedPickPeriod, 2);
+  assert.equal((await verifySequenceRecord({source, recordText: JSON.stringify(record)})).verified, true);
+  const tampered = structuredClone(record);
+  tampered.scope.preservedPickPeriod = 1;
+  await assert.rejects(verifySequenceRecord({source, recordText: JSON.stringify(tampered)}), /精确非平凡周期/u);
+  const herringbone = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const constrained = solveStrictTreadlingSequenceProfile(herringbone,
+    {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 2}, {preservePeriod: 4});
+  assert.equal(constrained.status, 'sequence-infeasible');
+  assert.equal(constrained.sequence.preservedPickPeriod, 4);
+  assert.equal(constrained.sequence.profileInfeasible, true);
 });
 
 function makeLargeDomainWif() {

@@ -4601,13 +4601,15 @@ test('published 48-by-24 herringbone WIF solves four float faces without changin
   assert.deepEqual(candidate.tieup, before.tieup);
   assert.equal(candidate.treadling.length, before.treadling.length);
   assert.equal(ui.get('sequence-minimum').textContent, '0');
-  assert.ok(Number(ui.get('sequence-edits').textContent) > 0);
+  assert.equal(ui.get('sequence-edits').textContent, '576');
   const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-sequence-report'));
   assert.equal(record.version, 7);
   assert.equal(record.scope.columns, 48);
   assert.equal(record.scope.rows, 24);
   assert.deepEqual(record.scope.floatProfile, {warpFace: 1, warpBack: 2, weftFace: 2, weftBack: 2});
   assert.equal(record.result.candidateProfile.violationCount, 0);
+  assert.equal(record.result.changedPicks, 18);
+  assert.equal(record.result.minimumChangedCrossings, 576);
   const archive = await downloadAfterAsyncAction(ui, 'download-sequence-package', true);
   const receiver = createUI();
   await receiver.open('pankratz-replay-base.wif', source);
@@ -4616,6 +4618,22 @@ test('published 48-by-24 herringbone WIF solves four float faces without changin
   assert.match(receiver.get('task-status').textContent, /完整重放/u);
   assert.equal(receiver.get('candidate-profile').hidden, false);
   assert.equal(await receiver.download('download-current'), source);
+});
+
+test('strict repair can refuse a float-perfect two-pick collapse when it breaks the source four-pick cycle', async () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const ui = createUI();
+  await ui.open('pankratz-period-guard.wif', source);
+  for (const [id, value] of [['warp-face-limit', 1], ['warp-back-limit', 2],
+    ['weft-face-limit', 2], ['weft-back-limit', 2]]) ui.get(id).value = String(value);
+  assert.equal(ui.get('profile-preserve-period').disabled, false);
+  assert.match(ui.get('profile-preserve-period-help').textContent, /4 梭循环/u);
+  ui.get('profile-preserve-period').checked = true;
+  await ui.dispatch('profile-preserve-period', 'change');
+  await ui.click('solve-sequence-profile');
+  assert.equal(ui.get('candidate-panel').hidden, true);
+  assert.match(ui.get('task-status').textContent, /保持原稿 4 梭精确循环时没有达标候选/u);
+  assert.equal(await ui.download('download-current'), source);
 });
 
 test('local text-to-weave uses separate WIF structure drafts, then opens through the existing verified WIF flow', async () => {
