@@ -8081,3 +8081,8 @@ function showAdaCadRecoveryLink() {
 }
 window.addEventListener('hashchange', showAdaCadRecoveryLink);
 showAdaCadRecoveryLink();
+function showDirectTieOrderLink() {
+  if (window.location?.hash === '#direct-tie-order') byId('direct-tie-order').open = true;
+}
+window.addEventListener('hashchange', showDirectTieOrderLink);
+showDirectTieOrderLink();

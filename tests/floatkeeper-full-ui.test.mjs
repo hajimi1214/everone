@@ -1424,6 +1424,17 @@ test('reading desk shows adopted full-draft actions, declared positions and a bo
   assert.equal(ui.beforeUnload().defaultPrevented, dirty);
 });
 
+test('portal direct-tie deep link opens the order trial panel without selecting either hypothesis', async () => {
+  const linked = createUI(new Map(), {hash: '#direct-tie-order'});
+  assert.equal(linked.get('direct-tie-order').open, true);
+  assert.equal(linked.get('sheet-shaft-order').value, '');
+  assert.equal(linked.get('export-shaft-order-trials').disabled, true);
+  await linked.open('deep-link.wif', makeWif('Deep-linked order trial', 6));
+  assert.equal(linked.get('direct-tie-order').open, true);
+  assert.equal(linked.get('sheet-shaft-order').value, '');
+  assert.equal(linked.get('export-shaft-order-trials').disabled, false);
+});
+
 test('reading desk keeps explicit field progress separate from the reading cursor', async () => {
   const ui = createUI();
   const sourceWif = makeWif('Explicit field progress', 4);
