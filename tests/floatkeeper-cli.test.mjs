@@ -243,6 +243,83 @@ test('CLI packages and independently replays a native liftplan subset-domain v5 
   }
 });
 
+test('CLI solves a real liftplan WIF into a replayable unadopted candidate and refuses impossible strict exports', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-sequence-solve-'));
+  try {
+    const input = path.join(root, 'public/floatkeeper/samples/weavedraft-diamond-liftplan.wif');
+    const originalBytes = await readFile(input);
+    const output = path.join(directory, 'diamond-candidate.wif');
+    const recordPath = path.join(directory, 'diamond-record.json');
+    const solved = await runCli(['repair-sequence', input, '--float-limit', '2', '--strict-two-axis',
+      '--action-domain', 'per-pick-original-shaft-subsets', '--max-changed-cells', '155',
+      '--output', output, '--record', recordPath, '--json']);
+    assert.equal(solved.code, 0, solved.stderr);
+    const summary = JSON.parse(solved.stdout);
+    assert.equal(summary.status, 'written-unadopted-candidate');
+    assert.equal(summary.adopted, false);
+    assert.equal(summary.minimumPenalty, 0);
+    assert.equal(summary.changedPicks, 12);
+    assert.equal(summary.changedCrossings, 155);
+    assert.deepEqual(await readFile(input), originalBytes);
+    const candidate = await readFile(output);
+    const record = JSON.parse(await readFile(recordPath, 'utf8'));
+    assert.equal(record.version, 5);
+    assert.equal(record.scope.actionDomain, 'per-pick-original-shaft-subsets');
+    assert.equal(record.scope.maxChangedCells, 155);
+    assert.equal(record.scope.feasibility.requireZeroPenalty, true);
+    assert.equal(record.candidate.sha256, hash(candidate));
+
+    const verifiedPath = path.join(directory, 'verified-candidate.wif');
+    const verified = await runCli(['verify-sequence-record', input, recordPath, '--output', verifiedPath, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).strictTwoAxisBound, true);
+    assert.deepEqual(await readFile(verifiedPath), candidate);
+
+    const blockedCandidate = path.join(directory, 'protected-candidate.wif');
+    const blockedRecord = path.join(directory, 'protected-record.json');
+    const impossible = await runCli(['repair-sequence', input, '--float-limit', '2', '--strict-two-axis',
+      '--action-domain', 'per-pick-original-shaft-subsets', '--protected-region', '1:24:1:30',
+      '--output', blockedCandidate, '--record', blockedRecord, '--json']);
+    assert.equal(impossible.code, 1);
+    assert.match(impossible.stderr, /严格双向 F=2.*不可行/u);
+    await assert.rejects(readFile(blockedCandidate), {code: 'ENOENT'});
+    await assert.rejects(readFile(blockedRecord), {code: 'ENOENT'});
+    assert.deepEqual(await readFile(input), originalBytes);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI applies strict joint search to an exact source-treadle domain and replays its certificate', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-treadling-solve-'));
+  try {
+    const source = ['[WIF]', 'Version=1.1', '[CONTENTS]', 'WEAVING=yes', 'WARP=yes', 'WEFT=yes',
+      'THREADING=yes', 'TIEUP=yes', 'TREADLING=yes', '[WEAVING]', 'Shafts=3', 'Treadles=3',
+      'Rising Shed=yes', '[WARP]', 'Threads=3', '[WEFT]', 'Threads=3', '[THREADING]',
+      '1=1', '2=2', '3=3', '[TIEUP]', '1=1', '2=2', '3=3', '[TREADLING]',
+      '1=2,3', '2=1,3', '3=0', ''].join('\n');
+    const input = path.join(directory, 'small-native.wif');
+    const output = path.join(directory, 'candidate.wif');
+    const recordPath = path.join(directory, 'record.json');
+    await writeFile(input, source);
+    const solved = await runCli(['repair-sequence', input, '--float-limit', '2', '--strict-two-axis',
+      '--output', output, '--record', recordPath, '--json']);
+    assert.equal(solved.code, 0, solved.stderr);
+    const record = JSON.parse(await readFile(recordPath, 'utf8'));
+    assert.equal(record.version, 1);
+    assert.equal(record.result.minimumPenalty, 0);
+    const candidate = await readFile(output, 'utf8');
+    assert.notDeepEqual(parseWholeWif(candidate).cells, parseWholeWif(source).cells);
+    assert.equal(record.result.inputOverlengthSpans, 1);
+    assert.equal(record.result.candidateOverlengthSpans, 0);
+    const verified = await runCli(['verify-sequence-record', input, recordPath, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).candidateSha256, hash(Buffer.from(candidate)));
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI exports a verified pure liftplan copy without replacing source or existing output', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {

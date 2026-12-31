@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 
 import {createHash} from 'node:crypto';
-import {access, readFile, writeFile} from 'node:fs/promises';
+import {access, readFile, unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
-import {parseWholeWif, MAX_WIF_BYTES} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, MAX_WIF_BYTES, parseWholeWifForSequenceRecord, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
+import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
+import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
+import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
 import {exportOrderedShaftWif, exportTreadleReductionWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {solveTreadleReduction} from '../public/floatkeeper/treadle-reduction.mjs';
 import {readCandidatePackage} from '../public/floatkeeper/candidate-package.mjs';
@@ -19,7 +22,7 @@ import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries-repair.mjs';
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
-import {verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
+import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
 
 const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif [选项]\n'
@@ -33,6 +36,10 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-merge-package MERGE.zip [--json]\n\n'
   + '  node bin/floatkeeper.mjs verify-sequence-record INPUT.wif RECORD.json [--output CANDIDATE.wif] [--json]\n\n'
+  + '  node bin/floatkeeper.mjs repair-sequence INPUT.wif --float-limit N --output CANDIDATE.wif --record RECORD.json [选项]\n'
+  + '  repair-sequence --strict-two-axis 要求经纬全稿零罚分，不可行时不写候选；--action-domain 仅适用于原生提综 WIF\n'
+  + '  --start-pick / --end-pick / --locked-picks 使用 1-based 梭号；--protected-region 为起止梭号:起止经号\n'
+  + '  --max-changed-cells 设实际净改交点上限；候选可由 verify-sequence-record 独立重放\n\n'
   + '  node bin/floatkeeper.mjs package-sequence-record INPUT.wif RECORD.json --output HANDOFF.zip [--json]\n'
   + '  node bin/floatkeeper.mjs verify-sequence-package HANDOFF.zip [--output CANDIDATE.wif] [--json]\n\n'
   + '  node bin/floatkeeper.mjs review-candidate PACKAGE.zip [--report FILE.json] [--json]\n\n'
@@ -160,6 +167,52 @@ function parseArgs(argv) {
       if (!value || value.startsWith('--')) fail('--output 需要一个值。');
       options.output = value;
     }
+    return options;
+  }
+  if (argv[0] === 'repair-sequence') {
+    if (!argv[1] || argv[1].startsWith('--')) fail('repair-sequence 须提供来源 WIF。');
+    const options = {command: argv[0], input: argv[1], output: null, record: null, json: false,
+      floatLimit: null, startPick: 0, endPick: null, lockedPicks: [], protectedRegions: [],
+      maxChangedCells: null, actionDomain: 'per-pick-single-shaft-toggle', actionDomainExplicit: false, strictTwoAxis: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json' || flag === '--strict-two-axis') {
+        if (flag === '--json') options.json = true; else options.strictTwoAxis = true;
+        continue;
+      }
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+      if (flag === '--output') options.output = value;
+      else if (flag === '--record') options.record = value;
+      else if (flag === '--float-limit') options.floatLimit = integer(value, flag, 1, 64);
+      else if (flag === '--start-pick') options.startPick = integer(value, flag, 1, 1024) - 1;
+      else if (flag === '--end-pick') options.endPick = integer(value, flag, 1, 1024) - 1;
+      else if (flag === '--max-changed-cells') options.maxChangedCells = integer(value, flag, 0, 1024 * 1024);
+      else if (flag === '--action-domain') {
+        if (!['per-pick-single-shaft-toggle', 'per-pick-original-shaft-subsets'].includes(value)) {
+          fail('--action-domain 仅支持 per-pick-single-shaft-toggle 或 per-pick-original-shaft-subsets。');
+        }
+        options.actionDomain = value;
+        options.actionDomainExplicit = true;
+      } else if (flag === '--locked-picks') {
+        const tokens = value.split(',').map(token => token.trim());
+        if (tokens.some(token => !/^\d+$/u.test(token) || Number(token) < 1 || !Number.isSafeInteger(Number(token)))) {
+          fail('--locked-picks 须为逗号分隔的 1-based 正整数梭号。');
+        }
+        options.lockedPicks = tokens.map(token => Number(token) - 1);
+      } else if (flag === '--protected-region') {
+        const parts = value.split(':').map(token => token.trim());
+        if (parts.length !== 4 || parts.some(token => !/^\d+$/u.test(token)
+          || Number(token) < 1 || !Number.isSafeInteger(Number(token)))) {
+          fail('--protected-region 须为 START_ROW:END_ROW:START_COLUMN:END_COLUMN，均为 1-based 正整数。');
+        }
+        const [startRow, endRow, startColumn, endColumn] = parts.map(token => Number(token) - 1);
+        if (startRow > endRow || startColumn > endColumn) fail('--protected-region 的起止范围无效。');
+        options.protectedRegions.push({startRow, endRow, startColumn, endColumn});
+      } else fail('未知选项：' + flag);
+    }
+    if (options.floatLimit === null) fail('repair-sequence 须明确指定 --float-limit。');
+    if (!options.output || !options.record) fail('repair-sequence 须同时指定独立 --output WIF 和 --record JSON 路径。');
     return options;
   }
   if (argv[0] === 'package-sequence-record') {
@@ -294,6 +347,10 @@ function parseArgs(argv) {
 
 function hash(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function overlengthPenalty(scan) {
+  return scan.violations.reduce((sum, span) => sum + span.length - scan.limit, 0);
 }
 
 function hashBytes(bytes) {
@@ -471,6 +528,73 @@ async function runSequenceRecordVerification(options, stdout) {
     + ' 梭，F=' + report.floatLimit + '，罚分 ' + report.minimumPenalty
     + '，改格 ' + report.minimumChangedCrossings + '；'
     + (options.output ? '候选已另存为 ' + path.basename(options.output) + '。\n' : '未写出候选。\n'));
+  return report;
+}
+
+async function runSequenceRepair(options, stdout) {
+  const paths = [options.input, options.output, options.record].map(pathKey);
+  if (paths.some((file, index) => paths.indexOf(file) !== index)) {
+    fail('来源 WIF、候选 WIF 和求解记录必须使用三个不同路径。');
+  }
+  await ensureVacant(options.output, '--output');
+  await ensureVacant(options.record, '--record');
+  const input = await readComparisonWif(options.input, '来源 WIF');
+  const model = parseWholeWifForSequenceRecord(input.text);
+  const endPick = options.endPick ?? model.rows - 1;
+  if (endPick >= model.rows) fail('--end-pick 超过来源 WIF 梭数。');
+  if (model.mode !== 'liftplan' && options.actionDomainExplicit) {
+    fail('--action-domain 仅适用于原生单一 LIFTPLAN WIF。');
+  }
+  if (model.mode !== 'liftplan' && options.maxChangedCells !== null) {
+    fail('--max-changed-cells 仅适用于原生 LIFTPLAN WIF。');
+  }
+  const solve = model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence;
+  const solved = solve(input.text, options.floatLimit, {startPick: options.startPick, endPick,
+    lockedPicks: options.lockedPicks, protectedRegions: options.protectedRegions,
+    ...(model.mode === 'liftplan' && options.actionDomainExplicit ? {actionDomain: options.actionDomain} : {}),
+    ...(options.maxChangedCells === null ? {} : {maxChangedCells: options.maxChangedCells})});
+  if (options.strictTwoAxis && solved.sequence.minimumPenalty !== 0) {
+    fail('严格双向 F=' + options.floatLimit + ' 在本次动作域、范围、保护与资源预算内不可行；最低罚分 '
+      + solved.sequence.minimumPenalty + '；没有写出候选 WIF 或求解记录。');
+  }
+  const candidateSource = model.mode === 'liftplan'
+    ? replaceLiftplan(input.text, solved.liftplan) : replaceTreadling(input.text, solved.treadling);
+  const candidateModel = parseWholeWifForSequenceRecord(candidateSource);
+  const comparison = compareWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells},
+    {columns: candidateModel.columns, rows: candidateModel.rows, cells: candidateModel.cells},
+    options.floatLimit, {includeChangedRows: true});
+  if (comparison.changedCellCount !== solved.sequence.minimumChangedCells
+    || overlengthPenalty(comparison.after) !== solved.sequence.minimumPenalty) {
+    throw new Error('命令行候选与整稿复算不一致；没有输出候选 WIF。');
+  }
+  const evidence = options.strictTwoAxis ? {...solved.sequence, requireZeroPenalty: true} : solved.sequence;
+  const record = await createSequenceRecord({source: input.text, candidateSource, model, candidateModel, evidence,
+    comparison, beforePenalty: solved.beforePenalty, afterPenalty: solved.afterPenalty,
+    lockedPicks: options.lockedPicks, protectedRegions: options.protectedRegions, changes: solved.changes});
+  const recordText = JSON.stringify(record, null, 2) + '\n';
+  let outputWritten = false;
+  try {
+    await writeFile(options.output, candidateSource, {encoding: 'utf8', flag: 'wx'});
+    outputWritten = true;
+    await writeFile(options.record, recordText, {encoding: 'utf8', flag: 'wx'});
+  } catch (error) {
+    if (outputWritten) await unlink(options.output).catch(() => {});
+    throw error;
+  }
+  const report = {format: 'everone-floatkeeper-sequence-repair-cli-result', formatVersion: 1,
+    command: options.command, status: 'written-unadopted-candidate', adopted: false, containsWifText: false,
+    input: path.basename(options.input), output: path.basename(options.output), record: path.basename(options.record),
+    columns: model.columns, picks: model.rows, floatLimit: options.floatLimit,
+    strictTwoAxisBound: options.strictTwoAxis, minimumPenalty: record.result.minimumPenalty,
+    changedPicks: record.result.changedPicks, changedCrossings: record.result.minimumChangedCrossings,
+    inputSha256: record.input.sha256, candidateSha256: record.candidate.sha256,
+    claims: ['The input WIF was read only; the separate candidate was fully reparsed and its crossing changes rescanned.',
+      'The replayable sequence record specifies the finite action domain, editable picks, protections and exact objective.',
+      'This offline calculation does not authenticate WIF authorship or prove CAD, loom, yarn or textile compatibility.']};
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('已另存 ' + model.columns + ' 经×' + model.rows + ' 梭候选：F=' + options.floatLimit
+    + '，全稿罚分 ' + solved.beforePenalty + '→' + solved.afterPenalty + '，改 ' + solved.changes.length
+    + ' 梭／' + comparison.changedCellCount + ' 格；候选未采用。来源未改，已附可重放求解记录。\n');
   return report;
 }
 
@@ -692,6 +816,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   if (options.command === 'export-liftplan') return runLiftplanExport(options, stdout);
   if (options.command === 'merge-wif') return runThreeWayMerge(options, stdout);
   if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
+  if (options.command === 'repair-sequence') return runSequenceRepair(options, stdout);
   if (options.command === 'verify-sequence-record') return runSequenceRecordVerification(options, stdout);
   if (options.command === 'package-sequence-record') return runSequencePackageCreation(options, stdout);
   if (options.command === 'verify-sequence-package') return runSequencePackageVerification(options, stdout);
