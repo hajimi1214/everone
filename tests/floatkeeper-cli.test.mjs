@@ -18,6 +18,7 @@ import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
 import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 import {createSequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
+import {exportAdaCadStructure} from '../public/floatkeeper/adacad-preflight.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sample = path.join(root, 'public/floatkeeper/samples/pankratz-herringbone.wif');
@@ -371,6 +372,49 @@ test('CLI exports a verified pure liftplan copy without replacing source or exis
     const samePath = await runCli(['export-liftplan', sample, '--output', sample]);
     assert.equal(samePath.code, 1);
     assert.deepEqual(await readFile(sample), originalBytes);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI exports a private-input AdaCAD structure copy with hashes and without replacing the source', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const sourceBytes = await readFile(sample);
+    for (const [name, sourceBytesToUse, expectedShedConversion] of [
+      ['rising', sourceBytes, false],
+      ['sinking', Buffer.from(sourceBytes.toString('utf8').replace('Rising Shed=yes', 'Rising Shed=no')), true]
+    ]) {
+      const sourcePath = path.join(directory, name + '.wif');
+      const outputPath = path.join(directory, name + '-exchange.wif');
+      const reportPath = path.join(directory, name + '-exchange.json');
+      await writeFile(sourcePath, sourceBytesToUse);
+      const source = sourceBytesToUse.toString('utf8');
+      const original = parseWholeWif(source);
+      const exported = await runCli(['export-adacad-wif', sourcePath, '--output', outputPath,
+        '--report', reportPath, '--json']);
+      assert.equal(exported.code, 0, exported.stderr);
+      const outputBytes = await readFile(outputPath);
+      const result = parseWholeWif(outputBytes.toString('utf8'));
+      const report = JSON.parse(await readFile(reportPath, 'utf8'));
+      assert.deepEqual(result.cells, original.cells);
+      assert.deepEqual(result.threading, original.threading);
+      assert.deepEqual(result.effectiveLiftplan, parseWholeWif(exportAdaCadStructure(source).source).effectiveLiftplan);
+      assert.equal(report.status, 'written-unadopted-copy');
+      assert.equal(report.containsWifText, false);
+      assert.equal(report.sameInterlacementVerified, true);
+      assert.equal(report.shedConverted, expectedShedConversion);
+      assert.equal(report.inputSha256, hash(sourceBytesToUse));
+      assert.equal(report.outputSha256, hash(outputBytes));
+      assert.equal(JSON.parse(exported.stdout).outputSha256, report.outputSha256);
+      assert.deepEqual(await readFile(sourcePath), sourceBytesToUse);
+      const repeat = await runCli(['export-adacad-wif', sourcePath, '--output', outputPath]);
+      assert.equal(repeat.code, 1);
+      assert.deepEqual(await readFile(outputPath), outputBytes);
+      const samePath = await runCli(['export-adacad-wif', sourcePath, '--output', sourcePath]);
+      assert.equal(samePath.code, 1);
+      assert.deepEqual(await readFile(sourcePath), sourceBytesToUse);
+    }
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

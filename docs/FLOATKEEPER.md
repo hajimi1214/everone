@@ -352,6 +352,12 @@ The version-pinned source also reveals less obvious round-trip boundaries: its i
 
 **Local AdaCAD exchange copy.** The full-workbench preflight can save a separate *structure-only* WIF: it retains every ordered crossing and source threading ID, converts each nonzero pick to one exchange treadle and expresses its required rising shafts as a tie-up. Zero-action picks remain explicit WIF zero-action rows; adding an unused shaft to fabricate a treadle fails because AdaCAD's own exporter derives the declared shaft count from threading and then emits an out-of-range TIEUP. If all picks have zero action, one spare treadle safely tied to an existing threaded shaft is included but never selected, so WIF remains parseable without changing a crossing. A sinking-shed source is complemented over its threaded shafts and written as rising-shed, subject to exact all-cell reparse. Multi-shaft threading is refused. To avoid AdaCAD's comma-number truncation, a multi-shaft action including shaft 10 or higher is refused rather than silently renumbered; a lone two-digit shaft is allowed. The exchange file does not carry source colors, notes, original tie-up/treadling intent, locks or protection masks, and is explicitly not for direct loom use. Browser export requires no network; importing a WIF in hosted AdaCAD uploads it to Firebase Storage, so never send a private draft there without authorization.
 
+The same private, no-upload transformation is available on the command line:
+
+    node bin/floatkeeper.mjs export-adacad-wif INPUT.wif --output OUTPUT.wif --report REPORT.json --json
+
+It reads the source without modifying it, requires fresh output paths, validates the UTF-8 input and byte limit, reparses and checks each crossing before writing a separate WIF, and emits hash-bound JSON without embedding WIF contents. The report says what it omits and does not claim CAD compatibility. This provides an offline batch path for protected design files as well as the browser button.
+
 The native verifier compiles and calls AdaCAD 5.1.9's actual pinned WIF loader and saver plus its frame-loom drawdown in-process, with only Firebase/Angular UI dependencies shimmed out; no WIF is uploaded or written. Example, including a generated exchange file against a supplied original:
 
     node research/floatkeeper/verify-adacad-native.mjs --exchange artifacts/local/example.wif artifacts/local/original.wif

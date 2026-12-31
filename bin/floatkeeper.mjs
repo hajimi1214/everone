@@ -21,6 +21,7 @@ import {parseReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
 import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
 import {repairMissingPaletteEntries} from '../public/floatkeeper/palette-entries-repair.mjs';
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
+import {exportAdaCadStructure} from '../public/floatkeeper/adacad-preflight.mjs';
 import {createThreeWayMergeRecord, verifyThreeWayMergeRecord} from '../public/floatkeeper/three-way-record.mjs';
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
@@ -29,6 +30,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif [报告选项]\n\n'
   + '  node bin/floatkeeper.mjs repair-palette-entries INPUT.wif --output OUTPUT.wif [--json]\n\n'
   + '  node bin/floatkeeper.mjs export-liftplan INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n\n'
+  + '  node bin/floatkeeper.mjs export-adacad-wif INPUT.wif --output OUTPUT.wif [--report REPORT.json] [--json]\n'
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
   + '  merge-wif 可重复指定 --use-returned-section WIF_SECTION，显式采用已审阅的 CAD 非动作节\n'
   + '  唯一一致的 TIEUP 踏板编号置换会从动作对照与求解记录中自动按完整受动综片集合对号\n'
@@ -104,6 +106,21 @@ function parseArgs(argv) {
       else options.report = value;
     }
     if (!options.output) fail('export-liftplan 必须用 --output 指定独立 WIF；不会覆盖输入稿。');
+    return options;
+  }
+  if (argv[0] === 'export-adacad-wif') {
+    if (!argv[1]) fail('export-adacad-wif 必须提供要另存的输入 WIF。');
+    const options = {command: argv[0], input: argv[1], output: null, report: null, json: false};
+    for (let index = 2; index < argv.length; index += 1) {
+      const flag = argv[index];
+      if (flag === '--json') { options.json = true; continue; }
+      if (flag !== '--output' && flag !== '--report') fail('未知选项：' + flag);
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) fail(flag + ' 需要一个值。');
+      if (flag === '--output') options.output = value;
+      else options.report = value;
+    }
+    if (!options.output) fail('export-adacad-wif 必须用 --output 指定独立 WIF；不会覆盖输入稿。');
     return options;
   }
   if (argv[0] === 'merge-wif') {
@@ -447,6 +464,37 @@ async function runLiftplanExport(options, stdout) {
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
   if (options.json) stdout.write(JSON.stringify(report) + '\n');
   else stdout.write('已另存独立纯 LIFTPLAN WIF：' + result.columns + ' 经×' + result.rows + ' 梭；完整交织已重读核对；原稿未改。不证明目标软件或织机兼容。\n');
+  return report;
+}
+
+async function runAdaCadStructureExport(options, stdout) {
+  const inputKey = pathKey(options.input); const outputKey = pathKey(options.output);
+  const reportKey = options.report ? pathKey(options.report) : null;
+  if (inputKey === outputKey) fail('--output 必须与输入 WIF 使用不同路径。');
+  if (reportKey && [inputKey, outputKey].includes(reportKey)) fail('--report 必须与输入和输出 WIF 使用不同路径。');
+  await ensureVacant(options.output, '--output');
+  if (options.report) await ensureVacant(options.report, '--report');
+  const bytes = await readFile(options.input);
+  if (bytes.byteLength > MAX_WIF_BYTES) fail('输入 WIF 超过 8 MiB 上限。');
+  const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+  const converted = exportAdaCadStructure(source);
+  await writeFile(options.output, converted.source, {encoding: 'utf8', flag: 'wx'});
+  const report = {format: 'everone-floatkeeper-adacad-structure-cli-result', formatVersion: 1,
+    command: options.command, status: 'written-unadopted-copy', containsWifText: false,
+    input: path.basename(options.input), output: path.basename(options.output),
+    inputSha256: hashBytes(bytes), outputSha256: hash(converted.source),
+    columns: converted.columns, picks: converted.rows, shafts: converted.shafts,
+    exchangeTreadles: converted.treadles, emptyPicks: converted.emptyPicks,
+    risingShed: true, shedConverted: converted.shedConverted, sameInterlacementVerified: true,
+    claims: ['The source WIF was read only; no project or current draft was adopted.',
+      'The separate WIF retains source threading IDs and was reparsed against every source interlacement.',
+      'The WIF omits source colors, notes, original tie-up/treadling intent, locks and protection masks.',
+      'The structure exchange is not evidence of target-CAD, device or loom compatibility.']};
+  if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});
+  if (options.json) stdout.write(JSON.stringify(report) + '\n');
+  else stdout.write('已另存独立 AdaCAD 组织交换 WIF：' + report.columns + ' 经×' + report.picks
+    + ' 梭；' + report.exchangeTreadles + ' 个交换踏板；' + report.emptyPicks
+    + ' 梭零动作；交织已逐格重读；原稿未改。副本不含原纱色／备注／踏法意图，不证明目标软件或织机兼容。\n');
   return report;
 }
 
@@ -845,6 +893,7 @@ export async function run(argv, {stdout = process.stdout} = {}) {
   const options = parseArgs(argv);
   if (options.command === 'repair-palette-entries') return runPaletteEntriesRepair(options, stdout);
   if (options.command === 'export-liftplan') return runLiftplanExport(options, stdout);
+  if (options.command === 'export-adacad-wif') return runAdaCadStructureExport(options, stdout);
   if (options.command === 'merge-wif') return runThreeWayMerge(options, stdout);
   if (options.command === 'verify-merge-wif') return runThreeWayMergeVerification(options, stdout);
   if (options.command === 'repair-sequence') return runSequenceRepair(options, stdout);
