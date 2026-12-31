@@ -528,7 +528,9 @@ self.addEventListener('message', ({data}) => {
       allowPlainWeave: data.allowPlainWeave ?? false},
     progress => self.postMessage({id: data.id, progress}));
     else if (data.type === 'sequence') result = (lifting ? solveLiftplanSequence : solveTreadlingSequence)(data.source, limit, {startPick: data.startPick,
-      endPick: data.endPick, lockedPicks, protectedRegions, ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
+      endPick: data.endPick, lockedPicks, protectedRegions,
+      ...(lifting && data.actionDomain ? {actionDomain: data.actionDomain} : {}),
+      ...(hasCellBudget ? {maxChangedCells: data.maxChangedCells} : {})});
     else result = (lifting ? suggestLiftplanRepair : suggestTreadlingRepair)(model, limit, {startPick: data.startPick,
       endPick: data.endPick, maxChanges: data.maxChanges ?? 8, lockedPicks, protectedRegions});
     if (result.status === 'liftplan-only') {
@@ -552,8 +554,11 @@ self.addEventListener('message', ({data}) => {
     }
     if (result.sequence) {
       const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
-      if (lifting && (result.sequence.mode !== 'liftplan' || result.sequence.domain !== 'per-pick-single-shaft-toggle'
-        || result.sequence.maxTogglesPerPick !== 1)) throw new Error('原生提综整段动作域不一致，保留当前稿。');
+      if (lifting && (result.sequence.mode !== 'liftplan'
+        || result.sequence.domain !== (data.actionDomain ?? 'per-pick-single-shaft-toggle')
+        || result.sequence.maxTogglesPerPick !== (result.sequence.domain === 'per-pick-single-shaft-toggle' ? 1 : model.shafts))) {
+        throw new Error('原生提综整段动作域不一致，保留当前稿。');
+      }
       if (hasCellBudget && (result.sequence.budgetConstrained !== true || result.sequence.maxChangedCells !== data.maxChangedCells
         || comparison.changedCellCount > data.maxChangedCells)) {
         throw new Error('整段提综的改格上限与完整 WIF 复算不一致，保留当前稿。');

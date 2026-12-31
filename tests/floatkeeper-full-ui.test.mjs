@@ -4329,6 +4329,31 @@ test('native liftplan sequence closes preview, source-bound certificate, adoptio
   assert.equal(await ui.download('download-current'), source);
 });
 
+test('real weaveDraft liftplan strict search widens to exact original-shaft subsets and exports a v5 replay record', async () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI();
+  await ui.open('weavedraft-diamond-liftplan.wif', source);
+  ui.get('float-limit').value = '2'; await ui.dispatch('float-limit', 'input');
+  await ui.click('analyze'); await ui.click('workspace-repair');
+  assert.equal(ui.get('sequence-action-domain').value, 'per-pick-single-shaft-toggle');
+  ui.get('sequence-action-domain').value = 'per-pick-original-shaft-subsets';
+  await ui.dispatch('sequence-action-domain', 'change');
+  assert.match(ui.get('sequence-eligibility').textContent, /任意子集.*12 片综/u);
+  await ui.click('solve-sequence-strict');
+  assert.match(ui.get('task-status').textContent, /零罚分候选/u);
+  assert.equal(ui.get('sequence-minimum').textContent, '0');
+  assert.match(ui.get('sequence-domain').textContent, /任意子集/u);
+  const recordText = await downloadAfterAsyncAction(ui, 'download-sequence-report');
+  const record = JSON.parse(recordText);
+  assert.equal(record.version, 5);
+  assert.equal(record.scope.actionDomain, 'per-pick-original-shaft-subsets');
+  assert.equal(record.result.minimumPenalty, 0);
+  assert.equal(await ui.download('download-current'), source);
+  const replay = await sequenceRecord.verifySequenceRecord({source, recordText});
+  assert.equal(replay.sequence.domain, 'per-pick-original-shaft-subsets');
+  assert.equal(replay.afterPenalty, 0);
+});
+
 test('multi-round repair previews a full candidate, then saves, reopens and undoes the adopted WIF', async () => {
   const ui = createUI();
   const source = makeWif('Multi-round task', 64).replace(/(\[TREADLING\]\n)([\s\S]*?)(\[NOTES\])/u,

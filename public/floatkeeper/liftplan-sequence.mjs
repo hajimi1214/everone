@@ -4,7 +4,7 @@ import {protectedCellMask} from './protected-regions.mjs';
 
 export const LIFTPLAN_SEQUENCE_LIMITS = Object.freeze({states: 65536, traceEntries: 8000000,
   transitions: 40000000, wordVisits: 128000000, reconstructionVisits: 128000000,
-  paretoLabels: 262144, labelVisits: 160000000});
+  paretoLabels: 262144, labelVisits: 160000000, allShaftSubsetLimit: 12});
 
 function integer(value, minimum, maximum, label) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new RangeError(label + ' 须为 ' + minimum + '–' + maximum + ' 的整数。');
@@ -13,7 +13,7 @@ function integer(value, minimum, maximum, label) {
 
 function optionsFor(input, model) {
   if (!input || Object.getPrototypeOf(input) !== Object.prototype) throw new TypeError('整段提综选项须为普通对象。');
-  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions', 'maxChangedCells'];
+  const allowed = ['startPick', 'endPick', 'lockedPicks', 'protectedRegions', 'maxChangedCells', 'actionDomain'];
   for (const key of Reflect.ownKeys(input)) {
     const field = Object.getOwnPropertyDescriptor(input, key);
     if (!allowed.includes(key) || !field.enumerable || !Object.hasOwn(field, 'value')) throw new TypeError('整段提综选项字段无效。');
@@ -34,7 +34,14 @@ function optionsFor(input, model) {
   const mask = protectedCellMask(input.protectedRegions === undefined ? [] : input.protectedRegions, model.columns, model.rows);
   const maxChangedCells = input.maxChangedCells === undefined ? undefined
     : integer(input.maxChangedCells, 0, model.cells.length, '实际净改格上限');
-  return {start, end, locked, mask, maxChangedCells};
+  const actionDomain = input.actionDomain === undefined ? 'per-pick-single-shaft-toggle' : input.actionDomain;
+  if (!['per-pick-single-shaft-toggle', 'per-pick-original-shaft-subsets'].includes(actionDomain)) {
+    throw new TypeError('整段提综动作域无效。');
+  }
+  if (actionDomain === 'per-pick-original-shaft-subsets' && model.shafts > LIFTPLAN_SEQUENCE_LIMITS.allShaftSubsetLimit) {
+    throw new RangeError('任意原综片组合最多支持 12 片综；未开始搜索。请改用单综片动作域，或减少当前 WIF 的综片数。');
+  }
+  return {start, end, locked, mask, maxChangedCells, actionDomain};
 }
 
 function spend(work, field, amount, label) {
@@ -111,12 +118,25 @@ function makeDomains(model, settings, limit, work) {
       for (const column of shaftColumns[shaft]) counts[column] += 1;
     }
     const seen = new Set([originalPattern]);
-    for (let shaft = 1; shaft <= model.shafts; shaft += 1) {
+    const actionCount = settings.actionDomain === 'per-pick-single-shaft-toggle' ? model.shafts : 2 ** model.shafts - 1;
+    for (let actionIndex = 0; actionIndex < actionCount; actionIndex += 1) {
+      const toggleMask = settings.actionDomain === 'per-pick-single-shaft-toggle' ? 2 ** actionIndex : actionIndex + 1;
+      const toggles = [];
+      for (let shaft = 1; shaft <= model.shafts; shaft += 1) {
+        if (Math.floor(toggleMask / 2 ** (shaft - 1)) % 2) toggles.push(shaft);
+      }
+      const nextCounts = counts.slice();
+      const affectedColumns = new Set();
+      for (const shaft of toggles) {
+        const change = active.has(shaft) ? -1 : 1;
+        spend(work, 'reconstructionVisits', shaftColumns[shaft].length, '提综动作重建');
+        for (const column of shaftColumns[shaft]) { nextCounts[column] += change; affectedColumns.add(column); }
+      }
+      const words = original.slice();
       spend(work, 'wordVisits', original.length * 2, '位集访问');
-      const words = original.slice(); const requiredCount = active.has(shaft) ? 1 : 0;
-      spend(work, 'reconstructionVisits', shaftColumns[shaft].length, '单综动作重建');
-      for (const column of shaftColumns[shaft]) {
-        if (counts[column] !== requiredCount) continue;
+      for (const column of affectedColumns) {
+        spend(work, 'reconstructionVisits', 1, '提综交点变化识别');
+        if ((counts[column] > 0) === (nextCounts[column] > 0)) continue;
         spend(work, 'wordVisits', 2, '位集访问');
         words[column >>> 5] ^= 1 << (column & 31);
       }
@@ -131,7 +151,7 @@ function makeDomains(model, settings, limit, work) {
       const pattern = intern(words);
       if (seen.has(pattern)) continue;
       seen.add(pattern);
-      domain.push({pattern, edits, toggle: shaft});
+      domain.push({pattern, edits, toggles});
     }
   }
   return {patterns, domains, threadingLinks};
@@ -478,9 +498,10 @@ function reconstruct(model, settings, patterns, domains, solution, threadingLink
   for (let row = 0; row < model.rows; row += 1) {
     const choice = domains[row][solution.path[row]]; const original = model.liftplan[row];
     spend(work, 'reconstructionVisits', original.length + model.shafts + threadingLinks + model.columns, '全稿提综重建');
-    const action = choice.toggle ? original.includes(choice.toggle) ? original.filter(shaft => shaft !== choice.toggle)
-      : [...original, choice.toggle] : [...original];
-    if (choice.toggle) action.sort((first, second) => first - second);
+    const toggles = choice.toggles ?? [];
+    const action = original.filter(shaft => !toggles.includes(shaft));
+    for (const shaft of toggles) if (!original.includes(shaft)) action.push(shaft);
+    if (toggles.length) action.sort((first, second) => first - second);
     liftplan.push(action);
     const active = new Uint8Array(model.shafts + 1);
     for (const shaft of action) active[shaft] = 1;
@@ -499,7 +520,7 @@ function reconstruct(model, settings, patterns, domains, solution, threadingLink
         changedCells += 1;
       }
     }
-    if (changedCells !== choice.edits || Boolean(changedCells) !== Boolean(choice.toggle)) throw new Error('提综改格与回溯不一致，保留当前稿。');
+    if (changedCells !== choice.edits || Boolean(changedCells) !== Boolean(toggles.length)) throw new Error('提综改格与回溯不一致，保留当前稿。');
     if (changedCells) changes.push({row, before: [...original], after: [...action], changedCells});
   }
   return {cells, liftplan, changes};
@@ -532,7 +553,8 @@ export function solveLiftplanSequence(source, limit, options = {}) {
     || solution.tradeoffs.at(-1).minimumPenalty !== afterPenalty)) throw new Error('预算前沿与完整稿重扫不一致，保留当前稿。');
   return {status: changes.length ? 'sequence-improved' : 'sequence-unchanged', cells, liftplan, changes,
     beforePenalty: penaltyOf(before), afterPenalty, sequence: {complete: true, mode: 'liftplan',
-      domain: 'per-pick-single-shaft-toggle', maxTogglesPerPick: 1, patternCount: patterns.length,
+      domain: settings.actionDomain, maxTogglesPerPick: settings.actionDomain === 'per-pick-single-shaft-toggle' ? 1 : model.shafts,
+      patternCount: patterns.length,
       states: solution.peak, traceEntries: solution.traceEntries, evaluated: work.transitions, wordVisits: work.wordVisits,
       startPick: settings.start, endPick: settings.end, minimumPenalty: afterPenalty, minimumChangedCells: changedCells,
       rowDomainCounts: domains.map(domain => domain.length),

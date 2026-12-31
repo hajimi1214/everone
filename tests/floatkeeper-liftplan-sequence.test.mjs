@@ -40,12 +40,21 @@ function penalty(model, cells, limit) {
 function bruteForce(source, limit, options = {}) {
   const model = parseWholeWif(source); const cells = []; const rowDomainCounts = [];
   const {startPick = 0, endPick = model.rows - 1, lockedPicks = [], protectedRegions = [],
-    maxChangedCells = model.cells.length} = options;
+    maxChangedCells = model.cells.length, actionDomain = 'per-pick-single-shaft-toggle'} = options;
   const domains = model.liftplan.map((original, row) => {
     const choices = [original];
     if (row >= startPick && row <= endPick && !lockedPicks.includes(row)) {
-      for (let shaft = 1; shaft <= model.shafts; shaft += 1) choices.push(original.includes(shaft)
-        ? original.filter(entry => entry !== shaft) : [...original, shaft]);
+      const actionCount = actionDomain === 'per-pick-single-shaft-toggle' ? model.shafts : 2 ** model.shafts - 1;
+      for (let mask = 1; mask <= actionCount; mask += 1) {
+        const next = new Set(original);
+        for (let shaft = 1; shaft <= model.shafts; shaft += 1) {
+          if ((actionDomain === 'per-pick-single-shaft-toggle' ? mask === shaft
+            : Math.floor(mask / 2 ** (shaft - 1)) % 2 === 1)) {
+            if (next.has(shaft)) next.delete(shaft); else next.add(shaft);
+          }
+        }
+        choices.push([...next].sort((left, right) => left - right));
+      }
     }
     const patterns = new Map();
     for (const action of choices) {
@@ -87,8 +96,8 @@ function compareOracle(source, limit, options = {}) {
   assert.equal(actual.sequence.complete, true);
   assert.equal(actual.sequence.minimumPenalty, actual.afterPenalty);
   assert.equal(actual.sequence.mode, 'liftplan');
-  assert.equal(actual.sequence.domain, 'per-pick-single-shaft-toggle');
-  assert.equal(actual.sequence.maxTogglesPerPick, 1);
+  assert.equal(actual.sequence.domain, options.actionDomain ?? 'per-pick-single-shaft-toggle');
+  assert.equal(actual.sequence.maxTogglesPerPick, actual.sequence.domain === 'per-pick-single-shaft-toggle' ? 1 : expected.model.shafts);
   assert.ok(actual.sequence.states <= LIFTPLAN_SEQUENCE_LIMITS.states);
   if (options.maxChangedCells !== undefined) {
     assert.equal(actual.sequence.maxChangedCells, options.maxChangedCells);
@@ -123,7 +132,8 @@ function compareOracle(source, limit, options = {}) {
   }
   for (let row = 0; row < expected.model.rows; row += 1) {
     const original = expected.model.liftplan[row]; const action = actual.liftplan[row];
-    assert.ok(original.filter(shaft => !action.includes(shaft)).length + action.filter(shaft => !original.includes(shaft)).length <= 1);
+    const toggleCount = original.filter(shaft => !action.includes(shaft)).length + action.filter(shaft => !original.includes(shaft)).length;
+    assert.ok(toggleCount <= (actual.sequence.domain === 'per-pick-single-shaft-toggle' ? 1 : expected.model.shafts));
     assert.deepEqual(actual.cells.slice(row * expected.model.columns, (row + 1) * expected.model.columns), rowCells(expected.model, action));
   }
   return {expected, actual};
@@ -141,6 +151,16 @@ test('each pick uses only its own original action or one original-number shaft t
   assert.deepEqual(actual.sequence.rowDomainCounts, [5, 5, 5, 5]);
   assert.ok(actual.changes.length > 0);
   assert.ok(actual.sequence.evaluated > 0);
+});
+
+test('complete per-pick original-shaft subset search matches an exhaustive small-draft oracle', () => {
+  for (const risingShed of [true, false]) for (const limit of [1, 2, 3]) {
+    const source = makeWif({shafts: 4, threading: [[1, 2], [2, 3], 3, [1, 4], 4],
+      picks: [[1, 3], [], [2, 4]], risingShed});
+    const options = {actionDomain: 'per-pick-original-shaft-subsets'};
+    const {actual} = compareOracle(source, limit, options);
+    assert.deepEqual(parseWholeWif(replaceLiftplan(source, actual.liftplan)).cells, actual.cells);
+  }
 });
 
 test('inclusive edit endpoints, locked picks and overlapping regions retain full-draft boundary costs', () => {
@@ -244,7 +264,8 @@ test('invalid WIF modes, late data and malformed constraints reject without invo
 
 test('actual frontier budgets reject transactionally and never return an interrupted optimum', () => {
   assert.deepEqual(LIFTPLAN_SEQUENCE_LIMITS, {states: 65536, traceEntries: 8000000, transitions: 40000000,
-    wordVisits: 128000000, reconstructionVisits: 128000000, paretoLabels: 262144, labelVisits: 160000000});
+    wordVisits: 128000000, reconstructionVisits: 128000000, paretoLabels: 262144, labelVisits: 160000000,
+    allShaftSubsetLimit: 12});
   assert.equal(Object.isFrozen(LIFTPLAN_SEQUENCE_LIMITS), true);
   const source = makeWif({shafts: 41, threading: Array.from({length: 41}, (_unused, column) => column + 1),
     picks: Array.from({length: 4}, () => [])});
@@ -342,6 +363,9 @@ test('invalid caps and unsupported WIF scope reject before search, while zero ca
   assert.throws(() => solveLiftplanSequence(source, 2, options), /字段/u);
   assert.equal(invoked, false);
   assert.throws(() => solveLiftplanSequence('', 2, {maxChangedCells: 0}), /WIF/u);
+  assert.throws(() => solveLiftplanSequence(source, 2, {actionDomain: 'arbitrary'}), /动作域/u);
+  const wide = makeWif({shafts: 13, threading: Array.from({length: 13}, (_unused, index) => index + 1), picks: [[]]});
+  assert.throws(() => solveLiftplanSequence(wide, 2, {actionDomain: 'per-pick-original-shaft-subsets'}), /最多支持 12/u);
   const large = makeWif({shafts: 41, threading: Array.from({length: 41}, (_unused, column) => column + 1),
     picks: Array.from({length: 4}, () => [])});
   const before = parseWholeWif(large);

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseWholeWif, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {SEQUENCE_LIMITS, solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
+import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
-import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWifForSequenceRecord, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {createSequenceRecord, verifySequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 import {createSequenceHandoffPackage, readSequenceHandoffPackage} from '../public/floatkeeper/sequence-handoff-package.mjs';
@@ -175,6 +176,31 @@ test('sequence records independently replay the original WIF and reject altered 
   const tampered = structuredClone(record);
   tampered.result.minimumPenalty += 1;
   await assert.rejects(verifySequenceRecord({source, recordText: JSON.stringify(tampered)}), /统计或复算结果不一致/u);
+});
+
+test('native liftplan subset record states its expanded original-shaft domain and replays it', async () => {
+  const source = makeWif({mode: 'liftplan', picks: [[1], [], [2, 3], [3], [1, 2]]});
+  const solved = solveLiftplanSequence(source, 2, {actionDomain: 'per-pick-original-shaft-subsets'});
+  const model = parseWholeWifForSequenceRecord(source);
+  const candidateSource = replaceLiftplan(source, solved.liftplan);
+  const candidateModel = parseWholeWifForSequenceRecord(candidateSource);
+  const draft = value => ({columns: value.columns, rows: value.rows, cells: [...value.cells]});
+  const comparison = compareWholeDraft(draft(model), draft(candidateModel), 2, {includeChangedRows: true});
+  const record = await createSequenceRecord({source, candidateSource, model, candidateModel,
+    evidence: {...solved.sequence, requireZeroPenalty: false}, comparison,
+    beforePenalty: solved.beforePenalty, afterPenalty: solved.afterPenalty, changes: solved.changes,
+    lockedPicks: [], protectedRegions: []});
+  assert.equal(record.version, 5);
+  assert.equal(record.scope.actionDomain, 'per-pick-original-shaft-subsets');
+  const replay = await verifySequenceRecord({source, recordText: JSON.stringify(record)});
+  assert.deepEqual(replay.model.cells, solved.cells);
+  assert.deepEqual(replay.model.liftplan, solved.liftplan);
+  assert.equal(replay.sequence.domain, 'per-pick-original-shaft-subsets');
+  const archive = await createSequenceHandoffPackage({sourceWif: source, candidateWif: candidateSource,
+    recordText: JSON.stringify(record)});
+  const packedReplay = await readSequenceHandoffPackage(archive);
+  assert.equal(packedReplay.replay.sequence.domain, 'per-pick-original-shaft-subsets');
+  assert.equal(packedReplay.candidateWif, candidateSource);
 });
 
 test('exact sequence DP matches a separate exhaustive schedule oracle across shed direction, limits and hard protection', () => {

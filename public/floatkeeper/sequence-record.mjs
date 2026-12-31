@@ -33,11 +33,14 @@ function hash(value) {
 function recordWithReport({source, candidateSource, model, candidateModel, evidence, comparison,
   beforePenalty, afterPenalty, lockedPicks, protectedRegions, changes}) {
   const nativeLiftplan = evidence.mode === 'liftplan';
+  const fullShaftSubsets = nativeLiftplan && evidence.domain === 'per-pick-original-shaft-subsets';
   return {
     format: nativeLiftplan ? 'everday-floatkeeper-sequence-record' : 'everday-floatkeeper-sequence-certificate',
-    version: nativeLiftplan ? evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
+    version: nativeLiftplan ? fullShaftSubsets ? 5 : evidence.budgetConstrained ? 4 : 2 : 1, complete: evidence.complete,
     algorithm: evidence.budgetConstrained && evidence.boundCertified
-      ? 'separated-window upper/lower certificates over single-shaft pick changes compared against the full input action domain for a complete crossing-budget frontier'
+      ? 'separated-window upper/lower certificates over '
+        + (fullShaftSubsets ? 'original-shaft subset' : 'single-shaft')
+        + ' pick changes compared against the full input action domain for a complete crossing-budget frontier'
       : evidence.budgetConstrained ? 'resource-constrained sparse dynamic programming with nondominated edit/penalty labels over the last F binary row patterns'
         : nativeLiftplan ? 'sparse dynamic programming over the last F binary row patterns with bitset window scoring'
           : 'dynamic programming over the last F binary row patterns',
@@ -46,6 +49,7 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
       editablePicks: {start: evidence.startPick, end: evidence.endPick, zeroBasedInclusive: true},
       lockedPicks: [...lockedPicks].sort((left, right) => left - right),
       protectedRegions: protectedRegions.map(region => ({...region})),
+      ...(fullShaftSubsets ? {actionDomain: evidence.domain} : {}),
       ...(evidence.budgetConstrained ? {maxChangedCells: evidence.maxChangedCells,
         changedCellsBasis: 'cellwise Hamming distance from this input WIF; not changed-pick count or cumulative prior edits',
         budgetConstrained: true, ...(evidence.boundCertified ? {boundCertified: true,
@@ -55,9 +59,11 @@ function recordWithReport({source, candidateSource, model, candidateModel, evide
         satisfied: evidence.minimumPenalty === 0, interpretation: zeroPenaltyMeaning}} : {}),
       patternCount: evidence.patternCount, states: evidence.states, evaluatedTransitions: evidence.evaluated,
       allowedActions: nativeLiftplan
-        ? 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
+        ? fullShaftSubsets ? 'for each editable pick, its input LIFTPLAN selection unchanged or XOR-toggled by any subset of original-number shafts; no rethreading, treadles, or physical-machine model'
+          : 'for each editable pick, its input LIFTPLAN selection unchanged or with exactly one original-number shaft added or removed; no arbitrary shaft subsets, rethreading, treadles, or physical-machine model'
         : 'single source treadles and exact treadle selections already present in the input WIF; no new tie-up, threading, exhaustive treadle subset, physical-machine, or textile model',
-      ...(nativeLiftplan ? {mode: evidence.mode, actionDomain: evidence.domain, maxTogglesPerPick: 1,
+      ...(nativeLiftplan ? {mode: evidence.mode, ...(fullShaftSubsets ? {} : {actionDomain: evidence.domain}),
+        maxTogglesPerPick: evidence.maxTogglesPerPick,
         statesMeaning: 'peak reachable frontier size', traceEntries: evidence.traceEntries,
         bitsetWordVisits: evidence.wordVisits, rowDomainCounts: [...evidence.rowDomainCounts]} : {})},
     input: {sha256: ''}, candidate: {sha256: ''},
@@ -130,7 +136,8 @@ export async function verifySequenceRecord({source, recordText}) {
     throw new TypeError('求解记录的预算模式无效；没有改动工程。');
   }
   const solved = (model.mode === 'liftplan' ? solveLiftplanSequence : solveTreadlingSequence)(source, scope.floatLimit, {
-    startPick, endPick, lockedPicks, protectedRegions, ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {})});
+    startPick, endPick, lockedPicks, protectedRegions, ...(scope.actionDomain ? {actionDomain: scope.actionDomain} : {}),
+    ...(scope.budgetConstrained ? {maxChangedCells: scope.maxChangedCells} : {})});
   const requireZeroPenalty = Object.hasOwn(scope.feasibility ?? {}, 'requireZeroPenalty')
     ? scope.feasibility.requireZeroPenalty : undefined;
   if (requireZeroPenalty !== undefined && typeof requireZeroPenalty !== 'boolean') throw new TypeError('求解记录严格上限标志无效。');

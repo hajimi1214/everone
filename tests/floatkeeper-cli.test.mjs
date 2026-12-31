@@ -13,9 +13,10 @@ import {createReadingProgressPackage, readReadingProgressPackage, createThreeWay
 import {createPickSheet} from '../public/floatkeeper/pick-sheet.mjs';
 import {createReadingIdentity} from '../public/floatkeeper/reading-bookmark.mjs';
 import {createReadingProgress, serializeReadingProgress} from '../public/floatkeeper/reading-progress.mjs';
-import {parseWholeWifForSequenceRecord} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWifForSequenceRecord, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 import {compareWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {solveTreadlingSequence} from '../public/floatkeeper/sequence-repair.mjs';
+import {solveLiftplanSequence} from '../public/floatkeeper/liftplan-sequence.mjs';
 import {createSequenceRecord} from '../public/floatkeeper/sequence-record.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -208,6 +209,35 @@ test('CLI packages and replays the original WIF, exact sequence candidate and re
     const rejected = await runCli(['verify-sequence-package', damaged, '--output', blocked, '--json']);
     assert.equal(rejected.code, 1);
     await assert.rejects(readFile(blocked), {code: 'ENOENT'});
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('CLI packages and independently replays a native liftplan subset-domain v5 sequence record', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'floatkeeper-sequence-subsets-'));
+  try {
+    const source = await readFile(path.join(root, 'public/floatkeeper/samples/weavedraft-diamond-liftplan.wif'), 'utf8');
+    const model = parseWholeWifForSequenceRecord(source);
+    const solved = solveLiftplanSequence(source, 2, {actionDomain: 'per-pick-original-shaft-subsets'});
+    const candidateWif = replaceLiftplan(source, solved.liftplan);
+    const candidateModel = parseWholeWifForSequenceRecord(candidateWif);
+    const comparison = compareWholeDraft(draft(model), draft(candidateModel), 2, {includeChangedRows: true});
+    const record = await createSequenceRecord({source, candidateSource: candidateWif, model, candidateModel,
+      evidence: {...solved.sequence, requireZeroPenalty: true}, comparison, beforePenalty: solved.beforePenalty,
+      afterPenalty: solved.afterPenalty, changes: solved.changes, lockedPicks: [], protectedRegions: []});
+    assert.equal(record.version, 5);
+    assert.equal(record.scope.actionDomain, 'per-pick-original-shaft-subsets');
+    assert.equal(record.result.minimumPenalty, 0);
+    const input = path.join(directory, 'source.wif'); const report = path.join(directory, 'record.json');
+    const archive = path.join(directory, 'subset-handoff.zip'); const received = path.join(directory, 'received.wif');
+    await writeFile(input, source); await writeFile(report, JSON.stringify(record));
+    const created = await runCli(['package-sequence-record', input, report, '--output', archive, '--json']);
+    assert.equal(created.code, 0, created.stderr);
+    const verified = await runCli(['verify-sequence-package', archive, '--output', received, '--json']);
+    assert.equal(verified.code, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout).strictTwoAxisBound, true);
+    assert.equal(await readFile(received, 'utf8'), candidateWif);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

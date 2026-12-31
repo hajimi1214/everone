@@ -51,7 +51,7 @@ const state = {source: '', original: '', previous: '', structuralPrevious: '', s
   editRevision: 0, exportedRevision: 0, pending: null, pendingProjectExport: null, profile: null, tabby: null,
   bitmapDraft: null, bitmapReference: null, bitmapAudit: null, bitmapAuditRecordSha256: null,
   actionNormalizationVerification: 0, actionAuditPage: 0, actionAuditModel: null,
-  preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null,
+  preview: false, face: false, axis: 'weft', row: 0, column: 0, limit: 3, start: 0, end: 0, maxChanges: 8, maxChangedCells: null, sequenceActionDomain: 'per-pick-single-shaft-toggle',
   busy: false, operation: 0, worker: null, reject: null, raster: null, fit: null, local: null, selectedViolation: -1};
 let requestId = 0;
 let drawFrame = null;
@@ -1269,6 +1269,9 @@ function controls() {
   byId('download-candidate-sheet').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('download-candidate-package').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
+  byId('sequence-action-domain-panel').hidden = state.model?.mode !== 'liftplan';
+  byId('sequence-action-domain').disabled = !idle || state.model?.mode !== 'liftplan';
+  byId('sequence-action-domain').value = state.sequenceActionDomain;
   byId('sequence-budget').disabled = !idle || state.model?.mode !== 'liftplan';
   byId('sequence-budget').max = state.model?.cells.length ?? 0;
   const budgetValid = renderSequenceBudget();
@@ -1287,7 +1290,9 @@ function controls() {
     : state.model?.mode === 'tieup'
     ? '踏法域：各单踏板与本稿已用的踏板组合。区间内可联动任意梭数；局部搜索的 0–8 梭限制不适用于本按钮。'
     : state.model?.mode === 'liftplan'
-      ? '提综域：每梭保持原动作，或相对本次当前稿只增／删一片原编号综。可联动多梭，不受局部 0–8 梭限制；不搜索任意综片子集。'
+      ? state.sequenceActionDomain === 'per-pick-original-shaft-subsets'
+        ? '提综域：每梭保持原动作，或 XOR 切换原有综片的任意子集；精确枚举，不重新穿综。超过 12 片综直接拒绝，不返回近似结果。'
+        : '提综域：每梭保持原动作，或相对本次当前稿只增／删一片原编号综。可联动多梭，不受局部 0–8 梭限制；不搜索任意综片子集。'
       : '完整载入有效 WIF 后可按原有踏法或原生提综动作域求解。';
   const target = selectedTarget();
   byId('search-target').disabled = !idle || !target;
@@ -4024,7 +4029,10 @@ function candidateUI() {
     : candidate.sequence ? '已完整求解当前有限行模式序列：'
       + (candidate.sequence.budgetConstrained ? '限制最多改 ' + candidate.sequence.maxChangedCells + ' 格；' : '')
       + '先最小全稿罚分，再最少改格。'
-      + (candidate.sequence.mode === 'liftplan' ? '每梭最多增／删一片综；不是任意提综集合的最优。' : '不是所有系综动作或织造方案的最优。')
+      + (candidate.sequence.mode === 'liftplan'
+        ? candidate.sequence.domain === 'per-pick-original-shaft-subsets' ? '每梭精确枚举原有综片的任意 XOR 子集；不是重新穿综或物理机台最优。'
+          : '每梭最多增／删一片综；不是任意提综集合的最优。'
+        : '不是所有系综动作或织造方案的最优。')
       : candidate.iterative ? '多轮贪心修补，同一梭可在后续轮再改。不是最优证明；更少改格的方案可能存在。'
         : candidate.status === 'imported-review' ? '外部候选已由两份完整 WIF 重新计算动作、改格、浮长、保护与结构指纹；未恢复发送者的搜索或最优性结论。'
           : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。'
@@ -4083,7 +4091,9 @@ function candidateUI() {
         + result.minimumChangedCells + ' / 上限 ' + result.maxChangedCells + ' 格。' : '')
       + '罚分为两向超限总超出量，不是段数或物理长度。';
     byId('sequence-domain').textContent = result.mode === 'liftplan'
-      ? '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
+      ? result.domain === 'per-pick-original-shaft-subsets'
+        ? '本次原生提综域：每个可改梭保持本次输入动作，或 XOR 切换原有综片的任意子集。保护交点按多综穿综的实际 OR 关系冻结；相同二值行合并。没有改穿综、升沉方向或创造踏板；不声称重新穿综、物理机台或花块样式最优。'
+        : '本次原生提综域：每个可改梭保持本次输入动作，或只增／删一片原编号综。保护交点按多综穿综的实际 OR 关系冻结。相同二值行合并，未改行保留原动作。没有改穿综、升沉方向或创造踏板；不是任意综片子集的最优，也不约束花块外样式。'
       : '动作域只含当前 WIF 各单踏板与已用踏板组合，不包含所有踏板子集、新系综或穿综改变。同一二值行可用多个动作表达时，未改行保持原动作，改行使用确定的原编号表达。不是织机或材料证明。';
   }
 }
@@ -4944,7 +4954,7 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
       startPick: state.start, endPick: state.end, maxChanges: state.maxChanges, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions, ...(iterative ? {maxRounds,
         allowPlainWeave: byId('allow-plain-weave').checked} : {}), ...(sequence ? {requireZeroPenalty: strictBound} : {}),
-      ...budget, ...(tieupEdit ?? edit)}, operation, progress => {
+      ...budget, ...(sequence && state.model?.mode === 'liftplan' ? {actionDomain: state.sequenceActionDomain} : {}), ...(tieupEdit ?? edit)}, operation, progress => {
       byId('repair-progress').value = progress.rounds;
       byId('repair-progress').max = maxRounds;
       byId('repair-progress').hidden = false;
@@ -5419,6 +5429,15 @@ byId('allow-plain-weave').addEventListener('change', () => {
 });
 byId('solve-sequence').addEventListener('click', () => { void repair(null, null, true); });
 byId('solve-sequence-strict').addEventListener('click', () => { void repair(null, null, true, false, true); });
+byId('sequence-action-domain').addEventListener('change', event => {
+  if (state.busy || state.pending || state.model?.mode !== 'liftplan') return;
+  if (!['per-pick-single-shaft-toggle', 'per-pick-original-shaft-subsets'].includes(event.target.value)) return;
+  state.sequenceActionDomain = event.target.value; state.candidate = null; state.preview = false; state.review = null;
+  invalidateRaster(); render();
+  say(state.sequenceActionDomain === 'per-pick-original-shaft-subsets'
+    ? '已切换到任意原综片子集精确搜索；综片超过 12 片会在搜索前拒绝。'
+    : '已切回单综片动作域；当前稿未改。');
+});
 byId('reduce-shafts').addEventListener('click', () => { void reduceShafts(); });
 byId('reduce-shafts-float').addEventListener('click', () => { void reduceShaftsFloat(); });
 byId('reduce-treadles').addEventListener('click', () => { void reduceTreadles(); });
