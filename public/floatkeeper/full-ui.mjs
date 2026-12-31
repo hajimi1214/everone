@@ -393,6 +393,7 @@ function selectedAdaCadRecoveryDraft() {
 
 function renderAdaCadRecoveryPreview() {
   const draft = selectedAdaCadRecoveryDraft();
+  byId('adacad-recovery-audit').disabled = !draft || !state.bitmapReference || state.busy || Boolean(state.pending);
   byId('adacad-recovery-preview').hidden = !draft;
   if (!draft) return;
   byId('adacad-recovery-caption').textContent = draft.name + ' · ' + draft.columns + ' 经 × ' + draft.rows
@@ -622,24 +623,27 @@ function renderBitmapAudit() {
   const idle = !state.busy && !state.pending;
   byId('bitmap-audit-file').disabled = !idle;
   byId('bitmap-audit-wif').disabled = !idle || !reference;
+  byId('bitmap-audit-ada').disabled = !idle || !reference;
+  byId('adacad-recovery-audit').disabled = !idle || !reference || !selectedAdaCadRecoveryDraft();
   byId('bitmap-audit-clear').disabled = !idle;
   byId('bitmap-audit-run').disabled = !idle || !reference || !state.model;
-  byId('bitmap-audit-download').disabled = !idle || !state.bitmapAudit?.result;
+  byId('bitmap-audit-download').disabled = !idle || !state.bitmapAudit?.result || !state.bitmapAudit?.sha256;
   if (!reference) return;
   byId('bitmap-audit-reference').textContent = '二值基准：' + reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
   const audit = state.bitmapAudit;
   byId('bitmap-audit-target').textContent = audit
-    ? (audit.detached ? '核验对象（只读文件）：' : '核验对象（工作台当前稿）：') + audit.name
+    ? (audit.kind === 'ada' ? '核验对象（AdaCAD 已保存稿格）：'
+      : audit.detached ? '核验对象（只读文件）：' : '核验对象（工作台当前稿）：') + audit.name
     : '核验对象：尚未选择';
   if (!audit) {
-    byId('bitmap-audit-status').textContent = '可选择目标软件回导的 WIF（不必先打开工程），也可与工作台当前稿比较。'
+    byId('bitmap-audit-status').textContent = '可核验回导 WIF、AdaCAD 完整已保存稿，或工作台当前稿。'
       + (state.bitmapAuditRecordSha256 ? ' 比较后将核对是否为记录中的同一份 WIF。' : '');
     return;
   }
   const {result, model, sha256} = audit;
   if (!result) {
     byId('bitmap-audit-status').textContent = '尺寸不一致：二值基准为 ' + reference.columns + ' 经 × '
-      + reference.rows + ' 梭，被核验的 WIF 为 ' + model.columns + ' 经 × ' + model.rows
+      + reference.rows + ' 梭，' + (audit.kind === 'ada' ? '选中稿格' : '被核验的 WIF') + '为 ' + model.columns + ' 经 × ' + model.rows
       + ' 梭。未逐格比较；不会裁切或缩放。';
     return;
   }
@@ -649,7 +653,8 @@ function renderBitmapAudit() {
   const best = result.bestTransforms.map(key => labels[key] ?? key).join('、');
   const witnesses = result.transforms[0].mismatches.map(mismatch => '第 ' + mismatch.row + ' 梭／第 '
     + mismatch.column + ' 经（基准 ' + mismatch.expected + ' → 回读 ' + mismatch.actual + '）').join('；');
-  const identity = state.bitmapAuditRecordSha256
+  const identity = audit.kind === 'ada' ? '按 .ada 内已存次序读取，不重算运算图或应用 CAD 视图原点。'
+    : state.bitmapAuditRecordSha256
     ? sha256 === state.bitmapAuditRecordSha256
       ? '被核验 WIF 的 SHA-256 与记录一致。'
       : '被核验 WIF 的 SHA-256 与记录不同；下面是所选文件的新重算结果。'
@@ -696,6 +701,23 @@ async function auditBitmapTarget({model, name, bytes, detached}, operation) {
       : '原方向存在差异；工作台当前稿未改变。', !result || result.identityMismatchCount !== 0);
 }
 
+function showAdaCadBitmapAudit() {
+  if (!state.bitmapReference || state.busy || state.pending) return;
+  byId('adacad-recovery').open = true;
+  byId('adacad-recovery-file').focus();
+}
+
+function auditAdaCadRecoveryDraft() {
+  const model = selectedAdaCadRecoveryDraft();
+  const reference = state.bitmapReference;
+  if (!model || !reference || state.busy || state.pending) return;
+  const result = model.columns === reference.columns && model.rows === reference.rows
+    ? compareBitmapCells({expected: reference.cells, actual: model.cells, columns: model.columns, rows: model.rows}) : null;
+  state.bitmapAudit = {kind: 'ada', model, name: model.name + ' · 节点 ' + (model.nodeId ?? '—'), detached: true, result};
+  renderBitmapAudit();
+  byId('bitmap-audit-title').focus();
+}
+
 async function runBitmapAudit() {
   if (!state.bitmapReference || !state.model || state.busy || state.pending) return;
   const operation = begin('正在比较二值基准与工作台当前稿…');
@@ -708,7 +730,7 @@ async function runBitmapAudit() {
 
 function downloadBitmapAuditRecord() {
   const audit = state.bitmapAudit;
-  if (!state.bitmapReference || !audit?.result || state.busy || state.pending) return;
+  if (!state.bitmapReference || !audit?.result || !audit.sha256 || state.busy || state.pending) return;
   try {
     const record = createBitmapAuditRecord({reference: state.bitmapReference, audit: audit.result, currentWifSha256: audit.sha256});
     download(JSON.stringify(record, null, 2) + '\n', 'application/json;charset=utf-8', '', 'floatkeeper-bitmap-audit.json');
@@ -5767,6 +5789,7 @@ byId('adacad-recovery-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryFile(file);
 });
 byId('adacad-recovery-draft').addEventListener('change', renderAdaCadRecoveryPreview);
+byId('adacad-recovery-audit').addEventListener('click', auditAdaCadRecoveryDraft);
 byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });
 byId('adacad-recovery-download').addEventListener('click', downloadAdaCadRecoveryDraft);
 byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
@@ -5833,6 +5856,7 @@ byId('bitmap-tc2-download').addEventListener('click', downloadTc2Bitmap);
 byId('bitmap-tc2-package-download').addEventListener('click', () => { void downloadTc2Handoff(); });
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
+byId('bitmap-audit-ada').addEventListener('click', showAdaCadBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });
 byId('bitmap-audit-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void loadBitmapAuditRecord(file);

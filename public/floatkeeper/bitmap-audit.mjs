@@ -10,10 +10,9 @@ const transforms = Object.freeze([
 ]);
 
 function cells(value, expectedLength, label) {
-  if (!(value instanceof Uint8Array || Array.isArray(value)) || value.length !== expectedLength
-    || [...value].some(bit => bit !== 0 && bit !== 1)) {
-    throw new TypeError(label + ' 必须是尺寸一致的二值交点。');
-  }
+  const invalid = () => new TypeError(label + ' 必须是尺寸一致的二值交点。');
+  if (!(value instanceof Uint8Array || Array.isArray(value)) || value.length !== expectedLength) throw invalid();
+  for (const bit of value) if (bit !== 0 && bit !== 1) throw invalid();
   return Uint8Array.from(value);
 }
 
@@ -36,15 +35,19 @@ export function compareBitmapCells({expected, actual, columns, rows}) {
   }
   const length = columns * rows;
   const source = cells(expected, length, '位图基准');
-  const received = cells(actual, length, '当前 WIF');
+  const received = cells(actual, length, '被核验稿格');
   const results = transforms.map(transform => {
     const candidate = transformed(source, columns, rows, transform);
     const mismatches = [];
+    let mismatchCount = 0;
     for (let index = 0; index < length; index += 1) {
-      if (candidate[index] !== received[index]) mismatches.push({row: Math.floor(index / columns) + 1,
-        column: index % columns + 1, expected: candidate[index], actual: received[index]});
+      if (candidate[index] !== received[index]) {
+        mismatchCount += 1;
+        if (mismatches.length < 12) mismatches.push({row: Math.floor(index / columns) + 1,
+          column: index % columns + 1, expected: candidate[index], actual: received[index]});
+      }
     }
-    return {key: transform.key, mismatchCount: mismatches.length, mismatches: mismatches.slice(0, 12)};
+    return {key: transform.key, mismatchCount, mismatches};
   });
   const bestCount = Math.min(...results.map(result => result.mismatchCount));
   const best = results.filter(result => result.mismatchCount === bestCount).map(result => result.key);

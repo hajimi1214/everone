@@ -36,7 +36,7 @@
         <div class="adacad-recovery-choice"><label for="adacad-recovery-draft">已保存的完整织稿</label><select id="adacad-recovery-draft" disabled aria-label="选择从 AdaCAD 项目找到的完整已保存稿"></select></div>
         <p id="adacad-recovery-draft-info" class="muted"></p>
         <figure id="adacad-recovery-preview" class="adacad-recovery-preview" hidden><figcaption id="adacad-recovery-caption"></figcaption><canvas id="adacad-recovery-grid" role="img" aria-labelledby="adacad-recovery-caption"></canvas></figure>
-        <div class="file-actions"><button id="adacad-recovery-open" class="button primary" type="button" disabled>在工作台打开恢复出的二值 WIF</button><button id="adacad-recovery-download" class="button secondary" type="button" disabled>另存恢复出的 WIF</button></div>
+        <div class="file-actions"><button id="adacad-recovery-open" class="button primary" type="button" disabled>在工作台打开恢复出的二值 WIF</button><button id="adacad-recovery-download" class="button secondary" type="button" disabled>另存恢复出的 WIF</button><button id="adacad-recovery-audit" class="button secondary" type="button" disabled>与二值基准逐格核对</button></div>
       </details>
       <details id="text-weave" class="source-link text-weave"><summary>文字排版与组织填充 · Text to weave</summary>
         <p>文字在本机排版到设定的最大经线数；文字像素区和背景区可分别用 0/1 周期组织、本机 WIF 或当前稿填充。可换行、抗锯齿阈值二值化；稿格逐格预览后，再用下方统一入口生成独立 WIF。字体来自本机 generic 字体族，实际字形依设备而异。WIF 只包含最终二值组织，不包含输入文字或结构来源。</p>
@@ -66,7 +66,7 @@
           <label id="drawdown-shaft-capacity-control" for="drawdown-shaft-capacity">目标机台综片上限（可选）<input id="drawdown-shaft-capacity" type="number" min="1" max="1024" step="1" placeholder="留空：不与机台对照" /></label>
           <p id="bitmap-status" class="muted" role="status"></p>
           <button id="bitmap-png-download" class="button secondary" type="button" disabled hidden>另存校正 PNG · 回到 AdaCAD Upload draft</button>
-          <p id="bitmap-png-guidance" class="muted" hidden>该文件由当前预览逐交点生成，PNG 灰度仅 0／255，不再带入原图抗锯齿、透明度或色彩配置。宽＝经线数、高＝纬梭数；黑色＝经线在上。用同一 PNG 回到 AdaCAD bitmap draft 上传入口；它不是 .ada 工程，也不含织机设置。读取回导 WIF 后，可另设本机基准逐格核验，但这不证明 CAD 方向或上机适配。</p>
+          <p id="bitmap-png-guidance" class="muted" hidden>该文件由当前预览逐交点生成，只有黑 0 和白 255。宽＝经线数、高＝纬梭数，黑色＝经线在上。回到 AdaCAD Upload draft 时，如要保留同一图样，请让 ends / pics 与 PNG 宽高一致，并保持黑白输入端未连接。可将本预览设为二值基准，核验回导 WIF 或 .ada 中完整保存的稿格。</p>
           <button id="bitmap-open" class="button primary" type="button" disabled>按当前预览生成并打开独立 WIF</button>
           <button id="bitmap-tc2-download" class="button secondary" type="button" disabled>另存 TC2 1-bit TIFF · 本机完整组织图</button>
           <button id="bitmap-tc2-package-download" class="button secondary" type="button" disabled>打包 TC2 TIFF 交接 ZIP · 含格网与清单</button>
@@ -77,13 +77,13 @@
         <p class="muted">交接 ZIP 另含最终二值格网 JSON、说明和逐文件 SHA-256 清单，便于接收者核对 TIFF 与预览是否还是同一份数据；它不嵌入原图，不认证作者，也不自动采用或上传。</p>
       </section>
       <section id="bitmap-audit" class="bitmap-audit" aria-labelledby="bitmap-audit-title" hidden>
-        <div class="panel-heading"><div><p class="eyebrow">ROUND-TRIP WITNESS / 二值图回读核验</p><h3 id="bitmap-audit-title" tabindex="-1">回导 WIF 与二值基准一致吗？</h3></div><span class="delivery-tag">只读诊断</span></div>
-        <p>把目标 CAD 重新导出的 WIF 与本页的二值位图或矩阵基准比较。不必先打开或生成工程。先看原方向差多少格，再看镜像或反色能否解释差异；不会自动改稿，也不能据此断定差异是在哪一步产生的。</p>
+        <div class="panel-heading"><div><p class="eyebrow">ROUND-TRIP WITNESS / 二值图回读核验</p><h3 id="bitmap-audit-title" tabindex="-1">回读稿与二值基准一致吗？</h3></div><span class="delivery-tag">只读诊断</span></div>
+        <p>比较目标 CAD 回导的 WIF，或 AdaCAD .ada 中完整保存的稿格。先看原方向差多少格，再看镜像或反色能否解释差异。不会自动改稿、重放运算图或断定差异的成因。核验 JSON 仅供 WIF 重算。</p>
         <p id="bitmap-audit-reference" class="muted"></p>
-        <div class="bitmap-audit-actions"><label for="bitmap-audit-wif" class="button primary">选择回导 WIF（不替换）</label><input id="bitmap-audit-wif" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择回导 WIF，只读核验，不替换当前工程" disabled /><button id="bitmap-audit-run" class="button secondary" type="button" disabled>核验工作台当前稿</button><button id="bitmap-audit-download" class="button ghost" type="button" disabled>下载核验 JSON</button><button id="bitmap-audit-clear" class="button ghost" type="button">清除二值基准</button></div>
+        <div class="bitmap-audit-actions"><label for="bitmap-audit-wif" class="button primary">选择回导 WIF（不替换）</label><input id="bitmap-audit-wif" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择回导 WIF，只读核验，不替换当前工程" disabled /><button id="bitmap-audit-ada" class="button secondary" type="button" disabled>前往 .ada 已存稿面板 ↑</button><button id="bitmap-audit-run" class="button secondary" type="button" disabled>核验工作台当前稿</button><button id="bitmap-audit-download" class="button ghost" type="button" disabled>下载核验 JSON</button><button id="bitmap-audit-clear" class="button ghost" type="button">清除二值基准</button></div>
         <p id="bitmap-audit-target" class="muted"></p>
         <p id="bitmap-audit-status" class="bitmap-audit-status" role="status" aria-live="polite"></p>
-        <figure id="bitmap-audit-figure" class="bitmap-audit-map" hidden><figcaption>原方向差异热图：黑／白为被核验的 WIF，橙色为与二值基准不同的交点</figcaption><canvas id="bitmap-audit-preview" aria-label="二值基准回读原方向差异热图" hidden></canvas></figure>
+        <figure id="bitmap-audit-figure" class="bitmap-audit-map" hidden><figcaption>原方向差异热图：黑／白为被核验的稿格，橙色为与二值基准不同的交点</figcaption><canvas id="bitmap-audit-preview" aria-label="二值基准回读原方向差异热图" hidden></canvas></figure>
       </section>
       <details class="source-link"><summary>支持哪些文件？</summary><p>WIF 打开完整原稿；工程 JSON 或完整工程 ZIP 恢复原稿、当前稿、保护、设置和已有的一次撤销。候选审阅 ZIP 会重新计算两份织稿及报告，再打开未采用的对照；保留包内浮长上限、可改范围与保护，不恢复发送者的原稿历史或求解证书。当前稿与阅读单交接 ZIP 只重开 WIF、综位声明与浮长上限，不恢复工程历史；现场续织包 ZIP 还会在明确打开逐梭阅读台时核对并载入现场进度前缀。ZIP 须为本工具原样导出的格式（≤ 32 MiB），导入不执行包内 HTML。</p><p>另一个实作来源是 <a href="https://www.seattleweaversguild.com/samples-blog/feb-2025-jennifer-shuster-clark" target="_blank" rel="noopener noreferrer">西雅图织工公会 · Bronson Lace Hearts ↗</a>，须自行取得来源 WIF；本页不捆绑该文件。蕾丝中的浮长可能是设计本身，不能只以减到零为目标。</p></details>
       <p class="muted">单根经线修复交接 ZIP 包含修正前／后 WIF、旧现场进度与 SHA-256 清单；接收方须重新核验前缀，并明确选择是否绑定，包不证明实体修织或设备状态。</p>

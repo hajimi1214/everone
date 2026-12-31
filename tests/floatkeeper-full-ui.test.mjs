@@ -4567,6 +4567,35 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   assert.equal(output.includes('woven image'), false);
 });
 
+test('AdaCAD saved cells can be compared directly to a binary reference without changing the open WIF', async () => {
+  const ui = createUI();
+  await ui.open('herringbone.wif', openSampleWif);
+  ui.get('drawdown-text-value').value = '1 0 0\n1 1 0';
+  await ui.click('drawdown-text-preview');
+  await ui.click('bitmap-use-reference');
+  await ui.click('bitmap-audit-ada');
+  assert.equal(ui.get('adacad-recovery').open, true);
+  const project = {version: '5.1.9', draft_nodes: [
+    {node_id: 21, gen_name: 'saved mirror', compressed_draft: {
+      warps: 3, wefts: 2, compressed_drawdown: [0, 0, 1, 0, 1, 1]}},
+    {node_id: 22, gen_name: 'different size', compressed_draft: {
+      warps: 2, wefts: 2, compressed_drawdown: [0, 0, 1, 1]}}
+  ]};
+  await ui.open('private-project.ada', JSON.stringify(project), 'adacad-recovery-file');
+  await waitForUI(ui, () => !ui.get('adacad-recovery-audit').disabled);
+  await ui.click('adacad-recovery-audit');
+  assert.match(ui.get('bitmap-audit-target').textContent, /AdaCAD 已保存稿格.*saved mirror.*节点 21/u);
+  assert.match(ui.get('bitmap-audit-status').textContent, /4 处不同.*“水平镜像、垂直翻转 \+ 反色”下/u);
+  assert.equal(ui.get('bitmap-audit-figure').hidden, false);
+  assert.equal(ui.get('bitmap-audit-download').disabled, true, 'a WIF digest record cannot attest .ada');
+  ui.get('adacad-recovery-draft').value = '1';
+  await ui.dispatch('adacad-recovery-draft', 'change');
+  await ui.click('adacad-recovery-audit');
+  assert.match(ui.get('bitmap-audit-status').textContent, /尺寸不一致.*选中稿格为 2 经 × 2 梭/u);
+  assert.equal(ui.get('bitmap-audit-figure').hidden, true);
+  assert.equal(await ui.download('download-current'), openSampleWif);
+});
+
 test('a collaborator can replay a strict two-axis certificate into an unadopted candidate', async () => {
   const source = makeBindFloatsCounterexampleWif();
   const author = createUI();
