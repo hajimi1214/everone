@@ -28,6 +28,7 @@ import {createActionNormalizationRecord, verifyActionNormalizationRecord, create
   readActionNormalizationPackage} from './action-normalization-record.mjs';
 import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, readTc2HandoffPackage, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from './bitmap-wif.mjs';
+import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from './adacad-recovery.mjs';
@@ -182,6 +183,9 @@ function renderBitmapDraft() {
   controlsPanel.hidden = !draft;
   const current = bitmapDraftIsCurrent(draft);
   byId('bitmap-open').disabled = !current || state.busy || Boolean(state.pending);
+  byId('bitmap-png-download').hidden = draft?.inputKind !== 'bitmap';
+  byId('bitmap-png-guidance').hidden = draft?.inputKind !== 'bitmap';
+  byId('bitmap-png-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
   if (!draft) return;
@@ -214,6 +218,7 @@ function renderBitmapDraft() {
     draft.targetShaftCapacity = targetCapacity;
   } catch (error) {
     byId('bitmap-open').disabled = true;
+    byId('bitmap-png-download').disabled = true;
     byId('bitmap-tc2-download').disabled = true;
     byId('bitmap-tc2-package-download').disabled = true;
     byId('bitmap-use-reference').disabled = true;
@@ -563,6 +568,24 @@ function downloadTc2Bitmap() {
       + ' 梭。TC2 按图像底行到顶行读取，因此文件图像底行对应预览第 1 梭；当前工程与 WIF 未改变。');
   } catch (error) {
     say('TC2 TIFF 未导出：' + error.message + ' 当前预览与工程未改变。', true);
+  }
+}
+
+function downloadNormalizedBitmapPng() {
+  const draft = state.bitmapDraft;
+  if (!draft || draft.inputKind !== 'bitmap' || state.busy || state.pending) return;
+  if (!draft.conversionReady || !bitmapDraftIsCurrent(draft)) {
+    say('像素转换设置已改变；请重建预览后另存 PNG。', true);
+    return;
+  }
+  try {
+    const png = createBinaryBitmapPng({columns: draft.columns, rows: draft.rows, cells: draft.cells});
+    const stem = draft.name.replace(/[.][^.]+$/u, '').normalize('NFC')
+      .replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/gu, '').slice(0, 100) || 'drawdown';
+    download(png, 'image/png', '', stem + '-ada-import.png');
+    say('已另存归一化 PNG：' + draft.columns + ' 经 × ' + draft.rows + ' 梭，灰阶仅含黑 0／白 255。它逐格对应当前预览，可在 AdaCAD 的 bitmap draft 入口继续设计；原图、WIF 和当前工程均未改动。');
+  } catch (error) {
+    say('归一化 PNG 未导出：' + error.message + ' 当前预览与工程未改变。', true);
   }
 }
 
@@ -1461,6 +1484,9 @@ function controls() {
     byId(id).disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft;
   }
   byId('bitmap-open').disabled = state.busy || Boolean(state.pending) || !state.bitmapDraft?.conversionReady || !bitmapDraftIsCurrent();
+  byId('bitmap-png-download').hidden = state.bitmapDraft?.inputKind !== 'bitmap';
+  byId('bitmap-png-guidance').hidden = state.bitmapDraft?.inputKind !== 'bitmap';
+  byId('bitmap-png-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-use-reference').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-download').disabled = byId('bitmap-open').disabled;
   byId('bitmap-tc2-package-download').disabled = byId('bitmap-tc2-download').disabled;
@@ -5802,6 +5828,7 @@ byId('drawdown-shaft-capacity').addEventListener('input', renderBitmapDraft);
 byId('bitmap-threshold').addEventListener('input', renderBitmapDraft);
 for (const id of ['bitmap-invert', 'bitmap-mirror', 'bitmap-flip']) byId(id).addEventListener('change', renderBitmapDraft);
 byId('bitmap-open').addEventListener('click', () => { void importBitmap(); });
+byId('bitmap-png-download').addEventListener('click', downloadNormalizedBitmapPng);
 byId('bitmap-tc2-download').addEventListener('click', downloadTc2Bitmap);
 byId('bitmap-tc2-package-download').addEventListener('click', () => { void downloadTc2Handoff(); });
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);

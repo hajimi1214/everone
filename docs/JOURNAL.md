@@ -1,5 +1,7 @@
 # Creation journal
 
+2026-12-31：补纬位图预览可另存同尺寸的严格黑白 PNG（黑＝经线上方，一格一像素），返回 AdaCAD Upload draft 或独立生成 WIF；不改原图、不采用工作台当前稿。内置浏览器用 AdaCAD 公开 generated_draft.png 实走导出／重开，两个预览均为 248 经 × 249 梭、21,606 黑格。[AdaCAD #26](https://github.com/UnstableDesign/AdaCAD/issues/26) 是痛点来源；公开样图不是报告者原图。
+
 2026-12-31：补纬新增本机文字排版，按经线数换行与缩字，分别用矩阵、本机 WIF 或当前稿的周期组织填充文字、背景。复用二值预览与升综 LIFTPLAN 生成，输出不嵌入文字或来源 WIF。以公开 weaveDraft 样稿作为其中一套组织，逐格核对生成 WIF；全仓回归 2352/2352。本机字体可改变结果，未做实织或机台验证。[AdaCAD #6](https://github.com/UnstableDesign/AdaCAD/issues/6) 是公开需求线索，不是采用证据。
 
 2026-12-31：补纬新增本机文字流程以实际工作台排版 EVERDAY / WEAVE 你好，显示 48 × 150 预览并在内存重读独立 WIF；下载未确认落盘。另用确定性测试画布产生 48 × 100 文字模块二值稿，经固定 AdaCAD 5.1.9 FileService 导入／导出／重读，4,800 格一致。测试画布与浏览器字体不是同一稿，因此只证明二值 WIF 交换链，不证明真实字形 CAD 往返或实织。

@@ -65,6 +65,8 @@
           <div id="drawdown-resample-custom" hidden><label for="drawdown-resample-columns">目标经线数<input id="drawdown-resample-columns" type="number" min="1" max="1024" value="3" /></label><label for="drawdown-resample-rows">目标纬梭数<input id="drawdown-resample-rows" type="number" min="1" max="1024" value="3" /></label><label for="drawdown-resample-method">缩放取样法<select id="drawdown-resample-method"><option value="nearest">最近邻 · 左上取样</option><option value="area-majority">面积多数 · 平票取中心</option></select></label></div>
           <label id="drawdown-shaft-capacity-control" for="drawdown-shaft-capacity">目标机台综片上限（可选）<input id="drawdown-shaft-capacity" type="number" min="1" max="1024" step="1" placeholder="留空：不与机台对照" /></label>
           <p id="bitmap-status" class="muted" role="status"></p>
+          <button id="bitmap-png-download" class="button secondary" type="button" disabled hidden>另存校正 PNG · 回到 AdaCAD Upload draft</button>
+          <p id="bitmap-png-guidance" class="muted" hidden>该文件由当前预览逐交点生成，PNG 灰度仅 0／255，不再带入原图抗锯齿、透明度或色彩配置。宽＝经线数、高＝纬梭数；黑色＝经线在上。用同一 PNG 回到 AdaCAD bitmap draft 上传入口；它不是 .ada 工程，也不含织机设置。读取回导 WIF 后，可另设本机基准逐格核验，但这不证明 CAD 方向或上机适配。</p>
           <button id="bitmap-open" class="button primary" type="button" disabled>按当前预览生成并打开独立 WIF</button>
           <button id="bitmap-tc2-download" class="button secondary" type="button" disabled>另存 TC2 1-bit TIFF · 本机完整组织图</button>
           <button id="bitmap-tc2-package-download" class="button secondary" type="button" disabled>打包 TC2 TIFF 交接 ZIP · 含格网与清单</button>

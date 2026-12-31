@@ -64,6 +64,8 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 这条工作流以公开 [AdaCAD issue #26](https://github.com/UnstableDesign/AdaCAD/issues/26) 为现实需求线索：用户明确报告从 Photoshop 交付黑白图时不论 PNG、JPG、BMP 都出现错误白点且水平翻转；该 issue 仍开放，维护者只表示会查看。它不是本人上传的织稿，也没有证实问题根因。Floatkeeper 提供的是另一条本机、不上传的像素→WIF 编辑入口，不修复 AdaCAD，也未证明能代替它或已经通过任何 CAD／织机往返。
 
+同一最终二值预览现在还可另存归一化 PNG，返回 AdaCAD bitmap draft 上传入口：当前阈值、反色、方向和目标格网落实为 8-bit 灰度 0／255，每个 PNG 像素等于一处交点，不抗锯齿、不自动再采样；黑 0 仍表示经线在上。它是独立的上传图像，不是 WIF，也不包含 AdaCAD 运算图、颜色／机台设置或 Photoshop 源图。公开 Issue 只有处理前后并排截图，没有用户原始像素；PNG 编码和不对称网格逐格解码已验证，但尚未验证原帖样稿或 AdaCAD 实际导入／回导，因此不宣称修复 #26。
+
 纯文本矩阵和本机位图预览都提供原样、左右／上下镜像、180°旋转、转置、顺／逆时针 90° 和反转置八种明确方向选择；换轴时预览会同步交换经、梭尺寸。位图方向选择作用在阈值与反色／镜像之后。先用预览逐格核对，再生成独立 WIF；矩阵来源标记于 Source Program，位图转换次序写入 WIF NOTES 和 v3 可重放核验 JSON。读取旧版 v1／v2 核验 JSON 时，缺少的重采样信息按原尺寸读取；旧版 v1 未记录方向时按原轴读取。该流程不从截图或 Issue 推断正确变换，也不会自动清除白点、推断颜色或验证 CAD／织机。
 
 ## 本机文字排版与组织填充

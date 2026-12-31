@@ -1,4 +1,4 @@
-const VERSION = 'cf321367c47e';
+const VERSION = 'ff3db8289f40';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -99,6 +99,7 @@ const ASSETS = [
   './floatkeeper/warp-winding-sheet.mjs',
   './floatkeeper/action-normalization-record.mjs',
   './floatkeeper/bitmap-wif.mjs',
+  './floatkeeper/bitmap-png.mjs',
   './floatkeeper/text-to-weave.mjs',
   './floatkeeper/adacad-recovery.mjs',
   './floatkeeper/bitmap-audit.mjs',

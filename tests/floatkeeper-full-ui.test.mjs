@@ -15,6 +15,7 @@ import {applyHandoffPickPatch} from '../public/floatkeeper/handoff-patch.mjs';
 import * as fullPackage from '../public/floatkeeper/full-package.mjs';
 import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
+import * as bitmapPng from '../public/floatkeeper/bitmap-png.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from '../public/floatkeeper/adacad-recovery.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
@@ -289,6 +290,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.sequenceRecord = sequenceRecord;
   window.sequenceHandoffPackage = sequenceHandoffPackage;
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
+  window.bitmapPng = bitmapPng;
   window.createTextWeaveDraft = input => createTextWeaveDraft(input, {canvasFactory: () => document.createElement('canvas')});
   window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery};
   window.readingProgress = {parseReadingProgress};
@@ -323,6 +325,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   const importLine = /^import \{([^}]+)\} from '\.\/full-project\.mjs';\r?\n/u;
   assert.match(source, importLine);
   const script = source.replace(importLine, 'const {$1} = project;\n')
+    .replace("import {createBinaryBitmapPng} from './bitmap-png.mjs';", 'const {createBinaryBitmapPng} = window.bitmapPng;')
     .replace(/^import \{([^}]+)\} from '\.\/target-trace\.mjs';\r?\n/mu, 'const {$1} = targetTrace;\n')
     .replace(/^import \{([^}]+)\} from '\.\/adacad-preflight\.mjs';\r?\n/mu, 'const {$1} = adacadPreflight;\n')
     .replace(/^import \{([^}]+)\} from '\.\/weavepoint-preflight\.mjs';\r?\n/mu, 'const {$1} = weavepointPreflight;\n')
@@ -509,6 +512,14 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.equal(ui.get('bitmap-open').disabled, false, 'the capacity warning does not silently block a separate WIF export');
     ui.get('bitmap-mirror').checked = true;
     await ui.dispatch('bitmap-mirror', 'change');
+    assert.equal(ui.get('bitmap-png-download').hidden, false);
+    assert.equal(ui.get('bitmap-png-download').disabled, false);
+    await ui.click('bitmap-png-download');
+    const pngDownload = ui.downloads.at(-1);
+    assert.equal(pngDownload.name, 'pixels-ada-import.png');
+    assert.equal(pngDownload.blob.type, 'image/png');
+    assert.deepEqual(new Uint8Array(await pngDownload.blob.arrayBuffer()),
+      bitmapPng.createBinaryBitmapPng({columns: 2, rows: 2, cells: [0, 1, 1, 0]}));
     await ui.click('bitmap-open');
     await waitForUI(ui, () => ui.get('source-name').textContent === 'pixels-bitmap.wif'
       && !ui.get('download-current').disabled);
