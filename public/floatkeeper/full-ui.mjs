@@ -31,7 +31,7 @@ import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumSh
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
-import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
@@ -439,7 +439,8 @@ function renderAdaCadRecoveryPreview() {
 
 function renderAdaCadRecovery() {
   const recovery = state.adacadRecovery;
-  const profile = recovery?.version === null ? '无版本号的 AdaCAD 旧式文件' : 'AdaCAD ' + recovery?.version;
+  const profile = recovery?.sourceFormat === 'recovery-png-zip' ? '本机 PNG 交接 ZIP'
+    : recovery?.version === null ? '无版本号的 AdaCAD 旧式文件' : 'AdaCAD ' + recovery?.version;
   const select = byId('adacad-recovery-draft');
   select.replaceChildren();
   const search = byId('adacad-recovery-search');
@@ -478,7 +479,9 @@ function renderAdaCadRecovery() {
       + (firstSkipped ? ' · ' + firstSkipped : '')
       + '。选中项仅按经线完整升综历史重组最少等价综片，不保留原穿综／踏综、材料、系统、注释、运算图或织机设置。';
     byId('adacad-recovery-status').textContent = recovery.shareId === undefined
-      ? '本机已完整读取 JSON；来源 .ada 和现有 Floatkeeper 稿均未修改或上传。'
+      ? recovery.sourceFormat === 'recovery-png-zip'
+        ? '已校验 PNG 交接 ZIP 的文件、SHA-256 与 0/255 像素顺序；可以查看、另存 WIF 或再次交接。当前工程未改动。'
+        : '本机已完整读取 JSON；来源 .ada 和现有 Floatkeeper 稿均未修改或上传。'
       : '已读取 AdaCAD 分享 #' + recovery.shareId + ' 的已存稿；当前稿未改动或上传。';
     select.disabled = false;
     renderAdaCadRecoveryPreview();
@@ -526,6 +529,27 @@ async function readAdaCadRecoveryFile(file) {
     if (revision === adacadRecoveryRevision) {
       byId('adacad-recovery-share-read').disabled = state.busy || Boolean(state.pending);
     }
+  }
+}
+
+async function readAdaCadRecoveryPackageFile(file) {
+  if (!file || state.busy || state.pending) return;
+  byId('adacad-recovery').open = true;
+  const revision = ++adacadRecoveryRevision;
+  try {
+    if (!Number.isSafeInteger(file.size) || file.size > MAX_HANDOFF_BYTES) {
+      throw new RangeError('PNG 交接 ZIP 须不超过 32 MiB；没有读取或截断。');
+    }
+    const recovery = await readAdaCadRecoveryPackage(file);
+    if (revision !== adacadRecoveryRevision) return;
+    delete byId('adacad-recovery-draft').dataset.selectedIndex;
+    state.adacadRecovery = {...recovery, sourceName: file.name};
+    renderAdaCadRecovery();
+  } catch (error) {
+    if (revision !== adacadRecoveryRevision) return;
+    byId('adacad-recovery-status').textContent = 'PNG 交接 ZIP 未读取：' + error.message
+      + ' 当前工作台与上一份有效救援清单保持不变。';
+    say('AdaCAD PNG 交接包读取失败：' + error.message + ' 当前工作台保持不变。', true);
   }
 }
 
@@ -6031,6 +6055,9 @@ sourceDropzone.addEventListener('drop', event => {
 byId('source-file').addEventListener('change', (event) => { const file = event.target.files?.[0]; event.target.value = ''; void openSourceInput(file); });
 byId('adacad-recovery-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryFile(file);
+});
+byId('adacad-recovery-package-file').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryPackageFile(file);
 });
 byId('adacad-recovery-search').addEventListener('input', () => { renderAdaCadRecovery(); });
 byId('adacad-recovery-share-read').addEventListener('click', () => { void readAdaCadShareLink(); });

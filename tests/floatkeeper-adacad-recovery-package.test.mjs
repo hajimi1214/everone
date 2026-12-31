@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {inflateSync} from 'node:zlib';
 import test from 'node:test';
-import {createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes} from '../public/floatkeeper/adacad-recovery.mjs';
-import {readStoredEntries} from '../public/floatkeeper/handoff-package.mjs';
+import {createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes,
+  readAdaCadRecoveryPackage} from '../public/floatkeeper/adacad-recovery.mjs';
+import {readStoredEntries, zipStored} from '../public/floatkeeper/handoff-package.mjs';
 
 function decodePng(bytes, columns, rows) {
   assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [columns, rows]);
@@ -52,6 +53,15 @@ test('AdaCAD filtered recovery package preserves each grid and verifies the SHA-
     assert.equal(createHash('sha256').update(bytes).digest('hex'), item.sha256);
     assert.deepEqual(decodePng(Buffer.from(bytes), item.columns, item.rows), drafts[index].cells);
   }
+  const reopened = await readAdaCadRecoveryPackage(archive.bytes);
+  assert.deepEqual(reopened.recoverable.map(item => [item.nodeId, item.name, [...item.cells]]), [
+    [17, 'seed / layer', [1, 0, 0, 0, 1, 1]], [25, 'logo', [0, 1, 1, 0, 1, 0]]
+  ]);
+  const editedPixel = new Uint8Array(entries.get(manifest.items[0].file));
+  editedPixel[49] ^= 255;
+  const changedPng = zipStored([...entries].map(([name, value]) =>
+    [name, name === manifest.items[0].file ? editedPixel : value]));
+  await assert.rejects(readAdaCadRecoveryPackage(changedPng), /SHA-256/u);
   assert.equal(Buffer.from(entries.get('README.txt')).toString().includes('不是来源签名'), true);
   assert.equal(entries.get('manifest.json').toString().includes('private WIF content'), false);
 
@@ -64,6 +74,7 @@ test('AdaCAD filtered recovery package preserves each grid and verifies the SHA-
   assert.throws(() => readStoredEntries(changed,
     ['README.txt', ...manifest.items.map(item => item.file), 'manifest.json'], null,
     manifest.items.length + 2), /CRC32/u);
+  await assert.rejects(readAdaCadRecoveryPackage(changed), /CRC32/u);
 });
 
 test('AdaCAD recovery package preflight bounds the complete filtered set before generating images', () => {

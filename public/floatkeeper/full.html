@@ -30,8 +30,9 @@
       </div>
       <details class="source-link adacad-recovery" id="adacad-recovery">
         <summary>恢复 AdaCAD 已保存织稿 · 本机 .ada / 分享链接</summary>
-        <p>从已保存节点提取完整二值稿格。可另存 PNG 继续做图像织造，也可在综片数允许时另存 WIF。未设置的交点不猜补；不恢复运算图、材料、注释或原织机设置。</p>
+        <p>从已保存节点提取完整二值稿格。可重新打开经过 CRC32、SHA-256、尺寸和像素校验的 PNG 交接 ZIP，另存 WIF 接回全稿工作台，或继续向 AdaCAD 做图像织造。不恢复运算图、材料、注释或原织机设置。</p>
         <div class="file-actions"><label for="adacad-recovery-file" class="button secondary">选择本机 .ada 项目</label><input id="adacad-recovery-file" class="file-input" type="file" accept=".ada,application/json,text/plain" aria-label="本机读取 AdaCAD .ada 项目，仅提取明确保存的完整稿格" /></div>
+        <div class="file-actions"><label for="adacad-recovery-package-file" class="button secondary">重开 PNG 交接 ZIP</label><input id="adacad-recovery-package-file" class="file-input" type="file" accept=".zip,application/zip" aria-label="读取并校验补纬导出的 AdaCAD PNG 交接 ZIP，再恢复稿格" /></div>
         <div class="file-actions"><label for="adacad-recovery-share-url">AdaCAD 分享链接</label><input id="adacad-recovery-share-url" type="url" inputmode="url" placeholder="https://adacad.org/?share=…" autocomplete="url" aria-label="AdaCAD 分享链接" /><button id="adacad-recovery-share-read" class="button secondary" type="button">只读读取分享稿</button></div>
         <p id="adacad-recovery-status" class="muted" role="status" aria-live="polite">本机文件只在内存读取。分享链接仅在点击后向 AdaCAD 数据库请求对应分享 ID；不会发送本机 WIF 或当前稿。最多 32 MiB 工程、4096 个已保存节点、每稿 1024 × 1024；缺少已保存稿格时不会从运算图猜补。</p>
         <label class="adacad-recovery-search" for="adacad-recovery-search">筛选已保存织稿 · 名称、节点编号或尺寸<input id="adacad-recovery-search" type="search" autocomplete="off" placeholder="例如：77236151100 或 56×45" aria-controls="adacad-recovery-draft" /></label>

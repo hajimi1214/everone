@@ -1,6 +1,6 @@
 import {createBitmapWif} from './bitmap-wif.mjs';
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
-import {zipStored} from './handoff-package.mjs';
+import {readHandoffBytes, readStoredEntries, zipStored} from './handoff-package.mjs';
 
 export const ADACAD_RECOVERY_LIMITS = Object.freeze({bytes: 32 * 1024 * 1024, dimension: 1024,
   cells: 1024 * 1024, savedDrafts: 4096});
@@ -314,10 +314,13 @@ const RECOVERY_BUNDLE_README = recoveryBundleEncoder.encode('EVERDAY Lab · 补�
   + '黑色表示经线在上，白色表示纬线在上。不会缩放、重采样、应用 AdaCAD 视图原点或重放运算图。\n\n'
   + 'manifest.json 列出稿格尺寸、节点编号、原名称、文件字节数及 SHA-256。包不含 .ada、WIF、材料、备注、织机配置或未保存的运算结果；'
   + '它是数字二值图样交接，不是来源签名、织机兼容或实织证明。\n');
+const RECOVERY_BUNDLE_FORMAT = 'everday-adacad-saved-drawdowns';
+const RECOVERY_BUNDLE_SEMANTICS = 'One binary pixel per saved crossing, row-major in stored draft order; black means warp over. No graph replay, resampling or machine setup.';
+const PNG_SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 
 function recoveryPngBytes(columns, rows) {
   const scanlineBytes = rows * (columns + 1);
-  return 79 + scanlineBytes + Math.ceil(scanlineBytes / 65535) * 5;
+  return 63 + scanlineBytes + Math.ceil(scanlineBytes / 65535) * 5;
 }
 
 function recoveryBundleFilename(draft, index) {
@@ -364,8 +367,8 @@ export async function createAdaCadRecoveryPackage(drafts) {
       name: draft.name, columns: draft.columns, rows: draft.rows, bytes: bytes.byteLength, sha256});
     payloads.push([file, bytes]);
   }
-  const manifest = {format: 'everday-adacad-saved-drawdowns', version: 1,
-    semantics: 'One binary pixel per saved crossing, row-major in stored draft order; black means warp over. No graph replay, resampling or machine setup.',
+  const manifest = {format: RECOVERY_BUNDLE_FORMAT, version: 1,
+    semantics: RECOVERY_BUNDLE_SEMANTICS,
     count: items.length, totalCrossings: items.reduce((sum, item) => sum + item.columns * item.rows, 0), items};
   payloads.push(['manifest.json', recoveryBundleEncoder.encode(JSON.stringify(manifest, null, 2) + '\n')]);
   const bytes = zipStored(payloads);
@@ -373,4 +376,150 @@ export async function createAdaCadRecoveryPackage(drafts) {
     throw new RangeError('PNG 交接 ZIP 的实测字节数超过预检上限；没有启动下载。');
   }
   return {bytes, count: items.length, totalCrossings: manifest.totalCrossings};
+}
+
+function pngChecksum(type, data) {
+  let checksum = 0xffffffff;
+  for (const source of [type, data]) {
+    for (const byte of source) {
+      checksum ^= byte;
+      for (let bit = 0; bit < 8; bit += 1) checksum = checksum >>> 1 ^ (checksum & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (checksum ^ 0xffffffff) >>> 0;
+}
+
+function parseRecoveryPng(bytes, columns, rows) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const scanlineBytes = rows * (columns + 1);
+  const blocks = Math.ceil(scanlineBytes / 65535);
+  const expectedImageDataBytes = 6 + scanlineBytes + blocks * 5;
+  if (bytes.length !== recoveryPngBytes(columns, rows)
+    || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)
+    || view.getUint32(8) !== 13 || String.fromCharCode(...bytes.subarray(12, 16)) !== 'IHDR'
+    || view.getUint32(16) !== columns || view.getUint32(20) !== rows
+    || bytes[24] !== 8 || bytes[25] !== 0 || bytes[26] !== 0 || bytes[27] !== 0 || bytes[28] !== 0
+    || pngChecksum(bytes.subarray(12, 16), bytes.subarray(16, 29)) !== view.getUint32(29)
+    || view.getUint32(33) !== expectedImageDataBytes || String.fromCharCode(...bytes.subarray(37, 41)) !== 'IDAT') {
+    throw new TypeError('恢复包 PNG 头、色阶、尺寸或未压缩像素数据不符合支持格式。');
+  }
+  const dataStart = 41;
+  const dataEnd = dataStart + expectedImageDataBytes;
+  if (pngChecksum(bytes.subarray(37, 41), bytes.subarray(dataStart, dataEnd)) !== view.getUint32(dataEnd)
+    || view.getUint32(dataEnd + 4) !== 0
+    || String.fromCharCode(...bytes.subarray(dataEnd + 8, dataEnd + 12)) !== 'IEND'
+    || dataEnd + 16 !== bytes.length
+    || pngChecksum(bytes.subarray(dataEnd + 8, dataEnd + 12), new Uint8Array(0)) !== view.getUint32(dataEnd + 12)) {
+    throw new TypeError('恢复包 PNG 结尾或 IDAT 校验不符。');
+  }
+  const imageData = bytes.subarray(dataStart, dataEnd);
+  if (imageData[0] !== 0x78 || imageData[1] !== 0x01) throw new TypeError('恢复包 PNG 使用了未支持的压缩表示。');
+  const scanlines = new Uint8Array(scanlineBytes);
+  let imageOffset = 2;
+  let scanlineOffset = 0;
+  let finalBlock = false;
+  while (!finalBlock) {
+    if (imageOffset + 5 > imageData.length - 4) throw new RangeError('恢复包 PNG 像素流被截断。');
+    const header = imageData[imageOffset++];
+    if (header !== 0 && header !== 1) throw new TypeError('恢复包 PNG 含未支持的 DEFLATE 块。');
+    finalBlock = header === 1;
+    const length = imageData[imageOffset] | imageData[imageOffset + 1] << 8;
+    const invertedLength = imageData[imageOffset + 2] | imageData[imageOffset + 3] << 8;
+    imageOffset += 4;
+    if ((length ^ invertedLength) !== 0xffff || imageOffset + length > imageData.length - 4
+      || scanlineOffset + length > scanlines.length) throw new RangeError('恢复包 PNG DEFLATE 块长度无效。');
+    scanlines.set(imageData.subarray(imageOffset, imageOffset + length), scanlineOffset);
+    scanlineOffset += length;
+    imageOffset += length;
+  }
+  if (scanlineOffset !== scanlineBytes || imageOffset !== imageData.length - 4) {
+    throw new RangeError('恢复包 PNG 像素长度不等于声明尺寸。');
+  }
+  let adlerA = 1;
+  let adlerB = 0;
+  for (const byte of scanlines) {
+    adlerA = (adlerA + byte) % 65521;
+    adlerB = (adlerB + adlerA) % 65521;
+  }
+  if (view.getUint32(dataEnd - 4) !== (adlerB << 16 | adlerA) >>> 0) {
+    throw new TypeError('恢复包 PNG Adler-32 校验失败。');
+  }
+  const cells = new Uint8Array(columns * rows);
+  for (let row = 0; row < rows; row += 1) {
+    const offset = row * (columns + 1);
+    if (scanlines[offset] !== 0) throw new TypeError('恢复包 PNG 含未支持的扫描线滤镜。');
+    for (let column = 0; column < columns; column += 1) {
+      const pixel = scanlines[offset + column + 1];
+      if (pixel !== 0 && pixel !== 255) throw new TypeError('恢复包 PNG 含非黑白像素；不会猜补。');
+      cells[row * columns + column] = pixel === 0 ? 1 : 0;
+    }
+  }
+  return cells;
+}
+
+function sameKeys(value, expected) {
+  return isRecord(value) && Object.keys(value).length === expected.length
+    && expected.every(key => Object.hasOwn(value, key));
+}
+
+export async function readAdaCadRecoveryPackage(input) {
+  const bytes = await readHandoffBytes(input);
+  if (bytes.length < 22) throw new TypeError('PNG 交接 ZIP 不完整。');
+  const eocdOffset = bytes.length - 22;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(eocdOffset, true) !== 0x06054b50 || view.getUint16(eocdOffset + 8, true) < 3
+    || view.getUint16(eocdOffset + 8, true) > ADACAD_RECOVERY_LIMITS.savedDrafts + 2) {
+    throw new TypeError('文件不是受支持的 AdaCAD PNG 交接 ZIP。');
+  }
+  const entryCount = view.getUint16(eocdOffset + 8, true);
+  const entries = readStoredEntries(bytes, ['README.txt', 'manifest.json'],
+    name => /^drawdowns\/\d{4}-node-\d+\.png$/u.test(name), entryCount);
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+  const sourceManifest = entries.get('manifest.json');
+  let manifest;
+  try { manifest = JSON.parse(decoder.decode(sourceManifest)); }
+  catch { throw new TypeError('PNG 交接 manifest 不是有效 UTF-8 JSON。'); }
+  if (!sameKeys(manifest, ['format', 'version', 'semantics', 'count', 'totalCrossings', 'items'])
+    || manifest.format !== RECOVERY_BUNDLE_FORMAT || manifest.version !== 1
+    || manifest.semantics !== RECOVERY_BUNDLE_SEMANTICS || !Array.isArray(manifest.items)
+    || manifest.count !== manifest.items.length || manifest.count !== entryCount - 2
+    || manifest.count < 1 || manifest.count > ADACAD_RECOVERY_LIMITS.savedDrafts
+    || !Number.isSafeInteger(manifest.totalCrossings) || manifest.totalCrossings < manifest.count) {
+    throw new TypeError('PNG 交接 manifest 格式、条目数或稿格计数不符。');
+  }
+  if (entries.get('README.txt').length !== RECOVERY_BUNDLE_README.length
+    || RECOVERY_BUNDLE_README.some((byte, index) => entries.get('README.txt')[index] !== byte)) {
+    throw new TypeError('PNG 交接 README 与此包版本不符。');
+  }
+  const recovered = [];
+  let totalCrossings = 0;
+  for (const [index, item] of manifest.items.entries()) {
+    if (!sameKeys(item, ['file', 'nodeId', 'draftId', 'name', 'columns', 'rows', 'bytes', 'sha256'])
+      || typeof item.name !== 'string' || item.name.length > 160
+      || item.nodeId !== null && (!Number.isSafeInteger(item.nodeId) || item.nodeId < 0)
+      || item.draftId !== null && (!Number.isSafeInteger(item.draftId) || item.draftId < 0)
+      || !Number.isSafeInteger(item.columns) || item.columns < 1 || item.columns > ADACAD_RECOVERY_LIMITS.dimension
+      || !Number.isSafeInteger(item.rows) || item.rows < 1 || item.rows > ADACAD_RECOVERY_LIMITS.dimension
+      || item.columns * item.rows > ADACAD_RECOVERY_LIMITS.cells
+      || typeof item.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(item.sha256)) {
+      throw new TypeError('PNG 交接稿格条目含无效字段或尺寸。');
+    }
+    const filename = recoveryBundleFilename({nodeId: item.nodeId, draftId: item.draftId}, index);
+    if (item.file !== filename) throw new TypeError('PNG 交接文件路径、编号与清单顺序不符。');
+    const png = entries.get(filename);
+    if (!(png instanceof Uint8Array) || png.byteLength !== item.bytes
+      || png.byteLength !== recoveryPngBytes(item.columns, item.rows)) {
+      throw new RangeError('恢复 PNG 字节数与清单尺寸不符。');
+    }
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', png);
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (sha256 !== item.sha256) throw new TypeError('恢复 PNG SHA-256 与 manifest 不符。');
+    const cells = parseRecoveryPng(png, item.columns, item.rows);
+    recovered.push({index, nodeId: item.nodeId, draftId: item.draftId, name: item.name,
+      columns: item.columns, rows: item.rows, cells, sourceEncoding: 'verified-binary-png'});
+    totalCrossings += item.columns * item.rows;
+  }
+  if (totalCrossings !== manifest.totalCrossings) throw new RangeError('PNG 交接总交点数与清单不符。');
+  return {version: 'PNG ZIP v1', sourceFormat: 'recovery-png-zip', nodeCount: null,
+    draftNodeCount: recovered.length, recoverable: recovered, skipped: []};
 }
