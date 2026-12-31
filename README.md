@@ -33,7 +33,7 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 现场续织包也可用 node bin/floatkeeper.mjs review-progress PACKAGE.zip --report progress.json --json 无界面核验：它重新解析包内 WIF、重建阅读身份并校验进度前缀，输出不含 WIF 文本的机器记录。
 
 补纬还提供无依赖的本机批处理入口：node bin/floatkeeper.mjs reduce-treadles INPUT.wif --output OUTPUT.wif。它不会覆盖输入，只有生成 WIF 通过完整穿综、升沉方向、逐梭受动综片和全部交点复核后才写出；可用 --report 或 --json 取得带 SHA-256、搜索状态与最少踏数证明状态的窄记录。
-完整原生提综稿也能离线联合求解并生成未采用候选与可重放记录：node bin/floatkeeper.mjs repair-sequence SOURCE.wif --float-limit 2 --strict-two-axis --action-domain per-pick-original-shaft-subsets --output CANDIDATE.wif --record RECORD.json。动作域、范围保护与独立核验说明见 [Floatkeeper CLI](docs/FLOATKEEPER.md)。
+完整原生提综稿也能离线联合求解并生成未采用候选与可重放记录：node bin/floatkeeper.mjs repair-sequence SOURCE.wif --float-limit 2 --strict-two-axis --action-domain per-pick-original-shaft-subsets --output CANDIDATE.wif --record RECORD.json。JSON 摘要会逐梭列出动作前后综号与净改格数，便于审阅；[完整使用边界和独立核验说明](docs/FLOATKEEPER.md)。
 
 同一 CLI 支持 `node bin/floatkeeper.mjs order-shafts INPUT.wif --shaft-order 4,3,2,1 --output OUTPUT.wif`，可在明确声明“织者侧到后梁”的源 WIF 综号完整置换后，另存按位置重编号的 WIF 副本。须先知道目标 CAD 将 WIF 综 1 放在哪个物理位置；此映射令其对应织者侧位置 1，不自动探测方向，也不证明 CAD 或织机兼容。命令不覆盖输入原稿，并会复核踏序／提综与全部交点。网页也提供同一显式适配器；阅读单按声明显示位置号与原编号，只有另行选择“按已声明综位另存 WIF”才生成重编号副本。
 

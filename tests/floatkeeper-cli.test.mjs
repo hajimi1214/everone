@@ -260,6 +260,10 @@ test('CLI solves a real liftplan WIF into a replayable unadopted candidate and r
     assert.equal(summary.minimumPenalty, 0);
     assert.equal(summary.changedPicks, 12);
     assert.equal(summary.changedCrossings, 155);
+    assert.equal(summary.inputOverlengthSpans, 213);
+    assert.equal(summary.candidateOverlengthSpans, 0);
+    assert.equal(summary.changedPickDetails.length, 12);
+    assert.equal(summary.changedPickDetails.reduce((sum, pick) => sum + pick.changedCrossings, 0), 155);
     assert.deepEqual(await readFile(input), originalBytes);
     const candidate = await readFile(output);
     const record = JSON.parse(await readFile(recordPath, 'utf8'));
@@ -305,6 +309,11 @@ test('CLI applies strict joint search to an exact source-treadle domain and repl
     const solved = await runCli(['repair-sequence', input, '--float-limit', '2', '--strict-two-axis',
       '--output', output, '--record', recordPath, '--json']);
     assert.equal(solved.code, 0, solved.stderr);
+    const summary = JSON.parse(solved.stdout);
+    assert.equal(summary.actionKind, 'TREADLING');
+    assert.equal(summary.inputOverlengthSpans, 1);
+    assert.equal(summary.candidateOverlengthSpans, 0);
+    assert.equal(summary.changedPickDetails.length, 1);
     const record = JSON.parse(await readFile(recordPath, 'utf8'));
     assert.equal(record.version, 1);
     assert.equal(record.result.minimumPenalty, 0);
