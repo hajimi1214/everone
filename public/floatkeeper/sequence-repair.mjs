@@ -108,6 +108,7 @@ function solvePreservedPeriod(model, settings, limits, initial, patterns, period
     throw new RangeError('保留逐梭周期的完整格网核验超出计算预算；未截断或改变稿件。');
   }
   let best = null;
+  let nearest = null;
   for (let code = 0; code < assignments; code += 1) {
     let remainder = code;
     const phases = phaseOptions.map(options => {
@@ -138,8 +139,12 @@ function solvePreservedPeriod(model, settings, limits, initial, patterns, period
       changedPicks += Number(rowChanged);
     }
     const after = scanWholeDraftProfile({columns: model.columns, rows: model.rows, cells}, limits);
-    if (!after.valid) continue;
-    if (!best || edits < best.edits || edits === best.edits && changedPicks < best.changedPicks) {
+    const profile = summarizeFloatProfile(after);
+    if (!nearest || profile.penalty < nearest.profile.penalty
+      || profile.penalty === nearest.profile.penalty && edits < nearest.edits) {
+      nearest = {profile, edits};
+    }
+    if (after.valid && (!best || edits < best.edits || edits === best.edits && changedPicks < best.changedPicks)) {
       best = {phases, cells, after, edits, changedPicks};
     }
   }
@@ -147,8 +152,10 @@ function solvePreservedPeriod(model, settings, limits, initial, patterns, period
     ...(after ? {after: summarizeFloatProfile(after)} : {}), preservedPickPeriod: period,
     ...(maxChangedCells === undefined ? {} : {maxChangedCells})});
   const sequence = {complete: true, mode: model.mode, method: 'period-preserving-enumeration',
-    patternCount: patterns.length, states: assignments, evaluated: assignments, minimumPenalty: 0,
+    patternCount: patterns.length, states: assignments, evaluated: assignments, minimumPenalty: best ? 0 : nearest?.profile.penalty ?? null,
     minimumChangedCells: best?.edits ?? null, minimumChangedPicks: best?.changedPicks ?? null,
+    ...(!best && nearest ? {nearestPeriodResult: {minimumPenalty: nearest.profile.penalty,
+      minimumChangedCells: nearest.edits, counts: nearest.profile.counts, longest: nearest.profile.longest}} : {}),
     preservedPickPeriod: period, startPick: settings.start, endPick: settings.end, profile: profileEvidence(best?.after)};
   if (!best) return {status: 'sequence-infeasible', sequence: {...sequence, profileInfeasible: true}};
   const cells = [...best.cells];

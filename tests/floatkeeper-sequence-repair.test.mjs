@@ -180,6 +180,10 @@ test('period-preserving strict repair retains the input period and binds it to r
   assert.equal(constrained.status, 'sequence-infeasible');
   assert.equal(constrained.sequence.preservedPickPeriod, 4);
   assert.equal(constrained.sequence.profileInfeasible, true);
+  assert.equal(constrained.sequence.minimumPenalty, 132);
+  assert.deepEqual(constrained.sequence.nearestPeriodResult, {minimumPenalty: 132, minimumChangedCells: 288,
+    counts: {warpFace: 132, warpBack: 0, weftFace: 0, weftBack: 0},
+    longest: {warpFace: 2, warpBack: 2, weftFace: 2, weftBack: 2}});
 });
 
 function makeLargeDomainWif() {

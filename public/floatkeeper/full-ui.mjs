@@ -5764,7 +5764,15 @@ async function repair(edit = null, targeted = null, sequence = false, iterative 
       state.candidate = null; state.preview = false; state.traceTarget = null; invalidateRaster(); render();
       say(strictProfile ? (infeasible.profileInfeasible
         ? '四类上限在本次动作域、选区与保护条件下不可行'
-          + (infeasible.preservedPickPeriod ? '；同时保持原稿 ' + infeasible.preservedPickPeriod + ' 梭精确循环时没有达标候选。'
+          + (infeasible.preservedPickPeriod ? '；保持原稿 ' + infeasible.preservedPickPeriod + ' 梭精确循环时'
+            + (infeasible.nearestPeriodResult
+              ? '最低罚分仍为 ' + infeasible.nearestPeriodResult.minimumPenalty + '，最接近的周期候选至少改 '
+                + infeasible.nearestPeriodResult.minimumChangedCells + ' 格；剩余超限段：'
+                + Object.entries(infeasible.nearestPeriodResult.counts)
+                  .filter(([_key, count]) => count > 0)
+                  .map(([key, count]) => ({warpFace: '经面', warpBack: '经背', weftFace: '纬面', weftBack: '纬背'}[key] + ' ' + count + ' 段'))
+                  .join('、') + '。'
+              : '没有可行的精确周期动作序列。')
             : '；现稿仍有 ' + infeasible.violationCount + ' 段超限。')
         : '四类上限存在严格解，但' + (infeasible.preservedPickPeriod
           ? '在保留原稿 ' + infeasible.preservedPickPeriod + ' 梭周期内，' : '')

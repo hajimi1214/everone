@@ -4632,7 +4632,7 @@ test('strict repair can refuse a float-perfect two-pick collapse when it breaks 
   await ui.dispatch('profile-preserve-period', 'change');
   await ui.click('solve-sequence-profile');
   assert.equal(ui.get('candidate-panel').hidden, true);
-  assert.match(ui.get('task-status').textContent, /保持原稿 4 梭精确循环时没有达标候选/u);
+  assert.match(ui.get('task-status').textContent, /最低罚分仍为 132.*最接近的周期候选至少改 288 格；剩余超限段：经面 132 段/u);
   assert.equal(await ui.download('download-current'), source);
 });
 

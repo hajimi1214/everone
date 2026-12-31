@@ -564,7 +564,7 @@ self.addEventListener('message', ({data}) => {
         }
         self.postMessage({id: data.id, model, analysis, colors, sequenceInfeasible: {
           ...result.sequence, profileInfeasible: result.status === 'sequence-infeasible',
-          minimumPenalty: result.status === 'sequence-infeasible' ? null : 0,
+          minimumPenalty: result.sequence.minimumPenalty,
           violationCount: profile.before.violationCount,
           longestWarp: Math.max(profile.before.longest.warpFace, profile.before.longest.warpBack),
           longestWeft: Math.max(profile.before.longest.weftFace, profile.before.longest.weftBack)}});
