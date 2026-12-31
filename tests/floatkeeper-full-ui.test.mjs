@@ -4650,7 +4650,7 @@ test('AdaCAD share link with no saved draft reports the missing payload without 
   const fetchShare = async (url, options) => {
     const address = String(url);
     requested.push({address, options});
-    const record = address.includes('/shared/') ? {public: true} : {ada: {
+    const record = address.includes('/shared/') ? {public: false} : {ada: {
       version: '5.1.9', type: 'mixer', materials: [], notes: [], workspace: {}, zoom: {}
     }};
     return new Response(JSON.stringify(record), {status: 200, headers: {'content-type': 'application/json'}});
@@ -4671,6 +4671,30 @@ test('AdaCAD share link with no saved draft reports the missing payload without 
     'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/filedata/99256730.json'
   ]);
   assert.equal(requested.every(item => item.options.credentials === 'omit'), true);
+});
+
+test('a local AdaCAD file superseding a slow share read restores the share control and keeps the newer result', async () => {
+  let resolveMetadata;
+  const metadataGate = new Promise(resolve => { resolveMetadata = resolve; });
+  const fetchShare = async url => String(url).includes('/shared/') ? metadataGate
+    : new Response(JSON.stringify({ada: {version: '5.1.9', type: 'mixer', materials: [], notes: [], workspace: {}, zoom: {}}}), {status: 200});
+  const ui = createUI(new Map(), {fetchSample: fetchShare});
+  await ui.open('current.wif', openSampleWif);
+  ui.get('adacad-recovery').open = true;
+  ui.get('adacad-recovery-share-url').value = 'https://adacad.org/?share=73';
+  await ui.click('adacad-recovery-share-read');
+  assert.equal(ui.get('adacad-recovery-share-read').disabled, true);
+  const project = {version: '5.1.9', draft_nodes: [{node_id: 91, compressed_draft: {
+    warps: 2, wefts: 1, compressed_drawdown: [1, 0]
+  }}]};
+  await ui.open('local.ada', JSON.stringify(project), 'adacad-recovery-file');
+  await waitForUI(ui, () => !ui.get('adacad-recovery-draft').disabled);
+  assert.equal(ui.get('adacad-recovery-share-read').disabled, false);
+  resolveMetadata(new Response(JSON.stringify({public: false}), {status: 200}));
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(ui.get('adacad-recovery-status').textContent, /本机已完整读取 JSON/u);
+  assert.equal(await ui.download('download-current'), openSampleWif);
 });
 
 test('AdaCAD saved cells can be compared directly to a binary reference without changing the open WIF', async () => {

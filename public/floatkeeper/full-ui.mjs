@@ -468,6 +468,10 @@ async function readAdaCadRecoveryFile(file) {
     if (revision !== adacadRecoveryRevision) return;
     byId('adacad-recovery-status').textContent = '项目未读取：' + error.message + ' 当前工作台与上一份有效救援清单保持不变。';
     say('AdaCAD 救援读取失败：' + error.message + ' 当前工作台保持不变。', true);
+  } finally {
+    if (revision === adacadRecoveryRevision) {
+      byId('adacad-recovery-share-read').disabled = state.busy || Boolean(state.pending);
+    }
   }
 }
 
