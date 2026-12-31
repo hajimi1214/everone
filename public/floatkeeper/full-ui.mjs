@@ -670,12 +670,25 @@ function renderBitmapAudit() {
 
 function renderBitmapReconciliation(idle) {
   const audit = state.bitmapAudit;
-  const eligible = Boolean(state.bitmapReference && audit?.wifSource && audit.result?.identityMismatchCount);
+  const eligible = Boolean(state.bitmapReference && audit?.wifSource && audit.result?.identityMismatchCount && !audit.result.exact);
   byId('bitmap-reconcile').hidden = !eligible;
   byId('bitmap-reconcile-run').disabled = !eligible || !idle || Boolean(audit?.reconciliation);
   const result = eligible ? audit.reconciliation : null;
+  const floats = byId('bitmap-reconcile-floats');
+  const before = result?.status === 'reconciled' ? audit.analysis : null;
+  const after = result?.status === 'reconciled' ? audit.candidateAnalysis : null;
+  floats.hidden = !before || !after;
+  if (before && after) {
+    byId('bitmap-reconcile-float-limit').textContent = '非周期 F=' + before.limit;
+    byId('bitmap-reconcile-before-warp').textContent = before.longestWarp ?? '不定';
+    byId('bitmap-reconcile-after-warp').textContent = after.longestWarp ?? '不定';
+    byId('bitmap-reconcile-before-weft').textContent = before.longestWeft ?? '不定';
+    byId('bitmap-reconcile-after-weft').textContent = after.longestWeft ?? '不定';
+    byId('bitmap-reconcile-before-violations').textContent = String(before.violationCount);
+    byId('bitmap-reconcile-after-violations').textContent = String(after.violationCount);
+  }
   const save = byId('bitmap-reconcile-download');
-  save.hidden = result?.status !== 'reconciled';
+  save.hidden = result?.status !== 'reconciled' || !audit.candidateAnalysis;
   save.disabled = save.hidden || !idle;
   const status = byId('bitmap-reconcile-status');
   const witnesses = byId('bitmap-reconcile-witnesses');
@@ -685,9 +698,7 @@ function renderBitmapReconciliation(idle) {
   if (!eligible) { status.textContent = ''; return; }
   if (audit.reconciliationError) { status.textContent = audit.reconciliationError; return; }
   if (!result) {
-    status.textContent = audit.result.exact
-      ? '已有一种镜像或反色可解释全部差异。如果只是视图方向不同，应先回到位图预览调整方向，而非修改织稿动作。'
-      : '先求解，再自行决定是否下载；不会覆盖文件或当前工程。';
+    status.textContent = '先求解，再自行决定是否下载；不会覆盖文件或当前工程。';
     return;
   }
   if (result.status === 'reconciled') {
@@ -695,6 +706,8 @@ function renderBitmapReconciliation(idle) {
     status.textContent = result.changedCells + ' 处差异已归零，改动 ' + result.changedRows.length
       + ' 梭（' + picks + (result.changedRows.length > 12 ? ' 等' : '')
       + '）。副本重解析后全部交点与基准一致；原回导文件与当前工程未改。';
+    if (before && after) status.textContent += ' 同一 F=' + before.limit + ' 扫描，超限段 '
+      + before.violationCount + ' → ' + after.violationCount + '。';
   } else if (result.status === 'unrepresentable') {
     status.textContent = result.blockedRows.length + ' 梭无法用原穿综及所列动作域表达；没有生成部分稿。'
       + (result.blockedRows.length > 12 ? ' 以下列出前 12 梭。' : '');
@@ -710,7 +723,8 @@ function renderBitmapReconciliation(idle) {
 async function reconcileAuditedWif() {
   const audit = state.bitmapAudit;
   const reference = state.bitmapReference;
-  if (!audit?.wifSource || !audit.result?.identityMismatchCount || !reference || state.busy || state.pending) return;
+  if (!audit?.wifSource || !audit.result?.identityMismatchCount || audit.result.exact
+    || !reference || state.busy || state.pending) return;
   const {columns, rows, cells} = reference;
   audit.reconciliationError = null;
   const operation = begin('正在保留回导稿穿综，按原方向二值基准重建逐梭动作…');
@@ -719,9 +733,19 @@ async function reconcileAuditedWif() {
       reference: {columns, rows, cells}}, operation);
     if (operation !== state.operation || audit !== state.bitmapAudit || reference !== state.bitmapReference) return;
     audit.reconciliation = reconciliation;
+    if (reconciliation.status === 'reconciled') {
+      const candidate = validResponse(await request({type: 'load', source: reconciliation.source,
+        limit: audit.analysis?.limit ?? state.limit}, operation));
+      if (operation !== state.operation || audit !== state.bitmapAudit || reference !== state.bitmapReference) return;
+      audit.candidateAnalysis = candidate.analysis;
+    }
     say('回导 WIF 校正已计算；结果显示在二值核验面板。当前工程未改。');
   } catch (error) {
-    if (operation === state.operation) audit.reconciliationError = '未生成校正 WIF：' + error.message;
+    if (operation === state.operation) {
+      audit.reconciliation = null;
+      audit.candidateAnalysis = null;
+      audit.reconciliationError = '未生成校正 WIF：' + error.message;
+    }
   } finally { finish(operation); }
 }
 
@@ -753,7 +777,7 @@ function drawBitmapAuditMap() {
   }
 }
 
-async function auditBitmapTarget({model, name, bytes, detached, wifSource}, operation) {
+async function auditBitmapTarget({model, analysis, name, bytes, detached, wifSource}, operation) {
   const reference = state.bitmapReference;
   const sameSize = model.columns === reference.columns && model.rows === reference.rows;
   const digest = sameSize ? await crypto.subtle.digest('SHA-256', bytes) : null;
@@ -761,7 +785,7 @@ async function auditBitmapTarget({model, name, bytes, detached, wifSource}, oper
   const result = sameSize ? compareBitmapCells({expected: reference.cells, actual: model.cells,
     columns: model.columns, rows: model.rows}) : null;
   const sha256 = digest && Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  state.bitmapAudit = {model, name, detached, result, sha256, wifSource};
+  state.bitmapAudit = {model, analysis, name, detached, result, sha256, wifSource};
     say(!result ? '二值基准与被核验的 WIF 尺寸不一致；工作台当前稿未改变。'
     : result.identityMismatchCount === 0 ? '原方向逐格一致；工作台当前稿未改变。'
       : '原方向存在差异；工作台当前稿未改变。', !result || result.identityMismatchCount !== 0);
@@ -789,7 +813,8 @@ async function runBitmapAudit() {
   const operation = begin('正在比较二值基准与工作台当前稿…');
   let failure;
   try {
-    await auditBitmapTarget({model: state.model, name: state.name, bytes: encoder.encode(state.source), detached: false}, operation);
+    await auditBitmapTarget({model: state.model, analysis: state.analysis, name: state.name,
+      bytes: encoder.encode(state.source), detached: false}, operation);
   } catch (error) { failure = error; }
   finally { finish(operation, failure); }
 }
@@ -830,7 +855,8 @@ async function auditBitmapWifFile(file) {
     const source = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     const result = await loadSource(source, {limit: state.limit, start: 0, end: null, maxChanges: state.maxChanges}, operation);
     if (operation !== state.operation) return;
-    await auditBitmapTarget({model: result.model, name: file.name, bytes, detached: true, wifSource: source}, operation);
+    await auditBitmapTarget({model: result.model, analysis: result.analysis, name: file.name,
+      bytes, detached: true, wifSource: source}, operation);
   } catch (error) {
     if (operation === state.operation) say('回导 WIF 未核验：' + error.message + ' 当前工程未改变。'
       + (state.bitmapAudit ? ' 面板仍显示上一次成功读取的文件。' : ''), true);

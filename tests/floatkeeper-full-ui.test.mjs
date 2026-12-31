@@ -17,6 +17,7 @@ import * as candidatePackage from '../public/floatkeeper/candidate-package.mjs';
 import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as bitmapPng from '../public/floatkeeper/bitmap-png.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
+import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery} from '../public/floatkeeper/adacad-recovery.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
@@ -757,6 +758,14 @@ test('a published draft can be audited directly from a bitmap and replayed witho
     await ui.click('bitmap-reconcile-run');
     await waitForUI(ui, () => !ui.get('bitmap-reconcile-download').disabled);
     assert.match(ui.get('bitmap-reconcile-status').textContent, /48 处差异已归零，改动 1 梭/u);
+    assert.equal(ui.get('bitmap-reconcile-floats').hidden, false);
+    const beforeAnalysis = scanWholeDraft({columns: original.columns, rows: original.rows,
+      cells: parseWholeWif(returned).cells}, 3);
+    const afterAnalysis = scanWholeDraft({columns: original.columns, rows: original.rows, cells: original.cells}, 3);
+    assert.equal(ui.get('bitmap-reconcile-before-violations').textContent, String(beforeAnalysis.violationCount));
+    assert.equal(ui.get('bitmap-reconcile-after-violations').textContent, String(afterAnalysis.violationCount));
+    assert.match(ui.get('bitmap-reconcile-status').textContent,
+      new RegExp('同一 F=3 扫描，超限段 ' + beforeAnalysis.violationCount + ' → ' + afterAnalysis.violationCount, 'u'));
     const reconciled = await ui.download('bitmap-reconcile-download');
     assert.deepEqual(parseWholeWif(reconciled).cells, original.cells);
     assert.equal(ui.get('download-current').disabled, true, 'the corrected side copy never becomes the current WIF');
@@ -784,6 +793,32 @@ test('a published draft can be audited directly from a bitmap and replayed witho
     assert.match(receiver.get('bitmap-audit-status').textContent, /原方向逐格一致：1152 个/u);
     assert.equal(JSON.parse(await receiver.download('bitmap-audit-download')).currentWifSha256, digest(openSampleWif));
     assert.equal(await receiver.download('download-current'), openSampleWif);
+  } finally {
+    if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
+test('an exact mirrored WIF/reference mismatch cannot be mis-repaired as weaving edits', async () => {
+  const original = parseWholeWif(openSampleWif);
+  const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  const bitmapPixels = Uint8ClampedArray.from(original.cells.flatMap(bit => bit ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+  Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({
+    width: original.columns, height: original.rows, bitmapPixels, close() {}
+  })});
+  try {
+    const ui = createUI();
+    await ui.open('herringbone.png', new Uint8Array([1, 2, 3]), 'bitmap-file');
+    ui.get('bitmap-mirror').checked = true;
+    await ui.dispatch('bitmap-mirror', 'change');
+    assert.equal(ui.get('bitmap-use-reference').disabled, false, ui.get('bitmap-status').textContent);
+    await ui.click('bitmap-use-reference');
+    await ui.open('original.wif', openSampleWif, 'bitmap-audit-wif');
+    await waitForUI(ui, () => !/尚未选择/u.test(ui.get('bitmap-audit-target').textContent));
+    assert.ok(ui.get('bitmap-audit').hidden === false, ui.get('task-status').textContent);
+    assert.match(ui.get('bitmap-audit-status').textContent, /水平镜像.*下可以逐格对齐/u, ui.get('task-status').textContent);
+    assert.equal(ui.get('bitmap-reconcile').hidden, true);
+    assert.equal(ui.get('bitmap-reconcile-run').disabled, true);
   } finally {
     if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
     else delete globalThis.createImageBitmap;
