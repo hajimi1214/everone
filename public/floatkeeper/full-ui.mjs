@@ -1319,6 +1319,7 @@ function controls() {
   byId('verify-action-normalization').disabled = !idle || !byId('action-normalization-record-file').files?.length
     || !byId('action-normalization-source-file').files?.length || !byId('action-normalization-output-file').files?.length;
   byId('download-liftplan').disabled = !idle;
+  byId('download-adacad-structure').disabled = !idle;
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
   byId('download-pick-sheet').disabled = !idle;
@@ -5881,6 +5882,21 @@ byId('download-liftplan').addEventListener('click', async () => {
     download(converted.source, 'text/plain;charset=utf-8', '-liftplan.wif');
     say('已另存 ' + converted.rows + ' 梭提综 WIF；' + (converted.risingShed ? '升综动作表示升起' : '沉综动作表示沉下')
       + '，' + converted.emptyPicks + ' 梭为空动作。原稿、当前稿与未采用候选均未改变；请在目标软件核对。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+});
+byId('download-adacad-structure').addEventListener('click', async () => {
+  if (!state.source || state.busy || state.pending) return;
+  const operation = begin('正在另建 AdaCAD 组织交换副本并逐格核对；当前稿不变…');
+  try {
+    const {adacadStructure} = await request({type: 'adacad-structure-export', source: state.source}, operation);
+    if (operation !== state.operation) return;
+    sourceSize(adacadStructure?.source);
+    download(adacadStructure.source, 'text/plain;charset=utf-8', '-adacad-structure.wif');
+    const zero = adacadStructure.emptyPicks ? '，保留 ' + adacadStructure.emptyPicks + ' 条 TREADLING=0 零动作记录' : '';
+    say('已另存 ' + adacadStructure.rows + ' 梭组织交换 WIF，逐格一致，含 ' + adacadStructure.treadles
+      + ' 个交换踏板' + (adacadStructure.shedConverted ? '，由沉综转换为升综' : '') + zero
+      + '。不含配色及原踏法；当前稿不变。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 });

@@ -3865,6 +3865,11 @@ test('a selected sinking-shed float goes through exact preview, adoption, and or
   assert.match(ui.get('adacad-handoff-summary').textContent, /AdaCAD 5\.1\.9（7ad1d2d）/u);
   assert.match(ui.get('adacad-handoff-findings').textContent, /Firebase Storage/u);
   assert.match(ui.get('adacad-handoff-findings').textContent, /方向往返未经验证/u);
+  const exchange = parseWholeWif(await ui.download('download-adacad-structure'));
+  assert.deepEqual(exchange.cells, parseWholeWif(source).cells);
+  assert.equal(exchange.risingShed, true);
+  assert.match(ui.get('task-status').textContent, /由沉综转换为升综.*当前稿不变/u);
+  assert.equal(await ui.download('download-current'), source);
   await ui.click('axis-warp');
   ui.get('line-violations').children[0].children[0].click();
   await ui.dispatch('canvas-scale', 'change');

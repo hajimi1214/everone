@@ -8,6 +8,7 @@ import {readWifColors} from './source-colors.mjs';
 import {createCandidateReview, createFullReview, readCandidateReviewDrawdowns} from './full-review.mjs';
 import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
+import {exportAdaCadStructure} from './adacad-preflight.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence} from './sequence-repair.mjs';
@@ -373,6 +374,10 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'liftplan-export') {
       self.postMessage({id: data.id, converted: convertToLiftplan(data.source)});
+      return;
+    }
+    if (data.type === 'adacad-structure-export') {
+      self.postMessage({id: data.id, adacadStructure: exportAdaCadStructure(data.source)});
       return;
     }
     if (data.type === 'shaft-order-export') {

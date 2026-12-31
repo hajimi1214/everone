@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {inspectAdaCadHandoff} from '../public/floatkeeper/adacad-preflight.mjs';
+import {exportAdaCadStructure, inspectAdaCadHandoff} from '../public/floatkeeper/adacad-preflight.mjs';
 import {parseWholeWif} from '../public/floatkeeper/whole-wif.mjs';
 
 const baseFindings = [['FILE_UPLOAD', 'privacy'], ['SOURCE_REBUILD', 'warning']];
@@ -13,20 +13,21 @@ function entries(selections) {
 }
 
 function makeWif({mode = 'tieup', risingShed = true, threading = [1, 2, 3, 4, 1, 2],
-  treadling = [[1], [2], [1], [], [3]], liftplan = [[1, 3], [2, 4], [1, 3], [], []]} = {}) {
+  shafts = 4, tieup = [[1, 3], [2, 4], [2]],
+  treadling = [[1], [2], [1], [], [3]], liftplan = [[1, 3], [2, 4], [1, 3], [], [2]]} = {}) {
   const enabled = ['WEAVING', 'WARP', 'WEFT', 'THREADING'];
   if (mode !== 'liftplan') enabled.push('TIEUP', 'TREADLING');
   if (mode !== 'tieup') enabled.push('LIFTPLAN');
   const sections = [
     ['WIF', 'Version=1.1\nSource Program=Fixture'],
     ['CONTENTS', enabled.map(name => name + '=yes').join('\n')],
-    ['WEAVING', 'Shafts=4\nTreadles=' + (mode === 'liftplan' ? 0 : 3)
+    ['WEAVING', 'Shafts=' + shafts + '\nTreadles=' + (mode === 'liftplan' ? 0 : tieup.length)
       + '\nRising Shed=' + (risingShed ? 'yes' : 'no')],
     ['WARP', 'Threads=' + threading.length],
     ['WEFT', 'Threads=' + (mode === 'liftplan' ? liftplan.length : treadling.length)],
     ['THREADING', entries(threading)]
   ];
-  if (mode !== 'liftplan') sections.push(['TIEUP', entries([[1, 3], [2, 4], []])], ['TREADLING', entries(treadling)]);
+  if (mode !== 'liftplan') sections.push(['TIEUP', entries(tieup)], ['TREADLING', entries(treadling)]);
   if (mode !== 'tieup') sections.push(['LIFTPLAN', entries(liftplan)]);
   return sections.map(([name, body]) => '[' + name + ']\n' + body).join('\n') + '\n';
 }
@@ -93,6 +94,42 @@ test('AC10 handoff inspection leaves the parsed WIF model unchanged', () => {
 });
 
 const parsedModel = parseWholeWif(makeWif());
+test('AdaCAD preflight identifies explicit zero and multi-digit tie-up rows', () => {
+  assert.deepEqual(findingKinds(parseWholeWif(makeWif({shafts: 10, tieup: [[1, 10], [2, 3], []]}))),
+    [...baseFindings, ['MULTIDIGIT_TIEUP', 'loss'], ['EMPTY_TIEUP_ROW', 'loss']]);
+});
+
+test('AdaCAD exchange folds simultaneous treadles and zero picks into one exchange treadle each', () => {
+  const source = makeWif({treadling: [[1, 2], [], [1, 2], [3], []]});
+  const exportResult = exportAdaCadStructure(source);
+  const original = parseWholeWif(source);
+  const output = parseWholeWif(exportResult.source);
+  assert.deepEqual(output.cells, original.cells);
+  assert.deepEqual(output.threading, original.threading);
+  assert.deepEqual(output.treadling, [[1], [], [1], [2], []]);
+  assert.deepEqual(output.tieup, [[1, 2, 3, 4], [2]]);
+  assert.equal(output.shafts, 4);
+  assert.equal(exportResult.emptyPicks, 2);
+  assert.deepEqual(findingKinds(output), baseFindings);
+});
+
+test('AdaCAD exchange complements sinking shed with the exact inverted action', () => {
+  const source = makeWif({mode: 'liftplan', risingShed: false, threading: [1, 2, 1], liftplan: [[1, 2], [], [1]]});
+  const exportResult = exportAdaCadStructure(source);
+  const output = parseWholeWif(exportResult.source);
+  assert.equal(exportResult.shedConverted, true);
+  assert.equal(exportResult.emptyPicks, 1);
+  assert.equal(output.risingShed, true);
+  assert.deepEqual(output.tieup, [[1, 2], [2]]);
+  assert.deepEqual(output.cells, parseWholeWif(source).cells);
+});
+
+test('AdaCAD exchange allows a lone double-digit shaft but refuses to silently truncate or change numbering', () => {
+  const build = liftplan => makeWif({mode: 'liftplan', shafts: 10, threading: [1, 10], liftplan});
+  assert.deepEqual(parseWholeWif(exportAdaCadStructure(build([[10]])).source).tieup, [[10]]);
+  assert.throws(() => exportAdaCadStructure(build([[10, 1]])), /第 1 梭.*不重编号/u);
+  assert.throws(() => exportAdaCadStructure(makeWif({threading: [[1, 2]]})), /多综穿经/u);
+});
 for (const [label, invalid] of [
   ['missing model', undefined],
   ['raw WIF text instead of a parsed model', makeWif()],
