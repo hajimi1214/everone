@@ -1,4 +1,6 @@
 import {createBitmapWif} from './bitmap-wif.mjs';
+import {createBinaryBitmapPng} from './bitmap-png.mjs';
+import {zipStored} from './handoff-package.mjs';
 
 export const ADACAD_RECOVERY_LIMITS = Object.freeze({bytes: 32 * 1024 * 1024, dimension: 1024,
   cells: 1024 * 1024, savedDrafts: 4096});
@@ -302,4 +304,73 @@ export function createAdaCadRecoveredWif(candidate) {
   const identity = candidate.nodeId ?? candidate.draftId ?? candidate.index + 1;
   return createBitmapWif({columns: candidate.columns, rows: candidate.rows, cells: candidate.cells,
     sourceName: 'adacad-saved-node-' + identity});
+}
+
+const recoveryBundleEncoder = new TextEncoder();
+const RECOVERY_BUNDLE_MAX_BYTES = 32 * 1024 * 1024;
+const RECOVERY_BUNDLE_MANIFEST_RESERVE = 1_600;
+const RECOVERY_BUNDLE_README = recoveryBundleEncoder.encode('EVERDAY Lab · 补纬 · AdaCAD 已保存稿格\n\n'
+  + 'drawdowns/ 中每个 PNG 对应一份明确保存的二值稿格。宽＝经线数，高＝纬梭数；像素按源文件行列顺序，一交点一像素。'
+  + '黑色表示经线在上，白色表示纬线在上。不会缩放、重采样、应用 AdaCAD 视图原点或重放运算图。\n\n'
+  + 'manifest.json 列出稿格尺寸、节点编号、原名称、文件字节数及 SHA-256。包不含 .ada、WIF、材料、备注、织机配置或未保存的运算结果；'
+  + '它是数字二值图样交接，不是来源签名、织机兼容或实织证明。\n');
+
+function recoveryPngBytes(columns, rows) {
+  const scanlineBytes = rows * (columns + 1);
+  return 79 + scanlineBytes + Math.ceil(scanlineBytes / 65535) * 5;
+}
+
+function recoveryBundleFilename(draft, index) {
+  const identity = Number.isSafeInteger(draft.nodeId) ? draft.nodeId : Number.isSafeInteger(draft.draftId)
+    ? draft.draftId : index + 1;
+  return 'drawdowns/' + String(index + 1).padStart(4, '0') + '-node-' + identity + '.png';
+}
+
+export function estimateAdaCadRecoveryPackageBytes(drafts) {
+  if (!Array.isArray(drafts) || drafts.length < 1 || drafts.length > ADACAD_RECOVERY_LIMITS.savedDrafts) {
+    throw new RangeError('PNG 交接包须含 1–4096 份完整已保存稿格。');
+  }
+  let estimate = 22 + 76 + 'README.txt'.length + RECOVERY_BUNDLE_README.byteLength + 2_048;
+  for (const [index, draft] of drafts.entries()) {
+    if (!draft || !Number.isSafeInteger(draft.columns) || !Number.isSafeInteger(draft.rows)
+      || draft.columns < 1 || draft.columns > ADACAD_RECOVERY_LIMITS.dimension
+      || draft.rows < 1 || draft.rows > ADACAD_RECOVERY_LIMITS.dimension
+      || draft.columns * draft.rows > ADACAD_RECOVERY_LIMITS.cells
+      || !(draft.cells instanceof Uint8Array) || draft.cells.length !== draft.columns * draft.rows
+      || typeof draft.name !== 'string') {
+      throw new TypeError('PNG 交接包含尺寸或二值稿格不完整的项目。');
+    }
+    const filenameBytes = recoveryBundleEncoder.encode(recoveryBundleFilename(draft, index)).byteLength;
+    estimate += recoveryPngBytes(draft.columns, draft.rows) + 76 + filenameBytes
+      + RECOVERY_BUNDLE_MANIFEST_RESERVE + draft.name.length * 6;
+  }
+  if (!Number.isSafeInteger(estimate) || estimate > RECOVERY_BUNDLE_MAX_BYTES) {
+    throw new RangeError('当前筛选范围的 PNG 交接 ZIP 预计超过 32 MiB；缩小筛选范围后再打包，未生成或下载部分结果。');
+  }
+  return estimate;
+}
+
+export async function createAdaCadRecoveryPackage(drafts) {
+  const estimatedBytes = estimateAdaCadRecoveryPackageBytes(drafts);
+  const payloads = [['README.txt', RECOVERY_BUNDLE_README]];
+  const items = [];
+  for (const [index, draft] of drafts.entries()) {
+    const file = recoveryBundleFilename(draft, index);
+    const bytes = createBinaryBitmapPng(draft);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    items.push({file, nodeId: Number.isSafeInteger(draft.nodeId) ? draft.nodeId : null,
+      draftId: Number.isSafeInteger(draft.draftId) ? draft.draftId : null,
+      name: draft.name, columns: draft.columns, rows: draft.rows, bytes: bytes.byteLength, sha256});
+    payloads.push([file, bytes]);
+  }
+  const manifest = {format: 'everday-adacad-saved-drawdowns', version: 1,
+    semantics: 'One binary pixel per saved crossing, row-major in stored draft order; black means warp over. No graph replay, resampling or machine setup.',
+    count: items.length, totalCrossings: items.reduce((sum, item) => sum + item.columns * item.rows, 0), items};
+  payloads.push(['manifest.json', recoveryBundleEncoder.encode(JSON.stringify(manifest, null, 2) + '\n')]);
+  const bytes = zipStored(payloads);
+  if (bytes.byteLength > RECOVERY_BUNDLE_MAX_BYTES || bytes.byteLength > estimatedBytes) {
+    throw new RangeError('PNG 交接 ZIP 的实测字节数超过预检上限；没有启动下载。');
+  }
+  return {bytes, count: items.length, totalCrossings: manifest.totalCrossings};
 }

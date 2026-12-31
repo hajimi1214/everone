@@ -31,7 +31,7 @@ import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumSh
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
-import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
@@ -63,6 +63,7 @@ let requestId = 0;
 let drawFrame = null;
 let textWeaveRevision = 0;
 let adacadRecoveryRevision = 0;
+let adacadRecoveryMatches = [];
 const adacadRecoveryShaftCounts = new WeakMap();
 const textStructureReadRevision = {fill: 0, background: 0};
 let textFillStructure = null;
@@ -404,6 +405,20 @@ function renderAdaCadRecoveryExports(draft = selectedAdaCadRecoveryDraft()) {
   byId('adacad-recovery-open').disabled = !wifAllowed;
   byId('adacad-recovery-download').disabled = !wifAllowed;
   byId('adacad-recovery-png').disabled = !idle || !draft;
+  const packageInfo = byId('adacad-recovery-package-info');
+  const packageButton = byId('adacad-recovery-package');
+  packageInfo.hidden = !adacadRecoveryMatches.length;
+  packageButton.disabled = !idle || !adacadRecoveryMatches.length;
+  if (adacadRecoveryMatches.length) {
+    try {
+      const estimate = estimateAdaCadRecoveryPackageBytes(adacadRecoveryMatches);
+      packageInfo.textContent = '打包当前筛选命中的 ' + adacadRecoveryMatches.length + ' 份稿格；预计不超过 '
+        + (estimate / 1024 / 1024).toFixed(1) + ' MiB。超过 32 MiB 会在生成前拒绝。PNG 保留每个交点原尺寸，包内附 SHA-256 索引；.ada 不上传或打包。';
+    } catch (error) {
+      packageButton.disabled = true;
+      packageInfo.textContent = error.message;
+    }
+  } else packageInfo.textContent = '';
   const note = byId('adacad-recovery-export-info');
   note.hidden = !draft;
   note.textContent = !draft ? '' : shafts > MAX_SHAFTS_AND_TREADLES
@@ -435,6 +450,7 @@ function renderAdaCadRecovery() {
       .join(' ').normalize('NFKC').toLocaleLowerCase();
     return searchable.includes(query) ? [{draft, index}] : [];
   });
+  adacadRecoveryMatches = matches.map(match => match.draft);
   for (const {draft, index} of matches) {
     const option = document.createElement('option');
     option.value = String(index);
@@ -584,6 +600,27 @@ function downloadAdaCadRecoveryPng() {
   } catch (error) {
     byId('adacad-recovery-status').textContent = '恢复 PNG 未生成：' + error.message;
   }
+}
+
+async function downloadAdaCadRecoveryPackage() {
+  const drafts = [...adacadRecoveryMatches];
+  if (!drafts.length || state.busy || state.pending) return;
+  const operation = begin('正在预检当前筛选中的 ' + drafts.length + ' 份已保存稿，并生成逐格 PNG 交接 ZIP；来源工程和当前稿不变…');
+  try {
+    const archive = await createAdaCadRecoveryPackage(drafts);
+    if (operation !== state.operation) return;
+    download(archive.bytes, 'application/zip', '', 'adacad-saved-drawdowns.zip');
+    byId('adacad-recovery-status').textContent = '已发起另存 PNG 交接 ZIP：' + archive.count
+      + ' 份稿格、' + archive.totalCrossings.toLocaleString() + ' 个交点；包内 manifest 列出尺寸、节点 ID、源稿名与 SHA-256。'
+      + '是否落盘由浏览器确认；.ada、当前工程和原稿均未改动或上传。';
+  } catch (error) {
+    if (operation !== state.operation) return;
+    byId('adacad-recovery-status').textContent = 'PNG 交接 ZIP 未生成：' + error.message
+      + ' 未生成部分下载，来源工程与工作台保持不变。';
+    finish(operation, error);
+    return;
+  }
+  finish(operation);
 }
 
 function bitmapConversion() {
@@ -6005,6 +6042,7 @@ byId('adacad-recovery-audit').addEventListener('click', auditAdaCadRecoveryDraft
 byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });
 byId('adacad-recovery-download').addEventListener('click', downloadAdaCadRecoveryDraft);
 byId('adacad-recovery-png').addEventListener('click', downloadAdaCadRecoveryPng);
+byId('adacad-recovery-package').addEventListener('click', () => { void downloadAdaCadRecoveryPackage(); });
 byId('bitmap-file').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; void readBitmapFile(file); });
 byId('drawdown-text-preview').addEventListener('click', readDrawdownText);
 byId('text-weave-preview').addEventListener('click', previewTextWeave);

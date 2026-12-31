@@ -19,8 +19,8 @@ import * as bitmapWif from '../public/floatkeeper/bitmap-wif.mjs';
 import * as bitmapPng from '../public/floatkeeper/bitmap-png.mjs';
 import {createTextWeaveDraft} from '../public/floatkeeper/text-to-weave.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
-import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery,
-  readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage,
+  estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
 import * as actionNormalizationRecord from '../public/floatkeeper/action-normalization-record.mjs';
@@ -295,8 +295,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.warpWinding = {createWarpWindingPlanner, createWarpWindingSheet};
   window.bitmapPng = bitmapPng;
   window.createTextWeaveDraft = input => createTextWeaveDraft(input, {canvasFactory: () => document.createElement('canvas')});
-  window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery,
-    readAdaCadShare};
+  window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage,
+    estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadShare};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
@@ -359,8 +359,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = {...wholeWif, MAX_WIF_BYTES: 8 * 1024 * 1024};\n')
     .replace("import {createTextWeaveDraft} from './text-to-weave.mjs';", 'const {createTextWeaveDraft} = window;')
-    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';",
-      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, readAdaCadDraftRecovery, readAdaCadShare} = window.adacadRecovery;')
+    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadShare} from './adacad-recovery.mjs';",
+      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadShare} = window.adacadRecovery;')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
     .replace("import {createWarpWindingPlanner} from './warp-winding.mjs';", 'const {createWarpWindingPlanner} = window.warpWinding;')
@@ -4644,6 +4644,7 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   assert.equal(ui.get('adacad-recovery-draft').disabled, true);
   assert.equal(ui.get('adacad-recovery-open').disabled, true);
   assert.equal(ui.get('adacad-recovery-png').disabled, true);
+  assert.equal(ui.get('adacad-recovery-package').disabled, true);
   assert.match(ui.get('adacad-recovery-draft-info').textContent, /没有匹配/u);
   ui.get('adacad-recovery-search').value = '3 x 2';
   await ui.dispatch('adacad-recovery-search', 'input');
@@ -4652,8 +4653,6 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   await ui.dispatch('adacad-recovery-search', 'input');
   assert.equal(ui.get('adacad-recovery-draft').options.length, 2);
   assert.equal(ui.get('adacad-recovery-draft').value, '0');
-  ui.get('adacad-recovery-draft').value = '1';
-  await ui.dispatch('adacad-recovery-draft', 'change');
   ui.get('adacad-recovery-draft').value = '1';
   await ui.dispatch('adacad-recovery-draft', 'change');
   assert.equal(ui.get('adacad-recovery-grid').width, 2);
@@ -4666,6 +4665,39 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   assert.equal(recovered.rows, 2);
   assert.deepEqual([...recovered.cells], [0, 1, 1, 0]);
   assert.equal(output.includes('woven image'), false);
+});
+
+test('AdaCAD recovery ZIP exports every name-filtered PNG without changing the source or workbench', async () => {
+  const ui = createUI();
+  const project = {version: '5.1.9', nodes: [{node_id: 101}, {node_id: 202}], draft_nodes: [
+    {node_id: 101, draft_id: 101, gen_name: 'original seed', compressed_draft: {
+      warps: 3, wefts: 2, compressed_drawdown: [1, 0, 0, 1, 1, 0]}},
+    {node_id: 202, draft_id: 202, gen_name: 'compressed seed', compressed_draft: {
+      warps: 2, wefts: 2, super_compressed_drawdown: [190]}}
+  ], ops: [{node_id: 202, name: 'must not enter the recovery package'}]};
+  await ui.open('current.wif', openSampleWif);
+  await ui.open('project.ada', JSON.stringify(project), 'adacad-recovery-file');
+  assert.equal(ui.get('adacad-recovery-package').disabled, false);
+  ui.get('adacad-recovery-search').value = 'compressed';
+  await ui.dispatch('adacad-recovery-search', 'input');
+  assert.equal(ui.get('adacad-recovery-package').disabled, false);
+  assert.match(ui.get('adacad-recovery-package-info').textContent, /1 份稿格/u);
+  const archive = await downloadAfterAsyncAction(ui, 'adacad-recovery-package', true);
+  const eocd = archive.length - 22;
+  const central = archive.readUInt32LE(eocd + 16);
+  const manifestCentral = archive.indexOf(Buffer.from('manifest.json'), central) - 46;
+  const manifestLocal = archive.readUInt32LE(manifestCentral + 42);
+  const manifestStart = manifestLocal + 30 + archive.readUInt16LE(manifestLocal + 26);
+  const manifest = JSON.parse(archive.toString('utf8', manifestStart,
+    manifestStart + archive.readUInt32LE(manifestCentral + 24)));
+  const entries = handoffPackage.readStoredEntries(new Uint8Array(archive),
+    ['README.txt', ...manifest.items.map(item => item.file), 'manifest.json'], null, manifest.items.length + 2);
+  assert.equal(manifest.count, 1);
+  assert.equal(manifest.items[0].name, 'compressed seed');
+  assert.equal(manifest.items[0].nodeId, 202);
+  assert.deepEqual([...entries.keys()], ['README.txt', manifest.items[0].file, 'manifest.json']);
+  assert.equal(Buffer.from(entries.get('manifest.json')).toString().includes('must not enter the recovery package'), false);
+  assert.equal(await ui.download('download-current'), openSampleWif);
 });
 
 test('AdaCAD recovery exports exact PNG for a saved draft that exceeds the WIF shaft limit', async () => {

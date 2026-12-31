@@ -4,7 +4,7 @@
 
 EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实工作流程的工具：补纬组织图诊断与修补；少量作品展出，其余保留在首页实验档案。仓库仍名为 EVERONE。补纬现阶段不是已验证的完整织造 CAD，入口明确区分小周期求解实验和真实织稿任务。
 
-**[从 AdaCAD 工程提取已保存稿格](https://hajimi1214.github.io/everone/floatkeeper/full.html#adacad-recovery)。** 选择本机 .ada 或显式读取可访问的分享链接，预览其中完整的二值稿格，再另存原尺寸黑白 PNG 或综片数允许时另存 WIF。不恢复运算图、未保存的派生结果、原穿综／踏综或机台设置。详见[操作和边界](docs/FLOATKEEPER.md)。
+**[从 AdaCAD 工程提取已保存稿格](https://hajimi1214.github.io/everone/floatkeeper/full.html#adacad-recovery)。** 搜索已存稿名称、节点和尺寸，另存 PNG／受综片上限约束的 WIF，也可将当前筛选命中的稿格打包为含 SHA-256 索引的 PNG ZIP。读取与导出仅在本机进行；不会恢复运算图、未保存的派生结果、原穿综／踏综或机台设置。详见[操作和边界](docs/FLOATKEEPER.md)。
 
 **保守互操作副本。** 若回导 WIF 所有逐线颜色都因 COLOR PALETTE 的 Entries 声明缺失而不可读，可让工作台安全检查，单独生成“只补 Entries、不改当前稿”的候选副本；表中未被实际线程引用的行、失效引用和任何其他缺色都拒绝猜补。也可用 node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json 批量生成；随后再与原稿比较实际交点和逐线 RGB。它不是调色板重建、颜色变更建议或目标 CAD 兼容认证。
 
