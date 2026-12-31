@@ -19,6 +19,7 @@ test('Lab root advertises the full local-first portal and preserved Commonshade 
   assert.ok(html.includes('href="./floatkeeper/full.html#bitmap-import"'));
   const workbench = await readFile(new URL('floatkeeper/full.html', root), 'utf8');
   assert.match(workbench, /id="direct-tie-order" class="sheet-order-options"/u);
+  assert.match(workbench, /id="open-direct-tie-sample"[^>]*>打开公开 Pankratz 人字样稿供试验/u);
   assert.match(workbench, /id="bitmap-import"[^>]+>导入黑白位图/u);
   assert.ok(html.includes('/blob/main/docs/TRY_FLOATKEEPER.md'));
   assert.ok(html.includes('./lab/lab-mark.svg'));

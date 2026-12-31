@@ -1425,11 +1425,16 @@ test('reading desk shows adopted full-draft actions, declared positions and a bo
 });
 
 test('portal direct-tie deep link opens the order trial panel without selecting either hypothesis', async () => {
-  const linked = createUI(new Map(), {hash: '#direct-tie-order'});
+  const sample = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+  const sampleBytes = new TextEncoder().encode(sample);
+  const linked = createUI(new Map(), {hash: '#direct-tie-order', fetchSample: async () => ({ok: true,
+    arrayBuffer: async () => sampleBytes.buffer.slice(sampleBytes.byteOffset, sampleBytes.byteOffset + sampleBytes.byteLength)})});
   assert.equal(linked.get('direct-tie-order').open, true);
+  assert.equal(linked.get('open-direct-tie-sample').disabled, false);
   assert.equal(linked.get('sheet-shaft-order').value, '');
   assert.equal(linked.get('export-shaft-order-trials').disabled, true);
-  await linked.open('deep-link.wif', makeWif('Deep-linked order trial', 6));
+  await linked.click('open-direct-tie-sample');
+  await waitForUI(linked, () => linked.get('source-name').textContent === 'pankratz-herringbone.wif');
   assert.equal(linked.get('direct-tie-order').open, true);
   assert.equal(linked.get('sheet-shaft-order').value, '');
   assert.equal(linked.get('export-shaft-order-trials').disabled, false);

@@ -1846,6 +1846,7 @@ function controls() {
   for (const id of ['sheet-shaft-order', 'sheet-order-forward', 'sheet-order-reverse', 'sheet-order-clear']) {
     byId(id).disabled = !idle;
   }
+  byId('open-direct-tie-sample').disabled = state.busy || Boolean(state.pending);
   byId('export-shaft-order-trials').disabled = !idle || !state.model || state.model.shafts < 2;
   for (const id of ['threading-impact-column', 'threading-impact-observed', 'threading-impact-preview']) byId(id).disabled = !idle;
   byId('threading-impact-download').disabled = !idle || !threadingImpact.result;
@@ -6899,6 +6900,7 @@ byId('sheet-shaft-order').addEventListener('input', () => {
 });
 byId('export-shaft-order-wif').addEventListener('click', () => { void exportShaftOrderWif(); });
 byId('export-shaft-order-trials').addEventListener('click', () => { void exportShaftOrderTrials(); });
+byId('open-direct-tie-sample').addEventListener('click', () => { void openSample(); });
 byId('weavepoint-mode').addEventListener('change', renderWeavePointMode);
 byId('weavepoint-preservation').addEventListener('change', renderWeavePointMode);
 for (const [id, reversed] of [['sheet-order-forward', false], ['sheet-order-reverse', true]]) {
