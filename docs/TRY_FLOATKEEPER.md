@@ -16,9 +16,12 @@
 
 原生 TIEUP + TREADLING 稿还可以显式保护原组织的精确梭序周期。打开全稿工作台的「打开开放样稿」，载入 Pankratz 人字斜纹；设经面 1 格，其余三类 2 格，点「按四类上限生成修补候选」。默认最少改格解会改 576 格／18 梭并坍缩为二梭周期，只能作为待审阅候选。若不接受这种变化，勾选“保留原稿的 4 梭循环”再求解；在本样稿当前踏板动作域中没有零罚分解，系统会报出最低残余罚分 132（全部是经面超限段），改格下界为 288 格，并列出最多 24 个最近周期候选假设跨度。点击只在原稿同坐标定位，不表示原稿超限；修改限制后旧诊断自动清除。用“另存周期无解诊断 JSON”导出不含 WIF 的复核记录，接收方必须另有原 WIF，运行 node bin/floatkeeper.mjs verify-period-diagnostic SOURCE.wif DIAGNOSTIC.json 才会按来源指纹重算。软件仍拒绝候选并保留原 WIF。这表示该约束下无严格解，不代表其它动作域或织造方案无解；该诊断不含候选 WIF。若另一个周期受限求解确有候选，它的交接记录为 v8；见[四类浮长说明](FLOATKEEPER.md#四类浮长严格修补)。
 
-若实际 direct-tie 织机的综 1 近／远位置与目标 CAD 假设相反，展开综位顺序面板并按两种实体假设生成对照 ZIP。包内只有按正／反源综序重编号的两个 WIF、静态说明、来源 SHA-256 与清单；不带来源稿或自动建议正确方向。分别解压后在目标 CAD 中核对版式与动作，并由你结合实际织机决定下一步。要复核交接包，用 node bin/floatkeeper.mjs verify-shaft-order-trials SOURCE.wif TRIALS.zip；这会重新生成两种置换并比较完整包字段，不会写出或采用任何 WIF。
+针对仍开放的 [AdaCAD #11](https://github.com/UnstableDesign/AdaCAD/issues/11) 直系综方向问题，可按以下流程交接两种 WIF 假设：
 
-针对综位方向，若目标 CAD 的 WIF 综 1 应在前方／最近侧，而实体织机把编号 1 置于远侧，可在“综位顺序与目标 CAD 适配”展开后点击“打包综 1 近侧／远侧两种 WIF 假设”。ZIP 内的 shaft-1-near.wif / shaft-1-far.wif 分别假定源综 1 在织者侧最近／最远；两份都逐格保持来源 WIF，真实方向必须由操作者在目标 CAD 和实体综位核对。用 node bin/floatkeeper.mjs verify-shaft-order-trials SOURCE.wif TRIALS.zip 可按原 WIF 重放两份综号置换；换来源或改包文件会拒绝。此路径让你并排测试两个顺序，不替你判断哪一种能上机。
+1. 在原生 TIEUP/TREADLING WIF 上展开「综位顺序与目标 CAD 适配」，点「打包综 1 近侧／远侧两种 WIF 假设」。ZIP 固定包含 shaft-1-near.wif 与 shaft-1-far.wif 两份逐格等价副本、静态说明、原 WIF SHA-256 与逐文件清单；不含原稿，也不推荐一方。
+2. 用目标 CAD 分别新建导入两个 WIF；不要把其中一个视图当成确认。若需要向别人复核文件来源，可运行 node bin/floatkeeper.mjs verify-shaft-order-trials SOURCE.wif TRIALS.zip，它要求同一来源并重算两套完整置换，不会输出或采用 WIF。
+3. 每个 CAD 变体若可保存／回导 WIF，先在 Floatkeeper 打开未改动来源 WIF，再到「08 / 往返核对」选择一个回导 WIF。检查原坐标组织／动作与八种限定方向假设的差异；两个回导 WIF 分别核对。零差异只证明该二值模型与所列坐标假设一致，不证明 CAD 已设真实机台方向，也不认证实体综位或安全。
+4. 只有确认实体编号和目标 CAD 约定后，才手动填写完整综位置换并另存单独 WIF。对应有误时保留原始基线，不要从两次试导中自动选择。
 
 选“打开 WIF / 工程 / ZIP”导入本机文件。Floatkeeper 不上传 WIF；普通导入默认 F=3。请先按自己的讨论准则确认浮长上限、可改梭范围和保护区。浏览、预览或下载候选都不会自动改写输入文件。交给 CAD 前先逐格审阅另存候选并核对综号／方向；CAD 回读和实体织机仍须独立核实。
 
