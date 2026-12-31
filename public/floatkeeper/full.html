@@ -20,10 +20,10 @@
       <div class="intro-meta"><span><i></i> 文件仅在本机处理</span><span>WIF ≤ 8 MiB</span><span>不截断、不提取周期</span></div>
     </section>
     <section class="file-band" aria-labelledby="input-title">
-      <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON，或本工作台生成的工程／候选审阅／交接 ZIP。</p><p id="source-mechanism" class="reader-warning" role="note" hidden></p></div>
+      <div><p class="eyebrow" id="input-title">01 / 来源</p><h2 id="source-name">尚未打开全稿</h2><p id="source-meta" class="muted">选择本机 WIF、工程 JSON 或工作台 ZIP。也可导入黑白位图并校正，无须先转成 WIF。</p><p id="source-mechanism" class="reader-warning" role="note" hidden></p></div>
       <div class="file-actions source-dropzone" id="source-dropzone">
         <label for="source-file" class="button primary">打开 WIF / 工程 / ZIP</label><input id="source-file" class="file-input" type="file" accept=".wif,.json,.zip,.ada,application/json,application/zip,text/plain" aria-label="打开本机 WIF、工程 JSON、ZIP，或预览 AdaCAD .ada 已存稿" />
-        <label for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，核验或生成 WIF" />
+        <label id="bitmap-import" for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，核验或生成 WIF" />
         <label for="bitmap-audit-file" class="button ghost">载入二值核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入二值图回读核验 JSON" />
         <button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button>
         <span class="drop-hint">也可拖入 WIF、工程、ZIP、AdaCAD .ada 或位图</span>

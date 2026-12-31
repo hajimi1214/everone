@@ -1,6 +1,7 @@
 # Creation journal
 
 2026-12-31：补纬位图预览可另存同尺寸的严格黑白 PNG（黑＝经线上方，一格一像素），返回 AdaCAD Upload draft 或独立生成 WIF；不改原图、不采用工作台当前稿。内置浏览器用 AdaCAD 公开 generated_draft.png 实走导出／重开，两个预览均为 248 经 × 249 梭、21,606 黑格。[AdaCAD #26](https://github.com/UnstableDesign/AdaCAD/issues/26) 是痛点来源；公开样图不是报告者原图。
+2026-12-31：针对 AdaCAD #26 报告的图像工作流，实验室门户新增直接进入补纬本机位图校正／已存稿逐格核对的旗舰深链，并在工作台来源说明图片不必先转 WIF。此链接汇合已有能力，不是新实验，也不宣称修复了未公开的报告者原图。
 
 2026-12-31：针对重做 weave 时交点白点／镜像难排查，补纬二值基准现可和 AdaCAD .ada 里完整已保存的种子稿格直接逐交点对照，不用先绕 WIF。并列方向解释保持只读；错误尺寸不裁剪或猜补；WIF SHA-256 记录不冒充 .ada 身份。用 AdaCAD 5.1.9 锁定版本机核心执行公开 generated_draft.png → Upload draft → 完整 .ada seed 压缩存档，内置浏览器读回 61,752 格，原方向零差异；没有上传线上 AdaCAD、重演运算图或实织，也未获得 Issue #26 原图。
 
