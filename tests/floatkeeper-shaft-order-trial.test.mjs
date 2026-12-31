@@ -23,6 +23,7 @@ test('direct-tie shaft-order trial package carries two reparsed WIF hypotheses w
   assert.equal(trial.nearWif === source, false);
   assert.equal(JSON.stringify(trial.report).includes(source), false);
   assert.match(trial.reviewHtml, /目标 CAD/);
+  assert.match(trial.reviewHtml, /NOTES.*自由文本综号/u);
   assert.equal((await verifyShaftOrderTrialPackage({sourceWif: source, packageInput: archive})).verified, true);
   const edited = source.replace('Source Program=EVERDAY Lab parameter transcription', 'Source Program=Another WIF');
   await assert.rejects(verifyShaftOrderTrialPackage({sourceWif: edited, packageInput: archive}), /hash|different|SHA|different|不一致|不同|相同/u);

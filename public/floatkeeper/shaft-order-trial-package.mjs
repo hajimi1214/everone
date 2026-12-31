@@ -54,6 +54,7 @@ async function expectedTrial(sourceWif) {
       {archiveEntry: 'shaft-1-near.wif', title: '已确认源 WIF 综 1 在织者侧最近位置', sourceShaftOrder: nearOrder},
       {archiveEntry: 'shaft-1-far.wif', title: '已确认源 WIF 综 1 在最远位置', sourceShaftOrder: farOrder}],
     claims: ['Both WIF variants were independently reparsed and retain every modeled source drawdown crossing.',
+      'WIF Notes and other untouched text are preserved; free-text shaft references may still use the original source numbering.',
       'The two orderings are explicit physical hypotheses, not detected machine or CAD behavior.',
       'The original WIF is not embedded. The receiver must supply the exact source WIF matching source.sha256.',
       'This is not a loom instruction, physical compatibility certificate or automatic choice of the correct variant.']};
@@ -64,6 +65,7 @@ async function expectedTrial(sourceWif) {
     + '<p>' + model.columns + ' 经 × ' + model.rows + ' 梭 × ' + model.shafts + ' 综。两份 WIF 只重新映射综号；本机复核确认其交点格网均与来源完全相同。</p>'
     + '<ol><li><strong>已确认综 1 在织者侧最近：</strong>打开 <code>shaft-1-near.wif</code>。</li>'
     + '<li><strong>已确认综 1 在最远位置：</strong>打开 <code>shaft-1-far.wif</code>。</li></ol>'
+    + '<p>源 WIF 的 NOTES 和其它未改文本会保留；其中的自由文本综号可能仍引用原编号，交接前请检查。</p>'
     + '<p class="warning">分别导入目标 CAD 并核对组织／实体综位置。工单只是一个工作流报告；本包不探测织机或 CAD，也不会替你选哪种顺序。方向无把握时不要直接上机。原来源 WIF 未打包。</p></html>\n';
   return {source, model, nearWif: near.source, farWif: far.source, report, reviewHtml,
     payloads: [['shaft-1-near.wif', nearBytes], ['shaft-1-far.wif', farBytes],
