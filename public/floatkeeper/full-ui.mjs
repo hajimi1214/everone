@@ -388,7 +388,9 @@ function previewTextWeave() {
 
 function selectedAdaCadRecoveryDraft() {
   const recovery = state.adacadRecovery;
-  const index = Number(byId('adacad-recovery-draft').value);
+  const value = byId('adacad-recovery-draft').value;
+  if (value === '') return null;
+  const index = Number(value);
   return recovery && Number.isSafeInteger(index) ? recovery.recoverable[index] ?? null : null;
 }
 
@@ -425,19 +427,37 @@ function renderAdaCadRecovery() {
   const profile = recovery?.version === null ? '无版本号的 AdaCAD 旧式文件' : 'AdaCAD ' + recovery?.version;
   const select = byId('adacad-recovery-draft');
   select.replaceChildren();
-  if (recovery) {
-    for (const [index, draft] of recovery.recoverable.entries()) {
-      const option = document.createElement('option');
-      option.value = String(index);
-      option.textContent = draft.name + ' · 节点 ' + (draft.nodeId ?? '—') + ' · '
-        + draft.columns + ' 经 × ' + draft.rows + ' 梭';
-      select.append(option);
-    }
+  const search = byId('adacad-recovery-search');
+  const query = search.value.trim().normalize('NFKC').toLocaleLowerCase();
+  const matches = (recovery?.recoverable ?? []).flatMap((draft, index) => {
+    const searchable = [draft.name, draft.nodeId, draft.draftId, draft.columns + '×' + draft.rows,
+      draft.columns + ' x ' + draft.rows, draft.columns + ' 经 ' + draft.rows + ' 梭']
+      .join(' ').normalize('NFKC').toLocaleLowerCase();
+    return searchable.includes(query) ? [{draft, index}] : [];
+  });
+  for (const {draft, index} of matches) {
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = draft.name + ' · 节点 ' + (draft.nodeId ?? '—') + ' · '
+      + draft.columns + ' 经 × ' + draft.rows + ' 梭';
+    select.append(option);
   }
   if (recovery?.recoverable.length) {
-    select.value = '0';
+    if (!matches.length) {
+      select.value = '';
+      select.disabled = true;
+      byId('adacad-recovery-draft-info').textContent = '没有匹配「' + search.value.trim() + '」的完整织稿；'
+        + '共保留 ' + recovery.recoverable.length + ' 份已验证稿格，源文件与当前工程均未改变。';
+      renderAdaCadRecoveryPreview();
+      return;
+    }
+    const previousIndex = Number(select.dataset.selectedIndex);
+    const selectedIndex = matches.some(match => match.index === previousIndex) ? previousIndex : matches[0].index;
+    select.value = String(selectedIndex);
+    select.dataset.selectedIndex = String(selectedIndex);
     const firstSkipped = recovery.skipped.slice(0, 3).map(item => item.name + '：' + item.skippedReason.replace(/。$/u, '')).join('；');
     byId('adacad-recovery-draft-info').textContent = profile + ' · 已保存的完整二值稿 ' + recovery.recoverable.length
+      + (query ? ' · 匹配 ' + matches.length + ' 份' : '')
       + (recovery.skipped.length ? ' · 未导出 ' + recovery.skipped.length + ' 个空白稿格／运算图节点' : '')
       + (firstSkipped ? ' · ' + firstSkipped : '')
       + '。选中项仅按经线完整升综历史重组最少等价综片，不保留原穿综／踏综、材料、系统、注释、运算图或织机设置。';
@@ -479,6 +499,7 @@ async function readAdaCadRecoveryFile(file) {
     if (revision !== adacadRecoveryRevision) return;
     const recovery = readAdaCadDraftRecovery(sourceText);
     if (revision !== adacadRecoveryRevision) return;
+    delete byId('adacad-recovery-draft').dataset.selectedIndex;
     state.adacadRecovery = recovery;
     renderAdaCadRecovery();
   } catch (error) {
@@ -507,6 +528,7 @@ async function readAdaCadShareLink() {
   try {
     const recovery = await readAdaCadShare(value, {fetchImpl: fetch});
     if (revision !== adacadRecoveryRevision) return;
+    delete byId('adacad-recovery-draft').dataset.selectedIndex;
     state.adacadRecovery = recovery;
     renderAdaCadRecovery();
   } catch (error) {
@@ -5973,8 +5995,12 @@ byId('source-file').addEventListener('change', (event) => { const file = event.t
 byId('adacad-recovery-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void readAdaCadRecoveryFile(file);
 });
+byId('adacad-recovery-search').addEventListener('input', () => { renderAdaCadRecovery(); });
 byId('adacad-recovery-share-read').addEventListener('click', () => { void readAdaCadShareLink(); });
-byId('adacad-recovery-draft').addEventListener('change', renderAdaCadRecoveryPreview);
+byId('adacad-recovery-draft').addEventListener('change', () => {
+  byId('adacad-recovery-draft').dataset.selectedIndex = byId('adacad-recovery-draft').value;
+  renderAdaCadRecoveryPreview();
+});
 byId('adacad-recovery-audit').addEventListener('click', auditAdaCadRecoveryDraft);
 byId('adacad-recovery-open').addEventListener('click', () => { void openAdaCadRecoveryDraft(); });
 byId('adacad-recovery-download').addEventListener('click', downloadAdaCadRecoveryDraft);
