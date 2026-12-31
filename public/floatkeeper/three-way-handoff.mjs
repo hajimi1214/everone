@@ -26,23 +26,49 @@ function sameCoreStructure(left, right) {
   return sameStructureExceptTieup(left, right) && sameRows(left.tieup ?? [], right.tieup ?? []);
 }
 
-function normalizeReturnedTreadles(base, returned) {
+function normalizeReturnedTreadles(base, returned, requestedTreadleMap) {
   if (base.rows !== returned.rows || !base.treadling || !returned.treadling
-    || !sameStructureExceptTieup(base, returned) || sameCoreStructure(base, returned)) return null;
+    || !sameStructureExceptTieup(base, returned) || sameCoreStructure(base, returned) && requestedTreadleMap === undefined) return null;
   const signature = shafts => [...shafts].sort((first, second) => first - second).join(',');
   const baseSignatures = base.tieup.map(signature);
   const returnedSignatures = returned.tieup.map(signature);
   const sortedBaseSignatures = [...baseSignatures].sort();
   if ([...returnedSignatures].sort().some((key, index) => key !== sortedBaseSignatures[index])) return null;
-  const baseBySignature = new Map(baseSignatures.map((key, index) => [key, index + 1]));
-  if (baseBySignature.size !== base.treadles || new Set(returnedSignatures).size !== returned.treadles) {
-    throw new RangeError('CAD 系综与本机编号不同，且有多片踏板的受动综片相同，无法唯一对号；请在 CAD 恢复共同基线的踏板编号后再导出。');
+  const localBySignature = new Map();
+  baseSignatures.forEach((key, index) => {
+    if (!localBySignature.has(key)) localBySignature.set(key, []);
+    localBySignature.get(key).push(index + 1);
+  });
+  const treadleMappingChoices = returnedSignatures.map(key => localBySignature.get(key));
+  const ambiguous = treadleMappingChoices.some(choices => choices.length !== 1);
+  if (requestedTreadleMap === undefined && ambiguous) {
+    return {mappingRequired: true, treadleMappingChoices,
+      uniqueMap: treadleMappingChoices.map(choices => choices.length === 1 ? choices[0] : null)};
   }
-  const returnedTreadleMap = returnedSignatures.map(key => baseBySignature.get(key));
+  let returnedTreadleMap;
+  if (requestedTreadleMap === undefined) returnedTreadleMap = treadleMappingChoices.map(choices => choices[0]);
+  else {
+    if (!Array.isArray(requestedTreadleMap) || Object.getPrototypeOf(requestedTreadleMap) !== Array.prototype
+      || requestedTreadleMap.length !== returned.treadles || Reflect.ownKeys(requestedTreadleMap).length !== returned.treadles + 1) {
+      throw new RangeError('回导踏板对号须为每个 WIF 踏板各填一个本机编号。');
+    }
+    returnedTreadleMap = Array.from({length: returned.treadles}, (_unused, index) => {
+      const field = Object.getOwnPropertyDescriptor(requestedTreadleMap, String(index));
+      if (!field?.enumerable || !Object.hasOwn(field, 'value') || !Number.isSafeInteger(field.value)
+        || !treadleMappingChoices[index].includes(field.value)) {
+        throw new RangeError('回导踏板对号须完整，且每对踏板的受动综集合必须完全一致。');
+      }
+      return field.value;
+    });
+    if (new Set(returnedTreadleMap).size !== returned.treadles) {
+      throw new RangeError('回导踏板对号必须让每块本机踏板恰好对应一次。');
+    }
+  }
   const treadling = returned.treadling.map(pick => pick.map(treadle => returnedTreadleMap[treadle - 1]).sort((a, b) => a - b));
   const recomputed = treadling.map(pick => [...new Set(pick.flatMap(treadle => base.tieup[treadle - 1]))]);
   if (!sameRows(recomputed, returned.effectiveLiftplan)) throw new Error('重新对号未逐梭复现 CAD 受动综片，未生成候选。');
-  return {returned: {...returned, treadling, tieup: base.tieup}, returnedTreadleMap};
+  return {returned: {...returned, treadling, tieup: base.tieup}, returnedTreadleMap,
+    explicitTreadleMap: requestedTreadleMap !== undefined};
 }
 
 function equalRow(left, right, offset, columns) {
@@ -287,13 +313,18 @@ function applyReturnedSections(localWif, returnedWif, selectedNames) {
 }
 
 function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = true,
-  returnedInsertionIndex = null, returnedDeletionIndex = null, allowReturnedTreadleNormalization = true} = {}) {
+  returnedInsertionIndex = null, returnedDeletionIndex = null, allowReturnedTreadleNormalization = true,
+  returnedTreadleMap} = {}) {
   let base = parseWholeWif(baseWif);
   let local = parseWholeWif(localWif);
   const rawLocal = local;
   const rawReturned = parseWholeWif(returnedWif);
   if (base.rows !== local.rows || !sameCoreStructure(base, local)) {
     throw new RangeError('本机分支与共同基线的尺寸、综片／踏板数、穿综、系综、动作表示或升沉方向不同；不能按梭合并。');
+  }
+  if (returnedTreadleMap !== undefined && (!allowReturnedTreadleNormalization || base.rows !== rawReturned.rows
+    || returnedInsertionIndex !== null || returnedDeletionIndex !== null)) {
+    throw new RangeError('踏板对号只用于没有增删梭的三方合并，不能与梭序对齐同时使用。');
   }
   let returned = rawReturned;
   if (base.rows + 1 === rawReturned.rows) {
@@ -331,7 +362,12 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
     throw new RangeError('梭序删除映射只适用于 CAD 回导稿恰少一梭的情况。');
   }
   const normalized = allowReturnedTreadleNormalization && returnedInsertionIndex === null && returnedDeletionIndex === null
-    ? normalizeReturnedTreadles(base, returned) : null;
+    ? normalizeReturnedTreadles(base, returned, returnedTreadleMap) : null;
+  if (returnedTreadleMap !== undefined && !normalized) {
+    throw new RangeError('这三份 WIF 的系综、编织结构或动作表示不能按给定踏板映射对齐。');
+  }
+  if (normalized?.mappingRequired) return {base, local, rawReturned, rawLocal, treadleMappingRequired: true,
+    treadleMappingChoices: normalized.treadleMappingChoices, uniqueTreadleMap: normalized.uniqueMap};
   if (normalized) returned = normalized.returned;
   sameLineage(base, local, returned);
   const rows = [];
@@ -369,7 +405,8 @@ function inspect(baseWif, localWif, returnedWif, {composeIndependentActions = tr
   const sectionChanges = sourceSectionChanges(baseWif, localWif, returnedWif);
   return {base, local, returned, counts, rows, sourceSectionChanges: sectionChanges,
     rawReturned, rawLocal, returnedInsertionIndex, returnedDeletionIndex,
-    ...(normalized ? {returnedTreadleMap: normalized.returnedTreadleMap} : {}),
+    ...(normalized ? {returnedTreadleMap: normalized.returnedTreadleMap,
+      explicitTreadleMap: normalized.explicitTreadleMap} : {}),
     automaticallyImportedRows: rows.filter(entry => entry.kind === 'returned-only').map(entry => entry.row),
     composedRows,
     automaticallyComposedRows: composedRows.map(entry => entry.row),
@@ -413,6 +450,11 @@ function penalty(analysis, limit) {
 
 export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options) {
   const result = inspect(baseWif, localWif, returnedWif, options);
+  if (result.treadleMappingRequired) return {status: 'treadle-mapping-required', columns: result.base.columns, rows: result.base.rows,
+    returnedRows: result.rawReturned.rows, treadleMappingChoices: result.treadleMappingChoices,
+    uniqueTreadleMap: result.uniqueTreadleMap,
+    claims: ['Some treadles have identical full tie-up shaft sets; their IDs cannot be inferred from the tie-up alone.',
+      'Select one bijective returned-to-local ID mapping from the exact shaft-set matches before any picks can be compared.']};
   if (result.alignmentRequired) return {status: 'alignment-required', columns: result.alignmentRequired.columns,
     rows: result.alignmentRequired.baseRows, returnedRows: result.alignmentRequired.returnedRows,
     alignmentCandidates: result.alignmentRequired.candidates,
@@ -424,6 +466,7 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
   return {columns: result.base.columns, rows: result.base.rows, counts: result.counts,
     returnedRows: result.rawReturned.rows,
     ...(result.returnedTreadleMap ? {returnedTreadleMap: result.returnedTreadleMap} : {}),
+    ...(result.explicitTreadleMap ? {explicitTreadleMap: true} : {}),
     ...(result.returnedInsertionIndex === null ? {} : {returnedInsertedPick: result.returnedInsertionIndex + 1}),
     ...(result.returnedDeletionIndex === null ? {} : {returnedDeletedPick: result.returnedDeletionIndex + 1}),
     ...(result.returnedInsertionIndex === null ? {} : {insertedPick: {returnedPick: result.returnedInsertionIndex + 1,
@@ -440,7 +483,9 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
     claims: ['Rows compare both action selections and binary drawdowns against one explicit common base. Equal dimensions alone are not used to align revisions.',
       'A conflict is a pick changed differently in its recorded actions or drawdown by both branches; changes producing the same actions and row are converged.',
       'Independent action-selector differences are composed only when disjoint and when their recomputed drawdown exactly matches the per-cell three-way result.',
-      ...(result.returnedTreadleMap ? ['CAD treadle identifiers were normalized to local identifiers by unique exact tie-up shaft sets; each returned pick preserves its complete affected-shaft set.'] : []),
+      ...(result.returnedTreadleMap ? [result.explicitTreadleMap
+        ? 'CAD treadle IDs follow the operator-confirmed map, checked for bijection and exact tie-up shaft sets; this does not establish historical treadle identity.'
+        : 'CAD treadle identifiers were normalized to local identifiers by unique exact tie-up shaft sets; each returned pick preserves its complete affected-shaft set.'] : []),
       ...(result.returnedInsertionIndex === null ? ['The review does not infer insertions, deletions, rotations, translations, shaft remaps, or authorship.']
         : ['One manually identified inserted returned pick is retained; the selected mapping is an operator assertion, not an inferred row identity.']),
     ]};
@@ -448,12 +493,16 @@ export function reviewThreeWayWifHandoff(baseWif, localWif, returnedWif, options
 
 export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows = [],
   lockedPicks = [], protectedRegions = [], returnedSections = [], floatLimit = 3, composeIndependentActions = true,
-  returnedInsertionIndex = null, returnedDeletionIndex = null, allowReturnedTreadleNormalization = true}) {
+  returnedInsertionIndex = null, returnedDeletionIndex = null, allowReturnedTreadleNormalization = true,
+  returnedTreadleMap}) {
   if (!Number.isSafeInteger(floatLimit) || floatLimit < 1 || floatLimit > 64) {
     throw new RangeError('浮长上限须为 1–64 格。');
   }
   const inspected = inspect(baseWif, localWif, returnedWif,
-    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization});
+    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization, returnedTreadleMap});
+  if (inspected.treadleMappingRequired) {
+    throw new RangeError('CAD 踏板系综存在重复组；请先逐项指定回导到本机的踏板编号。');
+  }
   if (inspected.alignmentRequired) throw new RangeError(inspected.alignmentRequired.candidates[0]?.baseDeletedPick === undefined
     ? 'CAD 回导稿多一梭；请先逐条指定返回稿中新插入的梭号，再复核共同基线。'
     : 'CAD 回导稿少一梭；请先逐条指定被删除的基线梭号，再复核共同基线。');
@@ -559,6 +608,7 @@ export function mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returne
   }
   return {source, columns: merged.columns, rows: merged.rows, baseRows: inspected.base.rows,
     ...(inspected.returnedTreadleMap ? {returnedTreadleMap: inspected.returnedTreadleMap} : {}),
+    ...(inspected.explicitTreadleMap ? {explicitTreadleMap: true} : {}),
     ...(inspected.returnedInsertionIndex === null ? {} : {returnedInsertedPick: inspected.returnedInsertionIndex + 1}),
     ...(inspected.returnedDeletionIndex === null ? {} : {returnedDeletedPick: inspected.returnedDeletionIndex + 1}), sameStructure: true,
     changedCells, changedRows, selectedRows, automaticallyImportedRows, skippedLockedRows,

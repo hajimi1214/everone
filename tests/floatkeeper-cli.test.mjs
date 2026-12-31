@@ -500,6 +500,76 @@ test('CLI reports normalized CAD treadles and replays a v7 merge with a returned
   }
 });
 
+test('CLI resolves a sample-derived duplicate tie-up permutation explicitly and verifies the v8 record', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
+  try {
+    const basePath = path.join(directory, 'base.wif');
+    const localPath = path.join(directory, 'local.wif');
+    const returnedPath = path.join(directory, 'returned.wif');
+    const output = path.join(directory, 'merged.wif');
+    const reportPath = path.join(directory, 'merge.json');
+    const packagePath = path.join(directory, 'merge.zip');
+    const sampleText = await readFile(sample, 'utf8');
+    const baseText = replaceTieupAction(sampleText, 2, parseWholeWif(sampleText).tieup[0]);
+    const base = parseWholeWif(baseText);
+    const map = [3, 1, 4, 2];
+    const localActions = base.treadling.map((pick, row) => row === 0 ? [3] : pick);
+    const returnedActions = base.treadling.map((pick, row) => row === 3 ? [1, 3] : pick);
+    const localText = replaceTreadling(baseText, localActions);
+    const reorderedTieup = map.reduce((source, treadle, index) =>
+      replaceTieupAction(source, index + 1, base.tieup[treadle - 1]), baseText);
+    const returnedText = replaceTreadling(reorderedTieup, returnedActions.map(pick =>
+      pick.map(treadle => map.indexOf(treadle) + 1)));
+    await Promise.all([[basePath, baseText], [localPath, localText], [returnedPath, returnedText]]
+      .map(([file, source]) => writeFile(file, source)));
+
+    const command = ['merge-wif', basePath, localPath, returnedPath, '--output', output, '--report', reportPath];
+    const flag = '--returned-treadle-map';
+    for (const [args, diagnostic] of [
+      [[], /重复系综/u],
+      [[flag], /--returned-treadle-map 需要一个值/u],
+      ...['3,,4,2', '3,1,1,2', '3,0,4,2', '3,1,5,2', '3,1e0,4,2'].map(value =>
+        [[flag, value], /--returned-treadle-map.*完整踏板排列/u]),
+      [[flag, '3,1,4,2', flag, '3,2,4,1'], /--returned-treadle-map 只能指定一次/u],
+      [[flag, '1,2,3'], /每个 WIF 踏板/u],
+      [[flag, '1,3,4,2'], /受动综集合必须完全一致/u],
+    ]) {
+      const rejected = await runCli([...command, ...args]);
+      assert.equal(rejected.code, 1, rejected.stderr);
+      assert.match(rejected.stderr, diagnostic);
+    }
+    await assert.rejects(readFile(output), {code: 'ENOENT'});
+    await assert.rejects(readFile(reportPath), {code: 'ENOENT'});
+
+    const merged = await runCli([...command, flag, '3, 1, 4, 2', '--json']);
+    assert.equal(merged.code, 0, merged.stderr);
+    const record = JSON.parse(merged.stdout);
+    assert.equal(record.formatVersion, 8);
+    assert.deepEqual(record.returnedTreadleMap, map);
+    assert.deepEqual(record.automaticallyImportedRows, [4]);
+    const candidate = replaceTreadling(localText, localActions.map((pick, row) => row === 3 ? returnedActions[row] : pick));
+    assert.equal(await readFile(output, 'utf8'), candidate);
+    const recordText = await readFile(reportPath, 'utf8');
+    await writeFile(packagePath, await createThreeWayMergePackage({baseWif: baseText,
+      localWif: localText, returnedWif: returnedText, recordText}));
+    const verify = ['verify-merge-wif', basePath, localPath, returnedPath, reportPath, '--json'];
+    for (const args of [verify, ['verify-merge-package', packagePath, '--json']]) {
+      const verified = await runCli(args);
+      assert.equal(verified.code, 0, verified.stderr);
+      const summary = JSON.parse(verified.stdout);
+      assert.equal(summary.verified, true);
+      assert.deepEqual(summary.returnedTreadleMap, map);
+      assert.equal(summary.candidateSha256, hash(candidate));
+    }
+    await writeFile(reportPath, JSON.stringify({...record, returnedTreadleMap: [3, 2, 4, 1]}));
+    const tampered = await runCli(verify);
+    assert.equal(tampered.code, 1, tampered.stderr);
+    assert.match(tampered.stderr, /合并记录与这三份 WIF.*不一致/u);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('CLI keeps one explicitly identified inserted CAD pick and verifies its replay record', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'everday-floatkeeper-'));
   try {

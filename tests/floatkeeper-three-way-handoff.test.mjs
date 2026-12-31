@@ -55,12 +55,35 @@ test('normalized dual representations preserve the actual CAD edit and local loc
     protectedRegions: [{startRow: 2, endRow: 2, startColumn: 2, endColumn: 3}]}), /保护花块内/u);
 });
 
-test('changed tie-up sets and ambiguous duplicate treadle signatures are not remapped', () => {
+test('changed tie-up sets reject and duplicate treadle signatures wait for an explicit mapping', () => {
   const base = source();
-  assert.throws(() => reviewThreeWayWifHandoff(base, base, source({tieup: ['1=1,2', '2=2']})), /不能按梭合并/u);
-  const duplicate = source({treadles: 3, tieup: ['1=1', '2=1', '3=2']});
-  const returned = source({treadles: 3, tieup: ['1=2', '2=1', '3=1']});
-  assert.throws(() => reviewThreeWayWifHandoff(duplicate, duplicate, returned), /无法唯一对号/u);
+  const different = source({tieup: ['1=1,2', '2=2']});
+  assert.throws(() => reviewThreeWayWifHandoff(base, base, different), /不能按梭合并/u);
+  assert.throws(() => reviewThreeWayWifHandoff(base, base, different, {returnedTreadleMap: [1, 2]}), /不能按给定踏板映射/u);
+
+  const duplicate = source({treadles: 3, tieup: ['1=1', '2=1', '3=2'], actions: ['1=1', '2=2', '3=1', '4=3']});
+  const returned = source({treadles: 3, tieup: ['1=2', '2=1', '3=1'], actions: ['1=2', '2=3', '3=1', '4=1']});
+  const pending = reviewThreeWayWifHandoff(duplicate, duplicate, returned);
+  assert.equal(pending.status, 'treadle-mapping-required');
+  assert.equal(pending.entries, undefined);
+  assert.deepEqual(pending.treadleMappingChoices, [[3], [1, 2], [1, 2]]);
+  assert.deepEqual(pending.uniqueTreadleMap, [3, null, null]);
+
+  const options = {baseWif: duplicate, localWif: duplicate, returnedWif: returned};
+  assert.throws(() => mergeThreeWayWifHandoff(options), /请先逐项指定/u);
+  assert.throws(() => mergeThreeWayWifHandoff({...options, returnedTreadleMap: [3, 1, 1]}), /恰好对应一次/u);
+  assert.throws(() => mergeThreeWayWifHandoff({...options, returnedTreadleMap: [2, 1, 3]}), /受动综集合必须完全一致/u);
+  const first = reviewThreeWayWifHandoff(duplicate, duplicate, returned, {returnedTreadleMap: [3, 1, 2]});
+  assert.equal(first.explicitTreadleMap, true);
+  assert.deepEqual(first.automaticallyImportedRows, [2]);
+  const second = reviewThreeWayWifHandoff(duplicate, duplicate, returned, {returnedTreadleMap: [3, 2, 1]});
+  assert.deepEqual(second.automaticallyImportedRows, [0, 1, 2]);
+  const kept = mergeThreeWayWifHandoff({...options, returnedTreadleMap: [3, 2, 1], lockedPicks: [0]});
+  const candidate = parseWholeWif(kept.source);
+  assert.deepEqual(candidate.tieup, [[1], [1], [2]]);
+  assert.deepEqual(candidate.treadling, [[1], [1], [3], [3]]);
+  assert.deepEqual(kept.skippedLockedRows, [0]);
+  assert.equal(kept.changedCells, 4);
 });
 
 

@@ -1341,6 +1341,8 @@ function controls() {
   byId('handoff-merge-next').disabled = !idle || !mergeCurrent || merge.page + 1 >= mergePages;
   byId('handoff-merge-base-file').disabled = !idle || !state.handoff || state.handoff.source !== state.source;
   byId('handoff-merge-base-label').setAttribute('aria-disabled', String(!idle || !state.handoff || state.handoff.source !== state.source));
+  byId('handoff-merge-mapping-edit').disabled = !idle || !mergeCurrent || !merge.review.explicitTreadleMap;
+  updateMergeTreadleMappingControls();
   byId('handoff-merge-preview').disabled = !idle || !mergeCurrent || !merge?.review;
   byId('download-handoff-merge-record').disabled = !idle || !mergeCurrent || !merge?.preview;
   byId('download-handoff-merge-package').disabled = !idle || !mergeCurrent || !merge?.preview;
@@ -2313,17 +2315,19 @@ function renderHandoff() {
 
 const handoffMergePageSize = 24;
 let renderedMergeTreadleMap;
+let renderedMergeTreadleMapping;
+let mergeMappingInputs = [];
 
-function validReturnedTreadleMap(map) {
+function validReturnedTreadleMap(map, explicit = false) {
   if (map === undefined) return true;
   if (!Array.isArray(map) || map.length !== state.model?.treadles
     || map.length < 2 || map.length > MAX_SHAFTS_AND_TREADLES) return false;
   return new Set(map).size === map.length
     && [...map].every(treadle => Number.isSafeInteger(treadle) && treadle >= 1 && treadle <= map.length)
-    && map.some((treadle, index) => treadle !== index + 1);
+    && (explicit || map.some((treadle, index) => treadle !== index + 1));
 }
 
-function renderMergeTreadleMap(map) {
+function renderMergeTreadleMap(map, explicit = false) {
   if (map === renderedMergeTreadleMap) return;
   renderedMergeTreadleMap = map;
   const details = byId('handoff-merge-treadle-map');
@@ -2332,7 +2336,8 @@ function renderMergeTreadleMap(map) {
   const body = byId('handoff-merge-treadle-map-rows');
   body.replaceChildren();
   if (!map) return;
-  byId('handoff-merge-treadle-map-summary').textContent = '查看 CAD → 本机踏板编号对照（' + map.length + ' 项）';
+  byId('handoff-merge-treadle-map-summary').textContent = '查看 CAD → 本机踏板编号对照（' + map.length + ' 项'
+    + (explicit ? ' · 操作者已确认' : '') + '）';
   for (const [index, localTreadle] of map.entries()) {
     const row = document.createElement('tr');
     const returned = document.createElement('th');
@@ -2340,6 +2345,80 @@ function renderMergeTreadleMap(map) {
     const local = document.createElement('td'); local.textContent = String(localTreadle);
     row.append(returned, local); body.append(row);
   }
+}
+
+function pendingMergeTreadleMapping() {
+  const {handoff, handoffMerge: merge} = state;
+  return handoff && merge && handoff.source === state.source && merge.localSource === state.source
+    && merge.returnedSource === handoff.returnedSource && merge.treadleMappingChoices && !merge.review ? merge : null;
+}
+
+function selectedMergeTreadleMap(merge) {
+  const map = merge.treadleMappingSelection;
+  return map && validReturnedTreadleMap(map, true) && map.every((id, index) => merge.treadleMappingChoices[index].includes(id))
+    ? [...map] : null;
+}
+
+function updateMergeTreadleMappingControls() {
+  const merge = pendingMergeTreadleMapping();
+  const busy = Boolean(state.busy || state.pending);
+  byId('handoff-merge-mapping-confirm').disabled = busy || !merge || !selectedMergeTreadleMap(merge);
+  for (const input of mergeMappingInputs) input.disabled = busy || !merge;
+  if (!merge) return;
+  const selection = merge.treadleMappingSelection.filter(id => id !== null);
+  const message = new Set(selection).size !== selection.length ? '本机踏板号有重复；每个编号只能用一次。'
+    : selection.length < merge.treadleMappingChoices.length ? '已对号 ' + selection.length + ' / '
+      + merge.treadleMappingChoices.length + '；请填完剩余踏板号。' : '每个本机踏板号恰好使用一次，可以确认。';
+  const status = byId('handoff-merge-mapping-status');
+  if (status.textContent !== message) status.textContent = message;
+}
+
+function formatTreadleChoices(choices) {
+  const ranges = [];
+  for (const number of [...choices].sort((left, right) => left - right)) {
+    const last = ranges.at(-1);
+    if (last && last.end + 1 === number) last.end = number;
+    else ranges.push({start: number, end: number});
+  }
+  return ranges.map(({start, end}) => start === end ? String(start) : start + '–' + end).join('、');
+}
+
+function renderMergeTreadleMapping(merge) {
+  if (renderedMergeTreadleMapping === merge) return;
+  renderedMergeTreadleMapping = merge;
+  byId('handoff-merge-mapping').hidden = !merge;
+  const body = byId('handoff-merge-mapping-rows');
+  body.replaceChildren();
+  mergeMappingInputs = [];
+  if (merge) for (const [index, choices] of merge.treadleMappingChoices.entries()) {
+    const row = document.createElement('tr');
+    const returned = document.createElement('th');
+    returned.setAttribute('scope', 'row'); returned.textContent = String(index + 1);
+    const local = document.createElement('td');
+    if (choices.length === 1) local.textContent = choices[0] + ' · 唯一匹配';
+    else {
+      const input = document.createElement('input');
+      input.type = 'text'; input.size = 4; input.setAttribute('inputmode', 'numeric');
+      input.setAttribute('aria-label', 'CAD 踏板 ' + (index + 1) + ' 对应的本机踏板号');
+      input.value = String(merge.treadleMappingSelection[index] ?? '');
+      const hint = document.createElement('span');
+      hint.id = 'handoff-merge-mapping-hint-' + (index + 1);
+      hint.textContent = '可填 ' + formatTreadleChoices(choices);
+      input.setAttribute('aria-describedby', hint.id);
+      input.addEventListener('input', () => {
+        if (pendingMergeTreadleMapping() !== merge || state.busy || state.pending) return;
+        const id = Number(input.value);
+        const valid = /^[1-9]\d*$/u.test(input.value) && choices.includes(id);
+        merge.treadleMappingSelection[index] = valid ? id : null;
+        input.setAttribute('aria-invalid', String(Boolean(input.value) && !valid));
+        byId('handoff-merge-status').textContent = '共同基线：' + merge.baseName + ' · 请确认重复系综踏板的一一对应。';
+        updateMergeTreadleMappingControls();
+      });
+      mergeMappingInputs.push(input); local.append(input, hint);
+    }
+    row.append(returned, local); body.append(row);
+  }
+  updateMergeTreadleMappingControls();
 }
 
 function renderThreeWayHandoff() {
@@ -2382,10 +2461,13 @@ function renderThreeWayHandoff() {
   }
   const current = Boolean(available && merge?.review && merge.localSource === state.source
     && merge.returnedSource === handoff.returnedSource);
+  const treadleMapping = pendingMergeTreadleMapping();
   byId('handoff-three-way').hidden = !available;
   byId('handoff-merge-review').hidden = !current;
+  byId('handoff-merge-mapping-edit').hidden = !(current && merge.review.explicitTreadleMap);
   byId('handoff-merge-preview-results').hidden = !merge?.preview || !current;
-  renderMergeTreadleMap(current ? merge.review.returnedTreadleMap : undefined);
+  renderMergeTreadleMapping(treadleMapping);
+  renderMergeTreadleMap(current ? merge.review.returnedTreadleMap : undefined, current && merge.review.explicitTreadleMap);
   if (!merge || !current) {
     byId('handoff-merge-conflict-rows').replaceChildren();
     byId('handoff-merge-summary').textContent = '';
@@ -2393,7 +2475,8 @@ function renderThreeWayHandoff() {
     byId('handoff-merge-result-summary').textContent = '';
     byId('handoff-merge-source-status').textContent = '';
     byId('handoff-merge-metrics').replaceChildren();
-    if (available && !alignmentPending) byId('handoff-merge-status').textContent = '选择共同基线 WIF；基线只用于本机比较，不上传或替换当前稿。';
+    if (treadleMapping) byId('handoff-merge-status').textContent = '共同基线：' + merge.baseName + ' · 请确认重复系综踏板的一一对应。';
+    else if (available && !alignmentPending) byId('handoff-merge-status').textContent = '选择共同基线 WIF；基线只用于本机比较，不上传或替换当前稿。';
     return;
   }
   const {review} = merge;
@@ -2408,7 +2491,9 @@ function renderThreeWayHandoff() {
       + (review.insertedPick.actions.length ? review.insertedPick.actions.join('、') : '空动作')
       + ' · ' + review.insertedPick.raisedCrossings + ' 根经线为经上；其后的梭按对应关系移动。' : '')
     + (review.returnedDeletedPick ? ' 删除梭：基线第 ' + review.returnedDeletedPick + ' 梭已按确认位置移除；其后的梭按对应关系移动。' : '')
-    + (review.returnedTreadleMap ? ' 已按每块踏板唯一且完全相同的系综集合，将 CAD 踏板号换算为本机号。审阅与候选沿用本机踏板号和系综；CAD 实际改动的梭仍按换算后的动作与交点比较。' : '');
+    + (review.returnedTreadleMap ? (review.explicitTreadleMap ? ' 已按操作者确认的一一对应换算 CAD 踏板号。相同织面不代表动作编号相同；交点不变的动作改动仍会单独比较。'
+      : ' 已按每块踏板唯一且完全相同的系综集合，将 CAD 踏板号换算为本机号。')
+      + ' 审阅与候选沿用本机踏板号和系综；CAD 实际改动的梭仍按换算后的动作与交点比较。' : '');
   const sourceChanges = review.sourceSectionChanges;
   const sectionNames = values => values.length ? values.map(name => name === 'FILE PREFIX' ? '文件节前缀' : '[' + name + ']').join('、') : '无';
   byId('handoff-merge-source-status').textContent = '非动作 WIF 节原文变化（概览只列节名；可展开逐字原文）：CAD 独有 '
@@ -6279,6 +6364,26 @@ byId('handoff-merge-inserted-pick').addEventListener('change', event => {
   byId('handoff-merge-align-confirm').disabled = state.busy || state.pending || !event.target.value;
 });
 byId('handoff-merge-align-confirm').addEventListener('click', () => { void confirmHandoffMergeAlignment(); });
+byId('handoff-merge-mapping-confirm').addEventListener('click', () => { void confirmHandoffMergeTreadleMapping(); });
+byId('handoff-merge-mapping-edit').addEventListener('click', () => {
+  const merge = state.handoffMerge;
+  if (!merge?.review?.explicitTreadleMap || !merge.treadleMappingChoices || state.busy || state.pending
+    || state.handoff?.source !== state.source || merge.localSource !== state.source
+    || merge.returnedSource !== state.handoff.returnedSource) return;
+  state.handoffMerge = {...merge, review: null, preview: null, message: null, page: 0,
+    returnedTreadleMap: undefined, returnedConflictRows: new Set(), returnedSections: new Set()};
+  renderThreeWayHandoff(); controls();
+  byId('handoff-merge-mapping-title').focus();
+});
+
+function validHandoffMergeReview(review, handoff) {
+  return review && review.columns === handoff.review.before.columns && review.rows === handoff.review.before.rows
+    && validReturnedTreadleMap(review.returnedTreadleMap, review.explicitTreadleMap === true)
+    && review.counts && Array.isArray(review.entries) && Array.isArray(review.conflictRows)
+    && Array.isArray(review.automaticallyImportedRows) && review.sourceSectionChanges
+    && ['localOnly', 'returnedOnly', 'converged', 'divergent'].every(key => Array.isArray(review.sourceSectionChanges[key]));
+}
+
 async function checkHandoffMergeBase(file) {
   const handoff = state.handoff;
   if (!file || !handoff || state.busy || state.pending || handoff.source !== state.source) return;
@@ -6294,6 +6399,24 @@ async function checkHandoffMergeBase(file) {
       localSource, returnedSource}, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.source !== localSource
       || handoff.returnedSource !== returnedSource) return;
+    if (review?.status === 'treadle-mapping-required') {
+      const {treadleMappingChoices: choices, uniqueTreadleMap: unique} = review;
+      const count = state.model.treadles;
+      if (review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
+        || review.returnedRows !== handoff.review.after.rows || !Array.isArray(choices) || !Array.isArray(unique)
+        || choices.length !== count || unique.length !== count || !choices.some(ids => ids?.length > 1)
+        || [...choices].some((ids, index) => !Array.isArray(ids) || !ids.length
+          || new Set(ids).size !== ids.length
+          || [...ids].some(id => !Number.isSafeInteger(id) || id < 1 || id > count)
+          || unique[index] !== (ids.length === 1 ? ids[0] : null))) throw new Error('踏板对号候选不完整。');
+      state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource,
+        treadleMappingChoices: choices, treadleMappingSelection: [...unique]};
+      renderThreeWayHandoff();
+      say('重复系综不能确定踏板身份；请按你的修改记录确认对号。当前稿不变。');
+      finish(operation);
+      byId('handoff-merge-mapping-title').focus();
+      return;
+    }
     if (review?.status === 'alignment-required') {
       if (review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
         || review.returnedRows !== handoff.review.after.rows || !Array.isArray(review.alignmentCandidates)
@@ -6310,12 +6433,7 @@ async function checkHandoffMergeBase(file) {
       render();
       return;
     }
-    if (!review || review.columns !== handoff.review.before.columns || review.rows !== handoff.review.before.rows
-      || !validReturnedTreadleMap(review.returnedTreadleMap)
-      || !review.counts || !Array.isArray(review.entries) || !Array.isArray(review.conflictRows)
-      || !Array.isArray(review.automaticallyImportedRows) || !review.sourceSectionChanges
-      || ['localOnly', 'returnedOnly', 'converged', 'divergent'].some(key =>
-        !Array.isArray(review.sourceSectionChanges[key]))) throw new Error('三方分歧报告不完整。');
+    if (!validHandoffMergeReview(review, handoff)) throw new Error('三方分歧报告不完整。');
     state.handoffMerge = {baseSource, baseName: file.name, localSource, returnedSource, review,
       returnedInsertionIndex: null, returnedConflictRows: new Set(), returnedSections: new Set(), page: 0, preview: null, message: null};
     byId('handoff-merge-preview-status').textContent = '';
@@ -6365,13 +6483,43 @@ async function confirmHandoffMergeAlignment() {
   finish(operation);
 }
 
+async function confirmHandoffMergeTreadleMapping() {
+  const handoff = state.handoff;
+  const merge = pendingMergeTreadleMapping();
+  if (!merge || state.busy || state.pending) return;
+  const returnedTreadleMap = selectedMergeTreadleMap(merge);
+  if (!returnedTreadleMap) return;
+  const operation = begin('正在按你确认的踏板编号对应重算三方分歧；当前稿不变…');
+  try {
+    const {handoffMergeReview: review} = await request({type: 'review-three-way-handoff', baseSource: merge.baseSource,
+      localSource: merge.localSource, returnedSource: merge.returnedSource, returnedTreadleMap}, operation);
+    if (operation !== state.operation || state.handoff !== handoff || pendingMergeTreadleMapping() !== merge) return;
+    if (!validHandoffMergeReview(review, handoff) || review.explicitTreadleMap !== true
+      || JSON.stringify(review.returnedTreadleMap) !== JSON.stringify(returnedTreadleMap)) {
+      throw new Error('逐踏板对号后的三方复核结果不完整或映射不一致。');
+    }
+    state.handoffMerge = {...merge, review, returnedTreadleMap, returnedConflictRows: new Set(),
+      returnedSections: new Set(), page: 0, preview: null, message: null};
+    renderThreeWayHandoff();
+    say('已按你确认的踏板编号对应重新审阅；尚未生成或采用候选。');
+  } catch (error) {
+    if (operation === state.operation && pendingMergeTreadleMapping() === merge) {
+      byId('handoff-merge-status').textContent = '踏板对号复核失败：' + error.message + ' 当前稿不变。';
+    }
+    finish(operation, error); return;
+  }
+  finish(operation);
+  byId('handoff-merge-summary').focus();
+}
+
 function mergeRequest(merge) {
   return {type: 'merge-three-way-handoff', baseSource: merge.baseSource, localSource: merge.localSource,
     returnedSource: merge.returnedSource, returnedConflictRows: [...merge.returnedConflictRows].sort((left, right) => left - right),
     returnedSections: [...merge.returnedSections].sort(),
     lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions, limit: state.limit,
     returnedInsertionIndex: merge.returnedInsertionIndex ?? null,
-    returnedDeletionIndex: merge.returnedDeletionIndex ?? null};
+    returnedDeletionIndex: merge.returnedDeletionIndex ?? null,
+    ...(merge.returnedTreadleMap ? {returnedTreadleMap: merge.returnedTreadleMap} : {})};
 }
 
 async function previewThreeWayHandoff() {
@@ -6417,6 +6565,12 @@ async function previewThreeWayHandoff() {
   finish(operation);
 }
 
+function requireCurrentExplicitTreadleMap(merge, map) {
+  if (merge.returnedTreadleMap && JSON.stringify(map) !== JSON.stringify(merge.returnedTreadleMap)) {
+    throw new Error('记录的 CAD 踏板对号与当前审阅不一致。');
+  }
+}
+
 async function downloadThreeWayMergeRecord() {
   const handoff = state.handoff;
   const merge = state.handoffMerge;
@@ -6431,6 +6585,7 @@ async function downloadThreeWayMergeRecord() {
       throw new Error('三方合并审计记录生成结果不完整。');
     }
     const record = response.record;
+    requireCurrentExplicitTreadleMap(merge, record.returnedTreadleMap);
     download(JSON.stringify(record, null, 2) + String.fromCharCode(10),
       'application/json;charset=utf-8', '-three-way-merge.json');
     say('已下载三方合并记录 JSON；仅含文件指纹、逐梭分类、选择与浮长指标，未含 WIF 文本。');
@@ -6452,6 +6607,7 @@ async function downloadThreeWayMergePackage() {
     if (!result?.record || result.record.format !== 'everone-floatkeeper-three-way-merge-record') {
       throw new Error('三方审计记录未能生成。');
     }
+    requireCurrentExplicitTreadleMap(merge, result.record.returnedTreadleMap);
     const response = await request({type: 'create-three-way-handoff-package', baseSource: merge.baseSource,
       localSource: merge.localSource, returnedSource: merge.returnedSource,
       recordText: JSON.stringify(result.record, null, 2) + String.fromCharCode(10)}, operation);
@@ -6516,10 +6672,12 @@ async function verifyThreeWayHandoffRecord(file) {
     const recordText = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
     if (operation !== state.operation) return;
     const result = await request({type: 'verify-three-way-handoff-record', baseWif: merge.baseSource,
-      localWif: merge.localSource, returnedWif: merge.returnedSource, recordText}, operation);
+      localWif: merge.localSource, returnedWif: merge.returnedSource, recordText,
+      ...(merge.returnedTreadleMap ? {returnedTreadleMap: merge.returnedTreadleMap} : {})}, operation);
     if (operation !== state.operation) return;
     if (state.handoff !== handoff || state.handoffMerge !== merge || state.source !== merge.localSource
       || result?.verified !== true) throw new Error('工作稿、共同基线或合并预览已改变；记录无法绑定当前分支。');
+    requireCurrentExplicitTreadleMap(merge, result.record?.returnedTreadleMap);
     byId('handoff-merge-preview-status').textContent = '三方合并记录核验通过：四份文件指纹、梭级选择与全稿浮长均与本机重放一致；候选仍未采用。';
     say('三方合并记录与三份当前 WIF 的完整本机重放一致；没有采用或改写稿件。');
   } catch (error) {

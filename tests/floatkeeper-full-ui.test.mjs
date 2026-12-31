@@ -2740,6 +2740,8 @@ test('three-way CAD treadle mapping shows real edits and keeps local tie-up and 
   await waitForUI(ui, () => !ui.get('handoff-merge-review').hidden);
   const mapping = ui.get('handoff-merge-treadle-map');
   assert.equal(mapping.hidden, false);
+  assert.equal(ui.get('handoff-merge-mapping').hidden, true);
+  assert.equal(ui.get('handoff-merge-mapping-edit').hidden, true);
   assert.equal(mapping.open, false);
   assert.deepEqual(ui.get('handoff-merge-treadle-map-rows').children.map(row => row.children.map(cell => cell.textContent)),
     [['1', '2'], ['2', '3'], ['3', '1']]);
@@ -2766,6 +2768,93 @@ test('three-way CAD treadle mapping shows real edits and keeps local tie-up and 
   assert.deepEqual(JSON.parse(await ui.download('download-project')).lockedPicks, [1]);
   assert.equal(mapping.hidden, true);
   assert.equal(ui.get('handoff-merge-treadle-map-rows').children.length, 0);
+});
+
+test('duplicate tie-up treadles require explicit bijection and bind preview and replay without changing the source', async () => {
+  const ui = createUI();
+  const base = makeWif('Duplicate tie-up treadles', 4).replace('Treadles=2', 'Treadles=3')
+    .replace('[TIEUP]\n1=1\n2=2\n', '[TIEUP]\n1=1\n2=2\n3=1\n');
+  const local = replaceWifPick(base, 0, [2]);
+  const returned = replaceTreadling(base, [[3], [2], [1], [1]])
+    .replace('[TIEUP]\n1=1\n2=2\n3=1\n', '[TIEUP]\n1=2\n2=1\n3=1\n');
+  await ui.open('local.wif', local);
+  ui.get('detail-row').value = '2'; await ui.dispatch('detail-locate', 'submit');
+  await ui.click('lock-pick');
+  await ui.open('cad.wif', returned, 'handoff-file');
+  await ui.open('base.wif', base, 'handoff-merge-base-file');
+  await waitForUI(ui, () => !ui.get('handoff-merge-mapping').hidden);
+  const mappingRows = () => ui.get('handoff-merge-mapping-rows').children;
+  const selection = index => mappingRows()[index].children[1].children[0];
+  const choose = (index, id) => {
+    const input = selection(index); input.value = String(id); input.dispatch('input');
+  };
+  const confirm = ui.get('handoff-merge-mapping-confirm');
+  assert.deepEqual(mappingRows().map(row => row.children[0].textContent), ['1', '2', '3']);
+  assert.match(mappingRows()[0].children[1].textContent, /2 · 唯一匹配/u);
+  for (const index of [1, 2]) {
+    assert.equal(selection(index).tagName, 'input');
+    assert.equal(selection(index).getAttribute('inputmode'), 'numeric');
+    assert.match(mappingRows()[index].children[1].textContent, /可填 1、3/u);
+    assert.equal(selection(index).value, '');
+  }
+  assert.equal(confirm.disabled, true);
+  assert.equal(ui.get('handoff-merge-review').hidden, true);
+  choose(1, 2);
+  assert.equal(selection(1).getAttribute('aria-invalid'), 'true');
+  assert.equal(confirm.disabled, true);
+  choose(1, 3); choose(2, 3);
+  assert.equal(confirm.disabled, true);
+  assert.match(ui.get('handoff-merge-mapping-status').textContent, /踏板号有重复/u);
+  choose(2, 1);
+  await ui.click('handoff-merge-mapping-confirm');
+  assert.equal(ui.get('handoff-merge-mapping').hidden, true);
+  assert.match(ui.get('handoff-merge-summary').textContent, /仅本机改 1.*仅 CAD 改 2.*操作者确认.*相同织面不代表动作编号相同/u);
+  assert.match(ui.get('handoff-merge-treadle-map-summary').textContent, /操作者已确认/u);
+  const reviewRows = () => ui.get('handoff-merge-conflict-rows').children;
+  assert.match(reviewRows()[2].children[3].textContent, /踏板 \[1\] → 踏板 \[2\]/u);
+  await ui.click('handoff-merge-preview');
+  assert.match(ui.get('handoff-merge-result-summary').textContent, /本机保护梭跳过 1 梭/u);
+  const record = JSON.parse(await downloadAfterAsyncAction(ui, 'download-handoff-merge-record'));
+  assert.deepEqual(record.returnedTreadleMap, [2, 3, 1]);
+  const archive = await downloadAfterAsyncAction(ui, 'download-handoff-merge-package', true);
+  const bundle = await handoffPackage.readThreeWayMergePackage(new Uint8Array(archive));
+  assert.deepEqual([bundle.baseWif, bundle.localWif, bundle.returnedWif], [base, local, returned]);
+  assert.equal(bundle.mergedWif, replaceWifPick(local, 2, [2]));
+  await ui.open('record.json', JSON.stringify(record), 'verify-handoff-merge-record-file');
+  await waitForUI(ui, () => ui.get('handoff-merge-preview-status').textContent.includes('核验通过'));
+
+  await ui.click('handoff-merge-mapping-edit');
+  assert.equal(ui.get('handoff-merge-preview-results').hidden, true);
+  assert.equal(ui.get('download-handoff-merge-record').disabled, true);
+  assert.equal(ui.get('handoff-merge-adopt').disabled, true);
+  assert.equal(selection(1).value, '3');
+  choose(1, 1); choose(2, 3);
+  await ui.click('handoff-merge-mapping-confirm');
+  assert.match(reviewRows()[0].children[3].textContent, /0 格.*踏板 \[1\] → 踏板 \[3\]/u);
+  await ui.click('handoff-merge-preview');
+  await ui.open('old-record.json', JSON.stringify(record), 'verify-handoff-merge-record-file');
+  await waitForUI(ui, () => ui.get('handoff-merge-preview-status').textContent.includes('踏板对号与当前审阅不一致'));
+  assert.equal(await ui.download('download-current'), local);
+
+  await ui.open('indexed-cad.wif', base, 'handoff-file');
+  assert.equal(ui.get('handoff-merge-review').hidden, true);
+  assert.equal(ui.get('handoff-merge-adopt').disabled, true);
+  await ui.open('base.wif', base, 'handoff-merge-base-file');
+  assert.equal(ui.get('handoff-merge-review').hidden, false);
+  assert.equal(ui.get('handoff-merge-mapping').hidden, true);
+  assert.equal(ui.get('handoff-merge-treadle-map').hidden, true);
+  assert.equal(mappingRows().length, 0);
+
+  await ui.open('cad.wif', returned, 'handoff-file');
+  await ui.open('base.wif', base, 'handoff-merge-base-file');
+  assert.equal(selection(1).value, '');
+  assert.equal(selection(2).value, '');
+  choose(1, 3); choose(2, 1);
+  await ui.click('handoff-merge-mapping-confirm');
+  await ui.click('handoff-merge-preview');
+  await ui.click('handoff-merge-adopt');
+  await ui.click('replace-confirm');
+  assert.equal(await ui.download('download-current'), bundle.mergedWif);
 });
 
 test('three-way handoff requires explicit one-pick insertion mapping and preserves the inserted CAD pick', async () => {

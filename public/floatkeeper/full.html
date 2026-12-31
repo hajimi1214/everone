@@ -488,15 +488,23 @@
             <button id="handoff-merge-align-confirm" class="button secondary" type="button" disabled>确认对应关系并检查三方修改</button>
             <p class="muted">精确锚点数只比较动作与二值交点；重复梭会产生歧义。工具不自动选位置，梭号对应关系必须由操作者确认。首版只支持单侧恰好多一梭或少一梭。删除的基线梭若已被本机改动或保护，候选会拒绝。双方都插删、综结构变化和行级私有数据迁移仍不自动合并。</p>
           </section>
-          <p class="muted">当前已采用稿是本机分支，已选回导 WIF 是 CAD 分支。再选择两方分叉前的共同基线。比较对应梭号的动作与二值交点；同尺寸不能证明未插／删梭。穿综、升沉方向或动作表示不同会拒绝合并。CAD 系综不同时，只接受可按相同综号集合唯一对应的踏板重编号；若多个踏板的系综集合重复，不猜对应关系。仅 CAD 改的梭自动纳入（保护梭除外）。同梭动作差集不重叠且逐经线复算匹配格级三方结果时自动汇合；其余冲突默认保留本机，逐项勾选才选 CAD 行。</p>
+          <p class="muted">当前已采用稿是本机分支，已选回导 WIF 是 CAD 分支。再选择两方分叉前的共同基线。比较对应梭号的动作与二值交点；同尺寸不能证明未插／删梭。穿综、升沉方向或动作表示不同会拒绝合并。CAD 重排系综时，只对照受动综片集合完全相同的踏板；唯一对应会自动换算，重复系综须按修改记录手动对号。仅 CAD 改的梭自动纳入（保护梭除外）。同梭动作差集不重叠且逐经线复算匹配格级三方结果时自动汇合；其余冲突默认保留本机，逐项勾选才选 CAD 行。</p>
           <div class="file-actions"><input id="handoff-merge-base-file" class="file-input" type="file" accept=".wif,text/plain" disabled><label id="handoff-merge-base-label" class="button secondary" for="handoff-merge-base-file" aria-disabled="true">选择共同基线 WIF</label></div>
           <p id="handoff-merge-status" class="muted" role="status" aria-live="polite"></p>
+          <section id="handoff-merge-mapping" class="handoff-merge-alignment" aria-labelledby="handoff-merge-mapping-title" hidden>
+            <h4 id="handoff-merge-mapping-title" tabindex="-1">确认重复系综踏板的编号</h4>
+            <p class="muted">相同的织面不代表用了相同编号的踏板。唯一对应项已填入；其余请按 CAD 的重编号记录填写，每个本机踏板号只能用一次。无法核实就不要确认；本机系综不会改变。</p>
+            <div class="change-table" role="region" aria-label="CAD 到本机踏板对号，可滚动" tabindex="0"><table><thead><tr><th scope="col">CAD 踏板号</th><th scope="col">本机／基线踏板号</th></tr></thead><tbody id="handoff-merge-mapping-rows"></tbody></table></div>
+            <p id="handoff-merge-mapping-status" class="muted" role="status"></p>
+            <button id="handoff-merge-mapping-confirm" class="button secondary" type="button" disabled>确认踏板对号并检查三方修改</button>
+          </section>
           <div id="handoff-merge-review" hidden>
-            <p id="handoff-merge-summary" role="status"></p>
+            <p id="handoff-merge-summary" role="status" tabindex="-1"></p>
             <details id="handoff-merge-treadle-map" class="handoff-treadle-map" hidden>
               <summary id="handoff-merge-treadle-map-summary">查看 CAD → 本机踏板编号对照</summary>
               <div class="change-table" role="region" aria-label="CAD 到本机踏板编号对照，可滚动" tabindex="0"><table><thead><tr><th scope="col">CAD 踏板号</th><th scope="col">本机／基线踏板号</th></tr></thead><tbody id="handoff-merge-treadle-map-rows"></tbody></table></div>
             </details>
+            <button id="handoff-merge-mapping-edit" class="button ghost" type="button" hidden disabled>重新对号（清除当前合并预览及选择）</button>
             <p id="handoff-merge-source-status" class="muted" role="status" aria-live="polite"></p>
             <section id="handoff-merge-section-panel" class="handoff-section-panel" hidden aria-labelledby="handoff-merge-section-title">
               <h4 id="handoff-merge-section-title">可单独采用的 CAD 非动作节</h4>

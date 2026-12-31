@@ -34,20 +34,21 @@ function oneBased(rows) { return rows.map(row => row + 1); }
 
 async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
   returnedConflictRows = [], returnedSections = [], lockedPicks = [], protectedRegions = [], floatLimit = 3,
-  returnedInsertionIndex = null, returnedDeletionIndex = null}, suppliedVersion) {
+  returnedInsertionIndex = null, returnedDeletionIndex = null, returnedTreadleMap}, suppliedVersion) {
   const composeIndependentActions = suppliedVersion !== 1;
-  const allowReturnedTreadleNormalization = suppliedVersion === undefined || suppliedVersion === 7;
+  const allowReturnedTreadleNormalization = suppliedVersion === undefined || suppliedVersion === 7 || suppliedVersion === 8;
   const review = reviewThreeWayWifHandoff(baseWif, localWif, returnedWif,
-    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization});
-  const formatVersion = suppliedVersion ?? (review.returnedTreadleMap ? 7
+    {composeIndependentActions, returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization, returnedTreadleMap});
+  if (review.status === 'treadle-mapping-required') throw new RangeError('重复系综踏板须先由操作者明确对号；没有生成合并记录。');
+  const formatVersion = suppliedVersion ?? (review.returnedTreadleMap ? review.explicitTreadleMap ? 8 : 7
     : returnedDeletionIndex !== null ? 6 : returnedInsertionIndex !== null ? 5 : 4);
-  if (formatVersion === 7 && !review.returnedTreadleMap) throw new RangeError('此三方记录的回导踏板对号无法复现。');
+  if ([7, 8].includes(formatVersion) && !review.returnedTreadleMap) throw new RangeError('此三方记录的回导踏板对号无法复现。');
   const reportSectionChanges = formatVersion >= 3;
   const sectionAdoption = formatVersion >= 4;
   const structuralAlignment = formatVersion === 5 || formatVersion === 6;
   const merge = mergeThreeWayWifHandoff({baseWif, localWif, returnedWif, returnedConflictRows,
     lockedPicks, protectedRegions, returnedSections, floatLimit, composeIndependentActions,
-    returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization});
+    returnedInsertionIndex, returnedDeletionIndex, allowReturnedTreadleNormalization, returnedTreadleMap});
   const [baseSha256, localSha256, returnedSha256, candidateSha256] = await Promise.all([
     digest(baseWif), digest(localWif), digest(returnedWif), digest(merge.source)]);
   const metrics = {local: metric(localWif, floatLimit), returned: metric(returnedWif, floatLimit),
@@ -60,7 +61,7 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
       ...(returnedDeletionIndex === null ? {kind: 'one-returned-insertion', returnedInsertedPick: returnedInsertionIndex + 1}
         : {kind: 'one-returned-deletion', baseDeletedPick: returnedDeletionIndex + 1}),
       basePicks: review.rows + Number(returnedDeletionIndex !== null), returnedPicks: review.returnedRows}} : {}), floatLimit,
-    ...(formatVersion === 7 ? {returnedTreadleMap: review.returnedTreadleMap} : {}),
+    ...([7, 8].includes(formatVersion) ? {returnedTreadleMap: review.returnedTreadleMap} : {}),
     counts: review.counts, conflictRows: oneBased(review.conflictRows),
     selectedReturnedRows: oneBased(merge.returnedConflictRows),
     keptLocalConflictRows: oneBased(merge.keptLocalConflictRows),
@@ -87,7 +88,9 @@ async function buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
       ...(structuralAlignment ? [returnedDeletionIndex === null
         ? 'The operator explicitly identified one inserted returned pick; row identity is not inferred.'
         : 'The operator explicitly identified one deleted base pick; row identity is not inferred.'] : []),
-      ...(formatVersion === 7 ? ['The map lists local treadle IDs in ascending returned treadle ID order. Unique equal tie-up shaft sets identify the correspondence, and each normalized pick preserves the full returned affected-shaft set. The candidate retains local tie-up and numbering.'] : []),
+      ...([7, 8].includes(formatVersion) ? [formatVersion === 8
+        ? 'The operator explicitly supplied a bijective returned-to-local treadle map. Each mapped treadle has exactly the same complete tie-up shaft set, and each normalized pick preserves its full affected-shaft set. The candidate retains local tie-up and numbering.'
+        : 'The map lists local treadle IDs in ascending returned treadle ID order. Unique equal tie-up shaft sets identify the correspondence, and each normalized pick preserves the full returned affected-shaft set. The candidate retains local tie-up and numbering.'] : []),
       'Local, returned and merged drafts were scanned at one float limit before adoption.',
       'This is a local handoff audit, not a CAD or loom compatibility certificate.']};
   if (!composeIndependentActions) {
@@ -108,7 +111,7 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
   catch { throw new TypeError('合并记录文件不是有效 JSON。'); }
   if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)
     || Object.getPrototypeOf(supplied) !== Object.prototype
-    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || ![1, 2, 3, 4, 5, 6, 7].includes(supplied.formatVersion)
+    || supplied.format !== 'everone-floatkeeper-three-way-merge-record' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(supplied.formatVersion)
     || supplied.status !== 'reviewed-unadopted-candidate' || supplied.containsWifText !== false
     || !Number.isSafeInteger(supplied.floatLimit) || !Array.isArray(supplied.selectedReturnedRows)
     || !Array.isArray(supplied.lockedPicks) || !Array.isArray(supplied.protectedRegions)) {
@@ -130,9 +133,11 @@ export async function verifyThreeWayMergeRecord({baseWif, localWif, returnedWif,
     : null;
   if ((supplied.formatVersion === 5 && returnedInsertionIndex === null)
     || (supplied.formatVersion === 6 && returnedDeletionIndex === null)) throw new TypeError('梭序映射记录无效。');
+  const returnedTreadleMap = supplied.formatVersion === 8 ? supplied.returnedTreadleMap : undefined;
+  if (supplied.formatVersion === 8 && !Array.isArray(returnedTreadleMap)) throw new TypeError('踏板对号记录无效。');
   const {record: expected, mergedSource} = await buildThreeWayMergeRecord({baseWif, localWif, returnedWif,
     returnedConflictRows, returnedSections, lockedPicks, protectedRegions, floatLimit: supplied.floatLimit,
-    returnedInsertionIndex, returnedDeletionIndex}, supplied.formatVersion);
+    returnedInsertionIndex, returnedDeletionIndex, returnedTreadleMap}, supplied.formatVersion);
   if (!same(supplied, expected)) throw new TypeError('合并记录与这三份 WIF 的动作、选择、指纹或全稿复算不一致。');
   return {verified: true, record: expected, mergedSource};
 }

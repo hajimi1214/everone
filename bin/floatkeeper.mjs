@@ -32,6 +32,7 @@ const usage = '用法：\n  node bin/floatkeeper.mjs reduce-treadles INPUT.wif -
   + '  node bin/floatkeeper.mjs merge-wif BASE.wif LOCAL.wif RETURNED.wif --output OUTPUT.wif [选项]\n\n'
   + '  merge-wif 可重复指定 --use-returned-section WIF_SECTION，显式采用已审阅的 CAD 非动作节\n'
   + '  唯一一致的 TIEUP 踏板编号置换会从动作对照与求解记录中自动按完整受动综片集合对号\n'
+  + '  merge-wif --returned-treadle-map CSV 显式对号：按 CAD 踏板号升序列出全部 1-based 本机踏板号\n'
   + '  merge-wif --inserted-pick N 仅在 CAD 回导稿恰好多一梭时使用；N 是操作者确认的 1-based 新梭号\n'
   + '  merge-wif --deleted-pick N 仅在 CAD 回导稿恰少一梭时使用；N 是操作者确认被删的 1-based 基线梭号\n'
   + '  node bin/floatkeeper.mjs verify-merge-wif BASE.wif LOCAL.wif RETURNED.wif RECORD.json [--json]\n\n'
@@ -122,7 +123,17 @@ function parseArgs(argv) {
       else if (flag === '--float-limit') options.floatLimit = integer(value, flag, 1, 64);
       else if (flag === '--inserted-pick') options.returnedInsertionIndex = integer(value, flag, 1, 1024) - 1;
       else if (flag === '--deleted-pick') options.returnedDeletionIndex = integer(value, flag, 1, 1024) - 1;
-      else if (flag === '--use-returned-section') options.returnedSections.push(value.trim().toUpperCase());
+      else if (flag === '--returned-treadle-map') {
+        if (options.returnedTreadleMap !== undefined) fail(flag + ' 只能指定一次。');
+        const tokens = value.split(',').map(token => token.trim());
+        const map = tokens.map(Number);
+        if (tokens.some(token => !/^\d+$/u.test(token))
+          || map.some(id => !Number.isSafeInteger(id) || id < 1 || id > map.length)
+          || new Set(map).size !== map.length) {
+          fail(flag + ' 须为逗号分隔的 1-based 完整踏板排列（每个 1–N 的本机编号恰好一次）。');
+        }
+        options.returnedTreadleMap = map;
+      } else if (flag === '--use-returned-section') options.returnedSections.push(value.trim().toUpperCase());
       else if (flag === '--use-returned' || flag === '--locked-picks') {
         const rows = value.split(',').map(token => token.trim());
         if (rows.some(token => !/^\d+$/u.test(token) || Number(token) < 1 || !Number.isSafeInteger(Number(token)))) {
@@ -458,7 +469,8 @@ async function runThreeWayMerge(options, stdout) {
     returnedWif: returned.text, returnedConflictRows: options.useReturned,
     returnedSections: options.returnedSections, lockedPicks: options.lockedPicks,
     protectedRegions: options.protectedRegions, floatLimit: options.floatLimit,
-    returnedInsertionIndex: options.returnedInsertionIndex, returnedDeletionIndex: options.returnedDeletionIndex});
+    returnedInsertionIndex: options.returnedInsertionIndex, returnedDeletionIndex: options.returnedDeletionIndex,
+    returnedTreadleMap: options.returnedTreadleMap});
   await writeFile(options.output, mergedSource, {encoding: 'utf8', flag: 'wx'});
   const report = record;
   if (options.report) await writeFile(options.report, JSON.stringify(report, null, 2) + '\n', {encoding: 'utf8', flag: 'wx'});

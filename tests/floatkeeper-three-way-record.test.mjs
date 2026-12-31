@@ -31,6 +31,24 @@ test('version 7 handoff replays the reorder from the original CAD bytes and reje
   await assert.rejects(verifyThreeWayMergeRecord({...options, recordText: modified}), /复算不一致/u);
 });
 
+test('version 8 replays an operator-confirmed mapping and its action-only distinctions from ZIP', async () => {
+  const baseWif = source(['1', '2', '1', '3'], 'base').replace('Treadles=2', 'Treadles=3')
+    .replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=1\n2=1\n3=2');
+  const returnedWif = source(['2', '3', '1', '1'], 'CAD').replace('Treadles=2', 'Treadles=3')
+    .replace('[TIEUP]\n1=1\n2=2', '[TIEUP]\n1=2\n2=1\n3=1');
+  const paths = {baseWif, localWif: baseWif, returnedWif};
+  const {record, mergedSource} = await createThreeWayMergeRecord({...paths, returnedTreadleMap: [3, 2, 1]});
+  assert.equal(record.formatVersion, 8);
+  assert.deepEqual(record.returnedTreadleMap, [3, 2, 1]);
+  assert.deepEqual(record.classifications.map(({row, returnedChangedCells}) => [row, returnedChangedCells]), [[1, 0], [2, 0], [3, 2]]);
+  const recordText = JSON.stringify(record);
+  const reopened = await readThreeWayMergePackage(await createThreeWayMergePackage({...paths, recordText}));
+  assert.equal(reopened.mergedWif, mergedSource);
+  assert.deepEqual(reopened.record, record);
+  const modified = JSON.stringify({...record, returnedTreadleMap: [3, 1, 2]});
+  await assert.rejects(verifyThreeWayMergeRecord({...paths, recordText: modified}), /复算不一致/u);
+});
+
 test('three-way merge records replay four hashes, pick choices, protection and full-draft scans', async () => {
   const base = source(['1', '2', '1', '2'], 'base');
   const local = source(['2', '2', '1', '2'], 'local');
