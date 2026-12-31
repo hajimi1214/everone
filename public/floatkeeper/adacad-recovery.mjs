@@ -243,7 +243,8 @@ export async function readAdaCadShare(value, {fetchImpl = globalThis.fetch} = {}
   }
   if (!Object.hasOwn(project, 'draft_nodes')) {
     return {version: project.version, nodeCount: Array.isArray(project.nodes) ? project.nodes.length : null,
-      draftNodeCount: 0, recoverable: [], skipped: [], missingSavedDrafts: true, shareId};
+      draftNodeCount: 0, recoverable: [], skipped: [], missingSavedDrafts: true, shareId,
+      missingSavedFields: ['nodes', 'draft_nodes', 'ops'].filter(field => !Object.hasOwn(project, field))};
   }
   return {...readAdaCadDraftRecovery(sourceText), shareId};
 }

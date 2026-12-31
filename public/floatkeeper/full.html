@@ -26,10 +26,10 @@
         <label id="bitmap-import" for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，核验或生成 WIF" />
         <label for="bitmap-audit-file" class="button ghost">载入二值核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入二值图回读核验 JSON" />
         <button id="open-pick-reader" class="button secondary" type="button" disabled>逐梭阅读 ↗</button><button id="cancel-task" class="button ghost" type="button" hidden>取消当前任务</button>
-        <span class="drop-hint">也可拖入 WIF、工程、ZIP、AdaCAD .ada 或位图</span>
+        <span class="drop-hint">也可拖入 WIF、工程、ZIP、AdaCAD .ada 或位图；AdaCAD 分享链接可在下方只读读取</span>
       </div>
       <details class="source-link adacad-recovery" id="adacad-recovery">
-        <summary>从 AdaCAD .ada 项目提取已保存织稿 · Saved-draft rescue</summary>
+        <summary>恢复 AdaCAD 已保存织稿 · 本机 .ada / 分享链接</summary>
         <p>AdaCAD 项目包含绘稿、运算图、备注和材料；救援只读取已保存的完整二值稿格，另存独立 WIF。不会重演运算图、恢复线材映射、注释、踏综、机台设置或原穿综。空白交点、运算节点、无效压缩及超限数据不会猜补；这不是 AdaCAD 项目恢复或原织机配置恢复。</p>
         <div class="file-actions"><label for="adacad-recovery-file" class="button secondary">选择本机 .ada 项目</label><input id="adacad-recovery-file" class="file-input" type="file" accept=".ada,application/json,text/plain" aria-label="本机读取 AdaCAD .ada 项目，仅提取明确保存的完整稿格" /></div>
         <div class="file-actions"><label for="adacad-recovery-share-url">AdaCAD 分享链接</label><input id="adacad-recovery-share-url" type="url" inputmode="url" placeholder="https://adacad.org/?share=…" autocomplete="url" aria-label="AdaCAD 分享链接" /><button id="adacad-recovery-share-read" class="button secondary" type="button">只读读取分享稿</button></div>

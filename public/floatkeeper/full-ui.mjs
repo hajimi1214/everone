@@ -434,8 +434,10 @@ function renderAdaCadRecovery() {
     select.disabled = true;
     byId('adacad-recovery-open').disabled = true;
     byId('adacad-recovery-download').disabled = true;
+    const missingFields = recovery.missingSavedFields?.join('、') || 'draft_nodes';
     byId('adacad-recovery-status').textContent = '已读取 AdaCAD 分享 #' + recovery.shareId
-      + '（版本 ' + recovery.version + '），但分享文件没有 draft_nodes；没有可恢复的已保存稿格，未生成 WIF。';
+      + '（版本 ' + recovery.version + '），但分享文件缺少 ' + missingFields
+      + '；没有可恢复的已保存稿格，未生成 WIF。';
     byId('adacad-recovery-draft-info').textContent = '运算图或失败的远程保存不会包含可重建的完整交点；不会从链接 ID、材料或节点名称猜补。';
     return;
   }

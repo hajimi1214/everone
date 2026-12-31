@@ -4661,7 +4661,7 @@ test('AdaCAD share link with no saved draft reports the missing payload without 
   ui.get('adacad-recovery-share-url').value = 'https://adacad.org/?share=99256730';
   await ui.click('adacad-recovery-share-read');
   await waitForUI(ui, () => /没有可恢复的已保存稿格/u.test(ui.get('adacad-recovery-status').textContent));
-  assert.match(ui.get('adacad-recovery-status').textContent, /分享 #99256730.*没有 draft_nodes/u);
+  assert.match(ui.get('adacad-recovery-status').textContent, /分享 #99256730.*缺少 nodes、draft_nodes、ops.*没有可恢复/u);
   assert.match(ui.get('adacad-recovery-draft-info').textContent, /不会从链接 ID.*猜补/u);
   assert.equal(ui.get('adacad-recovery-open').disabled, true);
   assert.equal(ui.get('adacad-recovery-download').disabled, true);

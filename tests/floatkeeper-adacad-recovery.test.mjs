@@ -87,8 +87,10 @@ test('shared-link recovery reports when a cloud record contains no saved draft p
     fetchImpl: async url => new Response(JSON.stringify(values[new URL(url).pathname.split('/')[1]]), {status: 200})
   });
   assert.deepEqual({shareId: result.shareId, missingSavedDrafts: result.missingSavedDrafts,
-    draftNodeCount: result.draftNodeCount, recoverable: result.recoverable.length},
-  {shareId: 99256730, missingSavedDrafts: true, draftNodeCount: 0, recoverable: 0});
+    draftNodeCount: result.draftNodeCount, recoverable: result.recoverable.length,
+    missingSavedFields: result.missingSavedFields},
+  {shareId: 99256730, missingSavedDrafts: true, draftNodeCount: 0, recoverable: 0,
+    missingSavedFields: ['nodes', 'draft_nodes', 'ops']});
 });
 
 test('shared-link recovery rejects other hosts, missing records and oversized responses before parsing', async () => {
