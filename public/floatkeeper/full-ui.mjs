@@ -1785,6 +1785,12 @@ async function buildCandidateReport() {
   const comparison = candidate.comparison; const pattern = structurePatternComparison(state.model, candidate.model);
   const changes = (candidate.changes ?? []).map(change => ({row: change.row,
     before: [...change.before], after: [...change.after], changedCells: change.changedCells}));
+  const scannedProfile = candidate.floatProfile ?? candidate.sequence?.profile;
+  const profileComparison = scannedProfile ? {limits: {...scannedProfile.limits},
+    before: {counts: {...scannedProfile.before.counts}, longest: {...scannedProfile.before.longest},
+      violationCount: scannedProfile.before.violationCount, penalty: scannedProfile.before.penalty},
+    after: {counts: {...scannedProfile.after.counts}, longest: {...scannedProfile.after.longest},
+      violationCount: scannedProfile.after.violationCount, penalty: scannedProfile.after.penalty}} : null;
   const tieupChanges = (candidate.tieupChanges ?? []).map(change => ({treadle: change.treadle,
     before: [...change.before], after: [...change.after]}));
   const floatChanges = comparison?.floatChanges ? {
@@ -1794,22 +1800,25 @@ async function buildCandidateReport() {
       beforePenalty: entry.beforePenalty, afterPenalty: entry.afterPenalty,
       beforeLongest: entry.beforeLongest, afterLongest: entry.afterLongest}))
   } : null;
-  const report = {format: 'everone-floatkeeper-candidate-review', version: tieupChanges.length ? 2 : 1,
+  const version = profileComparison ? 3 : tieupChanges.length ? 2 : 1;
+  const report = {format: 'everone-floatkeeper-candidate-review', version,
     identity: {currentWifSha256, candidateWifSha256, columns: state.model.columns, picks: state.model.rows,
       mode: state.model.mode, risingShed: state.model.risingShed},
     scope: {floatLimit: state.limit, editablePicks: {start: state.start, end: state.end, zeroBasedInclusive: true},
       lockedPicks: [...state.lockedPicks].sort((left, right) => left - right),
-      protectedRegions: state.protectedRegions.map(region => ({...region}))},
+      protectedRegions: state.protectedRegions.map(region => ({...region})),
+      ...(profileComparison ? {floatProfile: profileComparison.limits} : {})},
     comparison: {before: profileScanRecord(comparison.before), after: profileScanRecord(comparison.after),
       changedRowCount: comparison.changedRowCount, changedCellCount: comparison.changedCellCount,
-      changedPicks: changes.length},
-    actions: tieupChanges.length ? [] : changes, ...(tieupChanges.length ? {tieupChanges} : {}), floatChanges,
+      changedPicks: changes.length, ...(profileComparison ? {floatProfile: profileComparison} : {})},
+    actions: tieupChanges.length ? [] : changes, ...((tieupChanges.length || version === 3) ? {tieupChanges} : {}), floatChanges,
     patternFingerprint: {before: pattern.before, after: pattern.after,
       unchangedRows: pattern.unchangedRows, unchangedColumns: pattern.unchangedColumns},
     claims: ['This record describes an unadopted finite candidate; it does not change the current WIF or project.',
       'SHA-256 matches external WIF bytes but does not prove source, optimality, loom compatibility, or physical performance.',
       'Pattern fingerprint counts binary row/column histories only; it is not pattern recognition or an aesthetic score.',
       ...(tieupChanges.length ? ['Version 2 records explicit TIEUP edits separately from affected effective liftplan rows.'] : []),
+      ...(profileComparison ? ['Version 3 separately records all four float caps and the complete non-periodic scans of both WIFs; those scans do not assert the candidate passes.'] : []),
       'The record contains no WIF text, local path, Notes, colors, user identity, or machine instructions.']};
   return {reviewText: JSON.stringify(report, null, 2) + '\n', currentWif: source, candidateWif: candidateSource};
 }
@@ -1853,7 +1862,9 @@ async function downloadCandidatePackage() {
 }
 
 function candidateReviewProject(candidate) {
+  const profile = candidate.floatProfile ?? candidate.sequence?.profile;
   return {candidateSource: candidate.source, currentSource: state.source, limit: state.limit,
+    ...(profile ? {floatProfile: {...profile.limits}} : {}),
     lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions.map(region => ({...region}))};
 }
 

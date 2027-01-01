@@ -1,5 +1,6 @@
 import {readFullProject} from './full-project.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
+import {compareWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
 function escapeHtml(text) {
@@ -301,6 +302,10 @@ export function createCandidateReview(project, name = '未命名候选', identit
   const review = {comparison, rows, actionLabel: lifting ? '受动综片' : '踏板', risingShed: after.risingShed,
     columns: after.columns, picks: after.rows, lockedPicks, protectedRegions,
     ...(after.mode === 'both' ? {dualRepresentation: true} : {})};
+  const profileScan = project.floatProfile === undefined ? null
+    : compareWholeDraftProfile(drawdown(before), drawdown(after), project.floatProfile, {periodic: false});
+  const profileComparison = profileScan === null ? null : {limits: profileScan.limits,
+    before: summarizeFloatProfile(profileScan.before), after: summarizeFloatProfile(profileScan.after)};
   const tieupChanges = ['tieup', 'both'].includes(after.mode)
     ? after.tieup.map((action, index) => ({treadle: index + 1, before: [...before.tieup[index]], after: [...action]}))
       .filter(change => !sameActions(change.before, change.after))
@@ -326,14 +331,21 @@ export function createCandidateReview(project, name = '未命名候选', identit
     + '<div class="table-scroll" tabindex="0" role="region" aria-label="当前稿与候选稿 WIF 字节指纹"><table><thead><tr><th scope="col">WIF</th><th scope="col">SHA-256</th></tr></thead><tbody>'
     + '<tr><th scope="row">当前稿／报告原稿</th><td class="range">' + identity.currentSha256 + '</td></tr>'
     + '<tr><th scope="row">未采用候选</th><td class="range">' + identity.candidateSha256 + '</td></tr></tbody></table></div>';
+  const profileSection = profileComparison === null ? ''
+    : '<h2>四类浮长上限复核</h2><p>按本次单独填写的经面、经背、纬面、纬背上限分别重扫两份完整组织。此剖面不由统一 F 推断，报告不声明候选已达四类上限。</p><div class="table-scroll" tabindex="0" role="region" aria-label="当前稿与未采用候选四类浮长检查"><table><thead><tr><th scope="col">浮长方向</th><th scope="col">上限</th><th scope="col">当前稿</th><th scope="col">未采用候选</th></tr></thead><tbody>'
+      + [['warpFace', '经面'], ['warpBack', '经背'], ['weftFace', '纬面'], ['weftBack', '纬背']].map(([key, label]) =>
+        '<tr><th scope="row">' + label + '</th><td>' + profileComparison.limits[key] + ' 格</td><td>超限 '
+          + profileComparison.before.counts[key] + ' 段 · 最长 ' + profileComparison.before.longest[key] + ' 格</td><td>超限 '
+          + profileComparison.after.counts[key] + ' 段 · 最长 ' + profileComparison.after.longest[key] + ' 格</td></tr>').join('')
+      + '</tbody></table></div>';
   const drawdownSection = drawdowns === null ? ''
     : '<section class="drawdown-review" aria-labelledby="drawdown-review-title"><h2 id="drawdown-review-title">同坐标组织图</h2>'
       + '<p>每格对应一个经／纬交点；暗色为经线在上，浅色为纬线在上。两图使用相同网格比例和原 WIF 行列顺序，不另作缩放采样。图为有限二值交织，不包含纱线形貌或材料外观。</p>'
       + '<div class="drawdown-panels"><figure><figcaption>当前稿 · 原始交接 WIF</figcaption><img src="' + drawdowns.currentPng
       + '" alt="当前稿全稿二值交织图；暗色表示经线在上，浅色表示纬线在上。"></figure><figure><figcaption>未采用候选 · 审阅 WIF</figcaption><img src="'
       + drawdowns.candidatePng + '" alt="未采用候选全稿二值交织图；暗色表示经线在上，浅色表示纬线在上。"></figure></div></section>';
-  return {...review, tieupChanges, identity: {...identity},
-    html: html.replace('<h2>两稿全稿检查</h2>', drawdownSection + identitySection + '<h2>两稿全稿检查</h2>')};
+  return {...review, tieupChanges, identity: {...identity}, ...(profileComparison === null ? {} : {profileComparison}),
+    html: html.replace('<h2>两稿全稿检查</h2>', profileSection + drawdownSection + identitySection + '<h2>两稿全稿检查</h2>')};
 }
 
 function scanRecord(scan) {

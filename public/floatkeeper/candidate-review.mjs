@@ -2,6 +2,7 @@ import {parseWholeWif, MAX_SHAFTS_AND_TREADLES, MAX_WIF_BYTES, WHOLE_WIF_LIMITS,
 import {compareFloatChanges} from './float-changes.mjs';
 import {readWifColors} from './source-colors.mjs';
 import {countProtectedChanges, validateProtectedRegions} from './protected-regions.mjs';
+import {compareWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 
 export const MAX_CANDIDATE_REVIEW_BYTES = 8 * 1024 * 1024;
 export const MAX_CANDIDATE_WIF_BYTES = MAX_WIF_BYTES;
@@ -118,6 +119,25 @@ function readProfile(value, label) {
   return value;
 }
 
+const floatProfileKeys = ['warpFace', 'warpBack', 'weftFace', 'weftBack'];
+
+function readFloatProfileLimits(value, label) {
+  record(value, floatProfileKeys, label);
+  for (const key of floatProfileKeys) integer(value[key], 1, 64, label + '.' + key);
+  return value;
+}
+
+function readFloatProfileSummary(value, label) {
+  record(value, ['counts', 'longest', 'violationCount', 'penalty'], label);
+  for (const key of ['counts', 'longest']) {
+    record(value[key], floatProfileKeys, label + '.' + key);
+    for (const profileKey of floatProfileKeys) nonNegative(value[key][profileKey], label + '.' + key + '.' + profileKey);
+  }
+  nonNegative(value.violationCount, label + '.violationCount');
+  nonNegative(value.penalty, label + '.penalty');
+  return value;
+}
+
 function readSpan(value, label, columns, rows) {
   record(value, ['axis', 'line', 'start', 'length', 'value'], label);
   if (!['warp', 'weft'].includes(value.axis)) invalid(label + '.axis 无效。');
@@ -156,10 +176,10 @@ function readReport(reportText, columns, rows) {
   try { report = JSON.parse(reportText); }
   catch { invalid('候选审阅报告不是有效 JSON。'); }
   const baseKeys = ['format', 'version', 'identity', 'scope', 'comparison', 'actions', 'floatChanges', 'patternFingerprint', 'claims'];
-  if (report.format !== 'everone-floatkeeper-candidate-review' || ![1, 2].includes(report.version)) {
+  if (report.format !== 'everone-floatkeeper-candidate-review' || ![1, 2, 3].includes(report.version)) {
     invalid('候选审阅报告格式或版本无效。');
   }
-  record(report, report.version === 2 ? [...baseKeys, 'tieupChanges'] : baseKeys, '候选审阅报告');
+  record(report, report.version >= 2 ? [...baseKeys, 'tieupChanges'] : baseKeys, '候选审阅报告');
   const identity = record(report.identity, ['currentWifSha256', 'candidateWifSha256', 'columns', 'picks', 'mode', 'risingShed'], 'report.identity');
   sha256Text(identity.currentWifSha256, 'report.identity.currentWifSha256');
   sha256Text(identity.candidateWifSha256, 'report.identity.candidateWifSha256');
@@ -167,7 +187,9 @@ function readReport(reportText, columns, rows) {
   integer(identity.picks, 1, WHOLE_WIF_LIMITS.dimension, 'report.identity.picks');
   if (!['tieup', 'both', 'liftplan'].includes(identity.mode)) invalid('report.identity.mode 无效。');
   if (typeof identity.risingShed !== 'boolean') invalid('report.identity.risingShed 须为布尔值。');
-  const scope = record(report.scope, ['floatLimit', 'editablePicks', 'lockedPicks', 'protectedRegions'], 'report.scope');
+  const scope = record(report.scope, ['floatLimit', 'editablePicks', 'lockedPicks', 'protectedRegions',
+    ...(report.version === 3 ? ['floatProfile'] : [])], 'report.scope');
+  if (report.version === 3) readFloatProfileLimits(scope.floatProfile, 'scope.floatProfile');
   const editable = record(scope.editablePicks, ['start', 'end', 'zeroBasedInclusive'], 'scope.editablePicks');
   integer(scope.floatLimit, 1, 64, 'scope.floatLimit');
   integer(editable.start, 0, rows - 1, 'scope.editablePicks.start');
@@ -181,9 +203,17 @@ function readReport(reportText, columns, rows) {
     if (regionKeys.has(key)) invalid('scope.protectedRegions 不得重复。');
     regionKeys.add(key);
   }
-  const comparison = record(report.comparison, ['before', 'after', 'changedRowCount', 'changedCellCount', 'changedPicks'], 'report.comparison');
+  const comparison = record(report.comparison, ['before', 'after', 'changedRowCount', 'changedCellCount', 'changedPicks',
+    ...(report.version === 3 ? ['floatProfile'] : [])], 'report.comparison');
   readProfile(comparison.before, 'comparison.before');
   readProfile(comparison.after, 'comparison.after');
+  if (report.version === 3) {
+    record(comparison.floatProfile, ['limits', 'before', 'after'], 'comparison.floatProfile');
+    const limits = readFloatProfileLimits(comparison.floatProfile.limits, 'comparison.floatProfile.limits');
+    if (!same(limits, scope.floatProfile)) invalid('comparison.floatProfile.limits 与 scope.floatProfile 不同。');
+    readFloatProfileSummary(comparison.floatProfile.before, 'comparison.floatProfile.before');
+    readFloatProfileSummary(comparison.floatProfile.after, 'comparison.floatProfile.after');
+  }
   for (const key of ['changedRowCount', 'changedCellCount', 'changedPicks']) nonNegative(comparison[key], 'comparison.' + key);
   const actions = dense(report.actions, 'report.actions', (action, index) => {
     const label = 'actions[' + index + ']';
@@ -205,7 +235,7 @@ function readReport(reportText, columns, rows) {
     if (typeof claim !== 'string') invalid('report.claims[' + index + '] 须为字符串。');
     return claim;
   });
-  const tieupChanges = report.version === 2
+  const tieupChanges = report.version >= 2
     ? readTieupChanges(report.tieupChanges, MAX_SHAFTS_AND_TREADLES, MAX_SHAFTS_AND_TREADLES) : [];
   return {version: report.version, identity, scope, editable, lockedPicks, protectedRegions, comparison,
     actions, tieupChanges, floatChanges, patternFingerprint};
@@ -390,7 +420,15 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
   const protectedChanges = countProtectedChanges(draft(current), draft(candidate), report.protectedRegions);
   if (protectedChanges.count) invalid('候选 WIF 改变了保护组织块内的交点。');
   const comparison = compareFloatChanges(draft(current), draft(candidate), report.scope.floatLimit, {includeChangedRows: true});
-  const expectedComparison = reportComparison(comparison, changes);
+  let floatProfile = null;
+  if (report.version === 3) {
+    const profiled = compareWholeDraftProfile(draft(current), draft(candidate), report.scope.floatProfile, {periodic: false});
+    floatProfile = {limits: profiled.limits,
+      before: summarizeFloatProfile(profiled.before), after: summarizeFloatProfile(profiled.after)};
+    if (!same(report.comparison.floatProfile, floatProfile)) invalid('报告 comparison.floatProfile 与四类浮长全稿复算不一致。');
+  }
+  const expectedComparison = {...reportComparison(comparison, changes),
+    ...(floatProfile === null ? {} : {floatProfile})};
   if (!same(report.comparison, expectedComparison)) invalid('报告 comparison 与完整浮线复算不一致。');
   const expectedFloatChanges = floatRecord(comparison);
   if (!same(report.floatChanges, expectedFloatChanges)) invalid('报告 floatChanges 与完整浮线复算不一致。');
@@ -399,6 +437,7 @@ export function inspectCandidateReview({currentWif, candidateWif, reviewText, cu
   const colors = readWifColors(currentWif);
   return {model: current, analysis: comparison.before, colors,
     candidate: {model: candidate, analysis: comparison.after, comparison, source: candidateWif, changes,
+      ...(floatProfile === null ? {} : {floatProfile}),
       ...(report.tieupChanges.length ? {tieupChanges: report.tieupChanges.map(change => ({...change}))} : {}),
       beforePenalty: profileRecord(comparison.before).penalty, afterPenalty: profileRecord(comparison.after).penalty,
       status: 'imported-review'},

@@ -3443,6 +3443,38 @@ test('selective Pankratz return preserves unsaved settings, then persists and un
   assert.equal(ui.get('candidate-profile').hidden, false);
   assert.equal(await ui.download('download-current'), original);
   assert.equal(await ui.download('download-candidate'), returned);
+  const report = JSON.parse(await downloadAfterAsyncAction(ui, 'download-candidate-report'));
+  assert.equal(report.version, 3);
+  assert.deepEqual(report.scope.floatProfile, {warpFace: 2, warpBack: 2, weftFace: 2, weftBack: 2});
+  assert.equal(report.comparison.floatProfile.before.violationCount, 0);
+  assert.equal(report.comparison.floatProfile.after.violationCount, 21);
+  assert.deepEqual(report.comparison.floatProfile.after.counts,
+    {warpFace: 12, warpBack: 0, weftFace: 0, weftBack: 9});
+  const sheet = await downloadAfterAsyncAction(ui, 'download-candidate-sheet');
+  assert.match(sheet, /四类浮长上限复核/u);
+  assert.match(sheet, /<td>超限 12 段/u);
+  const archive = await downloadAfterAsyncAction(ui, 'download-candidate-package', true);
+  const packageData = await candidatePackage.readCandidatePackage(archive);
+  assert.equal(JSON.parse(packageData.reviewText).version, 3);
+  assert.match(packageData.reviewHtml, /四类浮长上限复核/u);
+  const tampered = JSON.parse(packageData.reviewText);
+  tampered.comparison.floatProfile.after.counts.warpFace += 1;
+  const falseEvidence = await candidatePackage.createCandidatePackage({...packageData,
+    reviewText: JSON.stringify(tampered)});
+  const protectedReceiver = createUI();
+  const protectedSource = makeWif('Preserved after false profile', 8);
+  await protectedReceiver.open('preserved.wif', protectedSource);
+  await openPackage(protectedReceiver, 'false-four-class-candidate.zip', falseEvidence);
+  assert.equal(await protectedReceiver.download('download-current'), protectedSource);
+  assert.equal(protectedReceiver.get('candidate-panel').hidden, true);
+  assert.match(protectedReceiver.get('task-status').textContent, /comparison\.floatProfile.*复算不一致/u);
+  const recipient = createUI();
+  await openPackage(recipient, 'pankratz-cad-review.zip', archive);
+  assert.equal(recipient.get('candidate-panel').hidden, false);
+  assert.match(recipient.get('candidate-summary').textContent, /四类上限另计：0 → 21 段超限/u);
+  const reproduced = JSON.parse(await downloadAfterAsyncAction(recipient, 'download-candidate-report'));
+  assert.deepEqual(reproduced.comparison.floatProfile, report.comparison.floatProfile);
+  assert.equal(await recipient.download('download-current'), original);
   await ui.click('accept-candidate');
   assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(await ui.download('download-current'), returned);
