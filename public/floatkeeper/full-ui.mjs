@@ -45,6 +45,7 @@ const byId = (id) => document.getElementById(id);
 const MAX_BYTES = MAX_WIF_BYTES;
 const MAX_REVISION_RECORD_BYTES = 1024 * 1024;
 const INLINE_NUMBER_LIMIT = 8;
+const PICK_ACTION_KEY_LIMIT = 16;
 const DEFAULT_SEQUENCE_DOMAIN = 'per-pick-single-shaft-toggle';
 const SUBSET_SEQUENCE_DOMAIN = 'per-pick-original-shaft-subsets';
 const encoder = new TextEncoder();
@@ -2083,6 +2084,7 @@ function controls() {
   const locked = state.lockedPicks.has(state.row);
   byId('lock-pick').disabled = !idle || !repairable();
   byId('pick-treadles').disabled = !idle || !repairable() || locked;
+  syncPickActionKeys();
   byId('pick-repeat-period').disabled = byId('pick-treadles').disabled;
   byId('preview-pick').disabled = byId('pick-treadles').disabled;
   byId('lock-pick').setAttribute('aria-pressed', String(locked));
@@ -5308,6 +5310,53 @@ function renderProtectedRegions() {
   }));
 }
 
+function readPickActionInput() {
+  const raw = byId('pick-treadles').value.trim();
+  const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
+  return tokens.every(token => /^[0-9]+$/u.test(token)) ? tokens.map(Number) : null;
+}
+
+function syncPickActionKeys() {
+  const box = byId('pick-action-keys');
+  if (box.hidden) return;
+  const action = new Set(readPickActionInput());
+  for (const key of box.children) {
+    key.disabled = byId('pick-treadles').disabled;
+    key.setAttribute('aria-pressed', String(action.has(Number(key.textContent))));
+  }
+}
+
+function renderPickActionKeys(lifting) {
+  const box = byId('pick-action-keys');
+  const count = lifting ? state.model.shafts : state.model.treadles;
+  const nextKey = lifting + ':' + count;
+  if (box.dataset.layout === nextKey) return;
+  box.dataset.layout = nextKey;
+  box.hidden = count < 1 || count > PICK_ACTION_KEY_LIMIT;
+  if (box.hidden) { box.replaceChildren(); return; }
+  const label = lifting ? '综片' : '踏板';
+  box.setAttribute('aria-label', '点选这一梭的' + label);
+  box.replaceChildren(...Array.from({length: count}, (_, index) => {
+    const id = index + 1;
+    const key = document.createElement('button');
+    key.className = 'button secondary'; key.type = 'button'; key.textContent = String(id);
+    key.setAttribute('aria-label', label + ' ' + id);
+    key.addEventListener('click', () => {
+      const input = byId('pick-treadles');
+      if (input.disabled) return;
+      const action = readPickActionInput();
+      if (!action || new Set(action).size !== action.length
+        || action.some(value => !Number.isSafeInteger(value) || value < 1 || value > count)) {
+        say('请先修正动作框中的编号：使用不重复且在 1–' + count + ' 内的整数。', true);
+        return;
+      }
+      input.value = (action.includes(id) ? action.filter(value => value !== id) : [...action, id]).join(',');
+      syncPickActionKeys();
+    });
+    return key;
+  }));
+}
+
 function renderPickEditor() {
   if (!state.model) return;
   const lifting = state.model.mode === 'liftplan';
@@ -5318,6 +5367,7 @@ function renderPickEditor() {
     input.rows = local.length > INLINE_NUMBER_LIMIT ? 4 : 1;
     state.pickEditorRow = state.row; state.pickEditorModel = state.model;
   }
+  renderPickActionKeys(lifting);
   byId('pick-edit-context').textContent = '第 ' + (state.row + 1) + ' 梭 · 当前' + (lifting ? '受动综片 ' : '踏板 ') + summarizeNumbers(local)
     + (state.lockedPicks.has(state.row) ? ' · 已保护' : '');
   byId('locked-summary').textContent = '已保护 ' + state.lockedPicks.size + ' 梭；保护覆盖自动搜索选区。';
@@ -6673,10 +6723,10 @@ byId('region-form').addEventListener('submit', event => {
     say('已保护' + regionLabel(region) + '；同梭区外仍可按原生动作修补。旧候选已清除，当前 WIF 未改。');
   } catch (error) { say(error.message + ' 保护与当前稿保持不变。', true); }
 });
+byId('pick-treadles').addEventListener('input', syncPickActionKeys);
 byId('preview-pick').addEventListener('click', () => {
-  const raw = byId('pick-treadles').value.trim();
-  const tokens = raw ? raw.split(/[，,]/u).map(token => token.trim()) : [];
-  if (tokens.some(token => !/^[0-9]+$/u.test(token))) { say('编号须用逗号分隔的正整数。', true); return; }
+  const picks = readPickActionInput();
+  if (!picks) { say('编号须用逗号分隔的正整数。', true); return; }
   const repeatRaw = byId('pick-repeat-period').value.trim();
   let repeatPeriod = null;
   if (repeatRaw) {
@@ -6685,7 +6735,7 @@ byId('preview-pick').addEventListener('click', () => {
     }
     repeatPeriod = Number(repeatRaw);
   }
-  void repair({row: state.row, picks: tokens.map(Number), ...(repeatPeriod === null ? {} : {repeatPeriod})});
+  void repair({row: state.row, picks, ...(repeatPeriod === null ? {} : {repeatPeriod})});
 });
 byId('tieup-empty-treadle').addEventListener('change', renderTieupRepair);
 byId('preview-tieup-edit').addEventListener('click', () => {

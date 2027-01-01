@@ -3765,6 +3765,42 @@ test('multi-shaft source context survives manual adoption, protection and projec
   assert.equal(reopened.beforeUnload().defaultPrevented, false);
 });
 
+test('number keys stage treadle and shaft selections without changing the adopted draft', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  const group = ui.get('pick-action-keys');
+  const [first, second, third] = group.children;
+  assert.equal(group.hidden, false);
+  assert.equal(first.getAttribute('aria-label'), '踏板 1');
+  assert.equal(first.getAttribute('aria-pressed'), 'true');
+  const input = ui.get('pick-treadles');
+  input.value = '1，3'; await ui.dispatch('pick-treadles', 'input');
+  assert.equal(third.getAttribute('aria-pressed'), 'true');
+  third.click(); second.click();
+  assert.equal(input.value, '1,2');
+  assert.equal(second.getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.get('candidate-panel').hidden, true);
+  assert.equal(await ui.download('download-current'), openSampleWif);
+  await ui.click('preview-pick');
+  const candidate = await ui.download('download-candidate');
+  assert.equal(candidate, replaceWifPick(openSampleWif, 0, [1, 2]));
+  assert.equal(await ui.download('download-current'), openSampleWif);
+  await ui.click('lock-pick');
+  assert.equal(second.disabled, true);
+  const lockedAction = input.value;
+  second.click();
+  assert.equal(input.value, lockedAction);
+  assert.equal(ui.get('preview-pick').disabled, true);
+
+  const lifting = createUI();
+  await lifting.open('table-loom.wif', makeLiftplanWif());
+  const [shaft] = lifting.get('pick-action-keys').children;
+  assert.equal(shaft.getAttribute('aria-label'), '综片 1');
+  shaft.click();
+  assert.equal(lifting.get('pick-treadles').value, '');
+  assert.equal(shaft.getAttribute('aria-pressed'), 'false');
+});
+
 test('long threading and liftplan lists stay compact without losing editable source numbers', async () => {
   const ui = createUI();
   const threading = [64, 13, 61, 8, 58, 5, 55, 2, 52];
@@ -3797,6 +3833,7 @@ test('long threading and liftplan lists stay compact without losing editable sou
   assert.ok(values.textContent.includes(threading.join(' + ')));
   assert.ok(values.textContent.includes(longPick.join(' + ')));
   assert.equal(actionInput.value, longPick.join(','));
+  assert.equal(ui.get('pick-action-keys').hidden, true);
 
   await select(2, 1);
   assert.equal(details.hidden, false, 'long threading alone should expose the disclosure');
