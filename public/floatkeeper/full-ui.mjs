@@ -6756,7 +6756,7 @@ function download(contents, type, suffix, exactFilename = null) {
 }
 
 const colorwayDraft = {source: null, file: null, result: null};
-const manualColorDraft = {source: null, result: null, edits: 0};
+const manualColorDraft = {source: null, result: null, history: [], edits: 0};
 
 function renderColorwayControls(idle) {
   if (colorwayDraft.source !== state.source) {
@@ -6770,7 +6770,7 @@ function renderColorwayControls(idle) {
 
 function renderManualPaintControls(idle) {
   if (manualColorDraft.source !== state.source) {
-    Object.assign(manualColorDraft, {source: state.source, result: null, edits: 0});
+    Object.assign(manualColorDraft, {source: state.source, result: null, history: [], edits: 0});
     byId('colorway-paint-status').textContent = state.source
       ? '选择经线／纬梭、WIF 编号范围和 RGB；每次预览都保留上一份未采用的色段。'
       : '先载入底稿，再选一个编号范围和颜色。';
@@ -6783,6 +6783,8 @@ function renderManualPaintControls(idle) {
     byId(id).disabled = !idle;
   }
   byId('colorway-paint-result').hidden = !manualColorDraft.result;
+  byId('colorway-paint-undo').disabled = !idle || !manualColorDraft.history.length;
+  byId('colorway-paint-clear').disabled = !idle || !manualColorDraft.result;
   byId('colorway-paint-download').disabled = !idle || !manualColorDraft.result;
 }
 
@@ -6844,8 +6846,8 @@ async function previewDirectColorRange() {
     ?.slice(1).map(channel => Number.parseInt(channel, 16));
   const source = manualColorDraft.result?.source ?? state.source;
   if (!['warp', 'weft'].includes(axis) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)
-    || !rgb || manualColorDraft.edits >= 64) {
-    byId('colorway-paint-status').textContent = manualColorDraft.edits >= 64
+    || !rgb || manualColorDraft.history.length >= 64) {
+    byId('colorway-paint-status').textContent = manualColorDraft.history.length >= 64
       ? '单份累积预览最多 64 段 RGB 赋值；另存并重新载入 WIF 后可继续。'
       : '请填写有效的 WIF 方向、1 起始整数范围和 RGB 十六进制色值。';
     return;
@@ -6858,8 +6860,9 @@ async function previewDirectColorRange() {
     if (operation !== state.operation || origin !== state.source) return;
     paintColorway(byId('colorway-paint-before'), state.model, paintedColor.before);
     paintColorway(byId('colorway-paint-after'), state.model, paintedColor.after);
+    manualColorDraft.history.push(manualColorDraft.result);
     manualColorDraft.result = paintedColor;
-    manualColorDraft.edits += 1;
+    manualColorDraft.edits = manualColorDraft.history.length;
     const label = axis === 'warp' ? '经线' : '纬梭';
     const color = '#' + rgb.map(channel => channel.toString(16).padStart(2, '0')).join('');
     byId('colorway-paint-status').textContent = '第 ' + start + '–' + end + ' ' + label + ' → ' + color
@@ -6873,6 +6876,31 @@ async function previewDirectColorRange() {
     return;
   }
   finish(operation);
+}
+
+function undoDirectColorRange() {
+  if (state.busy || state.pending || state.source !== manualColorDraft.source || !manualColorDraft.history.length) return;
+  manualColorDraft.result = manualColorDraft.history.pop();
+  manualColorDraft.edits = manualColorDraft.history.length;
+  if (manualColorDraft.result) {
+    paintColorway(byId('colorway-paint-before'), state.model, manualColorDraft.result.before);
+    paintColorway(byId('colorway-paint-after'), state.model, manualColorDraft.result.after);
+    byId('colorway-paint-status').textContent = '已撤销上一色段；仍保留 ' + manualColorDraft.edits
+      + ' 段未采用预览。当前稿仍未改动，可继续追加或另存。';
+  } else {
+    byId('colorway-paint-status').textContent = '已撤销唯一色段；预览恢复到底稿，没有待另存的配色改动。';
+  }
+  say(manualColorDraft.result ? '已撤销上一段未采用 RGB；先前预览仍可继续编辑。'
+    : '已撤销直接 RGB 预览；当前 WIF 未改。');
+  controls();
+}
+
+function clearDirectColorRanges() {
+  if (state.busy || state.pending || state.source !== manualColorDraft.source || !manualColorDraft.result) return;
+  Object.assign(manualColorDraft, {result: null, history: [], edits: 0});
+  byId('colorway-paint-status').textContent = '已清空全部未采用 RGB 色段；底稿从未改动。可重新绘制并预览。';
+  say('已清空累积 RGB 预览；底稿与工程未改变。');
+  controls();
 }
 
 byId('colorway-donor').addEventListener('change', event => {
@@ -6889,6 +6917,8 @@ byId('colorway-download').addEventListener('click', () => {
 });
 byId('colorway-paint-axis').addEventListener('change', () => { controls(); });
 byId('colorway-paint-preview').addEventListener('click', () => { void previewDirectColorRange(); });
+byId('colorway-paint-undo').addEventListener('click', undoDirectColorRange);
+byId('colorway-paint-clear').addEventListener('click', clearDirectColorRanges);
 byId('colorway-paint-download').addEventListener('click', () => {
   if (state.busy || state.pending || state.source !== manualColorDraft.source || !manualColorDraft.result) return;
   download(manualColorDraft.result.source, 'text/plain;charset=utf-8', '-manual-colors.wif');
