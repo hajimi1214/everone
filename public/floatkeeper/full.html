@@ -452,6 +452,26 @@
           <p class="muted">每格取正面上层经线或纬线的 RGB；中性灰表示未定义颜色。不是材质、光泽或实织预览。</p>
           <button id="colorway-download" class="button primary" type="button" disabled>另存配色 WIF</button>
         </div>
+        <details id="colorway-manual-panel" class="colorway-manual-panel">
+          <summary>直接指定 RGB · 无需另一份配色 WIF</summary>
+          <p class="muted">在当前已采用稿的经线或纬梭编号上直接涂一段。可在未采用预览上继续追加色段；颜色只进入另存的 WIF，不会改动原稿或工程。</p>
+          <div class="colorway-controls">
+            <label for="colorway-paint-axis">颜色赋给<select id="colorway-paint-axis" disabled><option value="warp">经线 · WARP</option><option value="weft">纬梭 · WEFT</option></select></label>
+            <label for="colorway-paint-start">起始编号<input id="colorway-paint-start" type="number" min="1" value="1" disabled /></label>
+            <label for="colorway-paint-end">结束编号<input id="colorway-paint-end" type="number" min="1" value="1" disabled /></label>
+            <label for="colorway-paint-rgb">RGB<input id="colorway-paint-rgb" type="color" value="#bd583d" disabled /></label>
+            <button id="colorway-paint-preview" class="button secondary" type="button" disabled>预览并核对这段</button>
+          </div>
+          <p id="colorway-paint-status" class="muted" role="status" aria-live="polite">先载入底稿，再选一个编号范围和颜色。</p>
+          <div id="colorway-paint-result" hidden>
+            <div class="colorway-views">
+              <figure><figcaption>未采用预览前</figcaption><canvas id="colorway-paint-before" role="img" aria-label="直接上色前的完整组织"></canvas></figure>
+              <figure><figcaption>直接 RGB · 累积预览</figcaption><canvas id="colorway-paint-after" role="img" aria-label="直接上色后的完整组织"></canvas></figure>
+            </div>
+            <p class="muted">每一色段均核对了完整逐线 RGB、所有交点及原织机动作。下载的是累积预览副本，当前稿保持不变。</p>
+            <button id="colorway-paint-download" class="button primary" type="button" disabled>另存累积配色 WIF</button>
+          </div>
+        </details>
       </details>
       <section id="checkpoint-panel" class="checkpoint-panel" aria-labelledby="checkpoint-title" hidden><div><p class="eyebrow">NAMED VERSIONS / 本机快照</p><h3 id="checkpoint-title">给重要版本留一个名字</h3><p class="muted">在尝试新修补或交给别人前保存当前已采用稿。快照含完整 WIF，保存工程 JSON 或 ZIP 后可跨会话对照、恢复；也可把选中版本另存为独立 WIF 交给 CAD。最多 8 个，并受完整工程 32 MiB 上限约束。</p></div><div class="checkpoint-create"><label for="checkpoint-name">版本名称<input id="checkpoint-name" maxlength="80" autocomplete="off" placeholder="例如：织前基准 / 第三轮"></label><button id="checkpoint-save" class="button secondary" type="button">保存当前版本</button></div><div class="checkpoint-actions"><label for="checkpoint-select">已保存版本<select id="checkpoint-select" aria-label="已保存版本"></select></label><button id="checkpoint-compare" class="button ghost" type="button">对照当前</button><button id="checkpoint-export" class="button secondary" type="button">另存该版本 WIF</button><button id="checkpoint-restore" class="button primary" type="button">恢复此版本</button><button id="checkpoint-delete" class="button ghost" type="button">删除快照</button></div><p id="checkpoint-status" class="muted" role="status" aria-live="polite"></p><div id="checkpoint-detail" class="checkpoint-detail" aria-live="polite"></div></section>
       <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="normalize-empty-actions" class="button secondary" type="button" disabled>另存完整零动作副本</button><button id="download-action-normalization-report" class="button ghost" type="button" disabled>下载兼容化记录 JSON</button><button id="download-action-normalization-package" class="button secondary" type="button" disabled>打包兼容化交接 ZIP</button><button id="download-liftplan" class="button secondary" type="button" disabled>另存当前稿为提综 WIF</button></div>

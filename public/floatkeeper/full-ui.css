@@ -173,6 +173,10 @@ th{font-weight:600;color:var(--muted)}
 .colorway-views figcaption{margin-bottom:.4rem;font-size:.88rem;font-weight:700}
 .colorway-views canvas{display:block;width:100%;height:auto;max-height:22rem;object-fit:contain;background:#dedbd2;image-rendering:pixelated}
 #colorway-download{margin-top:.65rem}
+.colorway-manual-panel{margin-top:.8rem;padding:.7rem .8rem;border-inline-start:3px solid var(--line,#c9c7bc)}
+.colorway-manual-panel summary{cursor:pointer;font-weight:650}
+.colorway-controls input[type="number"]{max-width:8rem}
+.colorway-controls input[type="color"]{width:4rem;min-height:2.4rem;padding:.15rem}
 .export-actions{justify-content:flex-end}
 .boundaries{max-width:53rem;padding:2.65rem 0}
 .boundaries p:not(.eyebrow){margin-top:.55rem;color:var(--muted);font-size:.9rem}

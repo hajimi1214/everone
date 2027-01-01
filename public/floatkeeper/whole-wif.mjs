@@ -317,6 +317,97 @@ function displayColorway({channels, limits: [minimum, maximum], slots}) {
     ? null : channels[slot - 1].map(channel => Math.round((channel - minimum) / (maximum - minimum) * 255)))]));
 }
 
+export function paintWifColorRange(source, {axis, start, end, rgb}) {
+  if (!['warp', 'weft'].includes(axis)) invalid('配色范围只能沿经线或纬梭。');
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || start > end) {
+    invalid('配色范围须为递增的 1 起始整数。');
+  }
+  if (!Array.isArray(rgb) || rgb.length !== 3
+    || rgb.some(channel => !Number.isSafeInteger(channel) || channel < 0 || channel > 255)) {
+    invalid('直接指定的 RGB 须包含三个 0–255 整数。');
+  }
+  const base = readWhole(source);
+  if (base.parsed.privateSections.length) invalid('底稿含不透明私有 WIF 节；无法核对配色语义，不生成副本。');
+  const input = exactColorway(base, colorAxes);
+  const name = axis === 'warp' ? 'WARP' : 'WEFT';
+  const count = axis === 'warp' ? base.parsed.columns : base.parsed.rows;
+  if (end > count) throw new RangeError((axis === 'warp' ? '经线' : '纬梭') + '范围超出当前稿的 ' + count + ' 项。');
+  const limits = input.palette ? input.limits : [0, 255];
+  const exact = encodeExactRgb(rgb, [0, 255], limits);
+  let slot = input.channels.findIndex(color => color.every((channel, index) => channel === exact[index])) + 1;
+  const addPaletteEntry = slot === 0;
+  if (addPaletteEntry) slot = input.channels.length + 1;
+  const expected = {...input.slots, [axis]: [...input.slots[axis]]};
+  for (let index = start - 1; index < end; index += 1) expected[axis][index] = slot;
+  const {lines, sections} = base;
+  const newline = lines.find(line => line.newline)?.newline ?? '\n';
+  const edits = [];
+  const insertions = new Map();
+  const append = (at, entries) => {
+    if (!insertions.has(at)) insertions.set(at, []);
+    insertions.get(at).push(...entries);
+  };
+  const set = (section, key, nextValue) => {
+    const entry = section.entries.get(key.toUpperCase());
+    if (!entry) { append(section.end, [key + '=' + nextValue]); return; }
+    const line = lines[entry.line];
+    const startOffset = line.text.indexOf('=') + 1;
+    const comment = line.text.indexOf(';', startOffset);
+    const literal = line.text.slice(startOffset, comment < 0 ? line.text.length : comment);
+    edits.push({start: line.start + startOffset + literal.length - literal.trimStart().length,
+      end: line.start + startOffset + literal.trimEnd().length, text: String(nextValue)});
+  };
+  const contents = sections.get('CONTENTS');
+  const palette = sections.get('COLOR PALETTE');
+  const table = sections.get('COLOR TABLE');
+  if (input.palette) {
+    if (addPaletteEntry) {
+      set(palette, 'Entries', slot);
+      append(table.end, [slot + '=' + exact.join(',')]);
+    }
+  } else {
+    set(contents, 'COLOR PALETTE', 'true');
+    set(contents, 'COLOR TABLE', 'true');
+    append(source.length, ['', '[COLOR PALETTE]', 'Entries=1', 'Range=0,255', '', '[COLOR TABLE]', '1=' + exact.join(',')]);
+  }
+  let overrideSection = sections.get(name + ' COLORS');
+  if (!overrideSection) {
+    set(contents, name + ' COLORS', 'true');
+    append(source.length, ['', '[' + name + ' COLORS]']);
+    const rows = expected[axis].map((value, index) => value === input.slots[axis][index]
+      ? null : (index + 1) + '=' + value).filter(Boolean);
+    append(source.length, rows);
+  } else {
+    for (let index = start; index <= end; index += 1) set(overrideSection, String(index), slot);
+  }
+  for (const [at, entries] of insertions) {
+    const prefix = at > 0 && !/[\r\n]/u.test(source[at - 1]) ? newline : '';
+    edits.push({start: at, end: at, text: prefix + entries.join(newline) + newline});
+  }
+  const pieces = [];
+  let cursor = 0;
+  for (const edit of edits.sort((left, right) => left.start - right.start)) {
+    pieces.push(source.slice(cursor, edit.start), edit.text);
+    cursor = edit.end;
+  }
+  const output = pieces.join('') + source.slice(cursor);
+  const checked = readWhole(output);
+  const result = exactColorway(checked, colorAxes);
+  const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  const weaveKeys = ['rows', 'columns', 'shafts', 'treadles', 'mode', 'risingShed', 'threading', 'tieup',
+    'treadling', 'liftplan', 'cells'];
+  if (weaveKeys.some(key => !equal(base.parsed[key], checked.parsed[key])) || !equal(result.slots, expected)
+    || !equal(result.limits, limits) || !equal(result.channels, input.channels.concat(addPaletteEntry ? [exact] : []))) {
+    invalid('直接配色未通过完整组织、动作与逐线色序重解析；没有输出副本。');
+  }
+  const previous = displayColorway(input);
+  const next = displayColorway(result);
+  const changed = Object.fromEntries(colorAxes.map(([key]) => [key, next[key].filter((color, index) =>
+    !equal(color, previous[key][index])).length]));
+  return {source: output, before: previous, after: next, axis, start, end, rgb: [...rgb], changed,
+    crossings: base.parsed.cells.length};
+}
+
 export function applyWifColorway(source, donor, {axis = 'both', alignment = 'exact'} = {}) {
   if (!['both', 'warp', 'weft'].includes(axis) || !['exact', 'repeat'].includes(alignment)) invalid('未知的配色方向或对齐方式。');
   const base = readWhole(source);

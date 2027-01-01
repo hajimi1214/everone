@@ -124,6 +124,17 @@ function begin(message) {
   return state.operation;
 }
 
+function beginReadOnlyTask(message) {
+  state.operation += 1;
+  stopWorker();
+  state.busy = true;
+  byId('repair-progress').hidden = true;
+  byId('repair-progress').value = 0;
+  say(message);
+  controls();
+  return state.operation;
+}
+
 function request(payload, operation, onProgress = null) {
   return new Promise((resolve, reject) => {
     if (operation !== state.operation) { reject(new DOMException('旧任务已停止', 'AbortError')); return; }
@@ -2203,6 +2214,7 @@ function controls() {
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
   renderColorwayControls(idle);
+  renderManualPaintControls(idle);
   candidateChangeControls(idle);
   if (state.sheetSource !== state.source) {
     state.sheetSource = state.source;
@@ -6744,6 +6756,7 @@ function download(contents, type, suffix, exactFilename = null) {
 }
 
 const colorwayDraft = {source: null, file: null, result: null};
+const manualColorDraft = {source: null, result: null, edits: 0};
 
 function renderColorwayControls(idle) {
   if (colorwayDraft.source !== state.source) {
@@ -6753,6 +6766,24 @@ function renderColorwayControls(idle) {
   for (const id of ['colorway-axis', 'colorway-alignment', 'colorway-donor']) byId(id).disabled = !idle;
   byId('colorway-result').hidden = !colorwayDraft.result;
   byId('colorway-download').disabled = !idle || !colorwayDraft.result;
+}
+
+function renderManualPaintControls(idle) {
+  if (manualColorDraft.source !== state.source) {
+    Object.assign(manualColorDraft, {source: state.source, result: null, edits: 0});
+    byId('colorway-paint-status').textContent = state.source
+      ? '选择经线／纬梭、WIF 编号范围和 RGB；每次预览都保留上一份未采用的色段。'
+      : '先载入底稿，再选一个编号范围和颜色。';
+  }
+  const axis = byId('colorway-paint-axis').value;
+  const maximum = state.model ? axis === 'warp' ? state.model.columns : state.model.rows : 1;
+  const start = byId('colorway-paint-start'); const end = byId('colorway-paint-end');
+  start.max = String(maximum); end.max = String(maximum);
+  for (const id of ['colorway-paint-axis', 'colorway-paint-start', 'colorway-paint-end', 'colorway-paint-rgb', 'colorway-paint-preview']) {
+    byId(id).disabled = !idle;
+  }
+  byId('colorway-paint-result').hidden = !manualColorDraft.result;
+  byId('colorway-paint-download').disabled = !idle || !manualColorDraft.result;
 }
 
 function paintColorway(canvas, model, colors) {
@@ -6782,14 +6813,7 @@ async function previewColorway(file) {
   const options = {axis: byId('colorway-axis').value, alignment: byId('colorway-alignment').value};
   const status = byId('colorway-status');
   status.textContent = '正在核对 ' + file.name + ' 的色序…';
-  state.operation += 1;
-  stopWorker();
-  state.busy = true;
-  byId('repair-progress').hidden = true;
-  byId('repair-progress').value = 0;
-  say('正在套用配色并核对所有交点；底稿不改…');
-  controls();
-  const operation = state.operation;
+  const operation = beginReadOnlyTask('正在套用配色并核对所有交点；底稿不改…');
   try {
     if (!file.size || file.size > MAX_BYTES) throw new RangeError('配色稿须为非空 UTF-8 WIF，且不超过 8 MiB。');
     const donor = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
@@ -6811,6 +6835,46 @@ async function previewColorway(file) {
   finish(operation);
 }
 
+async function previewDirectColorRange() {
+  if (!state.source || state.busy || state.pending) return;
+  const axis = byId('colorway-paint-axis').value;
+  const start = Number(byId('colorway-paint-start').value);
+  const end = Number(byId('colorway-paint-end').value);
+  const rgb = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/iu.exec(byId('colorway-paint-rgb').value)
+    ?.slice(1).map(channel => Number.parseInt(channel, 16));
+  const source = manualColorDraft.result?.source ?? state.source;
+  if (!['warp', 'weft'].includes(axis) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)
+    || !rgb || manualColorDraft.edits >= 64) {
+    byId('colorway-paint-status').textContent = manualColorDraft.edits >= 64
+      ? '单份累积预览最多 64 段 RGB 赋值；另存并重新载入 WIF 后可继续。'
+      : '请填写有效的 WIF 方向、1 起始整数范围和 RGB 十六进制色值。';
+    return;
+  }
+  const origin = state.source;
+  const operation = beginReadOnlyTask('正在涂色并复扫完整 WIF；组织、动作及当前工程不改…');
+  try {
+    const {paintedColor} = await request({type: 'paint-wif-color-range', source,
+      selection: {axis, start, end, rgb}}, operation);
+    if (operation !== state.operation || origin !== state.source) return;
+    paintColorway(byId('colorway-paint-before'), state.model, paintedColor.before);
+    paintColorway(byId('colorway-paint-after'), state.model, paintedColor.after);
+    manualColorDraft.result = paintedColor;
+    manualColorDraft.edits += 1;
+    const label = axis === 'warp' ? '经线' : '纬梭';
+    const color = '#' + rgb.map(channel => channel.toString(16).padStart(2, '0')).join('');
+    byId('colorway-paint-status').textContent = '第 ' + start + '–' + end + ' ' + label + ' → ' + color
+      + '；本次实际更改经线 ' + paintedColor.changed.warp + ' 项、纬梭 ' + paintedColor.changed.weft
+      + ' 项 · 已累计 ' + manualColorDraft.edits + ' 段。全部 ' + paintedColor.crossings.toLocaleString('zh-CN')
+      + ' 个交点、穿综、系综、踏法／提综均未变化。';
+    say('RGB 色段已进入累积未采用预览，可继续添加色段或另存独立 WIF；当前稿未改变。');
+  } catch (error) {
+    if (operation === state.operation) byId('colorway-paint-status').textContent = error.message + ' 当前稿与累积预览未改变。';
+    finish(operation, error);
+    return;
+  }
+  finish(operation);
+}
+
 byId('colorway-donor').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = '';
   void previewColorway(file);
@@ -6822,6 +6886,13 @@ byId('colorway-download').addEventListener('click', () => {
   if (state.busy || state.pending || state.source !== colorwayDraft.source || !colorwayDraft.result) return;
   download(colorwayDraft.result.source, 'text/plain;charset=utf-8', '-colorway.wif');
   say('已发起下载配色 WIF；当前稿未改变。');
+});
+byId('colorway-paint-axis').addEventListener('change', () => { controls(); });
+byId('colorway-paint-preview').addEventListener('click', () => { void previewDirectColorRange(); });
+byId('colorway-paint-download').addEventListener('click', () => {
+  if (state.busy || state.pending || state.source !== manualColorDraft.source || !manualColorDraft.result) return;
+  download(manualColorDraft.result.source, 'text/plain;charset=utf-8', '-manual-colors.wif');
+  say('已发起下载累积 RGB 配色 WIF；当前稿未改变。');
 });
 
 async function downloadActionNormalizationReport() {

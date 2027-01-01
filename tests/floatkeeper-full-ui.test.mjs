@@ -498,6 +498,32 @@ test('colorway workbench previews, downloads, and reopens donor colors with the 
   assert.equal(ui.get('source-meta').textContent.includes('48 根经线 × 24 梭'), true);
 });
 
+test('direct color editor cumulatively previews RGB segments, downloads and reopens the WIF', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('colorway-paint-axis').value = 'weft';
+  ui.get('colorway-paint-start').value = '3';
+  ui.get('colorway-paint-end').value = '6';
+  ui.get('colorway-paint-rgb').value = '#e03131';
+  await ui.click('colorway-paint-preview');
+  await waitForUI(ui, () => !ui.get('colorway-paint-download').disabled);
+  assert.match(ui.get('colorway-paint-status').textContent, /第 3–6 纬梭 → #e03131.*累计 1 段/);
+  ui.get('colorway-paint-start').value = '9';
+  ui.get('colorway-paint-end').value = '12';
+  ui.get('colorway-paint-rgb').value = '#2852a0';
+  await ui.click('colorway-paint-preview');
+  await waitForUI(ui, () => /累计 2 段/.test(ui.get('colorway-paint-status').textContent));
+  const output = await ui.downloadUnconfirmed('colorway-paint-download');
+  const colors = readWifColors(output);
+  assert.deepEqual(colors.weft.slice(2, 6), Array(4).fill([224, 49, 49]));
+  assert.deepEqual(colors.weft.slice(8, 12), Array(4).fill([40, 82, 160]));
+  assert.deepEqual(colors.weft.slice(6, 8), [null, null]);
+  await ui.open('pankratz-herringbone-manual-colors.wif', output);
+  await waitForUI(ui, () => ui.get('source-name').textContent === 'pankratz-herringbone-manual-colors.wif');
+  assert.match(ui.get('source-color-status').textContent, /原稿配色不完整/);
+  assert.equal(readRawWifSections(output).get('WEFT')?.includes('Threads=24'), true);
+});
+
 test('repeat-seam workbench scans selected Pankratz picks against both warp-face limits', async () => {
   const ui = createUI();
   await ui.open('pankratz-herringbone.wif', openSampleWif);

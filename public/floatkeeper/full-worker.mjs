@@ -37,7 +37,7 @@ import {verifySequenceRecord} from './sequence-record.mjs';
 import {readSequenceHandoffPackage} from './sequence-handoff-package.mjs';
 import {reconcileBitmapWif} from './bitmap-reconcile.mjs';
 import {findDrawdownRepeats, scanWarpRepeatSeam, scanWeftRepeatSeams} from './repeat-seam.mjs';
-import {applyWifColorway} from './whole-wif.mjs';
+import {applyWifColorway, paintWifColorRange} from './whole-wif.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -54,6 +54,10 @@ self.addEventListener('message', ({data}) => {
   try {
     if (data.type === 'apply-wif-colorway') {
       self.postMessage({id: data.id, colorway: applyWifColorway(data.source, data.donor, data.options)});
+      return;
+    }
+    if (data.type === 'paint-wif-color-range') {
+      self.postMessage({id: data.id, paintedColor: paintWifColorRange(data.source, data.selection)});
       return;
     }
     if (data.type === 'reconcile-bitmap-wif') {

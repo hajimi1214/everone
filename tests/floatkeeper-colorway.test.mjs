@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {applyWifColorway, readRawWifSections} from '../public/floatkeeper/whole-wif.mjs';
+import {applyWifColorway, paintWifColorRange, readRawWifSections} from '../public/floatkeeper/whole-wif.mjs';
 import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
 
 const sample = name => readFileSync(new URL('../public/floatkeeper/samples/' + name, import.meta.url), 'utf8');
@@ -48,4 +48,36 @@ test('repetition is explicit, starts at thread one and refuses unknown colors an
   assert.throws(() => applyWifColorway(diamond, donor, {axis: 'warp'}), /经线数量不匹配/);
   assert.throws(() => applyWifColorway(herringbone, donor, alignment), /不裁切或补尾/);
   assert.throws(() => applyWifColorway(herringbone, herringbone, {axis: 'warp'}), /色序不完整/);
+});
+
+test('direct RGB paint creates a palette for only the selected uncolored line range', () => {
+  const result = paintWifColorRange(herringbone, {axis: 'weft', start: 3, end: 6, rgb: [224, 49, 49]});
+  const colors = readWifColors(result.source);
+  assert.deepEqual(result.changed, {warp: 0, weft: 4});
+  assert.deepEqual(colors.weft.slice(0, 2), [null, null]);
+  assert.deepEqual(colors.weft.slice(2, 6), Array(4).fill([224, 49, 49]));
+  assert.deepEqual(colors.weft.slice(6), Array(18).fill(null));
+  const input = readRawWifSections(herringbone);
+  const output = readRawWifSections(result.source);
+  for (const key of ['WEAVING', 'WARP', 'WEFT', 'THREADING', 'TIEUP', 'TREADLING', 'NOTES']) {
+    assert.equal(output.get(key).trimEnd(), input.get(key).trimEnd());
+  }
+  assert.throws(() => paintWifColorRange(herringbone, {axis: 'weft', start: 25, end: 25, rgb: [1, 2, 3]}), /超出当前稿/);
+  assert.throws(() => paintWifColorRange(herringbone, {axis: 'weft', start: 6, end: 5, rgb: [1, 2, 3]}), /递增/);
+});
+
+test('direct RGB paint reuses an exact existing palette entry and accumulates a second color', () => {
+  const first = paintWifColorRange(diamond, {axis: 'warp', start: 2, end: 4, rgb: [150, 20, 20]});
+  assert.deepEqual(first.changed, {warp: 0, weft: 0});
+  const second = paintWifColorRange(first.source, {axis: 'warp', start: 8, end: 9, rgb: [20, 82, 160]});
+  const sections = readRawWifSections(second.source);
+  assert.match(sections.get('COLOR PALETTE'), /Entries=3/);
+  assert.deepEqual(readWifColors(second.source).warp.slice(7, 9), [[20, 82, 160], [20, 82, 160]]);
+  assert.deepEqual(readWifColors(second.source).warp.slice(1, 4), Array(3).fill([150, 20, 20]));
+  assert.deepEqual(second.changed, {warp: 2, weft: 0});
+  const before = readRawWifSections(diamond);
+  const after = readRawWifSections(second.source);
+  for (const key of ['WEAVING', 'WARP', 'WEFT', 'THREADING', 'TIEUP', 'TREADLING', 'LIFTPLAN', 'NOTES']) {
+    assert.equal(after.get(key)?.trimEnd() ?? null, before.get(key)?.trimEnd() ?? null);
+  }
 });
