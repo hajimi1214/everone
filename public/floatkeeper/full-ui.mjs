@@ -434,7 +434,9 @@ function renderAdaCadRecoveryExports(draft = selectedAdaCadRecoveryDraft()) {
       : 'WIF 按相同经线历史重建 ' + shafts + ' 综，不保留原穿综。' + (loom?.status === 'invalid' ? ' ' + loom.reason : ''))
       + (colors?.status === 'available' ? ' 保留已存经纬 RGB 色序。'
         : colors?.status === 'invalid' ? ' 不导出色序：' + colors.reason : ' 无可导出的已存色序。')
-      + ' WIF 经线按 AdaCAD 的正向端号约定逆序编码，回读后恢复已存格的列序。PNG 保持已存像素次序。';
+      + (state.adacadRecovery?.sourceFormat === 'recovery-png-zip'
+        ? ' 从 PNG 交接包重建的 WIF 保持像素列序，不含综踏和色序。'
+        : ' WIF 经线按 AdaCAD 端号约定逆序编码；PNG 保持已存像素次序。');
 }
 
 function renderAdaCadRecoveryPreview() {
@@ -1988,6 +1990,7 @@ function controls() {
   byId('verify-action-normalization').disabled = !idle || !byId('action-normalization-record-file').files?.length
     || !byId('action-normalization-source-file').files?.length || !byId('action-normalization-output-file').files?.length;
   byId('download-liftplan').disabled = !idle;
+  byId('download-adacad-project').disabled = !idle;
   byId('download-adacad-structure').disabled = !idle;
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
@@ -6743,6 +6746,20 @@ byId('download-liftplan').addEventListener('click', async () => {
     download(converted.source, 'text/plain;charset=utf-8', '-liftplan.wif');
     say('已另存 ' + converted.rows + ' 梭提综 WIF；' + (converted.risingShed ? '升综动作表示升起' : '沉综动作表示沉下')
       + '，' + converted.emptyPicks + ' 梭为空动作。原稿、当前稿与未采用候选均未改变；请在目标软件核对。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+});
+byId('download-adacad-project').addEventListener('click', async () => {
+  if (!state.source || state.busy || state.pending) return;
+  const operation = begin('正在生成单稿 AdaCAD 工程并重读核对；不改当前稿…');
+  try {
+    const {adacadProject} = await request({type: 'adacad-project-export', source: state.source}, operation);
+    if (operation !== state.operation) return;
+    download(adacadProject.source, 'application/json;charset=utf-8', '-adacad.ada');
+    say('已发起另存 AdaCAD 工程：' + adacadProject.columns + ' 经 × ' + adacadProject.rows + ' 梭，'
+      + adacadProject.shafts + ' 综；'
+      + (adacadProject.colorsPreserved ? '保留逐线 RGB 色序' : '原稿无可保留的色序，以结构黑白显示')
+      + '。仅含已采用的当前稿，原文件与工作台未改变。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 });

@@ -38,7 +38,7 @@ test('AdaCAD rescue extracts only complete stored binary draws without changing 
   const parsed = parseWholeWifForSequenceRecord(wif.source);
   assert.equal(parsed.columns, 3);
   assert.equal(parsed.rows, 2);
-  assert.deepEqual([...parsed.cells], [1, 0, 0, 1, 1, 0]);
+  assert.deepEqual([...parsed.cells], [0, 0, 1, 0, 1, 1]);
   assert.match(wif.source, /adacad-saved-node-17/u);
   assert.doesNotMatch(wif.source, /woven input|image weaving/u);
 });

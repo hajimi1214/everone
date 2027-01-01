@@ -6,15 +6,19 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runInNewContext} from 'node:vm';
 import {exportAdaCadStructure} from '../../public/floatkeeper/adacad-preflight.mjs';
+import {createAdaCadProjectExport} from '../../public/floatkeeper/adacad-project-export.mjs';
+import {readWifColors} from '../../public/floatkeeper/source-colors.mjs';
 import {MAX_WIF_BYTES, parseWholeWif} from '../../public/floatkeeper/whole-wif.mjs';
 
 const PIN = '7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9';
 const WORKFLOW = fileURLToPath(new URL('../../artifacts/local/adacad-workflow/', import.meta.url));
 const USAGE = [
   'Usage: node research/floatkeeper/verify-adacad-native.mjs [--exchange] <input.wif> [original.wif]',
+  '   or: node research/floatkeeper/verify-adacad-native.mjs --project <current.wif> [exported.ada]',
   'Without --exchange, test the exact input WIF bytes decoded as UTF-8. With --exchange, run',
   'Floatkeeper exportAdaCadStructure first, then test the generated frame WIF in memory.',
   'The optional original is a Floatkeeper reference for the same threading and binary crossings.',
+  '--project tests the actual AdaCAD .ada loader and loom computation, not the WIF importer.',
   'Requires Node.js 22+, Git and a local esbuild JS API (tested with 0.28.2). No install at runtime.',
   'Defaults: pinned checkout under artifacts/local/adacad-workflow/pinned and esbuild resolved',
   'from artifacts/local/adacad-workflow/node_modules (or the standard Windows global npm location).',
@@ -52,15 +56,14 @@ async function loadAdaCad(checkout, esbuild) {
   assert.equal(git(checkout, 'status', '--porcelain', '--untracked-files=all'), '', 'Use a clean AdaCAD checkout');
   const lib = 'packages/adacad-drafting-lib/src';
   const provider = 'projects/ui/src/app/core/provider';
-  const unused = name => 'export function ' + name + '() { throw new Error("Unexpected use of ' + name + '"); }';
   const shims = new Map([
     ['@angular/core', 'const instances = new Map();\nexport const Injectable = () => target => target;\nexport const inject = Type => { if (!instances.has(Type)) instances.set(Type, new Type()); return instances.get(Type); };'],
     ['rxjs', 'export class BehaviorSubject { constructor(value) { this.value = value; } next(value) { this.value = value; } }'],
-    ['adacad-drafting-lib', "export {defaults} from './" + lib + "/utils/defaults';\nexport {generateId, interpolate, sameOrNewerVersion} from './" + lib + "/utils/utils';\nexport {createMaterial} from './" + lib + "/material/material';"],
-    ['../model/helper', ['loadDraftFromFile', 'loadLoomFromFile'].map(unused).join('\n')],
-    ['./workspace.service', "import {defaults} from 'adacad-drafting-lib';\nexport class WorkspaceService { max_draft_input_area = defaults.max_area; }"],
+    ['adacad-drafting-lib', "export {defaults} from './" + lib + "/utils/defaults';\nexport {generateId, interpolate, sameOrNewerVersion} from './" + lib + "/utils/utils';\nexport {createMaterial} from './" + lib + "/material/material';\nexport {getLoomUtilByType} from './" + lib + "/loom/index';"],
+    ['jspdf', 'export function jsPDF() { throw new Error("PDF rendering is outside this verifier"); }'],
+    ['./workspace.service', "import {defaults} from 'adacad-drafting-lib';\nexport class WorkspaceService { max_draft_input_area = defaults.max_area; initDefaultWorkspace() {} loadWorkspace() {} }"],
     ['./importtodraft.service', 'export class ImporttodraftService { uploadComplete(ref) { if (ref !== undefined) throw new Error("Unexpected upload reference"); } }'],
-    ...['Media', 'Notes', 'Systems', 'Tree', 'Zoom'].map(name => ['./' + name.toLowerCase() + '.service', 'export class ' + name + 'Service {}'])
+    ...['Media', 'Notes', 'Tree', 'Zoom'].map(name => ['./' + name.toLowerCase() + '.service', 'export class ' + name + 'Service { clear() {} import() {} }'])
   ]);
   const aliases = new Map(['draft', 'loom', 'material'].map(name => [
     'adacad-drafting-lib/' + name, join(checkout, lib, name, 'index.ts')
@@ -68,7 +71,7 @@ async function loadAdaCad(checkout, esbuild) {
   const result = await esbuild.build({
     absWorkingDir: checkout, bundle: true, write: false, format: 'cjs', platform: 'neutral',
     target: 'es2022', logLevel: 'silent', tsconfigRaw: {compilerOptions: {experimentalDecorators: true}},
-    stdin: {contents: "export {FileService} from './" + provider + "/file.service';\nexport {getCellValue} from 'adacad-drafting-lib/draft';", resolveDir: checkout, loader: 'ts'},
+    stdin: {contents: "export {FileService} from './" + provider + "/file.service';\nexport {getCellValue} from 'adacad-drafting-lib/draft';\nexport {getLoomUtilByType} from 'adacad-drafting-lib/loom';", resolveDir: checkout, loader: 'ts'},
     plugins: [{name: 'offline-ui-shims', setup(build) {
       build.onResolve({filter: /.*/}, ({path}) => {
         if (shims.has(path)) return {path, namespace: 'offline-shim'};
@@ -194,8 +197,76 @@ function zeroProbe(picks) {
     ...picks.map((action, index) => (index + 1) + '=' + action), ''].join('\n');
 }
 
+async function verifyProject(ada, expected, colors, project) {
+  const service = new ada.FileService();
+  const loaded = await service.loader.ada(JSON.parse(project), {id: 1, name: 'local.ada'}, 'upload');
+  assert.equal(loaded.status, 0);
+  assert.equal(loaded.data.draft_nodes.length, 1);
+  const node = loaded.data.draft_nodes[0];
+  const graphNode = JSON.parse(JSON.stringify(loaded.data.nodes));
+  const graphTree = JSON.parse(JSON.stringify(loaded.data.tree));
+  assert.equal(graphNode.length, 1);
+  assert.equal(graphNode[0].type, 'draft');
+  assert.equal(graphNode[0].node_id, node.node_id);
+  assert.deepEqual(graphTree, [{node: node.node_id, parent: -1, inputs: [], outputs: []}]);
+  assert.equal(loaded.data.ops.length, 0);
+  assert.equal(loaded.data.indexed_image_data.length, 0);
+  assert.equal(node.draft.id, node.node_id);
+  const kind = expected.mode === 'liftplan' ? 'direct' : 'frame';
+  assert.equal(node.loom_settings.type, kind);
+  assert.equal(node.loom_settings.frames, expected.shafts);
+  const threading = Array.from(node.loom.threading, shaft => shaft + 1).reverse();
+  const actions = kind === 'frame' ? expected.treadling : expected.liftplan;
+  assert.deepEqual(Array.from(node.loom.treadling, pick => Array.from(pick, id => id + 1)), actions);
+  assert.deepEqual(Array.from(node.loom.tieup, (row, shaft) => Array.from(row, (active, treadle) =>
+    Boolean(active) === (kind === 'frame' ? expected.tieup[treadle].includes(shaft + 1) : shaft === treadle))),
+  Array.from({length: expected.shafts}, () => Array(kind === 'frame' ? expected.treadles : expected.shafts).fill(true)),
+  'Native loom tieup');
+  function checkDrawdown(drawdown, stage) {
+    const cells = [];
+    for (const row of drawdown) {
+      assert.equal(row.length, expected.columns, stage + ': native drawdown width');
+      for (let column = row.length - 1; column >= 0; column--) {
+        const value = ada.getCellValue(row[column]);
+        assert.equal(typeof value, 'boolean', stage + ': native unset crossing');
+        cells.push(Number(value));
+      }
+    }
+    compareCrossings({rows: drawdown.length, columns: expected.columns, cells, threading}, expected, stage);
+  }
+  checkDrawdown(node.draft.drawdown, 'Native .ada decoded draft');
+  checkDrawdown(await ada.getLoomUtilByType(kind).computeDrawdownFromLoom(node.loom), 'Native .ada recomputed loom');
+  assert.equal(node.render_colors, colors.complete);
+  if (colors.complete) {
+    const rgb = id => {
+      const material = service.ms.getShuttle(id);
+      assert(material, 'Missing loaded color slot ' + id);
+      return [material.rgb.r, material.rgb.g, material.rgb.b];
+    };
+    assert.deepEqual(Array.from(node.draft.colShuttleMapping, rgb).reverse(), colors.warp);
+    assert.deepEqual(Array.from(node.draft.rowShuttleMapping, rgb), colors.weft);
+  }
+  return {kind, ...dimensions(expected), verifiedCrossings: expected.cells.length,
+    verifiedColorLines: colors.complete ? expected.columns + expected.rows : 0};
+}
+
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(USAGE);
+  if (args[0] === '--project') {
+    const [, inputPath, projectPath, ...extra] = args;
+    assert(inputPath && !inputPath.startsWith('--') && extra.length === 0, USAGE);
+    const source = await readWif(inputPath);
+    const generated = createAdaCadProjectExport(source);
+    const project = projectPath ? await readFile(projectPath, 'utf8') : generated.source;
+    assert.equal(project, generated.source, 'The supplied .ada differs from a fresh verified export of this WIF');
+    const checkout = resolve(process.env.ADACAD_CHECKOUT || join(WORKFLOW, 'pinned'));
+    const esbuild = loadEsbuild();
+    const ada = await loadAdaCad(checkout, esbuild);
+    const native = await verifyProject(ada, parseWholeWif(source), readWifColors(source), project);
+    console.log(JSON.stringify({status: 'pass', adaCadCommit: PIN, esbuild: esbuild.version, inputPath,
+      exportedProject: projectPath ?? null, native}, null, 2));
+    return;
+  }
   const exchange = args[0] === '--exchange';
   const [inputPath, originalPath, ...extra] = exchange ? args.slice(1) : args;
   assert(inputPath && !inputPath.startsWith('--') && !extra.length, USAGE);

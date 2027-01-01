@@ -6,6 +6,8 @@ EVERDAY Lab 不再按作品数量推进。研发集中在一项可回到真实�
 
 **[从 AdaCAD 工程恢复已保存织稿](https://hajimi1214.github.io/everone/floatkeeper/full.html#adacad-recovery)。** 按名称、节点和尺寸找稿；另存 WIF 时可保留经核对的综踏动作和逐线 RGB 色序。也可另存原尺寸黑白 PNG，或打包全部筛选结果并在本机校验重开。本机文件不上传；不恢复运算图、未保存的派生结果或实体机台设置。详见[操作和边界](docs/FLOATKEEPER.md#本机-adacad-ada-已保存稿提取)。
 
+**[把修订稿交回 AdaCAD](docs/FLOATKEEPER.md#将已采用的-wif-另存为-adacad-工程)。** 在补纬交付区另存可编辑的独立 .ada，接续单综穿经的升综踏板稿或纯提综稿，不经过 AdaCAD 的 WIF 导入解析器。
+
 **保守互操作副本。** 若回导 WIF 所有逐线颜色都因 COLOR PALETTE 的 Entries 声明缺失而不可读，可让工作台安全检查，单独生成“只补 Entries、不改当前稿”的候选副本；表中未被实际线程引用的行、失效引用和任何其他缺色都拒绝猜补。也可用 node bin/floatkeeper.mjs repair-palette-entries RETURNED.wif --output REPAIRED.wif --json 批量生成；随后再与原稿比较实际交点和逐线 RGB。它不是调色板重建、颜色变更建议或目标 CAD 兼容认证。
 
 **批量纯提综导出。** 若目标软件要求 LIFTPLAN，可用 node bin/floatkeeper.mjs export-liftplan SOURCE.wif --output TARGET.wif --report REPORT.json --json 将可解析的 TIEUP/TREADLING WIF 另存为同穿综、同受动综片和同二值交织的纯 LIFTPLAN WIF。拒绝覆盖输入、输出或报告；报告只含文件名、SHA-256 与复核摘要，不含 WIF 文本。这是表示转换，不是目标机台读取证明。

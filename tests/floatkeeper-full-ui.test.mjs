@@ -4006,6 +4006,34 @@ test('cumulative review excludes pending candidates, survives project reopening 
   assert.equal(ui.beforeUnload().defaultPrevented, true);
 });
 
+test('AdaCAD project delivery exports the adopted draft and can reopen without exposing a pending edit', async () => {
+  const ui = createUI();
+  assert.equal(ui.get('download-adacad-project').disabled, true);
+  const source = makeWif('Original working draft', 6);
+  await ui.open('current.wif', source);
+  const originalAda = await ui.download('download-adacad-project');
+  ui.get('pick-treadles').value = '2';
+  await ui.click('preview-pick');
+  assert.equal(ui.get('candidate-panel').hidden, false);
+  assert.equal(await ui.download('download-adacad-project'), originalAda);
+  await ui.click('accept-candidate');
+  const adoptedWif = await ui.download('download-current');
+  const adoptedAda = await ui.download('download-adacad-project');
+  assert.notEqual(adoptedAda, originalAda);
+  assert.equal(adoptedAda.includes('retain this source note'), false);
+  assert.match(ui.get('task-status').textContent, /仅含已采用的当前稿/u);
+  const receiver = createUI();
+  await receiver.open('edited.ada', adoptedAda, 'adacad-recovery-file');
+  const recoveredWif = await receiver.download('adacad-recovery-download');
+  const adopted = parseWholeWifForSequenceRecord(adoptedWif);
+  const recovered = parseWholeWifForSequenceRecord(recoveredWif);
+  assert.deepEqual(recovered.cells, adopted.cells);
+  assert.deepEqual(recovered.threading, adopted.threading);
+  assert.deepEqual(recovered.treadling, adopted.treadling);
+  assert.equal(readWifColors(recoveredWif).available, false);
+  assert.equal(await ui.download('download-original'), source);
+});
+
 test('a selected sinking-shed float goes through exact preview, adoption, and original-preserving export', async () => {
   const ui = createUI();
   const source = makeWif('Sinking target', 6).replace('Rising Shed=yes', 'Rising Shed=no')

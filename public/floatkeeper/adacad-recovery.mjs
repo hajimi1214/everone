@@ -1,4 +1,4 @@
-import {createBitmapWif} from './bitmap-wif.mjs';
+import {createBitmapWif, transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {readHandoffBytes, readStoredEntries, zipStored} from './handoff-package.mjs';
 import {addAdaCadSavedColors, readAdaCadSavedColors} from './adacad-saved-colors.mjs';
@@ -350,8 +350,10 @@ export function createAdaCadRecoveredWif(candidate) {
   const identity = candidate.nodeId ?? candidate.draftId ?? candidate.index + 1;
   const {loom, colors} = inspectAdaCadRestoration(candidate);
   const {columns, rows, cells} = candidate;
+  const drawdown = {columns, rows, cells};
   const base = loom.status === 'available' ? {source: loom.source, columns, rows, shafts: loom.shafts,
-    blackPixels: cells.reduce((sum, bit) => sum + bit, 0)} : createBitmapWif({columns, rows, cells,
+    blackPixels: cells.reduce((sum, bit) => sum + bit, 0)} : createBitmapWif({
+    ...(savedWifInputs.has(candidate) ? transformBinaryDrawdown(drawdown, 'mirror-horizontal') : drawdown),
     sourceName: 'adacad-saved-node-' + identity});
   return {...base, source: colors.status === 'available' ? addAdaCadSavedColors(base.source, colors) : base.source};
 }

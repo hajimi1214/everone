@@ -482,7 +482,11 @@
         <div><p class="eyebrow">EXTERNAL HANDOFF / VERSION-BOUND PREFLIGHT</p><h3 id="adacad-handoff-title">给 AdaCAD 5.1.9 的当前稿预检</h3></div>
         <p id="adacad-handoff-summary" role="status"></p>
         <ul id="adacad-handoff-findings"></ul>
-        <button id="download-adacad-structure" class="button secondary" type="button" aria-describedby="adacad-structure-note" disabled>另存 AdaCAD 组织交换 WIF</button>
+        <div class="file-actions">
+          <button id="download-adacad-project" class="button primary" type="button" aria-describedby="adacad-project-note" disabled>另存可编辑 AdaCAD .ada</button>
+          <button id="download-adacad-structure" class="button secondary" type="button" aria-describedby="adacad-structure-note" disabled>另存 AdaCAD 组织交换 WIF</button>
+        </div>
+        <p id="adacad-project-note" class="muted">从已采用的当前稿新建一份独立织稿。支持单综穿经的升综踏板稿或纯提综稿，保留穿综、逐梭动作与完整 RGB 色序。没有原色时以黑白结构显示；密度与单位是 AdaCAD 编辑器默认值，不是原稿参数。不带候选、修订历史或原运算图。文件在本机生成；在 AdaCAD 在线站点打开前，请确认稿件允许交给该站点处理。</p>
         <p id="adacad-structure-note" class="muted">另存全稿交点和原穿综编号，用每梭一个交换踏板表示；零抬升梭保留为明确的 TREADLING=0，不为它绑定综片或增加未穿综综号；全稿零动作时复用已有穿综号组成未选踏板。沉综稿转换时须经逐格重核。副本不含配色、备注、原踏法或保护设置，不用于上机。本页不会上传；导入线上 AdaCAD 会上传，只有获授权的稿件才可导入。</p>
         <p class="muted">这只检查固定源码版本中已确认的解析边界，不会打开或上传文件，不证明其他版本、网格回导或织机可用性。<a id="adacad-wif-source" target="_blank" rel="noopener noreferrer">查看解析源码 ↗</a> · <a id="adacad-file-source" target="_blank" rel="noopener noreferrer">查看导入／导出流程 ↗</a> · <a id="adacad-workspace-source" target="_blank" rel="noopener noreferrer">查看账户保存流程 ↗</a> · <a id="adacad-upload-source" target="_blank" rel="noopener noreferrer">查看 Firebase 上传流程 ↗</a></p>
       </section>

@@ -116,6 +116,14 @@ WIF writer 检查的是本机完整 WIF 语义与 AdaCAD 端号换算，不认�
 
 **直接另存黑白 PNG。** 按节点保存的行列次序一交点一像素（不应用 AdaCAD 界面展示原点），黑色表示经线在上，白色表示纬线在上；不缩放、不改格、不依赖 WIF。若不同经线历史超过工作台的 512 综上限，PNG 仍可下载，WIF 入口会明确显示所需综数和上限。可将 PNG 直接用于图像织造工作流，也可在补纬的位图入口重开作为二值参照；它不含机台参数。
 
+## 将已采用的 WIF 另存为 AdaCAD 工程
+
+在补纬全稿工作台的交付区选择「另存可编辑 AdaCAD .ada」。它从已采用的当前 WIF 生成一个独立可编辑的织稿节点；候选未采用时仍导出当前稿。可直接在 AdaCAD 里以项目文件打开，无须先走该版本的 WIF 导入器。支持每根经线只穿一片综的升综单表示稿：系综＋踏法、或纯 LIFTPLAN；不把沉综、多综穿经或双表示静默改写成另一种动作。采用 AdaCAD 端号换算保留全部交点、穿综与动作；可精确表示的完整 RGB 色序及独立色槽随稿。无原色时用黑白结构显示，部分或不精确的色序拒绝导出。重读 .ada 采样尺寸、结构和逐格内容后才下载。
+
+新工程不携带任何原工程、节点关系、图像、备注或补纬修订记录。密度使用 AdaCAD 默认 12 经／梭每英寸、系统号为默认值；不要视为原稿密度或织机配置。重新导入补纬时，有完整 .ada 来源的二值后备转换也沿同一经线端号约定；只含 PNG 的交接包仍保留像素序，无法推断方向、颜色或综踏。
+
+离线验证：将固定提交对应的官方 convert_loom / extract 两份 50×50 稿的第一梭改为动作 12、16，从修订 WIF 导出 .ada。AdaCAD 5.1.9 的原生 FileService .ada 加载器与综踏计算分别重建各 2,500 交点及 100 条逐线 RGB；同一加载器对公开 weaveDraft 菱形修补稿重建 720 格与 54 条 RGB。验证运行本机锁定源码，UI 服务以替身隔离；不代表实测在线界面、账号保存或实织。补纬本页不上传稿件。
+
 ## 目标经梭数重采样
 
 导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。
