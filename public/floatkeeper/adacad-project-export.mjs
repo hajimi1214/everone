@@ -158,7 +158,8 @@ function preflight(source, wif, colors, loomKind) {
   return saved.cells.length;
 }
 
-export function createAdaCadProjectExport(currentWif) {
+export function createAdaCadProjectExport(currentWif, {includeDrawdown = false} = {}) {
+  if (typeof includeDrawdown !== 'boolean') throw new TypeError('AdaCAD drawdown 缓存选项必须是布尔值。');
   const wif = parseWholeWifForSequenceRecord(currentWif);
   const {columns, rows, shafts, treadles} = wif;
   if (!wif.risingShed || wif.threading.some(Array.isArray)) {
@@ -185,14 +186,16 @@ export function createAdaCadProjectExport(currentWif) {
       draft_visible: true, draft_editing_source: 'loom', render_colors: colors.preserved, scale: 1, loom,
       loom_settings: {type: loomKind, frames: shafts, treadles: frame ? treadles : -1, epi: 12, ppi: 12, units: 'in'},
       compressed_draft: {id: draftId, ud_name: '', gen_name: draftName, warps: columns, wefts: rows,
-        compressed_drawdown: adaOrder(wif.cells, columns), colShuttleMapping: [...colors.warp].reverse(),
+        ...(includeDrawdown ? {compressed_drawdown: adaOrder(wif.cells, columns)} : {}),
+        colShuttleMapping: [...colors.warp].reverse(),
         rowShuttleMapping: colors.weft, colSystemMapping: Array(columns).fill(0), rowSystemMapping: Array(rows).fill(0)}}],
     ops: [], notes: [], ...(colors.preserved ? {materials: colors.materials} : {}), indexed_image_data: []
   };
   const source = JSON.stringify(save);
   const verifiedCrossings = preflight(source, wif, colors, loomKind);
   return {source, byteLength: new TextEncoder().encode(source).byteLength, draftId, columns, rows, shafts, loomKind,
-    verifiedCrossings, colorsPreserved: colors.preserved};
+    verifiedCrossings, colorsPreserved: colors.preserved,
+    storage: includeDrawdown ? 'loom-and-drawdown' : 'loom-only'};
 }
 
 function readProjectForAppend(source) {
@@ -238,9 +241,9 @@ function readProjectForAppend(source) {
   return {project, ids};
 }
 
-export function appendAdaCadProjectDraft(baseSource, currentWif) {
+export function appendAdaCadProjectDraft(baseSource, currentWif, options = {}) {
   const {project, ids} = readProjectForAppend(baseSource);
-  const exported = createAdaCadProjectExport(currentWif);
+  const exported = createAdaCadProjectExport(currentWif, options);
   const added = JSON.parse(exported.source);
   const [node] = added.nodes;
   const [link] = added.tree;

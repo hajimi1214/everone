@@ -411,11 +411,13 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     if (data.type === 'adacad-project-export') {
-      self.postMessage({id: data.id, adacadProject: createAdaCadProjectExport(data.source)});
+      self.postMessage({id: data.id, adacadProject: createAdaCadProjectExport(data.source,
+        data.includeDrawdown === true ? {includeDrawdown: true} : {})});
       return;
     }
     if (data.type === 'adacad-project-append') {
-      self.postMessage({id: data.id, adacadProject: appendAdaCadProjectDraft(data.baseSource, data.source)});
+      self.postMessage({id: data.id, adacadProject: appendAdaCadProjectDraft(data.baseSource, data.source,
+        data.includeDrawdown === true ? {includeDrawdown: true} : {})});
       return;
     }
     if (data.type === 'shaft-order-export') {

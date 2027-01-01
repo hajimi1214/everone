@@ -535,7 +535,9 @@
           <button id="download-adacad-project" class="button primary" type="button" aria-describedby="adacad-project-note" disabled>另存可编辑 AdaCAD .ada</button>
           <button id="download-adacad-structure" class="button secondary" type="button" aria-describedby="adacad-structure-note" disabled>另存 AdaCAD 组织交换 WIF</button>
         </div>
-        <p id="adacad-project-note" class="muted">从已采用的当前稿新建一份独立织稿。支持单综穿经的升综踏板稿或纯提综稿，保留穿综、逐梭动作与完整 RGB 色序。没有原色时以黑白结构显示；密度与单位是 AdaCAD 编辑器默认值，不是原稿参数。不带候选、修订历史或原运算图。文件在本机生成；在 AdaCAD 在线站点打开前，请确认稿件允许交给该站点处理。</p>
+        <p id="adacad-project-note" class="muted">默认只保存完整穿综／综踏信息，让 AdaCAD 从 Loom 还原交点图，避免同时保存相同图样两次。稀疏交点由我们本机从 Loom 生成 WIF、逐格核对后才打包。勾选后会额外保存压缩交点图，文件更大，可用于目标 CAD 要求该字段的情形。</p>
+        <label><input id="adacad-project-include-drawdown" type="checkbox" />兼容性副本另带压缩交点图（增加 .ada 文件体积）</label>
+        <p id="adacad-project-status" class="muted" role="status" aria-live="polite">只导出当前已采用 WIF，不含预览候选、修订历史或原运算图。文件在本机生成；在 AdaCAD 在线站点打开前，请确认稿件允许交给该站点处理。</p>
         <div class="file-actions"><button id="append-adacad-project" class="button secondary" type="button" aria-describedby="adacad-append-note" disabled>选择原 .ada，另存含当前稿的副本</button><input id="adacad-destination-file" type="file" accept=".ada,application/json" hidden /></div>
         <p id="adacad-append-note" class="muted">支持 4.x 与 5.1.0–5.1.9 mixer 工程。原节点、连线和运算保留；将已采用的当前稿作为右侧不连线的新织稿。不替换节点、不重算运算图，只在本机生成副本。</p>
         <p id="adacad-structure-note" class="muted">另存全稿交点和原穿综编号，用每梭一个交换踏板表示；零抬升梭保留为明确的 TREADLING=0，不为它绑定综片或增加未穿综综号；全稿零动作时复用已有穿综号组成未选踏板。沉综稿转换时须经逐格重核。副本不含配色、备注、原踏法或保护设置，不用于上机。本页不会上传；导入线上 AdaCAD 会上传，只有获授权的稿件才可导入。</p>

@@ -38,6 +38,34 @@ function readSingleSavedDraft(result) {
   return recoverable[0];
 }
 
+test('loom-only AdaCAD projects restore their exact grid and actions without storing duplicate crossings', () => {
+  const compact = createAdaCadProjectExport(coloredFrame);
+  const draft = JSON.parse(compact.source).draft_nodes[0];
+  assert.equal(compact.storage, 'loom-only');
+  assert.equal(Object.hasOwn(draft.compressed_draft, 'compressed_drawdown'), false);
+  const restored = readSingleSavedDraft(compact);
+  assert.equal(restored.sourceEncoding, 'complete-loom');
+  const wif = createAdaCadRecoveredWif(restored);
+  assert.deepEqual(parseWholeWifForSequenceRecord(wif.source).cells, parseWholeWifForSequenceRecord(coloredFrame).cells);
+  assert.deepEqual(readWifColors(wif.source), readWifColors(coloredFrame));
+
+  const compatible = createAdaCadProjectExport(coloredFrame, {includeDrawdown: true});
+  const compatibilityDraft = JSON.parse(compatible.source).draft_nodes[0];
+  assert.equal(compatible.storage, 'loom-and-drawdown');
+  assert.equal(compatible.byteLength > compact.byteLength, true);
+  assert.equal(Object.hasOwn(compatibilityDraft.compressed_draft, 'compressed_drawdown'), true);
+  assert.deepEqual([...readSingleSavedDraft(compatible).cells], [...restored.cells]);
+
+  const damaged = JSON.parse(compact.source);
+  damaged.draft_nodes[0].loom.threading.pop();
+  const result = readAdaCadDraftRecovery(JSON.stringify(damaged));
+  assert.equal(result.recoverable.length, 0);
+  assert.match(result.skipped[0].skippedReason, /穿综|尺寸/u);
+  const inactiveLoom = JSON.parse(compact.source);
+  inactiveLoom.draft_nodes[0].draft_editing_source = 'drawdown';
+  assert.equal(readAdaCadDraftRecovery(JSON.stringify(inactiveLoom)).recoverable.length, 0);
+});
+
 test('exports the adopted frame edits as one saved seed with exact crossings and numbered actions', () => {
   const before = parseWholeWifForSequenceRecord(coloredFrame);
   const adopted = replaceTreadling(replaceTieupAction(coloredFrame, 5, [1, 4]), [[5, 2], [1], [], [2, 3]]);

@@ -52,10 +52,18 @@ export function recoverAdaCadSavedLoom(loom, settings, draft) {
       || (settings.type !== 'frame' && settings.type !== 'direct')) {
       throw new TypeError('没有明确且受支持的综踏式或直提式织机设置。');
     }
-    const {columns, rows, cells, nodeId, draftId, index} = draft ?? {};
+    const {cells, nodeId, draftId, index} = draft ?? {};
     const dimension = WHOLE_WIF_LIMITS.dimension;
+    const threaded = savedList(loom.threading, 1, dimension, '穿综记录');
+    const treadled = savedList(loom.treadling, 1, dimension, '逐梭动作');
+    const columns = draft?.columns ?? threaded.length;
+    const rows = draft?.rows ?? treadled.length;
+    const hasDrawdown = cells instanceof Uint8Array || Array.isArray(cells);
+    const dimensionsWereDeclared = draft?.columns !== undefined || draft?.rows !== undefined;
     if (![columns, rows].every(count => Number.isSafeInteger(count) && count >= 1 && count <= dimension)
-      || (!(cells instanceof Uint8Array) && !Array.isArray(cells)) || cells.length !== columns * rows) {
+      || threaded.length !== columns || treadled.length !== rows
+      || (hasDrawdown && cells.length !== columns * rows)
+      || (dimensionsWereDeclared && !hasDrawdown)) {
       throw new TypeError('缺少可逐格核对的完整已保存稿格。');
     }
     const {type: kind} = settings;
@@ -79,10 +87,9 @@ export function recoverAdaCadSavedLoom(loom, settings, draft) {
         if (linked) tieup[treadle].push(shaft + 1);
       }
     }
-    const threading = savedList(loom.threading, columns, columns, '穿综记录')
-      .map((id, column) => oneBased(id, shafts, '第 ' + (column + 1) + ' 根经线'));
+    const threading = threaded.map((id, column) => oneBased(id, shafts, '第 ' + (column + 1) + ' 根经线'));
     let referenceCount = 0;
-    const picks = savedList(loom.treadling, rows, rows, '逐梭动作').map((rawPick, row) => {
+    const picks = treadled.map((rawPick, row) => {
       const label = '第 ' + (row + 1) + ' 梭动作';
       const pick = savedList(rawPick, 0, slots, label);
       if (pick.length === 1 && pick[0] === -1) return [];
@@ -115,17 +122,23 @@ export function recoverAdaCadSavedLoom(loom, settings, draft) {
       || (frame ? !sameActions(parsed.tieup, tieup) || !sameActions(parsed.treadling, picks) : !sameActions(parsed.liftplan, picks))) {
       throw new TypeError('生成的 WIF 未通过穿综和动作结构重读核验。');
     }
-    const mismatch = parsed.cells.findIndex((bit, cell) => {
+    const mismatch = hasDrawdown ? parsed.cells.findIndex((bit, cell) => {
       const row = Math.floor(cell / columns);
       const column = cell % columns;
       return bit !== cells[row * columns + columns - 1 - column];
-    });
+    }) : -1;
     if (mismatch !== -1) {
       throw new TypeError('按 AdaCAD 原生经线坐标反转后，综踏动作与稿格不一致：第 '
         + (Math.floor(mismatch / columns) + 1) + ' 梭、第 ' + (columns - mismatch % columns)
         + ' 根经线。');
     }
-    return {status: 'available', source, shafts, treadles, kind};
+    const recoveredCells = hasDrawdown ? cells : Uint8Array.from({length: parsed.cells.length}, (_unused, cell) => {
+      const row = Math.floor(cell / columns);
+      const column = cell % columns;
+      return parsed.cells[row * columns + columns - 1 - column];
+    });
+    return {status: 'available', source, shafts, treadles, kind, columns, rows, cells: recoveredCells,
+      recoveredFrom: hasDrawdown ? 'saved-grid' : 'complete-loom'};
   } catch (error) {
     return {status: 'invalid', reason: error instanceof Error ? error.message : '已保存综踏动作无法核验。'};
   }

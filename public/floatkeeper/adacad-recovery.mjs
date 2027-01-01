@@ -208,15 +208,35 @@ export function readAdaCadDraftRecovery(sourceText) {
       continue;
     }
     const record = isRecord(entry.compressed_draft) ? entry.compressed_draft : isRecord(entry.draft) ? entry.draft : null;
-    if (!record) {
-      skipped.push({index, nodeId: entry.node_id ?? null,
-        name: typeof entry.gen_name === 'string' ? entry.gen_name.slice(0, 160) : '节点 ' + (index + 1),
-        skippedReason: '只保存了运算图节点信息，没有可导出的稿格。此工具不重演 AdaCAD 运算图。'});
-      continue;
+    const nodeId = entry.node_id;
+    const draftId = entry.draft_id ?? record?.id;
+    const name = entry.ud_name || entry.gen_name || record?.ud_name || record?.gen_name;
+    let result = record ? recoverDrawdown(record, index, nodeId, draftId, name) : null;
+    const hasDrawdownPayload = record
+      && ['super_compressed_drawdown', 'compressed_drawdown', 'drawdown', 'pattern'].some(key => Object.hasOwn(record, key));
+    if (!result?.cells && !hasDrawdownPayload) {
+      const loom = entry.draft_editing_source === 'drawdown' ? {status: 'invalid',
+        reason: '节点声明当前编辑源为 drawdown，但未保存交点图；不改用另一份 Loom。'}
+        : recoverAdaCadSavedLoom(entry.loom, entry.loom_settings, {nodeId, draftId, index});
+      const compatibleDimensions = !record
+        || ((!Object.hasOwn(record, 'warps') || record.warps === loom.columns)
+          && (!Object.hasOwn(record, 'wefts') || record.wefts === loom.rows));
+      if (loom.status === 'available' && compatibleDimensions) {
+        result = {index, nodeId, draftId, name: typeof name === 'string' && name.trim()
+          ? name.slice(0, 160) : 'AdaCAD 已存综踏稿 ' + (nodeId ?? index + 1),
+        columns: loom.columns, rows: loom.rows, cells: loom.cells, sourceEncoding: 'complete-loom'};
+      } else if (loom.status === 'invalid' || (loom.status === 'available' && !compatibleDimensions)) {
+        result = {index, nodeId: Number.isSafeInteger(nodeId) ? nodeId : null,
+          draftId: Number.isSafeInteger(draftId) ? draftId : null,
+          name: typeof name === 'string' && name.trim() ? name.slice(0, 160) : 'AdaCAD 节点 ' + (index + 1),
+          skippedReason: compatibleDimensions ? loom.reason : '已声明经梭尺寸与完整穿综／逐梭长度不一致；不会猜补。'};
+      }
     }
-    const result = recoverDrawdown(record, index, entry.node_id, entry.draft_id ?? record.id,
-      entry.ud_name || entry.gen_name || record.ud_name || record.gen_name);
-    if (result.cells) rememberSavedWifInputs(result, record, project.materials, entry.loom, entry.loom_settings);
+    result ??= {index, nodeId: Number.isSafeInteger(nodeId) ? nodeId : null,
+      draftId: Number.isSafeInteger(draftId) ? draftId : null,
+      name: typeof name === 'string' && name.trim() ? name.slice(0, 160) : 'AdaCAD 节点 ' + (index + 1),
+      skippedReason: '只保存了运算图节点信息，没有完整交点或独立的完整综踏数据。此工具不重演 AdaCAD 运算图。'};
+    if (result.cells) rememberSavedWifInputs(result, record ?? {}, project.materials, entry.loom, entry.loom_settings);
     (result.cells ? recoverable : skipped).push(result);
   }
   return {version: project.version, nodeCount: project.nodes?.length ?? null,

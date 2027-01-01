@@ -451,7 +451,7 @@ function renderAdaCadRecoveryPreview() {
   byId('adacad-recovery-preview').hidden = !draft;
   if (!draft) return;
   byId('adacad-recovery-caption').textContent = draft.name + ' · ' + draft.columns + ' 经 × ' + draft.rows
-    + ' 梭 · 黑色＝经线在上';
+    + ' 梭 · ' + (draft.sourceEncoding === 'complete-loom' ? '由完整 Loom 重建' : '已存稿格') + ' · 黑色＝经线在上';
   renderBinaryGrid(byId('adacad-recovery-grid'), draft);
 }
 
@@ -6729,6 +6729,12 @@ async function previewHandoffPicks() {
   finish(operation);
 }
 
+function formatByteSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KiB';
+  return (bytes / 1024 / 1024).toFixed(2) + ' MiB';
+}
+
 function download(contents, type, suffix, exactFilename = null) {
   const stem = (state.name || 'floatkeeper').replace(/[.](wif|json|zip)$/i, '').replace(/-(project-package|handoff)$/iu, '');
   const blob = new Blob([typeof contents === 'string' ? encoder.encode(contents) : contents], {type}); const url = URL.createObjectURL(blob);
@@ -7363,12 +7369,18 @@ byId('download-adacad-project').addEventListener('click', async () => {
   if (!state.source || state.busy || state.pending) return;
   const operation = begin('正在生成单稿 AdaCAD 工程并重读核对；不改当前稿…');
   try {
-    const {adacadProject} = await request({type: 'adacad-project-export', source: state.source}, operation);
+    const includeDrawdown = byId('adacad-project-include-drawdown').checked;
+    const {adacadProject} = await request({type: 'adacad-project-export', source: state.source, includeDrawdown}, operation);
     if (operation !== state.operation) return;
     download(adacadProject.source, 'application/json;charset=utf-8', '-adacad.ada');
+    byId('adacad-project-status').textContent = '已生成 ' + adacadProject.columns + ' 经 × ' + adacadProject.rows
+      + ' 梭 AdaCAD 工程 · ' + formatByteSize(adacadProject.byteLength) + ' · '
+      + (includeDrawdown ? '完整 Loom + 兼容压缩交点图' : '只保存完整 Loom，未重复保存压缩交点图')
+      + '；交点已由 Loom 重建并逐格验证。';
     say('已发起另存 AdaCAD 工程：' + adacadProject.columns + ' 经 × ' + adacadProject.rows + ' 梭，'
       + adacadProject.shafts + ' 综；'
       + (adacadProject.colorsPreserved ? '保留逐线 RGB 色序' : '原稿无可保留的色序，以结构黑白显示')
+      + (includeDrawdown ? '；保留兼容性压缩交点副本' : '；只保存完整 Loom 以缩小文件')
       + '。仅含已采用的当前稿，原文件与工作台未改变。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
@@ -7383,13 +7395,15 @@ byId('adacad-destination-file').addEventListener('change', async event => {
     if (file.size > ADACAD_RECOVERY_LIMITS.bytes) throw new RangeError('原 .ada 工程超过 32 MiB。');
     const baseSource = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
     if (operation !== state.operation) return;
-    const {adacadProject} = await request({type: 'adacad-project-append', baseSource, source: state.source}, operation);
+    const includeDrawdown = byId('adacad-project-include-drawdown').checked;
+    const {adacadProject} = await request({type: 'adacad-project-append', baseSource, source: state.source, includeDrawdown}, operation);
     if (operation !== state.operation) return;
     const stem = file.name.replace(/\.ada$/iu, '') || 'adacad';
     download(adacadProject.source, 'application/json;charset=utf-8', '', stem + '-with-floatkeeper.ada');
     say('已发起另存 AdaCAD 工程副本：保留原 ' + adacadProject.originalNodes + ' 个节点和 '
       + adacadProject.originalOperations + ' 项运算，新增独立节点「' + adacadProject.draftName
-      + '」。原工程与补纬当前稿未修改。');
+      + '」，' + formatByteSize(adacadProject.byteLength) + '，'
+      + (includeDrawdown ? '含兼容性压缩交点副本' : '只存 Loom 不重复写交点图') + '。原工程与补纬当前稿未修改。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 });

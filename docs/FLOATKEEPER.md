@@ -98,7 +98,7 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 目标使用者是手上仍有原始 .ada 文件、但需要先恢复某一份已存稿格才能复核或交给 WIF 工作流程的人；不能只凭 Issue #45 的分享链接恢复其用户数据。AdaCAD 自己仍负责运算图与稿件编辑；补纬的差异是工作台可在本机筛稿并核对结果、可保留已存综踏／RGB，再接入已有完整 WIF 审阅。该 Issue 说明救援需求曾被提出，不证明 Floatkeeper 修复了报告者的项目、市场普遍程度或任何 CAD 兼容。
 
-本机读取不超过 32 MiB 的 AdaCAD JSON。支持 4.x／5.x 的 draft_nodes 和官方旧式无版本号 mixer 工程中通过 ID 唯一匹配织稿节点的 drafts[].pattern。最多 4096 个已保存稿，每份稿最多 1,048,576 个交点、单轴 1–1024。支持数组及连续数字键对象形式的 flat three-state、two-bit 压缩和完整 cell-grid；早期 cell-grid 未声明的尺寸由矩形边界确定，已声明尺寸仍须一致。数字键必须从 0 连续且无缺项；任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。在固定 AdaCAD 5.1.9 提交的 [10 份公开 legacy 样稿](https://github.com/UnstableDesign/AdaCAD/tree/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/ui/public/legacy)中，恢复器读出 28 条完整已存稿格记录；这是有限样本结果，不代表所有历史格式。选中稿件后可另存 PNG 或 WIF；在工作台打开 WIF 时遵循“未保存修改须确认”的替换流程。
+本机读取不超过 32 MiB 的 AdaCAD JSON。支持 4.x／5.x 的 draft_nodes 和官方旧式无版本号 mixer 工程中通过 ID 唯一匹配织稿节点的 drafts[].pattern。最多 4096 个已保存稿，每份稿最多 1,048,576 个交点、单轴 1–1024。支持数组及连续数字键对象形式的 flat three-state、two-bit 压缩和完整 cell-grid；若没有交点缓存，单稿仍只有一份完整 Loom 时，从明确保存的穿综／动作生成 WIF，再独立重读和逐格校验后恢复，UI 会标明“由完整 Loom 重建”。尺寸与 Loom 轴长度必须相符；不补猜 unset、未知或不完整综踏项，不重演 ops 运算图。数字键必须从 0 连续且无缺项。在固定 AdaCAD 5.1.9 提交的 [10 份公开 legacy 样稿](https://github.com/UnstableDesign/AdaCAD/tree/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/ui/public/legacy)中，恢复器读出 28 条完整已存稿格记录；这是有限样本结果，不代表所有历史格式。选中稿件后可另存 PNG 或 WIF；在工作台打开 WIF 时遵循“未保存修改须确认”的替换流程。
 
 **快速定位。** 名称、节点／稿格编号和经×梭尺寸筛选器留在本机使用，例 77236151100、56×45 或 circuit path。列表只缩小到已验证恢复的稿格，不匹配时明确禁用预览和导出；清空筛选保留全部源稿，筛选中切换来源时不保留旧节点选择。
 
@@ -119,6 +119,8 @@ WIF writer 检查的是本机完整 WIF 语义与 AdaCAD 端号换算，不认�
 ## 将已采用的 WIF 另存为 AdaCAD 工程
 
 在补纬全稿工作台的交付区选择「另存可编辑 AdaCAD .ada」。它从已采用的当前 WIF 生成一个独立可编辑的织稿节点；候选未采用时仍导出当前稿。可直接在 AdaCAD 里以项目文件打开，无须先走该版本的 WIF 导入器。支持每根经线只穿一片综的升综单表示稿：系综＋踏法、或纯 LIFTPLAN；不把沉综、多综穿经或双表示静默改写成另一种动作。采用 AdaCAD 端号换算保留全部交点、穿综与动作；可精确表示的完整 RGB 色序及独立色槽随稿。无原色时用黑白结构显示，部分或不精确的色序拒绝导出。重读 .ada 采样尺寸、结构和逐格内容后才下载。
+
+**默认精简 Loom 表示。** 新节点完整写入穿综、系综／踏法或提综，并指定 draft_editing_source 为 loom；默认不再另存相同的压缩二值交点图。读取方可从完整 Loom 还原组织；补纬会重新生成完整 WIF，核对每个交点及所有动作后才提供恢复结果。为不支持此表示的目标软件保留一个勾选项，可同时加入压缩交点缓存（体积更大）。这直接减少单稿或追加工程里的重复数据，呼应 AdaCAD [#22](https://github.com/UnstableDesign/AdaCAD/issues/22) 报告的 Firebase 大稿 WRITE_TOO_LARGE；但不改变 AdaCAD 的保存 API，也不证明线上写入成功或 #22 的所有输入都能保存。锁定版本源码可选择 Loom 编辑模式；补纬这次验证覆盖 Loom-only → WIF → 完整二值重建，不等于线上 AdaCAD 页面、账户保存或织机实测。
 
 新工程不携带任何原工程、节点关系、图像、备注或补纬修订记录。密度使用 AdaCAD 默认 12 经／梭每英寸、系统号为默认值；不要视为原稿密度或织机配置。重新导入补纬时，有完整 .ada 来源的二值后备转换也沿同一经线端号约定；只含 PNG 的交接包仍保留像素序，无法推断方向、颜色或综踏。
 
