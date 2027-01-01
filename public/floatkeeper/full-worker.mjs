@@ -261,7 +261,8 @@ self.addEventListener('message', ({data}) => {
         sourceShaftOrder: [...normalized.sourceShaftOrder]}});
       return;
     }
-    if (data.type === 'merge-handoff-picks') {
+    if (data.type === 'merge-handoff-picks' || data.type === 'select-candidate-picks') {
+      const selectingCandidate = data.type === 'select-candidate-picks';
       const model = parseWholeWif(data.source);
       const regions = validateProtectedRegions(data.protectedRegions === undefined ? [] : data.protectedRegions,
         model.columns, model.rows);
@@ -272,14 +273,29 @@ self.addEventListener('message', ({data}) => {
       }
       if (!Array.isArray(data.rows) || Object.keys(data.rows).length !== data.rows.length
         || data.rows.some(row => !Number.isSafeInteger(row) || row < 0 || row >= model.rows)) {
-        throw new RangeError('选择性回导梭号无效。');
+        throw new RangeError(selectingCandidate ? '候选选择梭号无效。' : '选择性回导梭号无效。');
       }
       if (data.rows.some(row => data.lockedPicks.includes(row))) {
-        throw new RangeError('选择性回导不能修改已保护的梭。');
+        throw new RangeError((selectingCandidate ? '候选选择' : '选择性回导') + '不能修改已保护的梭。');
       }
-      const patch = applyHandoffPickPatch(data.source, data.returnedSource, data.rows);
+      const patch = applyHandoffPickPatch(data.source, selectingCandidate ? data.candidateSource : data.returnedSource, data.rows);
       const merged = parseWholeWif(patch.source);
       assertProtectedUnchanged(model, merged, regions);
+      if (selectingCandidate) {
+        const limit = data.limit ?? 3;
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长须为 1–64 格。');
+        const comparison = compareFloatChanges(drawdown(model), drawdown(merged), limit, {includeChangedRows: true});
+        const beforeActions = model.mode === 'liftplan' ? model.liftplan : model.treadling;
+        const afterActions = merged.mode === 'liftplan' ? merged.liftplan : merged.treadling;
+        const changes = patch.rows.map(row => ({row, before: beforeActions[row], after: afterActions[row],
+          changedCells: merged.cells.slice(row * model.columns, (row + 1) * model.columns)
+            .filter((value, column) => value !== model.cells[row * model.columns + column]).length}));
+        const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+        self.postMessage({id: data.id, candidate: {source: patch.source, model: merged, analysis: comparison.after,
+          changes, comparison, beforePenalty: penalty(comparison.before), afterPenalty: penalty(comparison.after),
+          status: 'selected-candidate'}});
+        return;
+      }
       self.postMessage({id: data.id, handoffPatch: patch});
       return;
     }

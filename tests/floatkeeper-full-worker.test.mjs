@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parseWholeWif, planManualPickEdit} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, planManualPickEdit, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 
@@ -168,6 +168,80 @@ test('selective WIF handoff synchronizes a consistent dual representation throug
   assert.deepEqual(merged.cells.slice(merged.columns, merged.columns * 2),
     returned.cells.slice(returned.columns, returned.columns * 2));
   assert.deepEqual(merged.liftplan[1], returned.liftplan[1]);
+});
+
+test('selecting weaveDraft candidate picks rebuilds each preview from the same two full WIFs', () => {
+  const original = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const before = parseWholeWif(original);
+  const candidateSource = replaceLiftplan(original, before.liftplan.map((pick, row) => row < 3 ? [] : pick));
+  const full = parseWholeWif(candidateSource);
+  const request = {type: 'select-candidate-picks', source: original, candidateSource, limit: 2,
+    lockedPicks: [1], protectedRegions: [{startRow: 1, endRow: 1, startColumn: 0, endColumn: 29}]};
+  const result = send({...request, rows: [2, 0]});
+  assert.equal(result.error, undefined);
+  assert.equal(result.id, 5);
+  assert.equal(messages.length, 1);
+  const {candidate} = result;
+  assert.deepEqual(Object.keys(candidate).sort(),
+    ['afterPenalty', 'analysis', 'beforePenalty', 'changes', 'comparison', 'model', 'source', 'status']);
+  assert.equal(candidate.status, 'selected-candidate');
+  assert.deepEqual(candidate.model, parseWholeWif(candidate.source));
+  assert.deepEqual(candidate.model.liftplan, before.liftplan.map((pick, row) => row === 0 || row === 2 ? [] : pick));
+  assert.deepEqual(candidate.model.cells, before.cells.map((cell, index) =>
+    index < 30 || (index >= 60 && index < 90) ? full.cells[index] : cell));
+  assert.deepEqual(candidate.changes, [{row: 0, before: [1, 2], after: [], changedCells: 15},
+    {row: 2, before: [3, 4], after: [], changedCells: 15}]);
+  assert.equal(candidate.comparison.changedCellCount, 30);
+  assert.deepEqual(candidate.comparison.changedRowIndices, [0, 2]);
+  const scan = ({columns, rows, cells}) => scanWholeDraft({columns, rows, cells}, 2);
+  assert.deepEqual(candidate.comparison.before, scan(before));
+  assert.deepEqual(candidate.analysis, scan(candidate.model));
+  assert.deepEqual(candidate.comparison.after, candidate.analysis);
+
+  const revised = send({...request, rows: [1], lockedPicks: [0, 2], protectedRegions: []});
+  assert.equal(revised.error, undefined);
+  assert.deepEqual(revised.candidate.model.liftplan, before.liftplan.map((pick, row) => row === 1 ? [] : pick));
+  assert.deepEqual(revised.candidate.comparison.changedRowIndices, [1]);
+});
+
+test('selective candidate preview synchronizes dual actions and returns a worse float result', () => {
+  const original = withLiftplan(source);
+  const candidateSource = withLiftplan(source.replace('[TREADLING]\n1=1\n2=2', '[TREADLING]\n1=2\n2=1')
+    .replace('unchanged note', 'candidate note'));
+  const result = send({type: 'select-candidate-picks', source: original, candidateSource,
+    rows: [1], lockedPicks: [], protectedRegions: []});
+  assert.equal(result.error, undefined);
+  const {candidate} = result;
+  assert.equal(candidate.model.mode, 'both');
+  assert.deepEqual(candidate.model.treadling, [[1], [1], [1], [2]]);
+  assert.deepEqual(candidate.model.liftplan, candidate.model.treadling);
+  assert.match(candidate.source, /1=unchanged note/u);
+  assert.deepEqual(candidate.changes, [{row: 1, before: [2], after: [1], changedCells: 4}]);
+  assert.equal(candidate.beforePenalty, 0);
+  assert.equal(candidate.afterPenalty, 8);
+  assert.equal(candidate.comparison.floatChanges.counts.introduced, 4);
+});
+
+test('selective candidate preview rejects incompatible WIFs and changes to locks or protected crossings', () => {
+  const candidateSource = source.replace('[TREADLING]\n1=1\n2=2', '[TREADLING]\n1=1\n2=1');
+  const request = {type: 'select-candidate-picks', candidateSource, rows: [1], lockedPicks: [], protectedRegions: []};
+  for (const [override, expected] of [
+    [{lockedPicks: [1]}, /已保护的梭/u],
+    [{lockedPicks: [4]}, /保护梭列表无效/u],
+    [{protectedRegions: [{startRow: 1, endRow: 1, startColumn: 2, endColumn: 2}]}, /保护组织块/u],
+    [{candidateSource: candidateSource.replace('[TIEUP]\n1=1', '[TIEUP]\n1=2')}, /系综/u],
+    [{candidateSource: withLiftplan(candidateSource)}, /动作表示/u],
+    [{candidateSource: candidateSource.replace('[THREADING]\n1=1', '[THREADING]\n1=2')}, /穿综/u],
+    [{candidateSource: candidateSource.replace('[WEFT]\nThreads=4', '[WEFT]\nThreads=5')}, /尺寸/u],
+    [{rows: [0]}, /没有回导交点变化/u],
+    [{rows: [1, 1]}, /梭号无效/u],
+    [{rows: []}, /梭号无效/u],
+    [{limit: 0}, /浮长/u],
+  ]) {
+    const response = send({...request, ...override});
+    assert.match(response.error, expected);
+    assert.equal(response.candidate, undefined);
+  }
 });
 
 test('incoming shaft-order normalization requires a complete declaration and preserves all returned crossings', () => {

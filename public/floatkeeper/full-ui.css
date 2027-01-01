@@ -149,6 +149,8 @@ input[type="range"]{width:100%;margin:.35rem 0;accent-color:var(--accent)}
 .candidate-changes-pager,.candidate-changes-pagination form{flex-wrap:wrap}.candidate-changes-pager{justify-content:space-between}
 .candidate-changes-pagination .button,.candidate-changes-pagination input{min-height:2.75rem;padding:.35rem .65rem}
 .candidate-changes-pagination input{width:5.25rem;border:1px solid #bac6b9;border-radius:4px;background:var(--panel);color:var(--ink)}
+.candidate-pick-selection{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem 1rem;margin:.9rem 0 .55rem;padding:.75rem .85rem;border:1px solid #bdcbb9;border-radius:5px;background:#eef3e9}
+.candidate-pick-selection>div:first-child{flex:1 1 22rem;min-width:0}.candidate-pick-selection p{font-size:.8rem;color:var(--muted);margin-top:.25rem}.candidate-pick-choice{display:grid;place-items:center;min-height:2.45rem;cursor:pointer}.candidate-pick-choice input{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
 .change-table{overflow:auto;margin-top:.45rem}
 .change-table .number-details{margin:.15rem 0 0;font-size:.72rem}
 .change-table .number-details summary{padding:.15rem 0}

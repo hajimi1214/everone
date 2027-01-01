@@ -4637,6 +4637,31 @@ test('strict whole-sequence repair solves both axes jointly or produces no infea
   assert.equal(await protectedUi.download('download-current'), source);
 });
 
+test('unchecking a solved pick requires rescanning before candidate export or adoption', async () => {
+  const source = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async () => new Response(source)});
+  await ui.click('open-weavedraft-sample');
+  ui.get('sequence-action-domain').value = 'per-pick-original-shaft-subsets';
+  await ui.dispatch('sequence-action-domain', 'change');
+  await ui.click('solve-sequence-strict');
+  const full = await ui.download('download-candidate');
+  assert.equal(ui.get('sequence-evidence').hidden, false);
+  const checkbox = ui.get('candidate-changes').children[0].children.at(-1).children[0].children[0];
+  checkbox.checked = false;
+  checkbox.dispatch('change');
+  assert.equal(ui.get('accept-candidate').disabled, true);
+  assert.equal(ui.get('download-candidate').disabled, true);
+  assert.equal(ui.get('download-sequence-report').disabled, true);
+  await ui.click('candidate-pick-selection-preview');
+  assert.match(ui.get('candidate-summary').textContent, /已改 11 梭、改 \d+ 格、剩余 [1-9]\d* 段/u);
+  assert.equal(ui.get('sequence-evidence').hidden, true);
+  assert.notEqual(await ui.download('download-candidate'), full);
+  assert.equal(await ui.download('download-current'), source);
+  await ui.click('candidate-pick-selection-back');
+  assert.equal(await ui.download('download-candidate'), full);
+  assert.equal(ui.get('sequence-evidence').hidden, false);
+});
+
 test('profile-bound strict repair previews four independent limits and replays a version-7 handoff', async () => {
   const source = makeLiftplanWif('Four-profile repair', 8);
   const sender = createUI();

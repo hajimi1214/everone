@@ -81,6 +81,7 @@ let megadoSource = '';
 let megadoStock = null;
 const sequenceTradeoff = {evidence: null, index: 0};
 const changeNavigation = {candidate: null, page: 0, pageCount: 0};
+const candidatePicks = {full: null, partial: null, rows: new Set(), controls: []};
 const threadingImpact = {source: null, result: null, sha256: ''};
 const warpWinding = {source: null, planner: null, options: null, plan: null, index: 0, renderedIndex: -1};
 const workspace = createWorkspace({document, onChange: () => {
@@ -1627,7 +1628,7 @@ async function downloadProfile() {
 
 async function downloadSequenceReport() {
   const candidate = state.candidate;
-  if (!candidate?.sequence?.complete || state.busy || state.pending) return;
+  if (!candidate?.sequence?.complete || state.busy || state.pending || hasUnappliedCandidatePicks()) return;
   const source = state.source;
   const candidateSource = candidate.source ?? source;
   try {
@@ -1635,7 +1636,7 @@ async function downloadSequenceReport() {
       evidence: candidate.sequence, comparison: candidate.comparison, beforePenalty: candidate.beforePenalty,
       afterPenalty: candidate.afterPenalty, changes: candidate.changes, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions});
-    if (state.candidate !== candidate || state.source !== source) { say('求解候选已改变，证书未导出。', true); return; }
+    if (state.candidate !== candidate || state.source !== source || hasUnappliedCandidatePicks()) { say('求解候选或逐梭选择已改变，证书未导出。', true); return; }
     download(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8',
       report.format === 'everday-floatkeeper-sequence-record' ? '-sequence-record.json' : '-sequence-certificate.json');
     say('已单独导出本次有限动作域求解记录；不含 WIF 文本或本机路径。');
@@ -1654,10 +1655,10 @@ async function createSequenceHandoffArchive(candidate = state.candidate, source 
 
 async function downloadSequenceHandoff() {
   const candidate = state.candidate; const source = state.source;
-  if (!candidate?.sequence?.complete || state.busy || state.pending) return;
+  if (!candidate?.sequence?.complete || state.busy || state.pending || hasUnappliedCandidatePicks()) return;
   try {
     const archive = await createSequenceHandoffArchive(candidate, source);
-    if (state.candidate !== candidate || state.source !== source) { say('求解候选已改变；交接包未导出。', true); return; }
+    if (state.candidate !== candidate || state.source !== source || hasUnappliedCandidatePicks()) { say('求解候选或逐梭选择已改变；交接包未导出。', true); return; }
     download(archive, 'application/zip', '-sequence-handoff.zip');
     say('求解交接 ZIP 已打包：原 WIF、候选、JSON 记录与哈希清单。接收者仍须在本机重放后明确采用；包不签名作者身份。');
   } catch (error) { say('求解交接包生成失败：' + error.message, true); }
@@ -1734,12 +1735,12 @@ function profileScanRecord(scan) {
 
 async function buildCandidateReport() {
   const candidate = state.candidate;
-  if (!candidate?.model || !candidate.source || state.busy || state.pending) return null;
+  if (!candidate?.model || !candidate.source || state.busy || state.pending || hasUnappliedCandidatePicks()) return null;
   const source = state.source; const candidateSource = candidate.source;
   const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value)).then(bytes =>
     Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
   const [currentWifSha256, candidateWifSha256] = await Promise.all([digest(source), digest(candidateSource)]);
-  if (state.candidate !== candidate || state.source !== source) {
+  if (state.candidate !== candidate || state.source !== source || hasUnappliedCandidatePicks()) {
     say('候选已改变，未导出旧审阅记录。', true); return null;
   }
   const comparison = candidate.comparison; const pattern = structurePatternComparison(state.model, candidate.model);
@@ -1818,7 +1819,7 @@ function candidateReviewProject(candidate) {
 }
 
 async function downloadCandidateSheet() {
-  if (state.busy || state.pending || !state.candidate?.model || !state.candidate.source) return;
+  if (state.busy || state.pending || hasUnappliedCandidatePicks() || !state.candidate?.model || !state.candidate.source) return;
   const candidate = state.candidate; const source = state.source;
   const operation = begin('正在独立 worker 中生成未采用候选审阅清单；当前稿不变…');
   try {
@@ -1844,7 +1845,7 @@ async function downloadCandidateSheet() {
 }
 
 function downloadCandidate() {
-  if (!state.candidate?.source || state.busy || state.pending) return;
+  if (!state.candidate?.source || state.busy || state.pending || hasUnappliedCandidatePicks()) return;
   download(state.candidate.source, 'text/plain;charset=utf-8', '-candidate.wif');
   say('已另存未采用候选 WIF；当前稿、候选状态、工程保存状态和撤销历史均未改变。请在目标软件核对后再决定是否采用。');
 }
@@ -1960,17 +1961,18 @@ function controls() {
   byId('allow-plain-weave').disabled = !idle;
   byId('repair-rounds').disabled = !idle;
   repairRoundChoice();
-  byId('download-sequence-report').disabled = !loaded || state.busy || state.pending
+  const unappliedPickSelection = hasUnappliedCandidatePicks();
+  byId('download-sequence-report').disabled = !loaded || state.busy || state.pending || unappliedPickSelection
     || !state.candidate?.sequence?.complete;
   byId('sequence-record-file').disabled = !idle || !loaded;
   byId('sequence-record-label').setAttribute('aria-disabled', String(!idle || !loaded));
-  byId('download-sequence-package').disabled = !idle || !state.candidate?.sequence?.complete;
+  byId('download-sequence-package').disabled = !idle || unappliedPickSelection || !state.candidate?.sequence?.complete;
   byId('sequence-package-file').disabled = !idle || !loaded;
   byId('sequence-package-label').setAttribute('aria-disabled', String(!idle || !loaded));
-  byId('download-candidate-report').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
-  byId('download-candidate').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
-  byId('download-candidate-sheet').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
-  byId('download-candidate-package').disabled = !idle || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate-report').disabled = !idle || unappliedPickSelection || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate').disabled = !idle || unappliedPickSelection || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate-sheet').disabled = !idle || unappliedPickSelection || !state.candidate?.model || !state.candidate?.source;
+  byId('download-candidate-package').disabled = !idle || unappliedPickSelection || !state.candidate?.model || !state.candidate?.source;
   byId('sequence-budget-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-action-domain-panel').hidden = state.model?.mode !== 'liftplan';
   byId('sequence-action-domain').disabled = !idle || state.model?.mode !== 'liftplan';
@@ -2133,7 +2135,7 @@ function controls() {
   byId('lock-pick').setAttribute('aria-pressed', String(locked));
   byId('lock-pick').textContent = locked ? '解除这一梭的保护' : '保护这一梭';
   byId('view-candidate').disabled = !idle || !state.candidate?.model;
-  byId('accept-candidate').disabled = !idle || !state.candidate?.source || !state.candidate?.model
+  byId('accept-candidate').disabled = !idle || unappliedPickSelection || !state.candidate?.source || !state.candidate?.model
     || !state.candidate.changes?.length || state.candidate.status === 'liftplan-only';
   byId('bad-line').disabled = !idle || byId('bad-line').options.length < 2;
   const hasViolations = loaded && currentView().analysis?.violations.length > 0;
@@ -4942,7 +4944,8 @@ function candidateUI() {
         : candidate.status === 'imported-review' ? '外部候选已由两份完整 WIF 重新计算动作、改格、浮长、保护与结构指纹；未恢复发送者的搜索或最优性结论。'
           : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。'
             : candidate.status === 'tieup-manual' ? '你为一个空系综踏板明确填写了综片；这不是根据花纹推导出的答案。受影响梭和交点均已通过完整 WIF 重算。'
-              : '这是有限局部搜索，不是最优证明。';
+              : candidate.status === 'selected-candidate' ? '按人工选择复扫全部交点；不继承原候选的最优性、严格上限或求解记录。'
+                : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
     + (state.overlays ? '改格叠加橙色标注。' : '已隐藏浮长与改格标注，显示未叠加配色。')
@@ -5019,17 +5022,63 @@ function candidateUI() {
   }
 }
 
+function canSelectCandidatePicks(candidate) {
+  return Boolean(candidate?.model && candidate.source && candidate.changes.length >= 2
+    && candidate.status !== 'imported-review' && !candidate.structuralPickChange && !candidate.tieupChanges?.length
+    && !candidate.sequence?.profile
+    && candidate.model.mode === state.model?.mode
+    && candidate.model.rows === state.model.rows && candidate.model.columns === state.model.columns
+    && candidate.changes.every(change => change.changedCells > 0));
+}
+
+function hasUnappliedCandidatePicks() {
+  return Boolean(candidatePicks.full && state.candidate === candidatePicks.full
+    && candidatePicks.rows.size !== candidatePicks.full.changes.length);
+}
+
+function candidatePickControls(idle) {
+  const {full, partial, rows} = candidatePicks;
+  const showingPartial = Boolean(partial && state.candidate === partial);
+  const available = Boolean(full && (state.candidate === full || showingPartial));
+  const unapplied = hasUnappliedCandidatePicks();
+  byId('candidate-pick-selection').hidden = !available;
+  byId('candidate-pick-selection-column').hidden = !available || showingPartial;
+  byId('candidate-pick-selection-reset').hidden = showingPartial;
+  byId('candidate-pick-selection-reset').disabled = !idle || !unapplied;
+  byId('candidate-pick-selection-preview').hidden = showingPartial;
+  byId('candidate-pick-selection-preview').disabled = !idle || !unapplied || rows.size === 0;
+  byId('candidate-pick-selection-back').hidden = !showingPartial;
+  byId('candidate-pick-selection-back').disabled = !idle;
+  for (const input of candidatePicks.controls) input.disabled = !idle;
+  const status = byId('candidate-pick-selection-status');
+  const message = !available ? '' : showingPartial
+    ? '保留 ' + rows.size + ' / ' + full.changes.length + ' 梭改动；超限段从完整候选的 ' + full.analysis.violationCount
+      + ' 段变为 ' + partial.analysis.violationCount + ' 段。未采用，可返回完整候选。'
+    : '保留 ' + rows.size + ' / ' + full.changes.length + ' 梭。' + (unapplied
+      ? '画面仍是完整候选；请先复扫勾选梭，或恢复全选，再另存或采用。'
+      : '可取消任意梭的改动；复扫会核对是否重新出现超限浮线。');
+  if (status.textContent !== message) status.textContent = message;
+}
+
 function candidateChangeControls(idle) {
   const {page, pageCount} = changeNavigation;
   byId('candidate-changes-previous').disabled = !idle || page === 0;
   byId('candidate-changes-next').disabled = !idle || page + 1 >= pageCount;
   byId('candidate-changes-pick').disabled = !idle || pageCount < 2;
   byId('candidate-changes-go').disabled = !idle || pageCount < 2;
+  candidatePickControls(idle);
 }
 
 function renderCandidateChanges(candidate, focusRow = null) {
   const body = byId('candidate-changes');
   const pick = byId('candidate-changes-pick');
+  candidatePicks.controls = [];
+  if (!candidate || candidate !== candidatePicks.full && candidate !== candidatePicks.partial) {
+    candidatePicks.full = canSelectCandidatePicks(candidate) ? candidate : null;
+    candidatePicks.partial = null;
+    candidatePicks.rows = new Set(candidatePicks.full?.changes.map(change => change.row) ?? []);
+  }
+  const canChoose = Boolean(candidate && candidate === candidatePicks.full);
   if (changeNavigation.candidate !== candidate) {
     changeNavigation.candidate = candidate;
     changeNavigation.page = 0;
@@ -5077,10 +5126,65 @@ function renderCandidateChanges(candidate, focusRow = null) {
     const changedCells = document.createElement('td');
     changedCells.textContent = String(change.changedCells);
     row.append(before, after, changedCells);
+    if (canChoose) {
+      const choiceCell = document.createElement('td');
+      const label = document.createElement('label'); label.className = 'candidate-pick-choice';
+      const input = document.createElement('input'); input.type = 'checkbox';
+      input.setAttribute('aria-label', '保留第 ' + (change.row + 1) + ' 梭改动');
+      input.checked = candidatePicks.rows.has(change.row);
+      input.disabled = state.busy || Boolean(state.pending);
+      input.addEventListener('change', () => {
+        if (state.candidate !== candidate || state.busy || state.pending) return;
+        if (input.checked) candidatePicks.rows.add(change.row);
+        else candidatePicks.rows.delete(change.row);
+        controls();
+      });
+      candidatePicks.controls.push(input);
+      label.append(input); choiceCell.append(label); row.append(choiceCell);
+    }
     body.append(row);
     if (change.row === focusRow) button.focus();
   }
 }
+
+async function previewSelectedCandidatePicks() {
+  const full = candidatePicks.full;
+  const rows = [...candidatePicks.rows].sort((left, right) => left - right);
+  if (!hasUnappliedCandidatePicks() || !rows.length || state.busy || state.pending) return;
+  const operation = begin('正在合成勾选梭并重新扫描全稿；当前稿未改。');
+  try {
+    const {candidate} = await request({type: 'select-candidate-picks', source: state.source,
+      candidateSource: full.source, rows, limit: state.limit,
+      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions}, operation);
+    if (operation !== state.operation || state.candidate !== full) return;
+    if (candidate?.status !== 'selected-candidate' || candidate.sequence || candidate.iterative
+      || candidate.analysis?.limit !== state.limit || candidate.changes?.length !== rows.length
+      || candidate.changes.some((change, index) => change.row !== rows[index])) {
+      throw new Error('逐梭取舍未返回与选择相符的复扫结果。');
+    }
+    sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '逐梭取舍');
+    candidatePicks.partial = candidate; state.candidate = candidate; state.preview = true;
+    state.traceTarget = null; state.selectedViolation = -1; invalidateRaster(); render();
+    say('已复扫 ' + rows.length + ' 梭人工候选；未采用。' + assessment(candidate.analysis));
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+  byId('workspace-title').focus();
+}
+
+byId('candidate-pick-selection-preview').addEventListener('click', () => { void previewSelectedCandidatePicks(); });
+byId('candidate-pick-selection-back').addEventListener('click', () => {
+  if (!candidatePicks.full || state.candidate !== candidatePicks.partial || state.busy || state.pending) return;
+  state.candidate = candidatePicks.full; state.preview = true; candidatePicks.partial = null;
+  candidatePicks.rows = new Set(candidatePicks.full.changes.map(change => change.row));
+  invalidateRaster(); render(); byId('workspace-title').focus();
+  say('已返回完整候选并恢复全选；当前 WIF 未改。');
+});
+byId('candidate-pick-selection-reset').addEventListener('click', () => {
+  if (!hasUnappliedCandidatePicks() || state.busy || state.pending) return;
+  candidatePicks.rows = new Set(candidatePicks.full.changes.map(change => change.row));
+  renderCandidateChanges(state.candidate); controls();
+  byId('workspace-title').focus();
+});
 
 function regionLabel(region) {
   return '第 ' + (region.startRow + 1) + '–' + (region.endRow + 1) + ' 梭 × 第 '
@@ -6070,7 +6174,7 @@ async function previewRepairRound() {
 
 async function acceptCandidate() {
   const candidate = state.candidate;
-  if (state.busy || !candidate?.model || !candidate.source || !candidate.changes.length || candidate.status === 'liftplan-only') return;
+  if (state.busy || state.pending || hasUnappliedCandidatePicks() || !candidate?.model || !candidate.source || !candidate.changes.length || candidate.status === 'liftplan-only') return;
   const operation = begin('正在重新读取候选完整 WIF，成功后才采用…');
   try {
     const structuralPickChange = candidate.structuralPickChange ?? null;

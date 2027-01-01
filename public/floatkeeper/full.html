@@ -366,11 +366,15 @@
             <p class="muted">这不是抽样或贪心轮次：每个断点都是同一输入、动作域、范围与保护下的精确最低罚分。查看断点不替换上方候选；返回修补会清除本次未采用候选，填入所选上限，仍须明确重算、预览与采用。只比较改格数和罚分，不判断图案好坏。</p>
           </section>
           <p class="muted">JSON 是结果与域记录，不嵌 WIF 或可独立复核的求解证明；其 SHA-256 用于核对输入／候选身份。要复算最优值，须另持相同原 WIF、范围和保护设置重新运行。</p><button id="download-sequence-report" class="button ghost" type="button" disabled>下载求解记录 JSON</button></section>
+        <section id="candidate-pick-selection" class="candidate-pick-selection" aria-labelledby="candidate-pick-selection-title" hidden>
+          <div><h3 id="candidate-pick-selection-title">逐梭取舍</h3><p id="candidate-pick-selection-status" role="status"></p></div>
+          <div class="file-actions"><button id="candidate-pick-selection-reset" class="button ghost" type="button">全选改动</button><button id="candidate-pick-selection-preview" class="button secondary" type="button">预览勾选的梭并复扫</button><button id="candidate-pick-selection-back" class="button ghost" type="button" hidden>返回完整候选</button></div>
+        </section>
         <div id="candidate-changes-pagination" class="candidate-changes-pagination" role="group" aria-label="候选动作变更导航" hidden>
           <div class="candidate-changes-pager"><span id="candidate-changes-page-status" role="status" tabindex="-1"></span><div><button id="candidate-changes-previous" class="button ghost" type="button" aria-controls="candidate-changes">上一组</button><button id="candidate-changes-next" class="button ghost" type="button" aria-controls="candidate-changes">下一组</button></div></div>
           <form id="candidate-changes-locate"><label>梭号 <input id="candidate-changes-pick" type="number" min="1" inputmode="numeric" required /></label><button id="candidate-changes-go" class="button ghost" type="submit" aria-controls="candidate-changes">定位变更</button><span id="candidate-changes-lookup-status" role="status"></span></form>
         </div>
-        <div class="change-table"><table><thead><tr><th scope="col">梭号 · 点选放大</th><th scope="col" id="current-action-heading">当前踏板</th><th scope="col" id="candidate-action-heading">候选踏板</th><th scope="col">该步改格</th></tr></thead><tbody id="candidate-changes"></tbody></table></div>
+        <div class="change-table"><table><thead><tr><th scope="col">梭号 · 点选放大</th><th scope="col" id="current-action-heading">当前踏板</th><th scope="col" id="candidate-action-heading">候选踏板</th><th scope="col">该步改格</th><th scope="col" id="candidate-pick-selection-column" hidden>保留改动</th></tr></thead><tbody id="candidate-changes"></tbody></table></div>
         <section id="candidate-float-ledger" class="float-ledger" aria-labelledby="candidate-float-title" hidden>
           <div class="panel-heading"><div><p class="eyebrow">FLOAT CHANGES / CURRENT → CANDIDATE</p><h3 id="candidate-float-title">修了这里，也看看别处</h3></div><label>筛选变化 <select id="candidate-float-filter"><option value="all">全部变化</option><option value="worsened">罚分增加</option><option value="introduced">新出现超长</option><option value="reshaped">范围 / 分合有变</option><option value="resolved">原处不再超长</option></select></label></div>
           <p id="candidate-float-summary" role="status"></p><p class="muted">按同向、同面、同线且范围相交归组；“新出现”是不与原超长段相交的候选超长段，可能由原短段变长。“不再超长”不表示纱线消失。范围变化不算全消除；总罚分下降也可能新增别处浮线。</p>
