@@ -22,7 +22,7 @@ import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 import {createPeriodDiagnosticRecord, verifyPeriodDiagnosticRecord} from '../public/floatkeeper/period-diagnostic.mjs';
 import {readShaftOrderTrialPackage} from '../public/floatkeeper/shaft-order-trial-package.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage,
-  estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage,
+  estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage,
   readAdaCadShare} from '../public/floatkeeper/adacad-recovery.mjs';
 import * as bitmapAudit from '../public/floatkeeper/bitmap-audit.mjs';
 import * as bitmapAuditRecord from '../public/floatkeeper/bitmap-audit-record.mjs';
@@ -300,7 +300,7 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
   window.bitmapPng = bitmapPng;
   window.createTextWeaveDraft = input => createTextWeaveDraft(input, {canvasFactory: () => document.createElement('canvas')});
   window.adacadRecovery = {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage,
-    estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare};
+    estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare};
   window.readingProgress = {parseReadingProgress};
   window.indexedDB = indexedDB;
   const timers = new Map();
@@ -363,8 +363,8 @@ function createUI(localEntries = new Map(), {fetchSample = async () => { throw n
     .replace(/^import \{([^}]+)\} from '\.\/megado-threading-worksheet\.mjs';\r?\n/mu, 'const {$1} = megadoThreading;\n')
     .replace(/^import \{([^}]+)\} from '\.\/whole-wif\.mjs';\r?\n/mu, 'const {$1} = {...wholeWif, MAX_WIF_BYTES: 8 * 1024 * 1024};\n')
     .replace("import {createTextWeaveDraft} from './text-to-weave.mjs';", 'const {createTextWeaveDraft} = window;')
-    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';",
-      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} = window.adacadRecovery;')
+    .replace("import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';",
+      'const {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} = window.adacadRecovery;')
     .replace("import {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} from './candidate-change-pages.mjs';", 'const {paginateCandidateChanges, CANDIDATE_CHANGE_PAGE_SIZE} = window.candidateChangePages;')
     .replace("import {createPeriodDiagnosticRecord} from './period-diagnostic.mjs';", 'const {createPeriodDiagnosticRecord} = window.periodDiagnostic;')
     .replace("import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';", 'const {compareThreadingImpact, createThreadingImpactHtml} = window.threadingImpact;')
@@ -4744,7 +4744,11 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
     {node_id: 202, draft_id: 202, gen_name: 'compressed seed', compressed_draft: {
       warps: 2, wefts: 2, super_compressed_drawdown: [190]}},
     {node_id: 202, draft_id: 202, gen_name: 'derived operation', compressed_draft: null}
-  ], ops: [{node_id: 202, name: 'woven image'}], tree: [{node_id: 101}, {node_id: 202}]};
+  ], materials: [{id: 4, color: '#bd2600'}, {id: 7, color: '#f4dfa0'}],
+  ops: [{node_id: 202, name: 'woven image'}], tree: [{node_id: 101}, {node_id: 202}]};
+  Object.assign(project.draft_nodes[1], {loom: {threading: [0, 2], tieup: [[false, true], [false, false], [true, false]],
+    treadling: [[0], [1]]}, loom_settings: {type: 'frame', frames: 3, treadles: 2}});
+  Object.assign(project.draft_nodes[1].compressed_draft, {colShuttleMapping: [4, 7], rowShuttleMapping: [7, 4]});
   const bytes = new TextEncoder().encode(JSON.stringify(project));
   const ui = createUI(new Map(), {hash: '#adacad-recovery'});
   assert.equal(ui.get('adacad-recovery').open, true);
@@ -4783,13 +4787,20 @@ test('local AdaCAD rescue opens one complete saved seed drawdown without restori
   await ui.dispatch('adacad-recovery-draft', 'change');
   assert.equal(ui.get('adacad-recovery-grid').width, 2);
   assert.match(ui.get('adacad-recovery-caption').textContent, /compressed seed · 2 经 × 2 梭/u);
+  assert.match(ui.get('adacad-recovery-export-info').textContent, /保留已存穿综与系综、踏法/u);
+  assert.ok(ui.get('adacad-recovery-export-info').textContent.includes('3 综 / 2 踏'));
+  assert.match(ui.get('adacad-recovery-export-info').textContent, /保留已存经纬 RGB 色序/u);
   await ui.click('adacad-recovery-open');
   await waitForUI(ui, () => ui.get('source-name').textContent === 'adacad-recovered-node-202.wif');
   const output = await ui.download('download-current');
   const recovered = parseWholeWifForSequenceRecord(output);
   assert.equal(recovered.columns, 2);
   assert.equal(recovered.rows, 2);
-  assert.deepEqual([...recovered.cells], [0, 1, 1, 0]);
+  assert.deepEqual([...recovered.cells], [1, 0, 0, 1]);
+  assert.deepEqual(recovered.threading, [3, 1]);
+  assert.deepEqual(recovered.treadling, [[1], [2]]);
+  assert.deepEqual(readWifColors(output).warp, [[244, 223, 160], [189, 38, 0]]);
+  assert.deepEqual(readWifColors(output).weft, [[244, 223, 160], [189, 38, 0]]);
   assert.equal(output.includes('woven image'), false);
 });
 

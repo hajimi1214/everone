@@ -1,4 +1,4 @@
-const VERSION = '6748a26f9367';
+const VERSION = 'bc766a4388a3';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = `commonshade-offline:${SCOPE.href}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -104,6 +104,8 @@ const ASSETS = [
   './floatkeeper/bitmap-png.mjs',
   './floatkeeper/text-to-weave.mjs',
   './floatkeeper/adacad-recovery.mjs',
+  './floatkeeper/adacad-saved-colors.mjs',
+  './floatkeeper/adacad-saved-loom.mjs',
   './floatkeeper/bitmap-audit.mjs',
   './floatkeeper/bitmap-audit-record.mjs',
   './floatkeeper/bitmap-reconcile.mjs',

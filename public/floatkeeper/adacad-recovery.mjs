@@ -1,6 +1,8 @@
 import {createBitmapWif} from './bitmap-wif.mjs';
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {readHandoffBytes, readStoredEntries, zipStored} from './handoff-package.mjs';
+import {addAdaCadSavedColors, readAdaCadSavedColors} from './adacad-saved-colors.mjs';
+import {recoverAdaCadSavedLoom} from './adacad-saved-loom.mjs';
 
 export const ADACAD_RECOVERY_LIMITS = Object.freeze({bytes: 32 * 1024 * 1024, dimension: 1024,
   cells: 1024 * 1024, savedDrafts: 4096});
@@ -8,6 +10,8 @@ export const ADACAD_SHARE_LIMITS = Object.freeze({metadataBytes: 64 * 1024,
   payloadBytes: ADACAD_RECOVERY_LIMITS.bytes + 1024 * 1024, requestTimeoutMs: 15_000});
 
 const shareDatabase = 'https://adacad-beta-fa4dc-default-rtdb.firebaseio.com/';
+const savedWifInputs = new WeakMap();
+const savedWifPlans = new WeakMap();
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -168,6 +172,7 @@ function recoverLegacyProject(project) {
       ...(Object.hasOwn(draft, 'warps') ? {warps: draft.warps} : {}),
       ...(Object.hasOwn(draft, 'wefts') ? {wefts: draft.wefts} : {})},
     index, id, id, node.draft_name || draft.ud_name || draft.gen_name);
+    if (result.cells) rememberSavedWifInputs(result, draft, project.materials);
     (result.cells ? recoverable : skipped).push(result);
   }
   return {version: null, nodeCount: project.nodes.length, draftNodeCount: project.drafts.length, recoverable, skipped};
@@ -211,6 +216,7 @@ export function readAdaCadDraftRecovery(sourceText) {
     }
     const result = recoverDrawdown(record, index, entry.node_id, entry.draft_id ?? record.id,
       entry.ud_name || entry.gen_name || record.ud_name || record.gen_name);
+    if (result.cells) rememberSavedWifInputs(result, record, project.materials, entry.loom, entry.loom_settings);
     (result.cells ? recoverable : skipped).push(result);
   }
   return {version: project.version, nodeCount: project.nodes?.length ?? null,
@@ -315,6 +321,26 @@ export async function readAdaCadShare(value, {fetchImpl = globalThis.fetch} = {}
   return {...readAdaCadDraftRecovery(sourceText), shareId};
 }
 
+function rememberSavedWifInputs(candidate, record, materials, loom, settings) {
+  savedWifInputs.set(candidate, {record: {colShuttleMapping: record.colShuttleMapping,
+    rowShuttleMapping: record.rowShuttleMapping}, materials, loom, settings});
+}
+
+const missingLoom = Object.freeze({status: 'missing', reason: '没有已保存的综踏动作。'});
+const missingColors = Object.freeze({status: 'missing', reason: '没有已保存的逐线色序。'});
+
+export function inspectAdaCadRestoration(candidate) {
+  const cached = savedWifPlans.get(candidate);
+  if (cached) return cached;
+  const inputs = savedWifInputs.get(candidate);
+  const plan = inputs ? {
+    loom: recoverAdaCadSavedLoom(inputs.loom, inputs.settings, candidate),
+    colors: readAdaCadSavedColors(inputs.record, inputs.materials, candidate.columns, candidate.rows)
+  } : {loom: missingLoom, colors: missingColors};
+  savedWifPlans.set(candidate, plan);
+  return plan;
+}
+
 export function createAdaCadRecoveredWif(candidate) {
   if (!candidate || !(candidate.cells instanceof Uint8Array)
     || !Number.isSafeInteger(candidate.nodeId ?? candidate.draftId ?? candidate.index)
@@ -322,8 +348,12 @@ export function createAdaCadRecoveredWif(candidate) {
     throw new TypeError('请选择一份通过完整二值核验的已保存 AdaCAD 稿。');
   }
   const identity = candidate.nodeId ?? candidate.draftId ?? candidate.index + 1;
-  return createBitmapWif({columns: candidate.columns, rows: candidate.rows, cells: candidate.cells,
+  const {loom, colors} = inspectAdaCadRestoration(candidate);
+  const {columns, rows, cells} = candidate;
+  const base = loom.status === 'available' ? {source: loom.source, columns, rows, shafts: loom.shafts,
+    blackPixels: cells.reduce((sum, bit) => sum + bit, 0)} : createBitmapWif({columns, rows, cells,
     sourceName: 'adacad-saved-node-' + identity});
+  return {...base, source: colors.status === 'available' ? addAdaCadSavedColors(base.source, colors) : base.source};
 }
 
 const recoveryBundleEncoder = new TextEncoder();

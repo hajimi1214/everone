@@ -32,7 +32,7 @@ import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumSh
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
-import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
 import {createWarpWindingSheet} from './warp-winding-sheet.mjs';
@@ -399,10 +399,14 @@ function selectedAdaCadRecoveryDraft() {
 
 function renderAdaCadRecoveryExports(draft = selectedAdaCadRecoveryDraft()) {
   const idle = !state.busy && !state.pending;
-  if (draft && !adacadRecoveryShaftCounts.has(draft)) {
+  const restoration = draft ? inspectAdaCadRestoration(draft) : null;
+  const loom = restoration?.loom;
+  const colors = restoration?.colors;
+  const keepLoom = loom?.status === 'available';
+  if (draft && !keepLoom && !adacadRecoveryShaftCounts.has(draft)) {
     adacadRecoveryShaftCounts.set(draft, minimumShaftsForBinaryDrawdown({columns: draft.columns, rows: draft.rows, cells: draft.cells}));
   }
-  const shafts = draft ? adacadRecoveryShaftCounts.get(draft) : null;
+  const shafts = keepLoom ? loom.shafts : draft ? adacadRecoveryShaftCounts.get(draft) : null;
   const wifAllowed = idle && Boolean(draft) && shafts <= MAX_SHAFTS_AND_TREADLES;
   byId('adacad-recovery-open').disabled = !wifAllowed;
   byId('adacad-recovery-download').disabled = !wifAllowed;
@@ -425,7 +429,12 @@ function renderAdaCadRecoveryExports(draft = selectedAdaCadRecoveryDraft()) {
   note.hidden = !draft;
   note.textContent = !draft ? '' : shafts > MAX_SHAFTS_AND_TREADLES
     ? '按相同经线历史分组需 ' + shafts + ' 综，超过全稿工作台的 ' + MAX_SHAFTS_AND_TREADLES + ' 综上限。可直接另存 PNG，不改格、不缩放。'
-    : 'PNG 一像素对应一个交点，不受综片数限制。恢复 WIF 会以相同经线历史重建 ' + shafts + ' 综，不保留原穿综。';
+    : (keepLoom
+      ? 'WIF 保留已存穿综与' + (loom.kind === 'frame' ? '系综、踏法 · ' + shafts + ' 综 / ' + loom.treadles + ' 踏。' : '逐梭提综 · ' + shafts + ' 综。')
+      : 'WIF 按相同经线历史重建 ' + shafts + ' 综，不保留原穿综。' + (loom?.status === 'invalid' ? ' ' + loom.reason : ''))
+      + (colors?.status === 'available' ? ' 保留已存经纬 RGB 色序。'
+        : colors?.status === 'invalid' ? ' 不导出色序：' + colors.reason : ' 无可导出的已存色序。')
+      + ' WIF 经线按 AdaCAD 的正向端号约定逆序编码，回读后恢复已存格的列序。PNG 保持已存像素次序。';
 }
 
 function renderAdaCadRecoveryPreview() {
@@ -479,7 +488,7 @@ function renderAdaCadRecovery() {
       + (query ? ' · 匹配 ' + matches.length + ' 份' : '')
       + (recovery.skipped.length ? ' · 未导出 ' + recovery.skipped.length + ' 个空白稿格／运算图节点' : '')
       + (firstSkipped ? ' · ' + firstSkipped : '')
-      + '。选中项仅按经线完整升综历史重组最少等价综片，不保留原穿综／踏综、材料、系统、注释、运算图或织机设置。';
+      + '。见预览下方的 WIF 保留项；不重放运算图。';
     byId('adacad-recovery-status').textContent = recovery.shareId === undefined
       ? recovery.sourceFormat === 'recovery-png-zip'
         ? '已校验 PNG 交接 ZIP 的文件、SHA-256 与 0/255 像素顺序；可以查看、另存 WIF 或再次交接。当前工程未改动。'

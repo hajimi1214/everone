@@ -96,6 +96,8 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 公开的 [AdaCAD #45「Can't open my project」](https://github.com/UnstableDesign/AdaCAD/issues/45) 报告，大项目加入图像、tabby／satin 操作后无法重开。补纬只提取已明确保存的稿格，不修复或重演 AdaCAD 项目。选择本机 .ada 时只在内存读取，不请求网络、不改写或上传文件；若改用分享链接，只有显式点击才会访问 AdaCAD 数据库。
 
+目标使用者是手上仍有原始 .ada 文件、但需要先恢复某一份已存稿格才能复核或交给 WIF 工作流程的人；不能只凭 Issue #45 的分享链接恢复其用户数据。AdaCAD 自己仍负责运算图与稿件编辑；补纬的差异是工作台可在本机筛稿并核对结果、可保留已存综踏／RGB，再接入已有完整 WIF 审阅。该 Issue 说明救援需求曾被提出，不证明 Floatkeeper 修复了报告者的项目、市场普遍程度或任何 CAD 兼容。
+
 本机读取不超过 32 MiB 的 AdaCAD JSON。支持 4.x／5.x 的 draft_nodes 和官方旧式无版本号 mixer 工程中通过 ID 唯一匹配织稿节点的 drafts[].pattern。最多 4096 个已保存稿，每份稿最多 1,048,576 个交点、单轴 1–1024。支持数组及连续数字键对象形式的 flat three-state、two-bit 压缩和完整 cell-grid；早期 cell-grid 未声明的尺寸由矩形边界确定，已声明尺寸仍须一致。数字键必须从 0 连续且无缺项；任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。在固定 AdaCAD 5.1.9 提交的 [10 份公开 legacy 样稿](https://github.com/UnstableDesign/AdaCAD/tree/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/ui/public/legacy)中，恢复器读出 28 条完整已存稿格记录；这是有限样本结果，不代表所有历史格式。选中稿件后可另存 PNG 或 WIF；在工作台打开 WIF 时遵循“未保存修改须确认”的替换流程。
 
 **快速定位。** 名称、节点／稿格编号和经×梭尺寸筛选器留在本机使用，例 77236151100、56×45 或 circuit path。列表只缩小到已验证恢复的稿格，不匹配时明确禁用预览和导出；清空筛选保留全部源稿，筛选中切换来源时不保留旧节点选择。
@@ -106,7 +108,11 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 包按 ZIP 实际文件大小上限 32 MiB，在生成图像前按输入尺寸与 JSON 转义最坏情况预估；超限时整包拒绝且不会留下部分下载，用户可缩小筛选后重试。导出固定为数字二值图格（黑＝经线上方），不代表 CAD／织机可用性或实织结果。
 
-输出 WIF 重新分组等价经线历史，重建升综 LIFTPLAN；只代表所选节点的二值交点。它不保留原穿综／踏综、原综片编号、材料与颜色、系统、备注、工程／运算图、图像来源、版式或织机设定，也不保证是原工程的最终输出。图像织造失败可能只恢复到保存的种子稿；派生节点和运算操作没有可提取的完整稿格。示例 AdaCAD 5.1.0 imagemap.ada 的 5 × 5 已存稿已提取并生成 WIF，锁定 5.1.9 FileService 往返核对 25 个交点；这是格式路径验证，不是 Issue #45 的项目或恢复结果。仅有该 Issue 的共享链接、没有 .ada 文件时，本功能**不能救回那份项目**。
+**保留已有综踏与色序。** 选中稿件后，预览下方显示该次 WIF 会保留什么。frame 按已存结构写成 TIEUP＋TREADLING，direct 写成 LIFTPLAN；发射前以已存二值稿格逐交点反解校验。WIF 以经线端号递增为写序，因此经线索引相对 AdaCAD .ada 内部稿格逆序；原索引 0 对应目标列轴的最后一根。经梭颜色也按此坐标约定写入。不能省去反向步骤，否则回导会静默镜像。逐线颜色独立验证：经线／梭材料编号必须完整，且能唯一查到明确 RGB；不同材料编号即使 RGB 相同，仍保留独立调色板槽。缺数据就不着色，不能用默认色冒充原色。PNG 与 JSON 稿格保持文件原始行列次序，不是 WIF 的经线端号序列。
+
+输出不携带纱线属性、系统、备注、密度、运算图、图像来源、版式或实体织机配置；PNG／PNG ZIP 仍是二值稿格，不携带综踏或颜色。图像织造失败可能只恢复到保存的种子稿，没有交点的派生节点不会重算。这不是 Issue #45 作者项目的恢复结果；仅凭该问题的分享记录不能救回未保存的稿件。
+
+WIF writer 检查的是本机完整 WIF 语义与 AdaCAD 端号换算，不认证目标 CAD 行为。锁定 AdaCAD 5.1.9 FileService 的源码显示，TIEUP 逗号分隔综号和 TREADLING／LIFTPLAN 多升综列表会被单数字正则截断；[已锁定版本的解析实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/ui/src/app/core/model/wif.ts)对官方 50×50、16 综已保存动作稿的导入探针未通过。工具不会缩小综数、截断动作或改成方便导入的另一个织格，也不宣称该版本回导成功。若目标 CAD 导入后方向、综踏或颜色有差异，按该 CAD 规则对照源 WIF 与 .ada 存稿基准；屏幕格数相同本身不证明兼容。
 
 **直接另存黑白 PNG。** 按节点保存的行列次序一交点一像素（不应用 AdaCAD 界面展示原点），黑色表示经线在上，白色表示纬线在上；不缩放、不改格、不依赖 WIF。若不同经线历史超过工作台的 512 综上限，PNG 仍可下载，WIF 入口会明确显示所需综数和上限。可将 PNG 直接用于图像织造工作流，也可在补纬的位图入口重开作为二值参照；它不含机台参数。
 
