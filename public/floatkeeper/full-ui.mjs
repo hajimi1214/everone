@@ -2202,6 +2202,7 @@ function controls() {
   }
   const loaded = Boolean(state.model);
   const idle = loaded && !state.busy && !state.pending;
+  renderColorwayControls(idle);
   candidateChangeControls(idle);
   if (state.sheetSource !== state.source) {
     state.sheetSource = state.source;
@@ -6741,6 +6742,87 @@ function download(contents, type, suffix, exactFilename = null) {
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = exactFilename ?? stem + suffix; document.body.append(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
+
+const colorwayDraft = {source: null, file: null, result: null};
+
+function renderColorwayControls(idle) {
+  if (colorwayDraft.source !== state.source) {
+    Object.assign(colorwayDraft, {source: state.source, file: null, result: null});
+    byId('colorway-status').textContent = state.source ? '选择另一份 WIF 作为配色来源。' : '先载入底稿，再选择配色 WIF。';
+  }
+  for (const id of ['colorway-axis', 'colorway-alignment', 'colorway-donor']) byId(id).disabled = !idle;
+  byId('colorway-result').hidden = !colorwayDraft.result;
+  byId('colorway-download').disabled = !idle || !colorwayDraft.result;
+}
+
+function paintColorway(canvas, model, colors) {
+  canvas.width = model.columns;
+  canvas.height = model.rows;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(model.columns, model.rows);
+  for (let row = 0; row < model.rows; row += 1) {
+    for (let column = 0; column < model.columns; column += 1) {
+      const index = row * model.columns + column;
+      const rgb = model.cells[index] ? colors.warp[column] : colors.weft[row];
+      const offset = index * 4;
+      image.data[offset] = rgb?.[0] ?? 178;
+      image.data[offset + 1] = rgb?.[1] ?? 178;
+      image.data[offset + 2] = rgb?.[2] ?? 178;
+      image.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+}
+
+async function previewColorway(file) {
+  if (!file || !state.source || state.busy || state.pending) return;
+  colorwayDraft.file = file;
+  colorwayDraft.result = null;
+  const source = state.source;
+  const options = {axis: byId('colorway-axis').value, alignment: byId('colorway-alignment').value};
+  const status = byId('colorway-status');
+  status.textContent = '正在核对 ' + file.name + ' 的色序…';
+  state.operation += 1;
+  stopWorker();
+  state.busy = true;
+  byId('repair-progress').hidden = true;
+  byId('repair-progress').value = 0;
+  say('正在套用配色并核对所有交点；底稿不改…');
+  controls();
+  const operation = state.operation;
+  try {
+    if (!file.size || file.size > MAX_BYTES) throw new RangeError('配色稿须为非空 UTF-8 WIF，且不超过 8 MiB。');
+    const donor = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+    const {colorway} = await request({type: 'apply-wif-colorway', source, donor, options}, operation);
+    if (operation !== state.operation || source !== state.source) return;
+    paintColorway(byId('colorway-before'), state.model, colorway.before);
+    paintColorway(byId('colorway-after'), state.model, colorway.after);
+    colorwayDraft.result = colorway;
+    const applied = [['warp', '经线'], ['weft', '纬梭']].filter(([axis]) => Object.hasOwn(colorway.repeats, axis))
+      .map(([axis, label]) => label + ' × ' + colorway.repeats[axis] + ' 遍（' + colorway.changed[axis] + ' 项颜色变化）');
+    status.textContent = file.name + ' · ' + applied.join('、') + '。已核对 ' + colorway.crossings.toLocaleString('zh-CN')
+      + ' 个交点与全部穿综、踏法／提综，均与当前稿相同。';
+    say('配色预览已完成，可另存独立 WIF；原稿和当前工程未改。');
+  } catch (error) {
+    if (operation === state.operation) status.textContent = error.message + ' 当前稿未改。';
+    finish(operation, error);
+    return;
+  }
+  finish(operation);
+}
+
+byId('colorway-donor').addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = '';
+  void previewColorway(file);
+});
+for (const id of ['colorway-axis', 'colorway-alignment']) {
+  byId(id).addEventListener('change', () => { void previewColorway(colorwayDraft.file); });
+}
+byId('colorway-download').addEventListener('click', () => {
+  if (state.busy || state.pending || state.source !== colorwayDraft.source || !colorwayDraft.result) return;
+  download(colorwayDraft.result.source, 'text/plain;charset=utf-8', '-colorway.wif');
+  say('已发起下载配色 WIF；当前稿未改变。');
+});
 
 async function downloadActionNormalizationReport() {
   if (!state.source || state.busy || state.pending || state.preview) return;

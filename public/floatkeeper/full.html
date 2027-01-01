@@ -435,6 +435,24 @@
     <section id="export-panel" class="panel export-panel" aria-labelledby="export-title">
       <div><p class="eyebrow">07 / 交付</p><h2 id="export-title">另存 WIF，或保存工程</h2><p class="muted">交给 CAD 就下载当前 WIF；稍后继续编辑则保存工程 JSON，保留原稿、当前稿、约束、最近一次采用前版本及命名快照。完整工程 ZIP 还带逐梭阅读单。未采用候选不混入当前稿。</p></div>
       <div class="export-actions"><button id="download-current" class="button primary" type="button" disabled>下载当前 WIF</button><button id="download-project" class="button secondary" type="button" disabled>保存工程 JSON</button><button id="download-project-package" class="button secondary" type="button" disabled>打包完整工程 ZIP</button><button id="download-original" class="button ghost" type="button" disabled>下载原稿 WIF</button></div>
+      <details id="colorway-panel" class="colorway-panel">
+        <summary>套用配色 · 换经纬色序，不改组织</summary>
+        <p class="muted">当前已采用稿提供穿综、踏法和交点；另一份 WIF 只提供你选定的经线或纬梭色序。按 WIF 编号从 1 对齐，不自动反转、不裁切。只读本机文件。</p>
+        <div class="colorway-controls">
+          <label for="colorway-axis">应用色序<select id="colorway-axis" disabled><option value="both">经线 + 纬梭</option><option value="warp">仅经线</option><option value="weft">仅纬梭</option></select></label>
+          <label for="colorway-alignment">长度对齐<select id="colorway-alignment" disabled><option value="exact">要求等长</option><option value="repeat">允许完整重复配色稿</option></select></label>
+          <label for="colorway-donor" class="button secondary">选择配色 WIF</label><input id="colorway-donor" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择配色 WIF，不替换当前稿" disabled />
+        </div>
+        <p id="colorway-status" class="muted" role="status" aria-live="polite">先载入底稿，再选择配色 WIF。</p>
+        <div id="colorway-result" hidden>
+          <div class="colorway-views">
+            <figure><figcaption>当前配色</figcaption><canvas id="colorway-before" role="img" aria-label="当前稿正面配色"></canvas></figure>
+            <figure><figcaption>套用后 · 未改稿</figcaption><canvas id="colorway-after" role="img" aria-label="同一组织套用新色序后的正面配色"></canvas></figure>
+          </div>
+          <p class="muted">每格取正面上层经线或纬线的 RGB；中性灰表示未定义颜色。不是材质、光泽或实织预览。</p>
+          <button id="colorway-download" class="button primary" type="button" disabled>另存配色 WIF</button>
+        </div>
+      </details>
       <section id="checkpoint-panel" class="checkpoint-panel" aria-labelledby="checkpoint-title" hidden><div><p class="eyebrow">NAMED VERSIONS / 本机快照</p><h3 id="checkpoint-title">给重要版本留一个名字</h3><p class="muted">在尝试新修补或交给别人前保存当前已采用稿。快照含完整 WIF，保存工程 JSON 或 ZIP 后可跨会话对照、恢复；也可把选中版本另存为独立 WIF 交给 CAD。最多 8 个，并受完整工程 32 MiB 上限约束。</p></div><div class="checkpoint-create"><label for="checkpoint-name">版本名称<input id="checkpoint-name" maxlength="80" autocomplete="off" placeholder="例如：织前基准 / 第三轮"></label><button id="checkpoint-save" class="button secondary" type="button">保存当前版本</button></div><div class="checkpoint-actions"><label for="checkpoint-select">已保存版本<select id="checkpoint-select" aria-label="已保存版本"></select></label><button id="checkpoint-compare" class="button ghost" type="button">对照当前</button><button id="checkpoint-export" class="button secondary" type="button">另存该版本 WIF</button><button id="checkpoint-restore" class="button primary" type="button">恢复此版本</button><button id="checkpoint-delete" class="button ghost" type="button">删除快照</button></div><p id="checkpoint-status" class="muted" role="status" aria-live="polite"></p><div id="checkpoint-detail" class="checkpoint-detail" aria-live="polite"></div></section>
       <div class="export-actions"><button id="undo-adoption" class="button ghost" type="button" disabled>撤销上次采用</button><button id="normalize-empty-actions" class="button secondary" type="button" disabled>另存完整零动作副本</button><button id="download-action-normalization-report" class="button ghost" type="button" disabled>下载兼容化记录 JSON</button><button id="download-action-normalization-package" class="button secondary" type="button" disabled>打包兼容化交接 ZIP</button><button id="download-liftplan" class="button secondary" type="button" disabled>另存当前稿为提综 WIF</button></div>
       <p class="muted export-format-note">“另存提综”将当前稿每梭踏板转换为原编号受动综片，生成仅含 LIFTPLAN 的独立文件；升综仍是升起，沉综仍是沉下，不冒充统一的向上杠杆表。原稿和工程不变。目标软件须自行检查方向、空动作与编号。</p>

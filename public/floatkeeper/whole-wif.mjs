@@ -255,6 +255,162 @@ export function readRawWifSection(text, name) {
   return readRawWifSections(text).get(name.trim().toUpperCase()) ?? null;
 }
 
+const colorAxes = [['warp', 'WARP', 'columns', '经线'], ['weft', 'WEFT', 'rows', '纬梭']];
+
+function activeColorSection(document, name) {
+  const declaration = value(document.sections.get('CONTENTS'), name);
+  const section = document.sections.get(name);
+  if (declaration !== undefined && boolean(declaration, '[CONTENTS].' + name)) return section;
+  if (section) invalid('[' + name + '] 存在但未启用；配色时不重新解释停用数据。');
+  return null;
+}
+
+function exactColorway(document, axes) {
+  const palette = activeColorSection(document, 'COLOR PALETTE');
+  const table = activeColorSection(document, 'COLOR TABLE');
+  if (Boolean(palette) !== Boolean(table)) invalid('COLOR PALETTE 与 COLOR TABLE 必须同时启用。');
+  const channels = [];
+  const limits = [0, 255];
+  if (palette) {
+    if ((value(palette, 'FORM') ?? 'RGB').toUpperCase() !== 'RGB') invalid('只支持 RGB 调色板。');
+    const range = value(palette, 'RANGE')?.split(',').map(part => part.trim());
+    if (range?.length !== 2) invalid('调色板必须明确声明两项 RGB Range。');
+    range.forEach((part, index) => { limits[index] = integer(part, 0, Number.MAX_SAFE_INTEGER, 'RGB Range'); });
+    const entries = integer(value(palette, 'ENTRIES'), 1, WHOLE_WIF_LIMITS.lines, '调色板 Entries');
+    if (limits[0] >= limits[1] || table.entries.size !== entries) invalid('RGB Range 或调色板 Entries 与色表不符。');
+    for (let slot = 1; slot <= entries; slot += 1) {
+      const parts = value(table, String(slot))?.split(',').map(part => part.trim());
+      if (parts?.length !== 3) invalid('色表必须从 1 连续编号，且每项包含三个 RGB 通道。');
+      channels.push(parts.map(part => integer(part, ...limits, 'RGB 通道')));
+    }
+  }
+  const slots = {};
+  for (const [axis, name, dimension] of axes) {
+    const count = document.parsed[dimension];
+    const overrides = activeColorSection(document, name + ' COLORS');
+    const slot = literal => {
+      const parts = literal.split(',').map(part => part.trim());
+      if (!palette || ![1, 4].includes(parts.length) || parts.some(part => !/^\d+$/u.test(part)
+        || !Number.isSafeInteger(Number(part)))) invalid('[' + name + '] 含无法核对的颜色引用。');
+      return integer(parts[0], 1, channels.length, '[' + name + '] 调色板编号');
+    };
+    const fallback = value(document.sections.get(name), 'COLOR');
+    slots[axis] = Array(count).fill(fallback === undefined ? null : slot(fallback));
+    for (const [key, entry] of overrides?.entries ?? []) {
+      slots[axis][integer(key, 1, count, '[' + name + ' COLORS] 线程编号') - 1] = slot(entry.value);
+    }
+  }
+  return {palette, table, channels, limits, slots};
+}
+
+function encodeExactRgb(rgb, [fromMin, fromMax], [toMin, toMax]) {
+  const denominator = BigInt(fromMax - fromMin);
+  return rgb.map(channel => {
+    const numerator = BigInt(channel - fromMin) * BigInt(toMax - toMin);
+    if (numerator % denominator) invalid('配色稿的 RGB 不能在当前稿的色值范围内无损表示；未生成副本。');
+    return Number(BigInt(toMin) + numerator / denominator);
+  });
+}
+
+function displayColorway({channels, limits: [minimum, maximum], slots}) {
+  return Object.fromEntries(Object.entries(slots).map(([axis, sequence]) => [axis, sequence.map(slot => slot === null
+    ? null : channels[slot - 1].map(channel => Math.round((channel - minimum) / (maximum - minimum) * 255)))]));
+}
+
+export function applyWifColorway(source, donor, {axis = 'both', alignment = 'exact'} = {}) {
+  if (!['both', 'warp', 'weft'].includes(axis) || !['exact', 'repeat'].includes(alignment)) invalid('未知的配色方向或对齐方式。');
+  const base = readWhole(source);
+  if (base.parsed.privateSections.length) invalid('当前稿含私有 WIF 节；不能核对其中的配色语义，不生成副本。');
+  const input = exactColorway(base, colorAxes);
+  const selected = colorAxes.filter(([key]) => axis === 'both' || key === axis);
+  const reference = exactColorway(readWhole(donor), selected);
+  const limits = input.palette ? input.limits : reference.limits;
+  const expected = {...input.slots};
+  const newSlots = new Map();
+  const newColors = [];
+  const repeats = {};
+  for (const [key, , , label] of selected) {
+    const sequence = reference.slots[key];
+    const count = input.slots[key].length;
+    if (count % sequence.length !== 0 || alignment === 'exact' && count !== sequence.length) {
+      invalid(label + '数量不匹配：当前 ' + count + '，配色稿 ' + sequence.length + '；不裁切或补尾。');
+    }
+    if (sequence.includes(null)) invalid('配色稿的' + label + '色序不完整。');
+    repeats[key] = count / sequence.length;
+    expected[key] = Array.from({length: count}, (_unused, index) => {
+      const referenceSlot = sequence[index % sequence.length];
+      if (!newSlots.has(referenceSlot)) {
+        newColors.push(encodeExactRgb(reference.channels[referenceSlot - 1], reference.limits, limits));
+        newSlots.set(referenceSlot, input.channels.length + newColors.length);
+      }
+      return newSlots.get(referenceSlot);
+    });
+  }
+
+  const {lines, sections} = base;
+  const newline = lines.find(line => line.newline)?.newline ?? '\n';
+  const edits = [];
+  const insertions = new Map();
+  const append = (at, entries) => {
+    if (!insertions.has(at)) insertions.set(at, []);
+    insertions.get(at).push(...entries);
+  };
+  const set = (section, key, nextValue) => {
+    const entry = section.entries.get(key.toUpperCase());
+    if (!entry) { append(section.end, [key + '=' + nextValue]); return; }
+    const line = lines[entry.line];
+    const start = line.text.indexOf('=') + 1;
+    const comment = line.text.indexOf(';', start);
+    const literal = line.text.slice(start, comment < 0 ? line.text.length : comment);
+    edits.push({start: line.start + start + literal.length - literal.trimStart().length,
+      end: line.start + start + literal.trimEnd().length, text: String(nextValue)});
+  };
+  const contents = sections.get('CONTENTS');
+  const colorRows = newColors.map((rgb, index) => (input.channels.length + index + 1) + '=' + rgb.join(','));
+  if (input.palette) {
+    set(input.palette, 'Entries', input.channels.length + newColors.length);
+    append(input.table.end, colorRows);
+  } else {
+    set(contents, 'COLOR PALETTE', 'true');
+    set(contents, 'COLOR TABLE', 'true');
+    append(source.length, ['', '[COLOR PALETTE]', 'Entries=' + newColors.length, 'Range=' + limits.join(','),
+      '', '[COLOR TABLE]', ...colorRows]);
+  }
+  for (const [key, name] of selected) {
+    const sequence = expected[key];
+    set(sections.get(name), 'Color', sequence[0]);
+    const section = sections.get(name + ' COLORS');
+    if (section) sequence.forEach((slot, index) => { set(section, String(index + 1), slot); });
+    else {
+      set(contents, name + ' COLORS', 'true');
+      append(source.length, ['', '[' + name + ' COLORS]', ...sequence.map((slot, index) => (index + 1) + '=' + slot)]);
+    }
+  }
+  for (const [at, entries] of insertions) {
+    const prefix = at > 0 && !/[\r\n]/u.test(source[at - 1]) ? newline : '';
+    edits.push({start: at, end: at, text: prefix + entries.join(newline) + newline});
+  }
+  const pieces = [];
+  let cursor = 0;
+  for (const edit of edits.sort((left, right) => left.start - right.start)) {
+    pieces.push(source.slice(cursor, edit.start), edit.text);
+    cursor = edit.end;
+  }
+  const output = pieces.join('') + source.slice(cursor);
+  const checked = readWhole(output);
+  const result = exactColorway(checked, colorAxes);
+  const equal = (before, after) => JSON.stringify(before) === JSON.stringify(after);
+  if (!['rows', 'columns', 'shafts', 'treadles', 'mode', 'risingShed', 'threading', 'tieup', 'treadling', 'liftplan', 'cells']
+    .every(key => equal(base.parsed[key], checked.parsed[key])) || !equal(result.slots, expected)
+    || !equal(result.limits, limits) || !equal(result.channels, input.channels.concat(newColors))) {
+    invalid('未通过完整交点、织机动作与色序重解析；没有输出配色副本。');
+  }
+  const changed = Object.fromEntries(colorAxes.map(([key]) => [key, result.slots[key].filter((slot, index) =>
+    !equal(result.channels[slot - 1], input.channels[input.slots[key][index] - 1])).length]));
+  return {source: output, before: displayColorway(input), after: displayColorway(result), repeats, changed,
+    crossings: base.parsed.cells.length};
+}
+
 export function replaceThreading(text, oneBasedColumn, shafts) {
   const {parsed, lines, sections} = readWhole(text);
   if (!Number.isSafeInteger(oneBasedColumn) || oneBasedColumn < 1 || oneBasedColumn > parsed.columns) {

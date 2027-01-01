@@ -476,6 +476,28 @@ test('repeat discovery takes real WIF to both seam scans without modifying it', 
   assert.equal(ui.get('repeat-seam-last').value, '');
 });
 
+test('colorway workbench previews, downloads, and reopens donor colors with the original drawdown and loom', async () => {
+  const donor = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('colorway-axis').value = 'weft';
+  await ui.open('weavedraft-diamond-liftplan.wif', donor, 'colorway-donor');
+  await ui.dispatch('colorway-donor', 'change');
+  await waitForUI(ui, () => !ui.get('colorway-download').disabled);
+  assert.match(ui.get('colorway-status').textContent, /纬梭 × 1 遍（24 项颜色变化）.*1,152 个交点与全部穿综、踏法／提综.*相同/u);
+  assert.equal(ui.get('colorway-before').width, 48);
+  assert.equal(ui.get('colorway-after').width, 48);
+  const output = await ui.downloadUnconfirmed('colorway-download');
+  const original = parseWholeWif(openSampleWif);
+  const result = parseWholeWif(output);
+  for (const key of ['cells', 'threading', 'tieup', 'treadling', 'liftplan']) assert.deepEqual(result[key], original[key]);
+  await ui.open('pankratz-herringbone-colorway.wif', output);
+  await waitForUI(ui, () => ui.get('source-name').textContent === 'pankratz-herringbone-colorway.wif');
+  assert.deepEqual(readWifColors(output).weft, readWifColors(donor).weft);
+  assert.match(ui.get('source-color-status').textContent, /原稿配色不完整/u);
+  assert.equal(ui.get('source-meta').textContent.includes('48 根经线 × 24 梭'), true);
+});
+
 test('repeat-seam workbench scans selected Pankratz picks against both warp-face limits', async () => {
   const ui = createUI();
   await ui.open('pankratz-herringbone.wif', openSampleWif);
