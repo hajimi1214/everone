@@ -44,9 +44,11 @@ AdaCAD #26 未公开问题作者的原始像素文件；本流程没有复现其
 
 ## 从 AdaCAD 工程中提取已存稿格
 
-1. [打开 AdaCAD 提取面板](https://hajimi1214.github.io/everone/floatkeeper/full.html#adacad-recovery)，选择手头的 .ada JSON，也可直接拖到全稿工作台的文件入口。文件留在本机，最多 32 MiB；共享链接不会被读取或下载。
+1. [打开 AdaCAD 提取面板](https://hajimi1214.github.io/everone/floatkeeper/full.html#adacad-recovery)，选择手头的 .ada JSON，也可直接拖到全稿工作台的文件入口；本机文件不上传。也可手动填写 AdaCAD 分享链接并点击「只读读取分享稿」：仅请求链接中的分享 ID，不发送本机稿件；分享读取需要网络。所有来源都只提取确实随项目保存的完整稿格，不会从缺失的运算图猜补。
 2. 选列表里一份**完整保存的种子稿**，核对预览、节点 ID 和经梭尺寸。运算图节点、未设置交点或不完整矩阵会跳过；工具不重放图像、tabby 或 satin 操作。
 3. 看预览下方的 WIF 保留项，再选择在工作台打开或另存。只有保存完整且能重算出同一稿格的综踏动作才保留；缺失或不一致时改由经线历史重建综片。完整的经纬 RGB 色序可独立保留，黑白 PNG 则始终只含稿格。不会改动 .ada，也不会重演工程图或恢复实体织机设置。
+
+分享若明确报告没有已保存稿格，就无法用这个工作流重建原组织；分享链接或节点名称本身不含缺失交点。AdaCAD [Issue #45](https://github.com/UnstableDesign/AdaCAD/issues/45) 所附公开分享 #99256730，经独立只读读取确认版本为 5.1.9，但分享稿件缺少 nodes、draft_nodes、ops；Floatkeeper 没生成 WIF。此前若只有这样的公开分享、没有可用的本机 .ada 或其它完整交点输入，应把它判定为未恢复，而不是算作工具成功或继续从运算图猜补。
 
 ## 分享问题时
 
