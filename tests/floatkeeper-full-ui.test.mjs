@@ -524,6 +524,23 @@ test('direct color editor cumulatively previews RGB segments, downloads and reop
   assert.equal(readRawWifSections(output).get('WEFT')?.includes('Threads=24'), true);
 });
 
+test('the portal RGB link opens the public draft and preselects the directly usable color panel', async () => {
+  const sampleUrl = new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url);
+  const sampleWif = readFileSync(sampleUrl, 'utf8');
+  const ui = createUI(new Map(), {hash: '#manual-rgb', fetchSample: async url => {
+    assert.equal(url.href, sampleUrl.href);
+    return new Response(sampleWif);
+  }});
+  await waitForUI(ui, () => ui.get('source-name').textContent === 'weavedraft-diamond-liftplan.wif'
+    && ui.get('workspace-content').dataset.view === 'deliver');
+  assert.equal(ui.get('colorway-panel').open, true);
+  assert.equal(ui.get('colorway-manual-panel').open, true);
+  assert.equal(ui.get('colorway-paint-axis').value, 'weft');
+  assert.equal(ui.get('colorway-paint-start').value, '1');
+  assert.equal(ui.get('colorway-paint-end').value, '24');
+  assert.equal(ui.get('colorway-paint-preview').disabled, false);
+});
+
 test('repeat-seam workbench scans selected Pankratz picks against both warp-face limits', async () => {
   const ui = createUI();
   await ui.open('pankratz-herringbone.wif', openSampleWif);

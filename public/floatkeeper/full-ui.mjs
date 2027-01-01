@@ -8914,6 +8914,24 @@ window.addEventListener('pagehide', () => { state.operation += 1; stopWorker(); 
 render();
 void readRecoverySlot();
 if (window.location?.hash === '#sample-diamond') void openWeaveDraftSample({focusInspect: true});
+function revealDirectColorPanel() {
+  workspace.show('deliver', {focus: true});
+  byId('colorway-panel').open = true;
+  byId('colorway-manual-panel').open = true;
+  byId('colorway-paint-axis').value = 'weft';
+  byId('colorway-paint-start').value = '1';
+  byId('colorway-paint-end').value = String(state.model.rows);
+  controls();
+}
+function showDirectColorLink() {
+  if (window.location?.hash !== '#manual-rgb') return;
+  if (state.model) { revealDirectColorPanel(); return; }
+  void openWeaveDraftSample({focusInspect: false}).then(() => {
+    if (state.model) revealDirectColorPanel();
+  });
+}
+window.addEventListener('hashchange', showDirectColorLink);
+showDirectColorLink();
 function showAdaCadRecoveryLink() {
   if (window.location?.hash === '#adacad-recovery') revealAdaCadRecovery();
 }
