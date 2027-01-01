@@ -27,7 +27,7 @@
         <span class="drop-hint">也可将 WIF、工程、ZIP、AdaCAD .ada 或位图拖到这里</span>
       </div>
       <aside class="sample-start sample-featured" aria-labelledby="weavedraft-sample-title">
-        <div><p class="eyebrow">TRY A REAL WIF / 第一次用补纬</p><h3 id="weavedraft-sample-title">用菱形织稿走一遍修补</h3><p>从 30 经 × 24 梭的公开 WIF 开始：查看超长浮线，按练习上限 2 格试修，再逐格比较。练习阈值不表示原图样有缺陷。</p><p class="sample-credit">Mark Joshua R. Secretario (2026) · <a href="https://github.com/cran/weaveDraft/blob/3d377a2fe21ac499fc6b17cb768b0dd8755d7202/inst/extdata/diamond_liftplan.wif" target="_blank" rel="noopener noreferrer">原始 WIF ↗</a> · MIT · 本站仅追加署名备注</p></div>
+        <div><p class="eyebrow">TRY A REAL WIF / 第一次用补纬</p><h3 id="weavedraft-sample-title">用菱形织稿走一遍修补</h3><p>打开 30 经 × 24 梭的公开 WIF，按 2 格上限试修。演练预选原有四片综的任意组合，可更改；不代表原图有缺陷。</p><p class="sample-credit">Mark Joshua R. Secretario (2026) · <a href="https://github.com/cran/weaveDraft/blob/3d377a2fe21ac499fc6b17cb768b0dd8755d7202/inst/extdata/diamond_liftplan.wif" target="_blank" rel="noopener noreferrer">原始 WIF ↗</a> · MIT · 本站仅追加署名备注</p></div>
         <div class="sample-actions"><button id="open-weavedraft-sample" class="button secondary" type="button">打开菱形修补样稿</button><a href="./samples/weavedraft-diamond-liftplan.wif" download="weavedraft-diamond-liftplan.wif">下载菱形 WIF ↓</a></div>
       </aside>
       <details class="source-tools" id="source-tools"><summary>其他来源 · AdaCAD、位图、文本及核验文件</summary><div class="source-tools-body">
@@ -161,7 +161,7 @@
     </section>
 
     <div class="workspace-heading"><div><h2 id="workspace-title" tabindex="-1">定位浮线</h2><p id="workspace-help" class="muted">从一条超长浮线开始，先看结构，再决定是否改动。</p></div><div class="workspace-analysis"><label class="slider-label" for="float-limit">浮长上限 <output id="limit-readout" for="float-limit">3 格</output></label><input id="float-limit" aria-label="允许的最大浮长" type="range" min="1" max="64" value="3" disabled /><button id="analyze" class="button secondary" type="button" disabled>分析全稿</button></div>
-      <div id="workspace-next" class="workspace-next" hidden><div class="workspace-next-copy"><p class="eyebrow">NEXT / 当前建议</p><p id="workspace-next-text" class="workspace-next-text"></p></div><button id="workspace-next-action" class="button secondary" type="button"></button></div>
+      <div id="workspace-next" class="workspace-next" hidden><div class="workspace-next-copy"><p class="eyebrow" id="workspace-next-stage"></p><p id="workspace-next-text" class="workspace-next-text"></p></div><div class="workspace-next-actions"><button id="workspace-next-secondary" class="button secondary" type="button" hidden></button><button id="workspace-next-action" class="button primary" type="button"></button></div></div>
     </div>
     <details id="float-profile-controls" class="panel threshold-profile" hidden>
       <summary id="float-profile-summary">四类浮长上限 · 分面检查与修补</summary>

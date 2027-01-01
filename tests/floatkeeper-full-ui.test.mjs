@@ -1101,6 +1101,31 @@ test('the workbench next step recomputes a changed limit before suggesting repai
   assert.equal(await ui.download('download-current'), sample);
 });
 
+test('the guided public WIF route solves and distinguishes candidate and current exports', async () => {
+  const sample = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async () => new Response(sample)});
+  await ui.click('open-weavedraft-sample');
+  await ui.click('workspace-next-secondary');
+  assert.equal(ui.get('workspace-content').dataset.view, 'protect');
+  await ui.click('workspace-next-action');
+  assert.equal(ui.get('sequence-action-domain').value, 'per-pick-original-shaft-subsets');
+  assert.match(ui.get('workspace-next-text').textContent, /第 1–24 梭.*原有综片任意组合/u);
+  await ui.click('workspace-next-action');
+  await waitForUI(ui, () => ui.get('workspace-content').dataset.view === 'compare' && !ui.get('workspace-next-action').disabled);
+  assert.match(ui.get('workspace-next-text').textContent, /213 → 0 段，改变 155 个交点/u);
+  const candidate = await ui.download('workspace-next-action');
+  assert.notEqual(candidate, sample);
+  assert.equal(await ui.download('download-current'), sample);
+
+  await ui.click('workspace-next-secondary');
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  assert.equal(await ui.download('workspace-next-action'), candidate);
+  assert.equal(ui.get('workspace-next-secondary').textContent, '保存工程 JSON');
+  const project = JSON.parse(await ui.downloadUnconfirmed('workspace-next-secondary'));
+  assert.equal(project.source, candidate);
+  assert.equal(project.originalSource, sample);
+});
+
 test('manual repeat editing preserves verified full-draft copies through preview, adoption and undo', async () => {
   const sampleWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
   const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});

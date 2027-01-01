@@ -1259,7 +1259,7 @@ function restoreImportedHandoffReview(settings) {
   byId('handoff-title').focus();
 }
 
-async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, recoveryVersion = null, focusInspect = false} = {}) {
+async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, recoveryVersion = null, focusInspect = false, sampleSequenceDomain} = {}) {
   if (!file) return;
   const operation = begin('正在本机读取并完整检查文件；当前稿暂不替换…');
   try {
@@ -1363,7 +1363,8 @@ async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, rec
       const project = isProject ? readFullProject(JSON.parse(clean)) : null;
       if (recoveryVersion && !project) throw new Error('本机恢复副本不是完整工程。');
       settings = project ? {...project, start: project.startPick, end: project.endPick, recoveryVersion}
-        : {source: sourceText, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8, atwaterSample};
+        : {source: sourceText, limit: defaultFloatLimit, start: 0, end: null, maxChanges: 8, atwaterSample,
+          sequenceActionDomain: sampleSequenceDomain};
     }
     const result = checkedCandidate ?? await loadSource(settings.source, settings, operation);
     if (operation !== state.operation) return;
@@ -1411,8 +1412,9 @@ async function openSample() {
   await openBundledSample('./samples/pankratz-herringbone.wif', 'pankratz-herringbone.wif');
 }
 
-async function openWeaveDraftSample(options) {
-  await openBundledSample('./samples/weavedraft-diamond-liftplan.wif', 'weavedraft-diamond-liftplan.wif', 2, options);
+async function openWeaveDraftSample({focusInspect = false} = {}) {
+  await openBundledSample('./samples/weavedraft-diamond-liftplan.wif', 'weavedraft-diamond-liftplan.wif', 2,
+    {focusInspect, sampleSequenceDomain: focusInspect ? SUBSET_SEQUENCE_DOMAIN : undefined});
 }
 
 async function openAtwaterSample() {
@@ -2171,40 +2173,96 @@ function downloadCandidate() {
 }
 
 function getWorkspaceNext() {
-  if (!state.analysis || !['inspect', 'protect'].includes(workspace.view)) return null;
+  if (!state.analysis) return null;
+  const view = workspace.view;
   const {limit, violationCount} = state.analysis;
+  if (view === 'deliver') return {
+    stage: '05 / 交付当前稿', tone: 'done',
+    text: 'WIF 用于回到织造软件；要保留原稿、保护和设置，请另存工程。未采用的候选不会混入当前稿。',
+    label: '下载当前 WIF', control: 'download-current',
+    secondary: {label: '保存工程 JSON', control: 'download-project'}};
+  if (view === 'compare' && state.candidate?.model) {
+    const candidate = state.candidate;
+    const count = candidate.comparison?.changedCellCount;
+    const comparison = candidate.sequence?.profile ?? candidate.floatProfile;
+    const before = comparison?.before.violationCount ?? candidate.comparison?.before.violationCount ?? violationCount;
+    const after = comparison?.after.violationCount ?? candidate.analysis.violationCount;
+    const cap = comparison ? '四类上限' : 'F=' + candidate.analysis.limit;
+    const dirty = hasUnappliedCandidatePicks();
+    return {
+      stage: '04 / 候选未采用', tone: 'review',
+      text: dirty ? '逐梭取舍尚未复扫，不能导出或采用。请在候选对照中完成复扫。'
+        : cap + ' · 超限 ' + before + ' → ' + after + ' 段'
+          + (Number.isFinite(count) ? '，改变 ' + count + ' 个交点。' : '。')
+          + '先核对局部纹样，再另存候选或采用；当前 WIF 仍未改变。',
+      label: '另存候选 WIF', control: 'download-candidate',
+      secondary: {label: '采用为当前稿', control: 'accept-candidate'}};
+  }
   if (limit !== state.limit) return {
+    stage: '01 / 更新诊断', tone: 'action',
     text: '上限已改为 ' + state.limit + ' 格；先重新分析，再根据新的超限结果决定是否修补。',
     label: '按新上限分析', control: 'analyze'};
-  if (state.candidate?.model) return {
+  if (view !== 'repair' && state.candidate?.model) return {
+    stage: '04 / 有稿待核对', tone: 'review',
     text: '有一份未采用的候选。先核对改了哪些梭、哪些浮线，再决定要不要采用。',
     label: '继续对照候选', view: 'compare'};
+  if (view === 'repair') {
+    const scope = '第 ' + (state.start + 1) + '–' + (state.end + 1) + ' 梭 · 保护 '
+      + state.lockedPicks.size + ' 梭／' + state.protectedRegions.length + ' 块。';
+    const domain = state.model.mode === 'liftplan'
+      ? state.sequenceActionDomain === SUBSET_SEQUENCE_DOMAIN ? '原有综片任意组合' : '每梭至多增删一片综'
+      : '现有单踏板与原稿已用组合';
+    return repairable() ? {
+      stage: '03 / 生成候选', tone: 'action',
+      text: scope + '用「' + domain + '」同时检查全稿经纬两向，不自动采用。',
+      label: '按 F=' + limit + ' 试修', control: 'solve-sequence-strict',
+      secondary: {label: '保护纹样', view: 'protect'}} : {
+      stage: '03 / 仅检查', tone: 'done', text: '当前稿无法按原动作域生成修补候选，仍可带走当前 WIF。',
+      label: '去导出与核对', view: 'deliver'};
+  }
   if (!violationCount) return {
+    stage: '01 / 检查完成', tone: 'done',
     text: '按统一上限 ' + limit + ' 格，全稿没有超限浮线。无需为了这次检查修改织稿。',
     label: '去导出与核对', view: 'deliver'};
   if (!repairable()) return {
+    stage: '01 / 检查完成', tone: 'done',
     text: '发现 ' + violationCount + ' 段超限浮线。本稿没有可供修补的动作表示，可以保留原稿并核对回导。',
     label: '去导出与核对', view: 'deliver'};
   return {
+    stage: view === 'protect' ? '02 / 保护纹样' : '01 / 检查完成', tone: 'action',
     text: '按统一上限 ' + limit + ' 格，发现 ' + violationCount + ' 段超限浮线。重要纹样可先加保护；试修不会改写当前稿。',
-    label: '去设置修补', view: 'repair'};
+    label: '去设置修补', view: 'repair',
+    secondary: view === 'inspect' ? {label: '先保护纹样', view: 'protect'} : null};
 }
 
 function renderWorkspaceNext() {
   const next = getWorkspaceNext();
-  byId('workspace-next').hidden = !next;
-  const button = byId('workspace-next-action');
-  button.disabled = !next || state.busy || Boolean(state.pending);
+  const rail = byId('workspace-next');
+  rail.hidden = !next;
+  rail.dataset.tone = next?.tone ?? 'action';
+  byId('workspace-next-stage').textContent = next?.stage ?? '';
   byId('workspace-next-text').textContent = next?.text ?? '';
-  button.textContent = next?.label ?? '';
+  for (const [id, action] of [['workspace-next-action', next], ['workspace-next-secondary', next?.secondary]]) {
+    const button = byId(id);
+    button.hidden = !action;
+    button.disabled = !workspaceActionAvailable(action);
+    button.textContent = action?.label ?? '';
+  }
 }
 
-byId('workspace-next-action').addEventListener('click', () => {
-  const next = getWorkspaceNext();
-  if (!next || state.busy || state.pending) return;
-  if (next.control) byId(next.control).click();
-  else workspace.show(next.view, {focus: true});
-});
+function workspaceActionAvailable(action) {
+  return Boolean(action && !state.busy && !state.pending && (!action.control || !byId(action.control).disabled));
+}
+
+for (const [id, secondary] of [['workspace-next-action', false], ['workspace-next-secondary', true]]) {
+  byId(id).addEventListener('click', () => {
+    const next = getWorkspaceNext();
+    const action = secondary ? next?.secondary : next;
+    if (!workspaceActionAvailable(action)) return;
+    if (action.control) byId(action.control).click();
+    else workspace.show(action.view, {focus: true});
+  });
+}
 
 function controls() {
   if (state.nearestPeriodDiagnostic
@@ -2441,7 +2499,6 @@ function controls() {
   renderRecovery();
   document.body.dataset.loaded = String(loaded);
   workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
-  renderWorkspaceNext();
   const sessionState = byId('workspace-state');
   sessionState.dataset.tone = state.candidate?.model ? 'candidate' : hasUnexportedWork() ? 'unsaved' : 'normal';
   sessionState.textContent = !loaded ? '文件仅在本机处理，不自动保存。'
@@ -2481,6 +2538,7 @@ function controls() {
   byId('repair').textContent = lifting ? '找提综候选' : '找踏法候选';
   renderTieupRepair();
   renderMotifMatches();
+  renderWorkspaceNext();
 }
 
 function hasUnexportedWork() {
