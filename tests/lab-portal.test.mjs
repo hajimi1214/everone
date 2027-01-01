@@ -17,6 +17,7 @@ test('Lab root advertises the full local-first portal and preserved Commonshade 
   assert.ok(html.includes('href="./floatkeeper/full.html#sample-diamond"'));
   assert.ok(html.includes('href="./floatkeeper/full.html#direct-tie-order"'));
   assert.ok(html.includes('href="./floatkeeper/full.html#bitmap-import"'));
+  assert.ok(html.includes('href="./floatkeeper/full.html#adacad-recovery"'));
   const workbench = await readFile(new URL('floatkeeper/full.html', root), 'utf8');
   assert.match(workbench, /id="direct-tie-order" class="sheet-order-options"/u);
   assert.match(workbench, /id="open-direct-tie-sample"[^>]*>打开公开 Pankratz 人字样稿供试验/u);
