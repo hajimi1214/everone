@@ -54,3 +54,19 @@ export function compareBitmapCells({expected, actual, columns, rows}) {
   return {columns, rows, exact: bestCount === 0, identityMismatchCount: results[0].mismatchCount,
     bestMismatchCount: bestCount, bestTransforms: best, transforms: results};
 }
+
+export function buildBitmapAuditView({expected, actual, columns, rows, key}) {
+  const transform = transforms.find(option => option.key === key);
+  if (!transform || !Number.isSafeInteger(columns) || !Number.isSafeInteger(rows) || columns < 1 || rows < 1) {
+    throw new RangeError('二值对照的方向或尺寸无效。');
+  }
+  const length = columns * rows;
+  const aligned = transformed(cells(expected, length, '位图基准'), columns, rows, transform);
+  const received = cells(actual, length, '被核验稿格');
+  const offsets = new Uint32Array(length);
+  let count = 0;
+  for (let index = 0; index < length; index += 1) {
+    if (aligned[index] !== received[index]) offsets[count++] = index;
+  }
+  return {aligned, received, offsets: offsets.subarray(0, count), transform};
+}

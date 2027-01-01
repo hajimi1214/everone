@@ -30,7 +30,7 @@ import {createActionNormalizationRecord, verifyActionNormalizationRecord, create
 import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumShaftsForBinaryDrawdown, parseBinaryDrawdownText, readTc2HandoffPackage, resampleBinaryDrawdown, thresholdBitmapPixels,
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
-import {compareBitmapCells} from './bitmap-audit.mjs';
+import {buildBitmapAuditView, compareBitmapCells} from './bitmap-audit.mjs';
 import {createBitmapAuditRecord, createBitmapReferenceRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
@@ -803,11 +803,15 @@ async function downloadTc2Handoff() {
   }
 }
 
+const bitmapHypothesisLabels = {identity: '原方向', horizontal: '水平镜像', vertical: '垂直翻转', both: '水平 + 垂直翻转',
+  inverse: '反色', 'horizontal-inverse': '水平镜像 + 反色', 'vertical-inverse': '垂直翻转 + 反色',
+  'both-inverse': '水平 + 垂直翻转 + 反色'};
+
 function renderBitmapAudit() {
   const reference = state.bitmapReference;
   const panel = byId('bitmap-audit');
   panel.hidden = !reference;
-  drawBitmapAuditMap();
+  renderBitmapAuditInspector();
   const idle = !state.busy && !state.pending;
   byId('bitmap-audit-file').disabled = !idle;
   byId('bitmap-audit-wif').disabled = !idle || !reference;
@@ -839,10 +843,7 @@ function renderBitmapAudit() {
       + ' 梭。未逐格比较；不会裁切或缩放。';
     return;
   }
-  const labels = {identity: '原方向', horizontal: '水平镜像', vertical: '垂直翻转', both: '水平 + 垂直翻转',
-    inverse: '反色', 'horizontal-inverse': '水平镜像 + 反色', 'vertical-inverse': '垂直翻转 + 反色',
-    'both-inverse': '水平 + 垂直翻转 + 反色'};
-  const best = result.bestTransforms.map(key => labels[key] ?? key).join('、');
+  const best = result.bestTransforms.map(key => bitmapHypothesisLabels[key]).join('、');
   const witnesses = result.transforms[0].mismatches.map(mismatch => '第 ' + mismatch.row + ' 梭／第 '
     + mismatch.column + ' 经（基准 ' + mismatch.expected + ' → 回读 ' + mismatch.actual + '）').join('；');
   const identity = audit.kind === 'ada' ? '按 .ada 内已存次序读取，不重算运算图或应用 CAD 视图原点。'
@@ -969,24 +970,110 @@ function downloadReconciledBitmapWif() {
   say('已另存校正 WIF 副本；原回导文件与当前工程未改。');
 }
 
-function drawBitmapAuditMap() {
+function renderBitmapAuditInspector() {
   const canvas = byId('bitmap-audit-preview');
-  const reference = state.bitmapReference;
   const audit = state.bitmapAudit;
   const visible = Boolean(audit?.result);
   byId('bitmap-audit-figure').hidden = !visible;
   canvas.hidden = !visible;
-  if (!visible) return;
-  const {model} = audit;
-  canvas.width = reference.columns; canvas.height = reference.rows;
-  const context = canvas.getContext('2d');
-  context.clearRect(0, 0, reference.columns, reference.rows);
-  for (let index = 0; index < reference.cells.length; index += 1) {
-    const row = Math.floor(index / reference.columns); const column = index % reference.columns;
-    const mismatch = reference.cells[index] !== model.cells[index];
-    context.fillStyle = mismatch ? '#bc5934' : (model.cells[index] ? '#222923' : '#ffffff');
-    context.fillRect(column, row, 1, 1);
+  if (!visible || audit.inspector) return;
+  const select = byId('bitmap-audit-hypothesis');
+  select.replaceChildren(...audit.result.transforms.map(({key, mismatchCount}) => {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = bitmapHypothesisLabels[key] + ' · ' + mismatchCount + ' 处不同';
+    return option;
+  }));
+  select.value = 'identity';
+  selectBitmapHypothesis('identity');
+}
+
+function selectBitmapHypothesis(key) {
+  const audit = state.bitmapAudit;
+  const reference = state.bitmapReference;
+  if (!audit?.result || !audit.result.transforms.some(option => option.key === key)) return;
+  const {columns, rows} = reference;
+  const view = buildBitmapAuditView({expected: reference.cells, actual: audit.model.cells, columns, rows, key});
+  audit.inspector = view;
+  const canvas = byId('bitmap-audit-preview');
+  canvas.width = columns; canvas.height = rows;
+  const image = canvas.getContext('2d').createImageData(columns, rows);
+  const palette = [[255, 255, 255, 255], [34, 41, 35, 255], [188, 89, 52, 255]];
+  for (let index = 0; index < view.received.length; index += 1) {
+    const color = view.aligned[index] === view.received[index] ? view.received[index] : 2;
+    image.data.set(palette[color], index * 4);
   }
+  canvas.getContext('2d').putImageData(image, 0, 0);
+  byId('bitmap-audit-row').max = String(rows);
+  byId('bitmap-audit-column').max = String(columns);
+  locateBitmapAuditCell(view.offsets[0] ?? 0);
+}
+
+function bitmapAuditRank(offsets, index) {
+  let start = 0, end = offsets.length;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    if (offsets[middle] < index) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+function drawBitmapAuditDetail(canvas, cells, view, columns, rows, row, column) {
+  const width = Math.min(columns, 17), height = Math.min(rows, 11), size = 22;
+  const left = Math.max(0, Math.min(columns - width, column - Math.floor(width / 2)));
+  const top = Math.max(0, Math.min(rows - height, row - Math.floor(height / 2)));
+  canvas.width = width * size; canvas.height = height * size;
+  const context = canvas.getContext('2d');
+  for (let localRow = 0; localRow < height; localRow += 1) {
+    for (let localColumn = 0; localColumn < width; localColumn += 1) {
+      const index = (top + localRow) * columns + left + localColumn;
+      const pixelLeft = localColumn * size, pixelTop = localRow * size;
+      context.fillStyle = cells[index] ? '#222923' : '#ffffff';
+      context.fillRect(pixelLeft, pixelTop, size, size);
+      context.strokeStyle = '#8b9a91'; context.lineWidth = .6;
+      context.strokeRect(pixelLeft + .5, pixelTop + .5, size - 1, size - 1);
+      if (view.aligned[index] !== view.received[index]) {
+        context.fillStyle = '#bc5934';
+        context.fillRect(pixelLeft + 2, pixelTop + 2, 4, 4);
+      }
+    }
+  }
+  context.strokeStyle = '#009dad'; context.lineWidth = 2.5;
+  context.strokeRect((column - left) * size + 1.5, (row - top) * size + 1.5, size - 3, size - 3);
+}
+
+function locateBitmapAuditCell(index) {
+  const view = state.bitmapAudit?.inspector;
+  if (!view || !Number.isSafeInteger(index) || index < 0 || index >= view.received.length) return;
+  const {columns, rows} = state.bitmapReference;
+  const row = Math.floor(index / columns), column = index % columns;
+  const rank = bitmapAuditRank(view.offsets, index);
+  const differs = view.offsets[rank] === index;
+  const {horizontal, vertical, invert} = view.transform;
+  view.index = index;
+  byId('bitmap-audit-row').value = String(row + 1);
+  byId('bitmap-audit-column').value = String(column + 1);
+  byId('bitmap-audit-prev').disabled = rank === 0;
+  byId('bitmap-audit-next').disabled = rank + Number(differs) >= view.offsets.length;
+  const marker = byId('bitmap-audit-marker');
+  marker.style.left = ((column + .5) / columns * 100) + '%';
+  marker.style.top = ((row + .5) / rows * 100) + '%';
+  byId('bitmap-audit-cell').textContent = '第 ' + (row + 1) + ' 梭／第 ' + (column + 1) + ' 经：基准 '
+    + view.aligned[index] + ' → 回读 ' + view.received[index] + '。'
+    + (differs ? '第 ' + (rank + 1) + ' / ' + view.offsets.length + ' 处差异。' : '此格一致；全稿 ' + view.offsets.length + ' 处差异。')
+    + (horizontal || vertical || invert ? ' 基准原坐标：第 ' + (vertical ? rows - row : row + 1)
+      + ' 梭／第 ' + (horizontal ? columns - column : column + 1) + ' 经' + (invert ? '（已反色显示）。' : '。') : '');
+  drawBitmapAuditDetail(byId('bitmap-audit-expected'), view.aligned, view, columns, rows, row, column);
+  drawBitmapAuditDetail(byId('bitmap-audit-received'), view.received, view, columns, rows, row, column);
+}
+
+function stepBitmapAuditCell(direction) {
+  const view = state.bitmapAudit?.inspector;
+  if (!view) return;
+  const rank = bitmapAuditRank(view.offsets, view.index);
+  const next = direction < 0 ? rank - 1 : rank + Number(view.offsets[rank] === view.index);
+  locateBitmapAuditCell(view.offsets[next]);
 }
 
 async function auditBitmapTarget({model, analysis, name, bytes, detached, wifSource}, operation) {
@@ -7199,6 +7286,26 @@ byId('bitmap-tc2-download').addEventListener('click', downloadTc2Bitmap);
 byId('bitmap-tc2-package-download').addEventListener('click', () => { void downloadTc2Handoff(); });
 byId('bitmap-use-reference').addEventListener('click', useBitmapReference);
 byId('bitmap-audit-run').addEventListener('click', runBitmapAudit);
+byId('bitmap-audit-hypothesis').addEventListener('change', event => selectBitmapHypothesis(event.target.value));
+byId('bitmap-audit-next').addEventListener('click', () => stepBitmapAuditCell(1));
+byId('bitmap-audit-prev').addEventListener('click', () => stepBitmapAuditCell(-1));
+byId('bitmap-audit-locate').addEventListener('submit', event => {
+  event.preventDefault();
+  const reference = state.bitmapReference;
+  if (!reference) return;
+  const row = Number(byId('bitmap-audit-row').value), column = Number(byId('bitmap-audit-column').value);
+  if (Number.isInteger(row) && Number.isInteger(column) && row >= 1 && row <= reference.rows
+    && column >= 1 && column <= reference.columns) locateBitmapAuditCell((row - 1) * reference.columns + column - 1);
+});
+byId('bitmap-audit-preview').addEventListener('click', event => {
+  const reference = state.bitmapReference;
+  if (!reference) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const row = Math.max(0, Math.min(reference.rows - 1, Math.floor((event.clientY - rect.top) / rect.height * reference.rows)));
+  const column = Math.max(0, Math.min(reference.columns - 1, Math.floor((event.clientX - rect.left) / rect.width * reference.columns)));
+  locateBitmapAuditCell(row * reference.columns + column);
+});
 byId('bitmap-reconcile-run').addEventListener('click', () => { void reconcileAuditedWif(); });
 byId('bitmap-reconcile-pairs').addEventListener('click', () => { void reconcileAuditedWif(true); });
 byId('bitmap-reconcile-download').addEventListener('click', downloadReconciledBitmapWif);
@@ -9052,6 +9159,13 @@ function showAdaCadRecoveryLink() {
 }
 window.addEventListener('hashchange', showAdaCadRecoveryLink);
 showAdaCadRecoveryLink();
+function showBitmapRoundtripLink() {
+  if (window.location?.hash !== '#bitmap-roundtrip') return;
+  byId('source-tools').open = true;
+  byId('bitmap-roundtrip').scrollIntoView?.({block: 'center'});
+}
+window.addEventListener('hashchange', showBitmapRoundtripLink);
+showBitmapRoundtripLink();
 function showDirectTieOrderLink() {
   if (window.location?.hash === '#direct-tie-order') byId('direct-tie-order').open = true;
   renderDirectTieSampleEntry();

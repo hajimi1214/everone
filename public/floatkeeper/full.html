@@ -31,7 +31,7 @@
         <div class="sample-actions"><button id="open-weavedraft-sample" class="button secondary" type="button">打开菱形修补样稿</button><a href="./samples/weavedraft-diamond-liftplan.wif" download="weavedraft-diamond-liftplan.wif">下载菱形 WIF ↓</a></div>
       </aside>
       <details class="source-tools" id="source-tools"><summary>其他来源 · AdaCAD、位图、文本及核验文件</summary><div class="source-tools-body">
-      <div class="file-actions">
+      <div class="file-actions" id="bitmap-roundtrip">
         <label id="bitmap-import" for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，核验或生成 WIF" />
         <label for="bitmap-audit-file" class="button ghost">载入二值基准／核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入可复用二值基准或 WIF 回读核验 JSON" />
       </div>
@@ -96,7 +96,27 @@
         <div class="bitmap-audit-actions"><label for="bitmap-audit-wif" class="button primary">选择回导 WIF（不替换）</label><input id="bitmap-audit-wif" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择回导 WIF，只读核验，不替换当前工程" disabled /><button id="bitmap-audit-ada" class="button secondary" type="button" disabled>前往 .ada 已存稿面板 ↑</button><button id="bitmap-audit-run" class="button secondary" type="button" disabled>核验工作台当前稿</button><button id="bitmap-reference-download" class="button ghost" type="button" disabled>另存可复用二值基准 JSON</button><button id="bitmap-audit-download" class="button ghost" type="button" disabled>另存本次 WIF 核验记录</button><button id="bitmap-audit-clear" class="button ghost" type="button">清除二值基准</button></div>
         <p id="bitmap-audit-target" class="muted"></p>
         <p id="bitmap-audit-status" class="bitmap-audit-status" role="status" aria-live="polite"></p>
-        <figure id="bitmap-audit-figure" class="bitmap-audit-map" hidden><figcaption>原方向差异热图：黑／白为被核验的稿格，橙色为与二值基准不同的交点</figcaption><canvas id="bitmap-audit-preview" aria-label="二值基准回读原方向差异热图" hidden></canvas></figure>
+        <section id="bitmap-audit-figure" class="bitmap-inspector" aria-labelledby="bitmap-inspector-title" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">CELL INSPECTOR / 逐格对照</p><h4 id="bitmap-inspector-title">具体是哪些格不同？</h4></div></div>
+          <label class="bitmap-hypothesis" for="bitmap-audit-hypothesis">对照假设 <select id="bitmap-audit-hypothesis"></select></label>
+          <p class="muted">假设只变换左侧基准的读法；右侧一直是原回读坐标。切换不会应用方向，也不影响核验记录或校正。</p>
+          <div class="bitmap-inspector-layout">
+            <figure class="bitmap-audit-map"><figcaption>点图定位 · 橙色为差异，蓝圈为所选</figcaption><div class="bitmap-audit-overview"><canvas id="bitmap-audit-preview" aria-label="所选假设下的回读差异热图" hidden></canvas><span id="bitmap-audit-marker" aria-hidden="true"></span></div></figure>
+            <div class="bitmap-cell-inspection">
+              <form id="bitmap-audit-locate" class="bitmap-audit-actions" aria-label="按回读稿坐标定位">
+                <label for="bitmap-audit-row">梭号<input id="bitmap-audit-row" type="number" min="1" step="1" required></label>
+                <label for="bitmap-audit-column">经线号<input id="bitmap-audit-column" type="number" min="1" step="1" required></label>
+                <button class="button secondary" type="submit">定位</button>
+              </form>
+              <div class="bitmap-audit-actions"><button id="bitmap-audit-prev" class="button ghost" type="button">← 上一差异</button><button id="bitmap-audit-next" class="button ghost" type="button">下一差异 →</button></div>
+              <p id="bitmap-audit-cell" class="bitmap-cell-readout" role="status"></p>
+              <div class="bitmap-audit-detail">
+                <figure><figcaption>基准 · 所选读法</figcaption><canvas id="bitmap-audit-expected" aria-label="基准局部稿格"></canvas></figure>
+                <figure><figcaption>回读 · 原坐标</figcaption><canvas id="bitmap-audit-received" aria-label="回读局部稿格"></canvas></figure>
+              </div>
+            </div>
+          </div>
+        </section>
         <section id="bitmap-reconcile" class="bitmap-reconcile" aria-labelledby="bitmap-reconcile-title" hidden>
           <h4 id="bitmap-reconcile-title">按二值基准校正回导 WIF</h4>
           <p>确认热图的梭序、经序与黑白含义后再校正。只改回导 WIF 的逐梭动作，保留其原穿综、系综和升沉方向。踏法限定原有单踏板、原稿已用组合与空动作。只有候选重新读入后与原方向基准逐格一致，才提供下载。</p>

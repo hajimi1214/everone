@@ -130,6 +130,7 @@ class Element {
     this.checked = false;
     this.content = '';
     this.currentValue = '';
+    this.style = {};
     const classes = new Set();
     this.classList = {
       toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
@@ -716,7 +717,7 @@ test('bitmap import previews the chosen threshold and orientation, then opens a 
     assert.match(ui.get('bitmap-audit-status').textContent, /逐格不一致/u);
     assert.match(ui.get('bitmap-audit-status').textContent, /基准 1 → 回读 0/u);
     assert.equal(ui.get('bitmap-audit-preview').hidden, false);
-    assert.ok(ui.get('bitmap-audit-preview').context.drawCommands.some(command => command.color === '#bc5934'));
+    assert.ok(ui.get('bitmap-audit-expected').context.drawCommands.some(command => command.color === '#bc5934'));
     assert.equal(ui.get('bitmap-draft-controls').hidden, true);
   } finally {
     if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
@@ -855,6 +856,12 @@ test('a portable image baseline keeps its mirror setting for a read-only CAD WIF
     await waitForUI(receiver, () => !receiver.get('bitmap-audit-download').disabled);
     assert.match(receiver.get('bitmap-audit-status').textContent, /水平镜像.*可以逐格对齐/u);
     assert.notEqual(receiver.get('bitmap-audit-status').textContent.includes('原方向逐格一致'), true);
+    assert.equal(receiver.get('bitmap-audit-hypothesis').value, 'identity');
+    receiver.get('bitmap-audit-hypothesis').value = 'horizontal';
+    await receiver.dispatch('bitmap-audit-hypothesis', 'change');
+    assert.match(receiver.get('bitmap-audit-cell').textContent, /此格一致；全稿 0 处差异.*基准原坐标：第 1 梭／第 48 经/u);
+    assert.equal(receiver.get('bitmap-audit-next').disabled, true);
+    assert.match(receiver.get('bitmap-audit-status').textContent, /原方向逐格不一致/u);
     assert.equal(receiver.get('source-name').textContent, originalWorkbenchName);
   } finally {
     if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
@@ -946,6 +953,16 @@ test('a published draft can be audited directly from a bitmap and replayed witho
     assert.equal(ui.get('download-current').disabled, true);
     assert.match(ui.get('bitmap-audit-target').textContent, /只读文件.*cad-return[.]wif/u);
     assert.match(ui.get('bitmap-audit-status').textContent, /原方向逐格不一致：48 处/u);
+    assert.ok(ui.get('bitmap-audit-cell').textContent.includes('第 1 / 48 处差异'));
+    await ui.click('bitmap-audit-next');
+    assert.ok(ui.get('bitmap-audit-cell').textContent.includes('第 2 / 48 处差异'));
+    ui.get('bitmap-audit-row').value = '1';
+    ui.get('bitmap-audit-column').value = '48';
+    await ui.dispatch('bitmap-audit-locate', 'submit');
+    assert.ok(ui.get('bitmap-audit-cell').textContent.includes('第 48 / 48 处差异'));
+    assert.equal(ui.get('bitmap-audit-next').disabled, true);
+    await ui.click('bitmap-audit-prev');
+    assert.ok(ui.get('bitmap-audit-cell').textContent.includes('第 47 / 48 处差异'));
     const recordText = await ui.download('bitmap-audit-download');
     const record = JSON.parse(recordText);
     assert.equal(record.currentWifSha256, digest(returned));
