@@ -112,7 +112,7 @@ test('accepts a complete changed dimension and current exact colors directly fro
 test('adds a disconnected draft with a fresh ID and offset colors without changing the source project', () => {
   const original = JSON.parse(createAdaCadProjectExport(coloredFrame).source);
   const seedId = original.nodes[0].node_id;
-  original.version = '5.1.0';
+  original.version = '4.3.3';
   original.nodes.push({node_id: seedId + 1, type: 'op', topleft: {x: 750, y: 100}});
   original.tree.push({node: seedId + 1, parent: -1, inputs: [{tn: seedId, ndx: 0}], outputs: []});
   original.tree[0].outputs.push({tn: seedId + 1, ndx: 0});
@@ -121,6 +121,7 @@ test('adds a disconnected draft with a fresh ID and offset colors without changi
   const adopted = replaceTreadling(coloredFrame, [[5, 2], [1], [], [2, 3]]);
   const originalText = JSON.stringify(original);
   const result = appendAdaCadProjectDraft(originalText, adopted);
+  assert.equal(JSON.parse(result.source).version, '4.3.3');
   const appended = JSON.parse(result.source);
   assert.equal(result.draftId, seedId + 2);
   assert.deepEqual(appended.nodes.pop(), {node_id: result.draftId, type: 'draft', topleft: {x: 1350, y: 0}});
@@ -132,7 +133,7 @@ test('adds a disconnected draft with a fresh ID and offset colors without changi
   const recovered = createAdaCadRecoveredWif(added).source;
   assert.deepEqual(parseWholeWifForSequenceRecord(recovered).cells, parseWholeWifForSequenceRecord(adopted).cells);
   assert.deepEqual(readWifColors(recovered), readWifColors(adopted));
-  assert.throws(() => appendAdaCadProjectDraft(JSON.stringify({...original, version: '5.0.1'}), adopted), /5.1.0–5.1.9/u);
+  assert.throws(() => appendAdaCadProjectDraft(JSON.stringify({...original, version: '5.0.1'}), adopted), /4\.x 或/u);
   assert.throws(() => appendAdaCadProjectDraft(JSON.stringify({...original, materials: undefined}), adopted), /未明确保存调色板/u);
 });
 

@@ -201,8 +201,8 @@ function readProjectForAppend(source) {
   }
   const project = JSON.parse(source);
   if (project?.type !== 'mixer' || typeof project.version !== 'string'
-    || !/^5\.1\.[0-9]$/u.test(project.version) || Object.hasOwn(project, 'shuttles')) {
-    throw new TypeError('追加仅支持使用当前材料格式的 AdaCAD 5.1.0–5.1.9 mixer 工程。');
+    || !/^(?:4\.\d+\.\d+|5\.1\.[0-9])$/u.test(project.version) || Object.hasOwn(project, 'shuttles')) {
+    throw new TypeError('追加仅支持 AdaCAD 4.x 或使用当前材料格式的 5.1.0–5.1.9 mixer 工程。');
   }
   const {nodes, tree, draft_nodes: drafts, materials} = project;
   if (![nodes, tree, drafts, project.ops].every(Array.isArray) || nodes.length !== tree.length
