@@ -1,0 +1,73 @@
+import {WHOLE_WIF_LIMITS} from './whole-wif.mjs';
+
+function requireInteger(value, min, max, name) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new RangeError(name + ' 必须是 ' + min + ' 至 ' + max + ' 的整数。');
+  }
+}
+
+export function scanWarpRepeatSeam(draft, options) {
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+    throw new TypeError('完整织稿必须是包含 rows、columns、cells 的对象。');
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new TypeError('重复段设置必须是包含首尾梭号和经面、经背阈值的对象。');
+  }
+  const {rows, columns, cells} = draft;
+  const {firstRow, lastRow, warpFace, warpBack} = options;
+  requireInteger(rows, 1, WHOLE_WIF_LIMITS.dimension, 'rows');
+  requireInteger(columns, 1, WHOLE_WIF_LIMITS.dimension, 'columns');
+  requireInteger(firstRow, 0, rows - 1, 'firstRow');
+  requireInteger(lastRow, firstRow, rows - 1, 'lastRow');
+  requireInteger(warpFace, 1, 64, 'warpFace');
+  requireInteger(warpBack, 1, 64, 'warpBack');
+
+  const size = rows * columns;
+  if (!Array.isArray(cells) || cells.length !== size) {
+    throw new TypeError('cells 必须是长度为 ' + size + ' 的二值数组。');
+  }
+  for (let index = 0; index < size; index += 1) {
+    const cell = Object.getOwnPropertyDescriptor(cells, index);
+    if (!cell || !Object.hasOwn(cell, 'value') || (cell.value !== 0 && cell.value !== 1)) {
+      throw new TypeError('cells[' + index + '] 必须是值为 0 或 1 的数据项。');
+    }
+  }
+
+  const counts = {warpFace: 0, warpBack: 0};
+  let unboundedCount = 0;
+  let hiddenCount = 0;
+  const violations = [];
+  const segmentRows = lastRow - firstRow + 1;
+
+  for (let column = 0; column < columns; column += 1) {
+    const head = firstRow * columns + column;
+    const tail = lastRow * columns + column;
+    const value = cells[head];
+    if (cells[tail] !== value) continue;
+
+    let headLength = 1;
+    for (let index = head + columns; index <= tail && cells[index] === value; index += columns) {
+      headLength += 1;
+    }
+    const unbounded = headLength === segmentRows;
+    let tailLength = unbounded ? segmentRows : 1;
+    if (!unbounded) {
+      for (let index = tail - columns; index > head && cells[index] === value; index -= columns) {
+        tailLength += 1;
+      }
+    }
+
+    const side = value === 1 ? 'warpFace' : 'warpBack';
+    const limit = value === 1 ? warpFace : warpBack;
+    const length = unbounded ? null : tailLength + headLength;
+    if (!unbounded && length <= limit) continue;
+
+    const hidden = !unbounded && tailLength <= limit && headLength <= limit;
+    violations.push({column, value, limit, tailLength, headLength, length, unbounded, hidden});
+    counts[side] += 1;
+    if (unbounded) unboundedCount += 1;
+    if (hidden) hiddenCount += 1;
+  }
+
+  return {firstRow, lastRow, warpFace, warpBack, counts, unboundedCount, hiddenCount, violations};
+}

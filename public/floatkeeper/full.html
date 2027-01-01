@@ -181,6 +181,29 @@
       <div class="file-actions"><button id="analyze-profile" class="button ghost" type="button" disabled>检查四类阈值</button><button id="download-profile" class="button ghost" type="button" disabled>下载剖面 JSON</button><button id="solve-sequence-profile" class="button primary" type="button" disabled>按四类上限生成修补候选</button></div>
       <p id="profile-solve-help" class="muted"></p>
     </details>
+    <details id="repeat-seam" class="panel threshold-profile repeat-seam" hidden>
+      <summary id="repeat-seam-title">重复段接缝 · 检查末梭接回首梭</summary>
+      <p class="muted">织同一段多次时，末梭和下一遍首梭的经浮可能连在一起。填写实际重复的梭号（留空使用原稿首尾）；不把布幅左右边相接，不影响常规全稿诊断。</p>
+      <div class="repeat-seam-controls">
+        <label>起始梭<input id="repeat-seam-first" type="number" min="1" step="1" placeholder="1" /></label>
+        <label>结束梭<input id="repeat-seam-last" type="number" min="1" step="1" /></label>
+        <button id="repeat-seam-scan" class="button secondary" type="button" disabled>检查接缝</button>
+      </div>
+      <p id="repeat-seam-limits" class="muted"></p>
+      <p id="repeat-seam-status" role="status" aria-live="polite">尚未检查。</p>
+      <div id="repeat-seam-evidence" hidden>
+        <label class="repeat-seam-choice" for="repeat-seam-column">定位超限经线<select id="repeat-seam-column"></select></label>
+        <div class="repeat-seam-strips">
+          <article><h3>当前稿</h3><div id="repeat-seam-current-strip" class="repeat-seam-strip" aria-hidden="true"></div><p id="repeat-seam-current-span"></p></article>
+          <article id="repeat-seam-candidate" hidden><h3>未采用候选</h3><div id="repeat-seam-candidate-strip" class="repeat-seam-strip" aria-hidden="true"></div><p id="repeat-seam-candidate-span"></p></article>
+        </div>
+        <div class="file-actions">
+          <button id="repeat-seam-tail" class="button ghost" type="button">跳到当前稿末梭</button>
+          <button id="repeat-seam-head" class="button ghost" type="button">跳到当前稿首梭</button>
+        </div>
+        <p class="muted">竖线是两遍之间的接缝。图示两侧各最多 6 梭；橙色下划线标出超限部分。跳转只选择交点，可用原有逐梭编辑先预览、再检查接缝。</p>
+      </div>
+    </details>
     <div id="workspace-content" class="workspace-content" data-view="inspect">
     <section id="draft-workbench" class="workbench" aria-label="全稿工作台">
       <article class="panel draft-panel">
@@ -379,6 +402,7 @@
           <div class="panel-heading"><div><p class="eyebrow">FLOAT CHANGES / CURRENT → CANDIDATE</p><h3 id="candidate-float-title">修了这里，也看看别处</h3></div><label>筛选变化 <select id="candidate-float-filter"><option value="all">全部变化</option><option value="worsened">罚分增加</option><option value="introduced">新出现超长</option><option value="reshaped">范围 / 分合有变</option><option value="resolved">原处不再超长</option></select></label></div>
           <p id="candidate-float-summary" role="status"></p><p class="muted">按同向、同面、同线且范围相交归组；“新出现”是不与原超长段相交的候选超长段，可能由原短段变长。“不再超长”不表示纱线消失。范围变化不算全消除；总罚分下降也可能新增别处浮线。</p>
           <p id="candidate-float-count" class="muted"></p><div class="change-table float-change-table" role="region" aria-label="候选浮线变化明细，可横向滚动" tabindex="0"><table><thead><tr><th scope="col">变化</th><th scope="col">所在面与线</th><th scope="col">当前超长范围</th><th scope="col">候选超长范围</th><th scope="col">本组罚分</th><th scope="col">定位放大</th></tr></thead><tbody id="candidate-float-rows"></tbody></table></div><button id="candidate-float-more" class="button ghost" type="button" hidden>再显示 25 组</button>
+          <p><button id="candidate-repeat-seam" class="button ghost" type="button">这段会重复织？检查候选接缝 ↑</button></p>
         </section>
       </section>
     </div>

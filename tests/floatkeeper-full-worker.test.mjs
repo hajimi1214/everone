@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parseWholeWif, planManualPickEdit, replaceLiftplan} from '../public/floatkeeper/whole-wif.mjs';
+import {parseWholeWif, planManualPickEdit, replaceLiftplan, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
 import {exportOrderedShaftWif} from '../public/floatkeeper/shaft-reduction-export.mjs';
 import {scanWholeDraft} from '../public/floatkeeper/whole-analysis.mjs';
 
@@ -44,6 +44,19 @@ test('motif worker searches the complete current WIF without returning or adopti
   assert.deepEqual(result.motifs.matches.at(-1), {startRow: 2, endRow: 3, startColumn: 2, endColumn: 3});
   assert.equal(result.candidate, undefined);
   assert.match(send({type: 'motifs', region: {...region, endRow: 4}}).error, /保护|范围|梭/u);
+});
+
+test('repeat-seam worker compares the selected current and candidate WIF independently', () => {
+  const candidateSource = replaceTreadling(source, [[1], [2], [2], [1]]);
+  const result = send({type: 'repeat-seam', source, candidateSource,
+    options: {firstRow: 0, lastRow: 3, warpFace: 1, warpBack: 1}});
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.before.counts, {warpFace: 0, warpBack: 0});
+  assert.deepEqual(result.after.counts, {warpFace: 2, warpBack: 2});
+  assert.equal(result.after.hiddenCount, 4);
+  assert.equal(result.before.firstRow, 0);
+  assert.equal(result.before.lastRow, 3);
+  assert.equal(result.candidate, undefined);
 });
 
 test('motif worker resolves complete WIF RGB sequences and never treats unknown colors as equal', () => {

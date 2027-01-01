@@ -36,6 +36,7 @@ import {createThreeWayMergePackage} from './handoff-package.mjs';
 import {verifySequenceRecord} from './sequence-record.mjs';
 import {readSequenceHandoffPackage} from './sequence-handoff-package.mjs';
 import {reconcileBitmapWif} from './bitmap-reconcile.mjs';
+import {scanWarpRepeatSeam} from './repeat-seam.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -466,6 +467,20 @@ self.addEventListener('message', ({data}) => {
         return createCandidateReview(data.project, data.name, data.identity, {currentPng, candidatePng}, parsedDrawdowns);
       }).then(review => workerSelf.postMessage({id: data.id, review}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'repeat-seam') {
+      const current = parseWholeWif(data.source);
+      const before = scanWarpRepeatSeam(drawdown(current), data.options);
+      let after = null;
+      if (data.candidateSource) {
+        const candidate = parseWholeWif(data.candidateSource);
+        if (candidate.columns !== current.columns || candidate.rows !== current.rows) {
+          throw new RangeError('接缝对照要求当前稿与候选的经梭数相同。');
+        }
+        after = scanWarpRepeatSeam(drawdown(candidate), data.options);
+      }
+      self.postMessage({id: data.id, before, after});
       return;
     }
     if (data.type === 'profile') {

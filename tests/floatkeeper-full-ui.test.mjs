@@ -451,6 +451,28 @@ async function waitForUI(ui, predicate) {
 
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
+test('repeat-seam workbench scans selected Pankratz picks against both warp-face limits', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('warp-face-limit').value = '2';
+  ui.get('warp-back-limit').value = '3';
+  await ui.dispatch('warp-face-limit', 'input');
+  await ui.dispatch('warp-back-limit', 'input');
+  ui.get('repeat-seam-first').value = '3';
+  ui.get('repeat-seam-last').value = '8';
+  await ui.dispatch('repeat-seam-first', 'input');
+  await ui.dispatch('repeat-seam-last', 'input');
+  await ui.click('repeat-seam-scan');
+  assert.match(ui.get('repeat-seam-status').textContent, /第 8 梭 → 下一遍第 3 梭/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /当前稿：经面 12、经背 12 段超限/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /其中 24 段分开不超限/u);
+  assert.equal(ui.get('repeat-seam-evidence').hidden, false);
+  assert.equal(ui.get('repeat-seam-column').options.length, 24);
+  await ui.click('repeat-seam-tail');
+  assert.equal(ui.get('workspace-content').dataset.view, 'inspect');
+  assert.match(ui.get('task-status').textContent, /当前稿第 8 梭/u);
+});
+
 test('the whole-draft workbench imports and saves a 1024-square WIF', async () => {
   const source = makeLargeLiftplanWif(1024);
   assert.ok(new TextEncoder().encode(source).byteLength > 512 * 1024);
