@@ -2906,7 +2906,7 @@ function drawHandoffCompare(canvasId, cells, columns, rows, windowRow, windowCol
     + ' 根经线；琥珀框标出第 ' + (focusRow + 1) + ' 梭、第 ' + (focusColumn + 1) + ' 根经线。行从上向下为梭，列从左向右为经线。');
 }
 
-function renderHandoffProfile(profile) {
+function renderHandoffProfile(profile, snapshot) {
   byId('handoff-profile-result').hidden = !profile;
   const table = byId('handoff-profile-rows');
   table.replaceChildren();
@@ -2922,7 +2922,7 @@ function renderHandoffProfile(profile) {
     const heading = document.createElement('th'); heading.setAttribute('scope', 'row'); heading.textContent = label;
     row.append(heading);
     const cap = document.createElement('td'); cap.textContent = limits[key] + ' 格'; row.append(cap);
-    for (const scan of [before, returned]) {
+    for (const [side, scan] of [['当前稿', before], ['回导稿', returned]]) {
       const cell = document.createElement('td');
       cell.textContent = '最长 ' + scan.longest[key] + ' 格 · ' + scan.counts[key] + ' 段超限';
       const witness = scan.firstViolations[key];
@@ -2934,11 +2934,29 @@ function renderHandoffProfile(profile) {
         detail.textContent = '首段起点：第 ' + rowNumber + ' 梭、第 ' + columnNumber
           + ' 根经线 · ' + witness.length + ' 格';
         cell.append(detail);
+        if (snapshot.review.sameDimensions) {
+          const locate = document.createElement('button');
+          locate.type = 'button';
+          locate.className = 'button ghost handoff-profile-locate';
+          locate.textContent = '定位首段';
+          locate.setAttribute('aria-label', '定位首段：' + side + label + '，第 ' + rowNumber + ' 梭、第 ' + columnNumber + ' 根经线');
+          locate.addEventListener('click', () => {
+            if (state.handoff !== snapshot || state.busy || state.pending) return;
+            snapshot.focus = {row: rowNumber - 1, column: columnNumber - 1, witness: side + label};
+            renderHandoff(); workspace.show('deliver');
+            byId('handoff-visual-title').focus();
+          });
+          cell.append(locate);
+        }
       }
       row.append(cell);
     }
     table.append(row);
   }
+}
+
+function handoffFocusKey(focus) {
+  return focus ? focus.row + ':' + focus.column + ':' + (focus.witness ?? '') : '';
 }
 
 function renderHandoff() {
@@ -2965,11 +2983,11 @@ function renderHandoff() {
   }
   const {review, visible} = snapshot;
   if (renderedHandoff === snapshot && renderedHandoffRows === visible
-    && renderedHandoffFocus === (snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '')) {
+    && renderedHandoffFocus === handoffFocusKey(snapshot.focus)) {
     renderThreeWayHandoff(); return;
   }
   renderedHandoff = snapshot; renderedHandoffRows = visible;
-  renderedHandoffFocus = snapshot.focus ? snapshot.focus.row + ':' + snapshot.focus.column : '';
+  renderedHandoffFocus = handoffFocusKey(snapshot.focus);
   const mapped = Boolean(snapshot.shaftOrder || snapshot.mappedOrder);
   const mappedOrder = snapshot.shaftOrder ?? snapshot.mappedOrder;
   const suggestion = byId('handoff-shaft-suggestion');
@@ -3026,7 +3044,7 @@ function renderHandoff() {
     orientationRows.append(row);
   }
   const floatComparison = review.floatComparison;
-  renderHandoffProfile(review.profileComparison);
+  renderHandoffProfile(review.profileComparison, snapshot);
   byId('handoff-float-heading').textContent = '同一浮长上限下的全稿对照 · F = ' + floatComparison.limit;
   const floatTable = byId('handoff-float-rows'); floatTable.replaceChildren();
   const floatMetrics = [
@@ -3090,7 +3108,7 @@ function renderHandoff() {
     action.append(button); row.append(action); rows.append(row);
   }
   byId('handoff-differences').hidden = !review.changedRows.length;
-  const hasVisualCompare = review.sameDimensions && review.changedCells > 0
+  const hasVisualCompare = review.sameDimensions && (snapshot.focus || review.changedCells > 0)
     && review.afterCells?.length === review.after.columns * review.after.rows;
   byId('handoff-visual').hidden = !hasVisualCompare;
   if (hasVisualCompare) {
@@ -3099,7 +3117,8 @@ function renderHandoff() {
     const windowColumn = Math.max(0, Math.min(review.before.columns - 16, focus.column - 8));
     byId('handoff-visual-position').textContent = '同一窗口：梭 ' + (windowRow + 1) + '–' + Math.min(review.before.rows, windowRow + 16)
       + '，经线 ' + (windowColumn + 1) + '–' + Math.min(review.before.columns, windowColumn + 16)
-      + '；标记第 ' + (focus.row + 1) + ' 梭、第 ' + (focus.column + 1) + ' 根经线的差异。';
+      + '；标记第 ' + (focus.row + 1) + ' 梭、第 ' + (focus.column + 1) + ' 根经线'
+      + (focus.witness ? '（' + focus.witness + '首段起点）。' : '的差异。');
     drawHandoffCompare('handoff-current-grid', state.model.cells, review.before.columns, review.before.rows,
       windowRow, windowColumn, focus.row, focus.column);
     drawHandoffCompare('handoff-returned-grid', review.afterCells, review.after.columns, review.after.rows,

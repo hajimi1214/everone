@@ -3562,6 +3562,29 @@ test('adopted four-class repair carries its limits through CAD review rescan and
   assert.equal(await receiver.download('download-current'), adopted);
 });
 
+test('the CAD review threshold witness jumps to its paired local grid without changing the source', async () => {
+  const ui = createUI();
+  await ui.open('pankratz.wif', openSampleWif);
+  for (const [id, value] of [['warp-face-limit', 1], ['warp-back-limit', 2],
+    ['weft-face-limit', 2], ['weft-back-limit', 2]]) ui.get(id).value = String(value);
+  await ui.click('workspace-repair');
+  await ui.click('solve-sequence-profile');
+  await ui.click('accept-candidate');
+  const repaired = await ui.download('download-current');
+  await ui.open('returned.wif', openSampleWif, 'handoff-file');
+  const locate = ui.get('handoff-profile-rows').children.flatMap(row => row.children)
+    .flatMap(cell => cell.children).find(element => element.textContent === '定位首段');
+  assert.ok(locate);
+  assert.match(locate.getAttribute('aria-label'), /回导稿经面/u);
+  locate.click();
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  assert.equal(ui.get('handoff-visual').hidden, false);
+  assert.match(ui.get('handoff-visual-position').textContent, /标记第 4 梭、第 1 根经线（回导稿经面首段起点）/u);
+  assert.match(ui.get('handoff-current-grid').getAttribute('aria-label'), /琥珀框标出第 4 梭、第 1 根经线/u);
+  assert.match(ui.get('handoff-returned-grid').getAttribute('aria-label'), /第 4 梭、第 1 根经线/u);
+  assert.equal(await ui.download('download-current'), repaired);
+});
+
 test('reversed CAD drawdown gets a read-only orientation clue without making transformed adoption possible', async () => {
   const ui = createUI();
   const source = makeWif('Orientation warning', 24);

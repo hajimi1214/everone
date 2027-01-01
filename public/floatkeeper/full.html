@@ -570,17 +570,17 @@
         </section>
         <div class="file-actions"><button id="adopt-handoff" class="button primary" type="button" disabled>采用回导稿为当前稿</button><button id="adopt-handoff-picks" class="button secondary" type="button" disabled>采用所选 0 梭</button></div>
         <p class="muted">采用只接受同尺寸结果并完整重解析；原稿另存，已有锁和设置保留。未保存的编辑或设置会先进入工程保留确认。</p>
+        <section id="handoff-visual" class="handoff-compare" hidden aria-labelledby="handoff-visual-title">
+          <h3 id="handoff-visual-title" tabindex="-1">同坐标格纹 · 当前稿与回导稿</h3>
+          <p id="handoff-visual-position" class="muted"></p>
+          <div class="handoff-compare-grid">
+            <figure><figcaption>当前已采用稿</figcaption><canvas id="handoff-current-grid" width="128" height="128"></canvas></figure>
+            <figure><figcaption>CAD 回导稿</figcaption><canvas id="handoff-returned-grid" width="128" height="128"></canvas></figure>
+          </div>
+          <p class="muted">两图均按原梭号／经线号显示，不做翻转、转置或平移。琥珀色边框标记所选交点：可能是一个差异，也可能是一段超限浮线的起点。定位不改稿，也不改变采用条件。</p>
+        </section>
         <div id="handoff-differences" hidden>
           <p id="handoff-count" class="muted"></p>
-          <section id="handoff-visual" class="handoff-compare" hidden aria-labelledby="handoff-visual-title">
-            <h3 id="handoff-visual-title" tabindex="-1">同坐标格纹 · 当前稿与回导稿</h3>
-            <p id="handoff-visual-position" class="muted"></p>
-            <div class="handoff-compare-grid">
-              <figure><figcaption>当前已采用稿</figcaption><canvas id="handoff-current-grid" width="128" height="128"></canvas></figure>
-              <figure><figcaption>CAD 回导稿</figcaption><canvas id="handoff-returned-grid" width="128" height="128"></canvas></figure>
-            </div>
-            <p class="muted">两图均按原梭号／经线号显示，不做翻转、转置、平移、自动修正或花纹价值判断。琥珀色边框是所选差异位置；这只是局部视觉核对，不改变当前稿与采用条件。</p>
-          </section>
           <div class="change-table handoff-table" role="region" aria-label="回导差异，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号 / 选用</th><th scope="col">改格数</th><th scope="col">不同的经线编号</th><th scope="col">当前稿</th></tr></thead><tbody id="handoff-rows"></tbody></table></div>
           <p class="muted">选择性采用仅在原编号穿综、系综、综／踏板数量、动作表示和升沉方向一致时开放。只写入勾选梭的回导动作；未选梭与本机颜色等非动作内容留在当前稿。所有选中梭重解析逐格匹配回导稿，未选梭逐格匹配当前稿；保护梭或保护花块会拒绝冲突。</p>
           <button id="handoff-more" class="button ghost" type="button" hidden>再显示 25 梭</button>
