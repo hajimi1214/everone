@@ -3345,7 +3345,7 @@ test('same-size CAD returns expose an exact same-coordinate two-grid preview wit
   assert.equal(ui.beforeUnload().defaultPrevented, false);
 });
 
-test('selected CAD return picks are adopted without replacing unselected rows or current-file notes', async () => {
+test('selected CAD return picks are previewed before adoption without replacing unselected rows or current-file notes', async () => {
   const ui = createUI();
   const source = makeWif('Selective return', 24);
   const returned = source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2')
@@ -3355,7 +3355,11 @@ test('selected CAD return picks are adopted without replacing unselected rows or
   const checkbox = ui.get('handoff-rows').children[0].children[0].children[0];
   checkbox.checked = true;
   checkbox.dispatch('change');
-  await ui.click('adopt-handoff-picks');
+  await ui.click('preview-handoff-picks');
+  assert.equal(ui.get('workspace-content').dataset.view, 'compare');
+  assert.equal(await ui.download('download-current'), source);
+  assert.match(ui.get('candidate-details').textContent, /仅复制所选 CAD 回导梭/u);
+  await ui.click('accept-candidate');
   const adopted = await ui.download('download-current');
   assert.equal(adopted, source.replace('[TREADLING]\n1=1', '[TREADLING]\n1=2'));
   assert.doesNotMatch(adopted, /CAD note/u);
@@ -3386,7 +3390,7 @@ test('declared returned-WIF shaft normalization restores coordinates without edi
   assert.match(ui.get('handoff-summary').textContent, /全部交点按原坐标相同/u);
   assert.equal(ui.get('handoff-structure').children.find(item => /原编号穿综/u.test(item.textContent)).dataset.match, 'true');
   assert.equal(ui.get('handoff-structure').children.find(item => /原编号系综/u.test(item.textContent)).dataset.match, 'true');
-  assert.equal(ui.get('adopt-handoff-picks').disabled, true);
+  assert.equal(ui.get('preview-handoff-picks').disabled, true);
   assert.equal(await ui.download('download-current'), source);
   assert.match(ui.get('task-status').textContent, /显式映射重排/u);
   assert.equal(ui.get('fill-handoff-shaft-order').hidden, true);
@@ -3421,24 +3425,25 @@ test('selective Pankratz return preserves unsaved settings, then persists and un
   const original = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
   const model = parseWholeWif(original);
   const changedPicks = model.treadling.map(pick => [...pick]);
-  changedPicks[0] = [2];
+  changedPicks[0] = [1, 2];
   const returned = replaceTreadling(original, changedPicks);
   const ui = createUI();
   await ui.open('pankratz-herringbone.wif', original);
   ui.get('float-limit').value = 4;
   await ui.dispatch('float-limit', 'input');
+  for (const id of ['warp-face-limit', 'warp-back-limit', 'weft-face-limit', 'weft-back-limit']) ui.get(id).value = '2';
+  ui.get('handoff-use-profile').checked = true;
   await ui.open('pankratz-cad-return.wif', returned, 'handoff-file');
   const checkbox = ui.get('handoff-rows').children[0].children[0].children[0];
   checkbox.checked = true;
   checkbox.dispatch('change');
-  await ui.click('adopt-handoff-picks');
-  assert.equal(ui.get('replace-panel').hidden, false);
-  assert.match(ui.get('replace-details').textContent, /尚未导出|未导出/u);
-  const protectedProjectText = await ui.downloadUnconfirmed('replace-save');
-  const protectedProject = project.readFullProject(JSON.parse(protectedProjectText));
-  assert.equal(protectedProject.source, original);
-  assert.equal(protectedProject.limit, 4);
-  await ui.click('confirm-project-export');
+  await ui.click('preview-handoff-picks');
+  assert.match(ui.get('candidate-summary').textContent, /改 12 格、剩余 0 段/u);
+  assert.match(ui.get('candidate-summary').textContent, /四类上限另计：0 → 21 段超限/u);
+  assert.equal(ui.get('candidate-profile').hidden, false);
+  assert.equal(await ui.download('download-current'), original);
+  assert.equal(await ui.download('download-candidate'), returned);
+  await ui.click('accept-candidate');
   assert.equal(ui.get('replace-panel').hidden, true);
   assert.equal(await ui.download('download-current'), returned);
   assert.equal(ui.get('float-limit').value, '4');

@@ -568,7 +568,7 @@
             <div class="file-actions handoff-color-controls"><button id="handoff-color-prev" class="button ghost" type="button" disabled>上一页颜色</button><p id="handoff-color-page" class="muted" role="status" tabindex="-1"></p><button id="handoff-color-next" class="button ghost" type="button" disabled>下一页颜色</button></div>
           </details>
         </section>
-        <div class="file-actions"><button id="adopt-handoff" class="button primary" type="button" disabled>采用回导稿为当前稿</button><button id="adopt-handoff-picks" class="button secondary" type="button" disabled>采用所选 0 梭</button></div>
+        <div class="file-actions"><button id="adopt-handoff" class="button primary" type="button" disabled>采用回导稿为当前稿</button><button id="preview-handoff-picks" class="button secondary" type="button" disabled>预览所选 0 梭</button></div>
         <p class="muted">采用只接受同尺寸结果并完整重解析；原稿另存，已有锁和设置保留。未保存的编辑或设置会先进入工程保留确认。</p>
         <section id="handoff-visual" class="handoff-compare" hidden aria-labelledby="handoff-visual-title">
           <h3 id="handoff-visual-title" tabindex="-1">同坐标格纹 · 当前稿与回导稿</h3>
@@ -581,8 +581,8 @@
         </section>
         <div id="handoff-differences" hidden>
           <p id="handoff-count" class="muted"></p>
-          <div class="change-table handoff-table" role="region" aria-label="回导差异，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号 / 选用</th><th scope="col">改格数</th><th scope="col">不同的经线编号</th><th scope="col">当前稿</th></tr></thead><tbody id="handoff-rows"></tbody></table></div>
-          <p class="muted">选择性采用仅在原编号穿综、系综、综／踏板数量、动作表示和升沉方向一致时开放。只写入勾选梭的回导动作；未选梭与本机颜色等非动作内容留在当前稿。所有选中梭重解析逐格匹配回导稿，未选梭逐格匹配当前稿；保护梭或保护花块会拒绝冲突。</p>
+          <div class="change-table handoff-table" role="region" aria-label="回导差异，可滚动" tabindex="0"><table><thead><tr><th scope="col">梭号 / 预览</th><th scope="col">改格数</th><th scope="col">不同的经线编号</th><th scope="col">当前稿</th></tr></thead><tbody id="handoff-rows"></tbody></table></div>
+          <p class="muted">只带回部分动作时，勾选梭号，再点“预览所选”。补纬保留未选梭、当前颜色和其他来源内容，重新扫描组合后的全稿，待明确采用才改稿。穿综、系综、综／踏板数量、动作表示或升沉方向不一致时不开放；保护冲突会拒绝。</p>
           <button id="handoff-more" class="button ghost" type="button" hidden>再显示 25 梭</button>
         </div>
         <section id="handoff-three-way" class="handoff-three-way" hidden aria-labelledby="handoff-three-way-title">

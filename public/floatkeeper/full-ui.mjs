@@ -2116,12 +2116,13 @@ function controls() {
   byId('normalize-handoff-shafts').disabled = !idle || !canNormalizeHandoff(state.handoff);
   byId('download-normalized-handoff').disabled = !idle || !state.handoff?.shaftOrder;
   byId('adopt-handoff').disabled = !idle || !state.handoff || !state.handoff.review.sameDimensions;
+  updateHandoffProfileControls(idle);
   const patchSelection = state.handoff?.selectedRows?.size ?? 0;
   const includesLockedPick = [...(state.handoff?.selectedRows ?? [])].some(row => state.lockedPicks.has(row));
-  byId('adopt-handoff-picks').disabled = !idle || patchSelection === 0 || includesLockedPick || !canAdoptHandoffPicks(state.handoff);
-  byId('adopt-handoff-picks').textContent = '采用所选 ' + patchSelection + ' 梭';
+  byId('preview-handoff-picks').disabled = !idle || patchSelection === 0 || includesLockedPick
+    || !canAdoptHandoffPicks(state.handoff) || !byId('handoff-rescan').hidden;
+  byId('preview-handoff-picks').textContent = '预览所选 ' + patchSelection + ' 梭';
   byId('download-handoff').disabled = !idle || !state.handoff;
-  updateHandoffProfileControls(idle);
   byId('download-handoff-record').disabled = !idle || !state.handoff;
   byId('download-handoff-review-package').disabled = !idle || !state.handoff;
   byId('verify-handoff-record-file').disabled = !idle || !state.handoff;
@@ -3082,7 +3083,7 @@ function renderHandoff() {
     const select = document.createElement('input');
     select.type = 'checkbox'; select.checked = snapshot.selectedRows?.has(change.row) ?? false;
     select.disabled = state.lockedPicks.has(change.row);
-    select.setAttribute('aria-label', '选择采用回导稿第 ' + (change.row + 1) + ' 梭');
+    select.setAttribute('aria-label', '选择预览回导稿第 ' + (change.row + 1) + ' 梭');
     select.addEventListener('change', () => {
       if (state.handoff !== snapshot || state.busy || state.pending) return;
       snapshot.selectedRows ??= new Set();
@@ -5022,9 +5023,8 @@ function candidateUI() {
     || candidate.iterative.selectedRound !== candidate.iterative.rounds;
   renderRepairTradeoff(candidate?.iterative);
   renderSequenceTradeoff();
-  renderCandidateProfile(candidate?.sequence?.profile);
+  renderCandidateProfile(candidate?.sequence?.profile ?? candidate?.floatProfile);
   byId('candidate-plain-warning').hidden = true;
-  renderCandidateProfile(candidate?.sequence?.profile);
   renderFloatChanges('candidate', candidate?.comparison);
   byId('violation-legend').hidden = !state.overlays;
   byId('change-legend').hidden = !state.overlays || !state.preview || !candidate?.model;
@@ -5051,7 +5051,9 @@ function candidateUI() {
   const changedRows = candidate.status === 'manual' ? candidate.changes.length
     : comparison?.changedRowCount ?? new Set(candidate.changes.map((change) => change.row)).size;
   const changedCells = comparison?.changedCellCount;
-  byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis);
+  const profile = candidate.floatProfile;
+  byId('candidate-summary').textContent = '已改 ' + changedRows + ' 梭、改 ' + (changedCells ?? '—') + ' 格、剩余 ' + candidate.analysis.violationCount + ' 段。' + assessment(candidate.analysis)
+    + (profile ? ' 四类上限另计：' + profile.before.violationCount + ' → ' + profile.after.violationCount + ' 段超限。' : '');
     const method = candidate.repeat ? '已把第 ' + (candidate.repeat.sourcePick + 1) + ' 梭动作同步到周期 ' + candidate.repeat.period
       + ' 梭的 ' + candidate.repeat.copyCount + ' 个完整副本；每个副本的原动作已先核对一致。不是自动发现周期。'
       : candidate.target ? spanLabel(candidate.target.span) + '，这段最长剩余 ' + candidate.target.remaining
@@ -5069,6 +5071,7 @@ function candidateUI() {
           : candidate.status === 'manual' ? '手工逐梭预览，可使罚分上升。'
             : candidate.status === 'tieup-manual' ? '你为一个空系综踏板明确填写了综片；这不是根据花纹推导出的答案。受影响梭和交点均已通过完整 WIF 重算。'
               : candidate.status === 'selected-candidate' ? '按人工选择复扫全部交点；不继承原候选的最优性、严格上限或求解记录。'
+                : candidate.status === 'handoff-picks' ? '仅复制所选 CAD 回导梭的动作，保留当前稿的颜色和其他来源内容。浮长检查的是这份组合，不是整份回导结果。'
                 : '这是有限局部搜索，不是最优证明。';
   byId('candidate-details').textContent = '当前稿 ' + state.analysis.violationCount + ' 段 → 候选 ' + candidate.analysis.violationCount + ' 段；超限罚分 '
     + candidate.beforePenalty + ' → ' + candidate.afterPenalty + '。' + method
@@ -5148,7 +5151,8 @@ function candidateUI() {
 
 function canSelectCandidatePicks(candidate) {
   return Boolean(candidate?.model && candidate.source && candidate.changes.length >= 2
-    && candidate.status !== 'imported-review' && !candidate.structuralPickChange && !candidate.tieupChanges?.length
+    && candidate.status !== 'imported-review' && candidate.status !== 'handoff-picks'
+    && !candidate.structuralPickChange && !candidate.tieupChanges?.length
     && !candidate.sequence?.profile
     && candidate.model.mode === state.model?.mode
     && candidate.model.rows === state.model.rows && candidate.model.columns === state.model.columns
@@ -6425,44 +6429,31 @@ async function adoptHandoff() {
   finish(operation);
 }
 
-async function adoptHandoffPicks() {
+async function previewHandoffPicks() {
   const handoff = state.handoff;
   const rows = [...(handoff?.selectedRows ?? [])].sort((left, right) => left - right);
   if (!handoff || !rows.length || state.busy || state.pending || handoff.source !== state.source
-    || rows.some(row => state.lockedPicks.has(row)) || !canAdoptHandoffPicks(handoff)) return;
-  const operation = begin('正在按所选变化梭生成合并稿，并逐格复核全部未选梭…');
+    || rows.some(row => state.lockedPicks.has(row)) || !canAdoptHandoffPicks(handoff) || !byId('handoff-rescan').hidden) return;
+  const floatProfile = handoff.review.profileComparison?.limits;
+  const operation = begin('正在逐格复核所选回导梭，并重新扫描组合后的全稿；当前稿未改。');
   try {
-    const merged = await request({type: 'merge-handoff-picks', source: handoff.source,
-      returnedSource: handoff.returnedSource, rows, lockedPicks: [...state.lockedPicks],
+    const {candidate} = await request({type: 'select-candidate-picks', source: handoff.source,
+      candidateSource: handoff.returnedSource, rows, limit: state.limit, floatProfile, lockedPicks: [...state.lockedPicks],
       protectedRegions: state.protectedRegions}, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
-    if (typeof merged?.handoffPatch?.source !== 'string' || merged.handoffPatch.rows.length !== rows.length
-      || merged.handoffPatch.rows.some((row, index) => row !== rows[index])) throw new Error('选择性回导结果与所选梭不一致。');
-    const source = merged.handoffPatch.source;
-    sourceSize(source);
-    const settings = {limit: state.limit, start: state.start, end: state.end, maxChanges: state.maxChanges,
-      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
-      checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint})), originalSource: state.original,
-      previousSource: state.source, ...sequenceBudgetState(), ...sequenceDomainState()};
-    const result = await loadSource(source, settings, operation);
-    if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
-    ensureProtected(result.model, '选择性回导');
-    createFullProject({source, originalSource: state.original, limit: state.limit,
-      startPick: state.start, endPick: state.end, maxChanges: state.maxChanges,
-      lockedPicks: [...state.lockedPicks], protectedRegions: state.protectedRegions,
-      previousSource: state.source,
-      ...(state.checkpoints.length ? {checkpoints: state.checkpoints.map(checkpoint => ({...checkpoint}))} : {}),
-      ...sequenceBudgetState()});
-    const name = handoff.returnedName.replace(/[.]wif$/iu, '') + '-selected';
-    if (hasUnexportedWork()) {
-      state.pending = {result, source, name, settings, handoffAdoption: true};
-      renderReplacement(); say('所选 ' + rows.length + ' 梭已合并并重新核对；工程尚未导出，请先保留当前、下载工程或明确放弃。');
-      finish(operation); byId('replace-cancel').focus(); return;
+    if (candidate?.status !== 'selected-candidate' || candidate.analysis?.limit !== state.limit
+      || !sameHandoffProfile(candidate.floatProfile?.limits, floatProfile) || candidate.changes?.length !== rows.length
+      || candidate.changes.some((change, index) => change.row !== rows[index])) {
+      throw new Error('选择性回导未返回与选择相符的全稿复扫结果。');
     }
-    commit(result, source, name, settings);
-    markProjectEdited();
-    state.review = null; state.handoff = null; state.handoffMerge = null;
-    render(); say('已选择性采用 ' + rows.length + ' 梭；其余梭保持当前版，保护区与结构已复核。' + assessment(state.analysis));
+    sourceSize(candidate.source); validResponse(candidate); ensureProtected(candidate.model, '选择性回导');
+    state.candidate = {...candidate, status: 'handoff-picks'};
+    const offset = rows[0] * state.model.columns;
+    state.row = rows[0]; state.column = candidate.model.cells.slice(offset, offset + state.model.columns)
+      .findIndex((value, column) => value !== state.model.cells[offset + column]);
+    state.preview = true; state.traceTarget = null; state.selectedViolation = -1; state.detailWindow = null;
+    setRegionDragMode(false, false); invalidateRaster(); render(); workspace.show('compare', {focus: true});
+    say('已复扫 ' + rows.length + ' 梭回导组合；当前稿未改，采用前请查看浮长与改格。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
@@ -7031,7 +7022,7 @@ byId('lock-pick').addEventListener('click', () => {
 byId('accept-candidate').addEventListener('click', acceptCandidate);
 byId('undo-adoption').addEventListener('click', undoAdoption);
 byId('adopt-handoff').addEventListener('click', adoptHandoff);
-byId('adopt-handoff-picks').addEventListener('click', () => { void adoptHandoffPicks(); });
+byId('preview-handoff-picks').addEventListener('click', () => { void previewHandoffPicks(); });
 byId('download-original').addEventListener('click', () => { if (state.original) download(state.original, 'text/plain;charset=utf-8', '-original.wif'); });
 byId('download-current').addEventListener('click', () => { if (!state.busy && state.source) download(state.source, 'text/plain;charset=utf-8', '-current.wif'); });
 byId('normalize-empty-actions').addEventListener('click', () => {

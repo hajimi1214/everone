@@ -1,6 +1,6 @@
 import {parseWholeWif, planManualPickEdit, replaceTreadling, replaceLiftplan, replaceTieupAction} from './whole-wif.mjs';
 import {createDrawdownPngDataUrl} from './candidate-drawdown.mjs';
-import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft, summarizeFloatProfile} from './whole-analysis.mjs';
+import {scanWholeDraft, scanWholeDraftProfile, compareWholeDraft, compareWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {compareFloatChanges} from './float-changes.mjs';
 import {suggestTreadlingRepair} from './whole-repair.mjs';
 import {suggestLiftplanRepair} from './whole-liftplan-repair.mjs';
@@ -291,8 +291,12 @@ self.addEventListener('message', ({data}) => {
           changedCells: merged.cells.slice(row * model.columns, (row + 1) * model.columns)
             .filter((value, column) => value !== model.cells[row * model.columns + column]).length}));
         const penalty = scan => scan.violations.reduce((sum, span) => sum + span.length - limit, 0);
+        const profile = data.floatProfile === undefined ? null
+          : compareWholeDraftProfile(drawdown(model), drawdown(merged), data.floatProfile);
         self.postMessage({id: data.id, candidate: {source: patch.source, model: merged, analysis: comparison.after,
           changes, comparison, beforePenalty: penalty(comparison.before), afterPenalty: penalty(comparison.after),
+          ...(profile ? {floatProfile: {limits: profile.limits, before: summarizeFloatProfile(profile.before),
+            after: summarizeFloatProfile(profile.after)}} : {}),
           status: 'selected-candidate'}});
         return;
       }
