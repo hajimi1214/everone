@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {scanWarpRepeatSeam, scanWeftRepeatSeams} from '../public/floatkeeper/repeat-seam.mjs';
+import {findDrawdownRepeats, scanWarpRepeatSeam, scanWeftRepeatSeams} from '../public/floatkeeper/repeat-seam.mjs';
 import { parseWholeWif as parseFixture } from '../public/floatkeeper/whole-wif.mjs';
 
 function fromColumns(traces) {
@@ -15,6 +15,31 @@ function fromRows(lines) {
   const columns = lines[0].length;
   return {rows: lines.length, columns, cells: lines.flatMap(line => [...line].map(Number))};
 }
+
+test('finds the shortest anchored repeat on each axis with matching incomplete tails', () => {
+  const draft = fromRows(['0110110', '1001001', '0110110', '1001001', '0110110']);
+  assert.deepEqual(findDrawdownRepeats(draft), {
+    picks: {period: 2, fullCopies: 2, remainder: 1},
+    ends: {period: 3, fullCopies: 2, remainder: 1},
+  });
+  assert.deepEqual(findDrawdownRepeats(draft, 3), {picks: null, ends: null});
+  const brokenTail = fromRows(['0110110', '1001001', '0110110', '1001001', '0110111']);
+  assert.deepEqual(findDrawdownRepeats(brokenTail), {picks: null, ends: null});
+});
+
+test('identifies only the supported axes of the public binary drawdowns', () => {
+  const examples = [
+    ['pankratz-herringbone', [4, 6], [16, 3]],
+    ['atwater-turkey-foot', [4, 6], null],
+    ['weavedraft-diamond-liftplan', [6, 4], [6, 5]],
+  ];
+  for (const [file, picks, ends] of examples) {
+    const url = new URL('../public/floatkeeper/samples/' + file + '.wif', import.meta.url);
+    const {rows, columns, cells} = parseFixture(readFileSync(url, 'utf8'));
+    const axis = values => values && {period: values[0], fullCopies: values[1], remainder: 0};
+    assert.deepEqual(findDrawdownRepeats({rows, columns, cells}), {picks: axis(picks), ends: axis(ends)}, file);
+  }
+});
 
 test('scans only the selected warp seam with independent face and back limits', () => {
   const selected = ['1111111', '1001111', '0111100', '1010111', '1101010', '1100011', '1000001', '0011100', '1101001'];

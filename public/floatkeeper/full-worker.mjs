@@ -36,7 +36,7 @@ import {createThreeWayMergePackage} from './handoff-package.mjs';
 import {verifySequenceRecord} from './sequence-record.mjs';
 import {readSequenceHandoffPackage} from './sequence-handoff-package.mjs';
 import {reconcileBitmapWif} from './bitmap-reconcile.mjs';
-import {scanWarpRepeatSeam, scanWeftRepeatSeams} from './repeat-seam.mjs';
+import {findDrawdownRepeats, scanWarpRepeatSeam, scanWeftRepeatSeams} from './repeat-seam.mjs';
 
 const drawdown = ({columns, rows, cells}) => ({columns, rows, cells});
 
@@ -467,6 +467,11 @@ self.addEventListener('message', ({data}) => {
         return createCandidateReview(data.project, data.name, data.identity, {currentPng, candidatePng}, parsedDrawdowns);
       }).then(review => workerSelf.postMessage({id: data.id, review}))
         .catch(error => workerSelf.postMessage({id: data.id, error: error.message}));
+      return;
+    }
+    if (data.type === 'repeat-discovery') {
+      const current = parseWholeWif(data.source);
+      self.postMessage({id: data.id, repeats: findDrawdownRepeats(drawdown(current))});
       return;
     }
     if (data.type === 'repeat-seam') {

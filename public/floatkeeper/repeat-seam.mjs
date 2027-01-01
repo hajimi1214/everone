@@ -133,3 +133,63 @@ export function scanWeftRepeatSeams(draft, options) {
   }
   return {firstColumn, lastColumn, weftFace, weftBack, period, boundaries, counts, unboundedCount, hiddenCount, violations};
 }
+
+function sameVector(left, right) {
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+function minimumPeriod(vectors, minimumRepeats) {
+  const prefix = new Uint16Array(vectors.length);
+  for (let index = 1, matched = 0; index < vectors.length; index += 1) {
+    while (matched && !sameVector(vectors[index], vectors[matched])) matched = prefix[matched - 1];
+    if (sameVector(vectors[index], vectors[matched])) matched += 1;
+    prefix[index] = matched;
+  }
+  const period = vectors.length - prefix[vectors.length - 1];
+  const fullCopies = Math.floor(vectors.length / period);
+  if (period >= vectors.length || fullCopies < minimumRepeats) return null;
+  for (let index = period; index < vectors.length; index += 1) {
+    if (!sameVector(vectors[index], vectors[index % period])) throw new Error('重复周期复核失败。');
+  }
+  return {period, fullCopies, remainder: vectors.length % period};
+}
+
+export function findDrawdownRepeats(draft, minimumRepeats = 2) {
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+    throw new TypeError('完整织稿必须是包含 rows、columns、cells 的对象。');
+  }
+  const {rows, columns, cells} = draft;
+  requireInteger(rows, 1, WHOLE_WIF_LIMITS.dimension, 'rows');
+  requireInteger(columns, 1, WHOLE_WIF_LIMITS.dimension, 'columns');
+  requireInteger(minimumRepeats, 2, 64, 'minimumRepeats');
+  if (!Array.isArray(cells) || cells.length !== rows * columns) {
+    throw new TypeError('cells 必须是长度匹配完整稿尺寸的二值数组。');
+  }
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = Object.getOwnPropertyDescriptor(cells, index);
+    if (!cell || !Object.hasOwn(cell, 'value') || (cell.value !== 0 && cell.value !== 1)) {
+      throw new TypeError('cells[' + index + '] 必须是值为 0 或 1 的数据项。');
+    }
+  }
+
+  function vectorsFor(axis) {
+    const lineCount = axis === 'picks' ? rows : columns;
+    const lineLength = axis === 'picks' ? columns : rows;
+    const words = Math.ceil(lineLength / 32);
+    return Array.from({length: lineCount}, (_unused, line) => {
+      const vector = new Uint32Array(words);
+      for (let position = 0; position < lineLength; position += 1) {
+        const row = axis === 'picks' ? line : position;
+        const column = axis === 'picks' ? position : line;
+        if (cells[row * columns + column]) vector[position >>> 5] |= 1 << (position & 31);
+      }
+      return vector;
+    });
+  }
+
+  return {picks: minimumPeriod(vectorsFor('picks'), minimumRepeats),
+    ends: minimumPeriod(vectorsFor('ends'), minimumRepeats)};
+}

@@ -183,7 +183,16 @@
     </details>
     <details id="repeat-seam" class="panel threshold-profile repeat-seam" hidden>
       <summary id="repeat-seam-title">重复段接缝 · 检查末梭接回首梭</summary>
-      <p class="muted">织同一段多次时，重复边界会延长同向浮线。选择接缝方向与原稿里的重复单元；仅检查组织格，不自动认定稿件有周期。</p>
+      <p class="muted">重复织造时，两遍交界可能延长浮线。可以先识别当前稿的组织周期，也可以手填要检查的区间。</p>
+      <div class="file-actions"><button id="repeat-discover" class="button secondary" type="button" disabled>识别组织周期</button></div>
+      <div id="repeat-discovery" hidden>
+        <p id="repeat-discovery-status" role="status" aria-live="polite"></p>
+        <p class="muted">只比对从第 1 梭／第 1 根经线开始的二值交点，要求至少两遍完整重复。颜色、踏板、综片或设计意图不在比对范围内。</p>
+        <div class="file-actions">
+          <button id="repeat-discovery-picks" class="button ghost" type="button" hidden>检查梭序接缝</button>
+          <button id="repeat-discovery-ends" class="button ghost" type="button" hidden>检查经线接缝</button>
+        </div>
+      </div>
       <div class="repeat-seam-controls">
         <label for="repeat-seam-direction">接缝方向<select id="repeat-seam-direction"><option value="pick-sequence">纬梭序列重复 · 经向浮线</option><option value="warp-block">经线段重复 · 纬向浮线</option></select></label>
         <label><span id="repeat-seam-first-label">起始梭</span><input id="repeat-seam-first" type="number" min="1" step="1" placeholder="1" /></label>

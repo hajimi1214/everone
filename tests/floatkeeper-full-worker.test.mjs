@@ -46,6 +46,14 @@ test('motif worker searches the complete current WIF without returning or adopti
   assert.match(send({type: 'motifs', region: {...region, endRow: 4}}).error, /保护|范围|梭/u);
 });
 
+test('repeat discovery checks the current WIF and rejects invalid input', () => {
+  const axis = {period: 2, fullCopies: 2, remainder: 0};
+  assert.deepEqual(send({type: 'repeat-discovery'}), {id: 5, repeats: {picks: axis, ends: axis}});
+  assert.deepEqual(send({type: 'repeat-discovery', source: replaceTreadling(source, [[1], [2], [2], [1]])}).repeats,
+    {picks: null, ends: axis});
+  assert.equal(typeof send({type: 'repeat-discovery', source: 'not WIF'}).error, 'string');
+});
+
 test('repeat-seam worker compares the selected current and candidate WIF independently', () => {
   const candidateSource = replaceTreadling(source, [[1], [2], [2], [1]]);
   const result = send({type: 'repeat-seam', source, candidateSource,

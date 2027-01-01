@@ -83,7 +83,8 @@ const sequenceTradeoff = {evidence: null, index: 0};
 const changeNavigation = {candidate: null, page: 0, pageCount: 0};
 const candidatePicks = {full: null, partial: null, rows: new Set(), controls: []};
 const threadingImpact = {source: null, result: null, sha256: ''};
-const repeatSeam = {original: null, rows: null, columns: null, result: null, page: 0};
+const repeatSeam = {original: null, rows: null, columns: null, result: null, page: 0,
+  discovery: null, suggestedRange: false};
 const warpWinding = {source: null, planner: null, options: null, plan: null, index: 0, renderedIndex: -1};
 const workspace = createWorkspace({document, onChange: () => {
   renderWorkspaceNext();
@@ -1718,17 +1719,64 @@ function renderRepeatSeamPage() {
   if (entries.length) renderRepeatSeamEvidence();
 }
 
+function renderRepeatDiscovery(idle) {
+  const repeats = repeatSeam.discovery?.repeats;
+  byId('repeat-discover').disabled = !idle;
+  byId('repeat-discovery').hidden = !repeats;
+  if (!repeats) return;
+  const describe = ({period, fullCopies, remainder}, unit) => period + ' ' + unit + '一循环，'
+    + fullCopies + ' 遍完整' + (remainder ? '，末尾还有 ' + remainder + ' ' + unit + '匹配开头' : '');
+  byId('repeat-discovery-status').textContent = '梭序：' + (repeats.picks ? describe(repeats.picks, '梭') : '未找到')
+    + '；经线：' + (repeats.ends ? describe(repeats.ends, '根') : '未找到') + '。';
+  for (const [axis, label, unit] of [['picks', '梭序', '梭'], ['ends', '经线', '根']]) {
+    const button = byId('repeat-discovery-' + axis);
+    button.hidden = !repeats[axis];
+    button.disabled = !idle;
+    if (repeats[axis]) button.textContent = '检查 ' + repeats[axis].period + ' ' + unit + '一循环的' + label + '接缝';
+  }
+}
+
+async function discoverRepeatSeams() {
+  if (!state.model || state.busy || state.pending) return;
+  const source = state.source;
+  const operation = begin('正在识别当前稿的梭序与经线组织周期…');
+  try {
+    const {repeats} = await request({type: 'repeat-discovery', source}, operation);
+    repeatSeam.discovery = {source, repeats};
+    say('组织周期识别已完成；当前稿未改。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+}
+
+function inspectDiscoveredRepeat(axis) {
+  const suggestion = repeatSeam.discovery;
+  const period = suggestion?.repeats[axis]?.period;
+  if (!period || suggestion.source !== state.source || state.busy || state.pending) return;
+  byId('repeat-seam-direction').value = axis === 'ends' ? 'warp-block' : 'pick-sequence';
+  byId('repeat-seam-first').value = '1';
+  byId('repeat-seam-last').value = String(period);
+  repeatSeam.suggestedRange = true;
+  void analyzeRepeatSeam();
+}
+
 function renderRepeatSeam(idle) {
   const rows = state.model?.rows ?? null;
   const columns = state.model?.columns ?? null;
   const direction = repeatSeamDirection();
   byId('repeat-seam-title').textContent = direction === 'warp-block'
     ? '重复经线段 · 检查单元间纬向浮线' : '重复梭序 · 检查末梭接回首梭';
+  byId('repeat-seam-tail').textContent = direction === 'warp-block' ? '定位接缝左侧经线' : '跳到当前稿末梭';
+  byId('repeat-seam-head').textContent = direction === 'warp-block' ? '定位接缝右侧经线' : '跳到当前稿首梭';
   const first = byId('repeat-seam-first'); const last = byId('repeat-seam-last');
   if (repeatSeam.original !== state.original || repeatSeam.rows !== rows || repeatSeam.columns !== columns) {
     repeatSeam.original = state.original; repeatSeam.rows = rows; repeatSeam.columns = columns; repeatSeam.result = null;
     first.value = ''; last.value = '';
   }
+  if (repeatSeam.discovery && repeatSeam.discovery.source !== state.source) {
+    if (repeatSeam.suggestedRange) { first.value = ''; last.value = ''; }
+    repeatSeam.discovery = null; repeatSeam.suggestedRange = false;
+  }
+  renderRepeatDiscovery(idle);
   first.max = direction === 'warp-block' ? columns ?? 1 : rows ?? 1;
   last.max = first.max; last.placeholder = String(first.max);
   byId('repeat-seam-first-label').textContent = direction === 'warp-block' ? '重复单元起始经线' : '重复单元起始梭';
@@ -1822,7 +1870,7 @@ async function analyzeRepeatSeam() {
     const afterByKey = new Map((after?.violations ?? []).map(span => [repeatSeamKey(direction, span), span]));
     const keys = [...new Set([...beforeByKey.keys(), ...afterByKey.keys()])];
     const entries = keys.map(key => ({key, span: beforeByKey.get(key) ?? afterByKey.get(key),
-      before: beforeByKey.get(key) ?? null, after: afterByKey.get(key) ?? null}));
+      before: beforeByKey.get(key) ?? null, after: after ? (afterByKey.get(key) ?? null) : undefined}));
     entries.sort((left, right) => direction === 'warp-block'
       ? left.span.line - right.span.line || left.span.boundary - right.span.boundary
       : left.span.column - right.span.column);
@@ -6898,13 +6946,15 @@ byId('bitmap-audit-clear').addEventListener('click', () => {
 byId('analyze-profile').addEventListener('click', () => { void analyzeProfile(); });
 byId('download-profile').addEventListener('click', () => { void downloadProfile(); });
 byId('repeat-seam-scan').addEventListener('click', () => { void analyzeRepeatSeam(); });
+byId('repeat-discover').addEventListener('click', () => { void discoverRepeatSeams(); });
+for (const axis of ['picks', 'ends']) byId('repeat-discovery-' + axis).addEventListener('click', () => inspectDiscoveredRepeat(axis));
 byId('repeat-seam-column').addEventListener('change', renderRepeatSeamEvidence);
 for (const id of ['repeat-seam-first', 'repeat-seam-last']) byId(id).addEventListener('input', () => {
-  repeatSeam.result = null; controls();
+  repeatSeam.result = null; repeatSeam.suggestedRange = false; controls();
 });
 byId('repeat-seam-direction').addEventListener('change', () => {
   byId('repeat-seam-first').value = ''; byId('repeat-seam-last').value = '';
-  repeatSeam.result = null; repeatSeam.page = 0; controls();
+  repeatSeam.result = null; repeatSeam.page = 0; repeatSeam.suggestedRange = false; controls();
 });
 byId('repeat-seam-page-previous').addEventListener('click', () => {
   if (state.busy || state.pending || repeatSeam.page === 0) return;

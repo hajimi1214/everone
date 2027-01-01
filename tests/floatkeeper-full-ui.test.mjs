@@ -451,6 +451,31 @@ async function waitForUI(ui, predicate) {
 
 const openSampleWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
 
+test('repeat discovery takes real WIF to both seam scans without modifying it', async () => {
+  const diamond = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI();
+  await ui.open('diamond.wif', diamond);
+  for (const id of ['warp-face-limit', 'warp-back-limit', 'weft-face-limit', 'weft-back-limit']) {
+    ui.get(id).value = '2';
+    await ui.dispatch(id, 'input');
+  }
+  await ui.click('repeat-discover');
+  assert.match(ui.get('repeat-discovery-status').textContent, /梭序：6 梭一循环，4 遍完整；经线：6 根一循环，5 遍完整/u);
+  assert.equal(ui.get('repeat-seam-last').value, '');
+  await ui.click('repeat-discovery-picks');
+  assert.match(ui.get('repeat-seam-status').textContent, /第 1–6 梭.*经面 10、经背 5 段超限/u);
+  await ui.click('repeat-discovery-ends');
+  assert.match(ui.get('repeat-seam-status').textContent, /4 条完整周期接缝；纬面 32、纬背 16 段超限/u);
+  assert.ok(ui.get('repeat-seam-column').options[0].textContent.endsWith('经线 6/7 接缝 · 3 格'));
+  assert.equal(ui.get('repeat-seam-tail').textContent, '定位接缝左侧经线');
+  await ui.click('repeat-seam-tail');
+  assert.match(ui.get('task-status').textContent, /当前稿第 1 梭、第 6 根经线/u);
+  assert.equal(await ui.download('download-current'), diamond);
+  await ui.open('pankratz.wif', openSampleWif);
+  assert.equal(ui.get('repeat-discovery').hidden, true);
+  assert.equal(ui.get('repeat-seam-last').value, '');
+});
+
 test('repeat-seam workbench scans selected Pankratz picks against both warp-face limits', async () => {
   const ui = createUI();
   await ui.open('pankratz-herringbone.wif', openSampleWif);
