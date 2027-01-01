@@ -1,4 +1,4 @@
-import {readAdaCadDraftRecovery} from './adacad-recovery.mjs';
+import {ADACAD_RECOVERY_LIMITS, readAdaCadDraftRecovery} from './adacad-recovery.mjs';
 import {readAdaCadSavedColors} from './adacad-saved-colors.mjs';
 import {recoverAdaCadSavedLoom} from './adacad-saved-loom.mjs';
 import {parseWholeWifForSequenceRecord, readRawWifSections, WHOLE_WIF_LIMITS} from './whole-wif.mjs';
@@ -193,4 +193,83 @@ export function createAdaCadProjectExport(currentWif) {
   const verifiedCrossings = preflight(source, wif, colors, loomKind);
   return {source, byteLength: new TextEncoder().encode(source).byteLength, draftId, columns, rows, shafts, loomKind,
     verifiedCrossings, colorsPreserved: colors.preserved};
+}
+
+function readProjectForAppend(source) {
+  if (typeof source !== 'string' || new TextEncoder().encode(source).byteLength > ADACAD_RECOVERY_LIMITS.bytes) {
+    throw new RangeError('AdaCAD 工程必须是 32 MiB 内的本机 .ada 文件。');
+  }
+  const project = JSON.parse(source);
+  if (project?.type !== 'mixer' || typeof project.version !== 'string'
+    || !/^5\.1\.[0-9]$/u.test(project.version) || Object.hasOwn(project, 'shuttles')) {
+    throw new TypeError('追加仅支持使用当前材料格式的 AdaCAD 5.1.0–5.1.9 mixer 工程。');
+  }
+  const {nodes, tree, draft_nodes: drafts, materials} = project;
+  if (![nodes, tree, drafts, project.ops].every(Array.isArray) || nodes.length !== tree.length
+    || drafts.length >= ADACAD_RECOVERY_LIMITS.savedDrafts || nodes.length >= ADACAD_RECOVERY_LIMITS.savedDrafts
+    || (materials !== undefined && (!Array.isArray(materials) || materials.length < 2
+      || materials.some((item, index) => item?.id !== index)))) {
+    throw new TypeError('原工程节点或材料列表不完整、编号不连续或超限，无法安全追加。');
+  }
+  const ids = new Set();
+  for (const node of nodes) {
+    if (!Number.isSafeInteger(node?.node_id) || node.node_id < 0 || ids.has(node.node_id)
+      || !Number.isFinite(node.topleft?.x) || !Number.isFinite(node.topleft?.y)) {
+      throw new TypeError('原工程节点重复、缺少编号或没有可用的坐标。');
+    }
+    ids.add(node.node_id);
+  }
+  const treeIds = new Set();
+  const allDraftIds = new Set();
+  for (const link of tree) {
+    if (!ids.has(link?.node) || treeIds.has(link.node) || (link.parent !== -1 && !ids.has(link.parent))
+      || ![link.inputs, link.outputs].every(list => Array.isArray(list) && list.every(edge => ids.has(edge?.tn)))) {
+      throw new TypeError('原工程含重复或悬空连线，无法安全追加。');
+    }
+    treeIds.add(link.node);
+  }
+  for (const draft of drafts) {
+    if (!ids.has(draft?.node_id) || allDraftIds.has(draft.node_id)) {
+      throw new TypeError('原工程含重复或缺失的稿件节点。');
+    }
+    allDraftIds.add(draft.node_id);
+  }
+  if (project.ops.some(op => !ids.has(op?.node_id))) throw new TypeError('原工程含缺失的运算节点。');
+  return {project, ids};
+}
+
+export function appendAdaCadProjectDraft(baseSource, currentWif) {
+  const {project, ids} = readProjectForAppend(baseSource);
+  const exported = createAdaCadProjectExport(currentWif);
+  const added = JSON.parse(exported.source);
+  const [node] = added.nodes;
+  const [link] = added.tree;
+  const [draft] = added.draft_nodes;
+  const saved = draft.compressed_draft;
+  const reserved = new Set([...ids, ...project.draft_nodes.flatMap(item => [item.draft_id, item.draft?.id, item.compressed_draft?.id])]);
+  let id = exported.draftId;
+  while (reserved.has(id)) id += 1;
+  node.node_id = link.node = draft.node_id = draft.draft_id = saved.id = id;
+  node.topleft.x = Math.max(0, ...project.nodes.map(item => item.topleft.x)) + 600;
+  node.topleft.y = Math.min(0, ...project.nodes.map(item => item.topleft.y));
+  if (!Number.isFinite(node.topleft.x) || project.nodes.some(item => item.topleft.x >= node.topleft.x)) {
+    throw new TypeError('原工程坐标超出可追加范围。');
+  }
+  const addedName = 'Floatkeeper WIF · ' + id;
+  draft.ud_name = saved.ud_name = addedName;
+  if (added.materials) {
+    if (!project.materials && ids.size) throw new TypeError('原工程未明确保存调色板，不能追加有色稿而改变其默认材料。');
+    const materials = project.materials ?? [];
+    const offset = materials.length;
+    for (const axis of ['colShuttleMapping', 'rowShuttleMapping']) saved[axis] = saved[axis].map(slot => slot + offset);
+    project.materials = materials.concat(added.materials.map(item => ({...item, id: item.id + offset})));
+  }
+  const {nodes, tree, draft_nodes: drafts} = project;
+  project.nodes = nodes.concat(node);
+  project.tree = tree.concat(link);
+  project.draft_nodes = drafts.concat(draft);
+  const source = JSON.stringify(project);
+  const byteLength = new TextEncoder().encode(source).byteLength;
+  if (byteLength > ADACAD_RECOVERY_LIMITS.bytes) throw new RangeError('追加后的工程超过 32 MiB，不生成部分副本。');
+  return {...exported, source, byteLength, draftId: id, draftName: addedName, originalNodes: nodes.length, originalOperations: project.ops.length};
 }

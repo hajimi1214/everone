@@ -9,7 +9,7 @@ import {createCandidateReview, createFullReview, readCandidateReviewDrawdowns} f
 import {findTargetRepairs} from './target-repair.mjs';
 import {convertToLiftplan} from './liftplan-export.mjs';
 import {exportAdaCadStructure} from './adacad-preflight.mjs';
-import {createAdaCadProjectExport} from './adacad-project-export.mjs';
+import {appendAdaCadProjectDraft, createAdaCadProjectExport} from './adacad-project-export.mjs';
 import {createWifHandoffReview} from './handoff-review.mjs';
 import {validateProtectedRegions, countProtectedChanges} from './protected-regions.mjs';
 import {solveTreadlingSequence, solveStrictTreadlingSequenceProfile} from './sequence-repair.mjs';
@@ -390,6 +390,10 @@ self.addEventListener('message', ({data}) => {
     }
     if (data.type === 'adacad-project-export') {
       self.postMessage({id: data.id, adacadProject: createAdaCadProjectExport(data.source)});
+      return;
+    }
+    if (data.type === 'adacad-project-append') {
+      self.postMessage({id: data.id, adacadProject: appendAdaCadProjectDraft(data.baseSource, data.source)});
       return;
     }
     if (data.type === 'shaft-order-export') {

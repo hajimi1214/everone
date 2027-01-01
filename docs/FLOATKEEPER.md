@@ -124,6 +124,8 @@ WIF writer 检查的是本机完整 WIF 语义与 AdaCAD 端号换算，不认�
 
 离线验证：将固定提交对应的官方 convert_loom / extract 两份 50×50 稿的第一梭改为动作 12、16，从修订 WIF 导出 .ada。AdaCAD 5.1.9 的原生 FileService .ada 加载器与综踏计算分别重建各 2,500 交点及 100 条逐线 RGB；同一加载器对公开 weaveDraft 菱形修补稿重建 720 格与 54 条 RGB。验证运行本机锁定源码，UI 服务以替身隔离；不代表实测在线界面、账号保存或实织。补纬本页不上传稿件。
 
+若还要用原项目中的其它草稿和运算，在同一交付区点击「选择原 .ada，另存含当前稿的副本」。支持结构完整的 5.1.0–5.1.9 mixer 保存文件，副本以 `-with-floatkeeper.ada` 结尾，图中新增一个不连线的独立织稿；原节点、运算、连线、注释和原材料记录仍在，不解读或替换原运算的输入。副本会重新序列化 JSON，不保证原字节相同。新增逐线 RGB 使用调色板末尾的新材料槽；有色稿不能追加到未保存调色板的非空工程。用途是在一个工作区对照、手动连接修订稿，而不是修复原工程或自动改接下游。两份官方 50×50 案例分别在原工程追加，锁定原生加载器核对原工程的 5／9 个节点、1／2 项运算和各 106 个原材料，核对新增稿各 2,500 个交点、100 条 RGB。此处没有重新执行原运算图或验证线上 UI。
+
 ## 目标经梭数重采样
 
 导入后可保持变换后的原尺寸，也可明确填写目标经线数与纬梭数（各 1–1024，总交点不超过 1,048,576）。这对照了 [AdaCAD upload draft 操作文档](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/docs/docs/reference/operations/structure/bwimagemap/index.md)：`ends`／`pics` 默认来自图像尺寸，修改会拉伸稿件。在该固定源码版本的 [实现](https://github.com/UnstableDesign/AdaCAD/blob/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/packages/adacad-drafting-lib/src/operations/bwimagemap/bwimagemap.ts)，每个输出格由 `floor(输出索引 × 输入尺寸 / 输出尺寸)` 取样。

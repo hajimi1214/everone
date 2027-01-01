@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runInNewContext} from 'node:vm';
 import {exportAdaCadStructure} from '../../public/floatkeeper/adacad-preflight.mjs';
-import {createAdaCadProjectExport} from '../../public/floatkeeper/adacad-project-export.mjs';
+import {appendAdaCadProjectDraft, createAdaCadProjectExport} from '../../public/floatkeeper/adacad-project-export.mjs';
 import {readWifColors} from '../../public/floatkeeper/source-colors.mjs';
 import {MAX_WIF_BYTES, parseWholeWif} from '../../public/floatkeeper/whole-wif.mjs';
 
@@ -15,6 +15,7 @@ const WORKFLOW = fileURLToPath(new URL('../../artifacts/local/adacad-workflow/',
 const USAGE = [
   'Usage: node research/floatkeeper/verify-adacad-native.mjs [--exchange] <input.wif> [original.wif]',
   '   or: node research/floatkeeper/verify-adacad-native.mjs --project <current.wif> [exported.ada]',
+  '   or: node research/floatkeeper/verify-adacad-native.mjs --append <current.wif> <base.ada> [exported.ada]',
   'Without --exchange, test the exact input WIF bytes decoded as UTF-8. With --exchange, run',
   'Floatkeeper exportAdaCadStructure first, then test the generated frame WIF in memory.',
   'The optional original is a Floatkeeper reference for the same threading and binary crossings.',
@@ -197,20 +198,38 @@ function zeroProbe(picks) {
     ...picks.map((action, index) => (index + 1) + '=' + action), ''].join('\n');
 }
 
-async function verifyProject(ada, expected, colors, project) {
+async function verifyProject(ada, expected, colors, project, addedId, baseProject = null) {
   const service = new ada.FileService();
-  const loaded = await service.loader.ada(JSON.parse(project), {id: 1, name: 'local.ada'}, 'upload');
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const metadata = {id: 1, name: 'local.ada'};
+  const baseline = baseProject === null ? null : await service.loader.ada(JSON.parse(baseProject), metadata, 'upload');
+  if (baseline) assert.equal(baseline.status, 0, 'Original .ada native load failed');
+  const originalMaterials = baseline ? plain(service.ms.getShuttles()) : [];
+  const loaded = await service.loader.ada(JSON.parse(project), metadata, 'upload');
   assert.equal(loaded.status, 0);
-  assert.equal(loaded.data.draft_nodes.length, 1);
-  const node = loaded.data.draft_nodes[0];
-  const graphNode = JSON.parse(JSON.stringify(loaded.data.nodes));
-  const graphTree = JSON.parse(JSON.stringify(loaded.data.tree));
+  const node = loaded.data.draft_nodes.find(entry => entry.node_id === addedId);
+  assert(node, 'Missing native loaded Floatkeeper draft');
+  const graphNode = plain(loaded.data.nodes.filter(entry => entry.node_id === addedId));
+  const graphTree = plain(loaded.data.tree.filter(entry => entry.node === addedId));
   assert.equal(graphNode.length, 1);
   assert.equal(graphNode[0].type, 'draft');
   assert.equal(graphNode[0].node_id, node.node_id);
   assert.deepEqual(graphTree, [{node: node.node_id, parent: -1, inputs: [], outputs: []}]);
-  assert.equal(loaded.data.ops.length, 0);
-  assert.equal(loaded.data.indexed_image_data.length, 0);
+  if (baseline) {
+    const originalData = {...loaded.data,
+      nodes: loaded.data.nodes.filter(entry => entry.node_id !== addedId),
+      tree: loaded.data.tree.filter(entry => entry.node !== addedId),
+      draft_nodes: loaded.data.draft_nodes.filter(entry => entry.node_id !== addedId)};
+    assert.deepEqual(plain(originalData), plain(baseline.data), 'Native pre-existing project data changed');
+    assert.deepEqual(plain(service.ms.getShuttles().slice(0, originalMaterials.length)), originalMaterials,
+      'Native pre-existing materials changed');
+  } else {
+    assert.equal(loaded.data.nodes.length, 1);
+    assert.equal(loaded.data.tree.length, 1);
+    assert.equal(loaded.data.draft_nodes.length, 1);
+    assert.equal(loaded.data.ops.length, 0);
+    assert.equal(loaded.data.indexed_image_data.length, 0);
+  }
   assert.equal(node.draft.id, node.node_id);
   const kind = expected.mode === 'liftplan' ? 'direct' : 'frame';
   assert.equal(node.loom_settings.type, kind);
@@ -247,24 +266,30 @@ async function verifyProject(ada, expected, colors, project) {
     assert.deepEqual(Array.from(node.draft.rowShuttleMapping, rgb), colors.weft);
   }
   return {kind, ...dimensions(expected), verifiedCrossings: expected.cells.length,
-    verifiedColorLines: colors.complete ? expected.columns + expected.rows : 0};
+    verifiedColorLines: colors.complete ? expected.columns + expected.rows : 0,
+    ...(baseline ? {preservedNodes: baseline.data.nodes.length, preservedOperations: baseline.data.ops.length,
+      preservedMaterials: originalMaterials.length} : {})};
 }
 
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(USAGE);
-  if (args[0] === '--project') {
-    const [, inputPath, projectPath, ...extra] = args;
+  if (args[0] === '--project' || args[0] === '--append') {
+    const append = args[0] === '--append';
+    const [, inputPath, ...projectPaths] = args;
+    const [basePath, projectPath, ...extra] = append ? projectPaths : [null, ...projectPaths];
     assert(inputPath && !inputPath.startsWith('--') && extra.length === 0, USAGE);
+    assert(!append || basePath, USAGE);
     const source = await readWif(inputPath);
-    const generated = createAdaCadProjectExport(source);
+    const baseProject = append ? await readFile(basePath, 'utf8') : null;
+    const generated = append ? appendAdaCadProjectDraft(baseProject, source) : createAdaCadProjectExport(source);
     const project = projectPath ? await readFile(projectPath, 'utf8') : generated.source;
     assert.equal(project, generated.source, 'The supplied .ada differs from a fresh verified export of this WIF');
     const checkout = resolve(process.env.ADACAD_CHECKOUT || join(WORKFLOW, 'pinned'));
     const esbuild = loadEsbuild();
     const ada = await loadAdaCad(checkout, esbuild);
-    const native = await verifyProject(ada, parseWholeWif(source), readWifColors(source), project);
+    const native = await verifyProject(ada, parseWholeWif(source), readWifColors(source), project, generated.draftId, baseProject);
     console.log(JSON.stringify({status: 'pass', adaCadCommit: PIN, esbuild: esbuild.version, inputPath,
-      exportedProject: projectPath ?? null, native}, null, 2));
+      baseProject: basePath, exportedProject: projectPath ?? null, native}, null, 2));
     return;
   }
   const exchange = args[0] === '--exchange';

@@ -1991,6 +1991,7 @@ function controls() {
     || !byId('action-normalization-source-file').files?.length || !byId('action-normalization-output-file').files?.length;
   byId('download-liftplan').disabled = !idle;
   byId('download-adacad-project').disabled = !idle;
+  byId('append-adacad-project').disabled = !idle;
   byId('download-adacad-structure').disabled = !idle;
   byId('megado-check').disabled = !idle;
   renderMegadoExportControls();
@@ -6760,6 +6761,26 @@ byId('download-adacad-project').addEventListener('click', async () => {
       + adacadProject.shafts + ' 综；'
       + (adacadProject.colorsPreserved ? '保留逐线 RGB 色序' : '原稿无可保留的色序，以结构黑白显示')
       + '。仅含已采用的当前稿，原文件与工作台未改变。');
+  } catch (error) { finish(operation, error); return; }
+  finish(operation);
+});
+byId('append-adacad-project').addEventListener('click', () => { byId('adacad-destination-file').click(); });
+byId('adacad-destination-file').addEventListener('change', async event => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file || !state.source || state.busy || state.pending) return;
+  const operation = begin('正在把已采用的当前稿加入本机 AdaCAD 工程副本…');
+  try {
+    if (file.size > ADACAD_RECOVERY_LIMITS.bytes) throw new RangeError('原 .ada 工程超过 32 MiB。');
+    const baseSource = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+    if (operation !== state.operation) return;
+    const {adacadProject} = await request({type: 'adacad-project-append', baseSource, source: state.source}, operation);
+    if (operation !== state.operation) return;
+    const stem = file.name.replace(/\.ada$/iu, '') || 'adacad';
+    download(adacadProject.source, 'application/json;charset=utf-8', '', stem + '-with-floatkeeper.ada');
+    say('已发起另存 AdaCAD 工程副本：保留原 ' + adacadProject.originalNodes + ' 个节点和 '
+      + adacadProject.originalOperations + ' 项运算，新增独立节点「' + adacadProject.draftName
+      + '」。原工程与补纬当前稿未修改。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
 });

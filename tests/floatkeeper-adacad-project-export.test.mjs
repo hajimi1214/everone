@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createAdaCadProjectExport} from '../public/floatkeeper/adacad-project-export.mjs';
+import {appendAdaCadProjectDraft, createAdaCadProjectExport} from '../public/floatkeeper/adacad-project-export.mjs';
 import {createAdaCadRecoveredWif, inspectAdaCadRestoration, readAdaCadDraftRecovery} from '../public/floatkeeper/adacad-recovery.mjs';
 import {readWifColors} from '../public/floatkeeper/source-colors.mjs';
 import {parseWholeWifForSequenceRecord, replaceTieupAction, replaceTreadling} from '../public/floatkeeper/whole-wif.mjs';
@@ -107,6 +107,33 @@ test('accepts a complete changed dimension and current exact colors directly fro
   const {loom, colors} = inspectAdaCadRestoration(readSingleSavedDraft(result));
   assert.equal(parseWholeWifForSequenceRecord(loom.source).rows, 5);
   assert.deepEqual(colors.palette[1].rgb, [20, 70, 130]);
+});
+
+test('adds a disconnected draft with a fresh ID and offset colors without changing the source project', () => {
+  const original = JSON.parse(createAdaCadProjectExport(coloredFrame).source);
+  const seedId = original.nodes[0].node_id;
+  original.version = '5.1.0';
+  original.nodes.push({node_id: seedId + 1, type: 'op', topleft: {x: 750, y: 100}});
+  original.tree.push({node: seedId + 1, parent: -1, inputs: [{tn: seedId, ndx: 0}], outputs: []});
+  original.tree[0].outputs.push({tn: seedId + 1, ndx: 0});
+  original.ops.push({node_id: seedId + 1, name: 'trim', params: [1, 2, 3, 4], inlets: [0]});
+  original.workspace = {origin: 3};
+  const adopted = replaceTreadling(coloredFrame, [[5, 2], [1], [], [2, 3]]);
+  const originalText = JSON.stringify(original);
+  const result = appendAdaCadProjectDraft(originalText, adopted);
+  const appended = JSON.parse(result.source);
+  assert.equal(result.draftId, seedId + 2);
+  assert.deepEqual(appended.nodes.pop(), {node_id: result.draftId, type: 'draft', topleft: {x: 1350, y: 0}});
+  assert.deepEqual(appended.tree.pop(), {node: result.draftId, parent: -1, inputs: [], outputs: []});
+  assert.equal(appended.draft_nodes.pop().compressed_draft.id, result.draftId);
+  assert.deepEqual(appended.materials.splice(original.materials.length).map(item => item.id), [3, 4, 5]);
+  assert.deepEqual(appended, original);
+  const added = readAdaCadDraftRecovery(result.source).recoverable.find(draft => draft.nodeId === result.draftId);
+  const recovered = createAdaCadRecoveredWif(added).source;
+  assert.deepEqual(parseWholeWifForSequenceRecord(recovered).cells, parseWholeWifForSequenceRecord(adopted).cells);
+  assert.deepEqual(readWifColors(recovered), readWifColors(adopted));
+  assert.throws(() => appendAdaCadProjectDraft(JSON.stringify({...original, version: '5.0.1'}), adopted), /5.1.0–5.1.9/u);
+  assert.throws(() => appendAdaCadProjectDraft(JSON.stringify({...original, materials: undefined}), adopted), /未明确保存调色板/u);
 });
 
 test('rejects incomplete or contradictory enabled colors and channels needing rounding', () => {

@@ -4032,6 +4032,17 @@ test('AdaCAD project delivery exports the adopted draft and can reopen without e
   assert.deepEqual(recovered.treadling, adopted.treadling);
   assert.equal(readWifColors(recoveredWif).available, false);
   assert.equal(await ui.download('download-original'), source);
+
+  const count = ui.downloads.length;
+  await ui.open('source.ada', originalAda, 'adacad-destination-file');
+  await waitForUI(ui, () => ui.downloads.length > count);
+  assert.match(ui.get('task-status').textContent, /保留原 1 个节点和 0 项运算/u);
+  const result = JSON.parse(await ui.downloads.at(-1).blob.text());
+  const initial = JSON.parse(originalAda);
+  assert.deepEqual(result.draft_nodes[0], initial.draft_nodes[0]);
+  assert.notEqual(result.draft_nodes[1].node_id, initial.draft_nodes[0].node_id);
+  assert.deepEqual(result.draft_nodes[1].loom, JSON.parse(adoptedAda).draft_nodes[0].loom);
+  assert.equal(await ui.download('download-current'), adoptedWif);
 });
 
 test('a selected sinking-shed float goes through exact preview, adoption, and original-preserving export', async () => {
