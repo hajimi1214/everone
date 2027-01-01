@@ -96,7 +96,7 @@ The same structurally verified conversion used by the workbench and Megado deliv
 
 公开的 [AdaCAD #45「Can't open my project」](https://github.com/UnstableDesign/AdaCAD/issues/45) 报告，大项目加入图像、tabby／satin 操作后无法重开。补纬只提取已明确保存的稿格，不修复或重演 AdaCAD 项目。选择本机 .ada 时只在内存读取，不请求网络、不改写或上传文件；若改用分享链接，只有显式点击才会访问 AdaCAD 数据库。
 
-本机读取不超过 32 MiB 的 AdaCAD JSON。支持 4.x／5.x 的 draft_nodes 和官方旧式无版本号 mixer 工程中通过 ID 唯一匹配织稿节点的 drafts[].pattern。最多 4096 个已保存稿，每份稿最多 1,048,576 个交点、单轴 1–1024。支持已保存 flat three-state、two-bit 压缩及完整 cell-grid；早期 cell-grid 未声明的尺寸由矩形边界确定，已声明尺寸仍须一致。任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。选中稿件后可另存 PNG 或 WIF；在工作台打开 WIF 时遵循“未保存修改须确认”的替换流程。
+本机读取不超过 32 MiB 的 AdaCAD JSON。支持 4.x／5.x 的 draft_nodes 和官方旧式无版本号 mixer 工程中通过 ID 唯一匹配织稿节点的 drafts[].pattern。最多 4096 个已保存稿，每份稿最多 1,048,576 个交点、单轴 1–1024。支持数组及连续数字键对象形式的 flat three-state、two-bit 压缩和完整 cell-grid；早期 cell-grid 未声明的尺寸由矩形边界确定，已声明尺寸仍须一致。数字键必须从 0 连续且无缺项；任何 unset／未知交点、尺寸不符或无交点的运算图节点都不猜补。在固定 AdaCAD 5.1.9 提交的 [10 份公开 legacy 样稿](https://github.com/UnstableDesign/AdaCAD/tree/7ad1d2df1f9714cb3469f75d7f82a0a57e4702b9/projects/ui/public/legacy)中，恢复器读出 28 条完整已存稿格记录；这是有限样本结果，不代表所有历史格式。选中稿件后可另存 PNG 或 WIF；在工作台打开 WIF 时遵循“未保存修改须确认”的替换流程。
 
 **快速定位。** 名称、节点／稿格编号和经×梭尺寸筛选器留在本机使用，例 77236151100、56×45 或 circuit path。列表只缩小到已验证恢复的稿格，不匹配时明确禁用预览和导出；清空筛选保留全部源稿，筛选中切换来源时不保留旧节点选择。
 

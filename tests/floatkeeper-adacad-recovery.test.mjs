@@ -72,6 +72,22 @@ test('AdaCAD 4.0 raw grids recover their bounded rectangular dimensions without 
   assert.equal(result.skipped.length, 3);
 });
 
+test('AdaCAD dense numeric-key objects recover only complete saved grids and flat encodings', () => {
+  const result = readAdaCadDraftRecovery(JSON.stringify({version: '5.1.9', draft_nodes: [
+    {node_id: 21, draft: {drawdown: {'0': {'0': false, '1': true}, '1': {'0': true, '1': false}}}},
+    {node_id: 22, compressed_draft: {warps: 3, wefts: 2, compressed_drawdown: {'0': 1, '1': 0, '2': 0, '3': 1, '4': 1, '5': 0}}},
+    {node_id: 23, draft: {drawdown: {'0': [false, true], '2': [true, false]}}},
+    {node_id: 24, compressed_draft: {warps: 2, wefts: 1, super_compressed_drawdown: {'0': 224}}},
+    {node_id: 25, compressed_draft: {warps: 2, wefts: 1, super_compressed_drawdown: {'0': 225}}}
+  ]}));
+  assert.deepEqual(result.recoverable.map(draft => [draft.nodeId, draft.columns, draft.rows, [...draft.cells]]), [
+    [21, 2, 2, [0, 1, 1, 0]], [22, 3, 2, [1, 0, 0, 1, 1, 0]], [24, 2, 1, [1, 0]]
+  ]);
+  assert.equal(result.skipped.length, 2);
+  assert.match(result.skipped[0].skippedReason, /数字索引不连续/u);
+  assert.match(result.skipped[1].skippedReason, /填充位/u);
+});
+
 test('unversioned AdaCAD mixer recovery extracts only a uniquely matched saved pattern', () => {
   const pattern = [[{is_set: true, is_up: false}, {is_set: true, is_up: true}]];
   const project = {type: 'mixer', nodes: [{type: 'draft', node_id: 11, draft_name: 'Old draft'},

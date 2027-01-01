@@ -30,12 +30,30 @@ function knownBit(value) {
   return value === true || value === 1 ? 1 : value === false || value === 0 ? 0 : null;
 }
 
+function denseNumericValues(value, label) {
+  if (Array.isArray(value)) return value;
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.some(key => !/^(?:0|[1-9]\d*)$/u.test(key))) return null;
+  if (keys.some((key, index) => key !== String(index))) {
+    throw new RangeError(label + ' 的数字索引不连续；不会补猜缺失项。');
+  }
+  return keys.map(key => value[key]);
+}
+
+function gridRows(value, label) {
+  const rows = denseNumericValues(value, label);
+  if (!rows) return null;
+  return rows.map((row, index) => denseNumericValues(row, label + ' 第 ' + (index + 1) + ' 行') ?? row);
+}
+
 function parseFlatCells(raw, columns, rows, label) {
   const count = columns * rows;
-  if (!Array.isArray(raw) || raw.length !== count) throw new RangeError(label + ' 与稿件尺寸不一致。');
+  const values = denseNumericValues(raw, label);
+  if (!values || values.length !== count) throw new RangeError(label + ' 与稿件尺寸不一致。');
   const cells = new Uint8Array(count);
   for (let index = 0; index < count; index += 1) {
-    const bit = knownBit(raw[index]);
+    const bit = knownBit(values[index]);
     if (bit === null) throw new TypeError(label + ' 含空白或非二值交点；不会补猜。');
     cells[index] = bit;
   }
@@ -44,12 +62,13 @@ function parseFlatCells(raw, columns, rows, label) {
 
 function parseSuperCompressed(raw, columns, rows, label) {
   const count = columns * rows;
-  if (!Array.isArray(raw) || raw.length !== Math.ceil(count / 4)) {
+  const values = denseNumericValues(raw, label);
+  if (!values || values.length !== Math.ceil(count / 4)) {
     throw new RangeError(label + ' 的二位压缩长度与稿件尺寸不一致。');
   }
   const cells = new Uint8Array(count);
   for (let index = 0; index < count; index += 1) {
-    const byte = raw[index >> 2];
+    const byte = values[index >> 2];
     if (!Number.isSafeInteger(byte) || byte < 0 || byte > 255) {
       throw new TypeError(label + ' 含无效压缩字节。');
     }
@@ -58,21 +77,22 @@ function parseSuperCompressed(raw, columns, rows, label) {
     if (state < 2) throw new TypeError(label + ' 含未设置交点；不会补猜。');
     cells[index] = state - 2;
   }
-  for (let index = count; index < raw.length * 4; index += 1) {
-    const state = raw[index >> 2] >> (6 - (index % 4) * 2) & 3;
+  for (let index = count; index < values.length * 4; index += 1) {
+    const state = values[index >> 2] >> (6 - (index % 4) * 2) & 3;
     if (state !== 0) throw new TypeError(label + ' 含非零尺寸外填充位。');
   }
   return cells;
 }
 
 function parseCellObjects(raw, columns, rows, label) {
-  if (!Array.isArray(raw) || raw.length !== rows || raw.some(row => !Array.isArray(row) || row.length !== columns)) {
+  const grid = gridRows(raw, label);
+  if (!grid || grid.length !== rows || grid.some(row => !Array.isArray(row) || row.length !== columns)) {
     throw new RangeError(label + ' 必须是完整矩形稿格。');
   }
   const cells = new Uint8Array(columns * rows);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
-      const cell = raw[row][column];
+      const cell = grid[row][column];
       let value;
       if (typeof cell === 'boolean') value = cell;
       else if (isRecord(cell) && cell.is_set === true && typeof cell.is_up === 'boolean') value = cell.is_up;
@@ -87,7 +107,7 @@ function recoverDrawdown(record, index, nodeId, draftId, name) {
   const label = '已保存节点 ' + (nodeId ?? draftId ?? index + 1);
   try {
     if (!isRecord(record)) throw new TypeError('不是完整织稿记录。');
-    const rawGrid = Array.isArray(record.drawdown) ? record.drawdown : null;
+    const rawGrid = gridRows(record.drawdown, label + ' drawdown');
     const hasCompression = Object.hasOwn(record, 'super_compressed_drawdown') || Object.hasOwn(record, 'compressed_drawdown');
     const canReadGridDimensions = rawGrid && !hasCompression;
     const columns = dimension(!Object.hasOwn(record, 'warps') && canReadGridDimensions ? rawGrid[0]?.length : record.warps,
@@ -96,13 +116,13 @@ function recoverDrawdown(record, index, nodeId, draftId, name) {
       label + ' 梭数');
     if (columns * rows > ADACAD_RECOVERY_LIMITS.cells) throw new RangeError(label + ' 超过百万交点恢复上限。');
     let cells;
-    if (Array.isArray(record.super_compressed_drawdown)) {
+    if (denseNumericValues(record.super_compressed_drawdown, label + ' super_compressed_drawdown')) {
       cells = parseSuperCompressed(record.super_compressed_drawdown, columns, rows, label);
-    } else if (Array.isArray(record.compressed_drawdown)) {
+    } else if (denseNumericValues(record.compressed_drawdown, label + ' compressed_drawdown')) {
       cells = parseFlatCells(record.compressed_drawdown, columns, rows, label);
-    } else if (Array.isArray(record.drawdown)) {
+    } else if (rawGrid) {
       cells = parseCellObjects(record.drawdown, columns, rows, label);
-    } else if (Array.isArray(record.pattern)) {
+    } else if (gridRows(record.pattern, label + ' pattern')) {
       cells = parseCellObjects(record.pattern, columns, rows, label);
     } else throw new TypeError('没有受支持的完整已保存稿格。');
     return {index, nodeId: Number.isSafeInteger(nodeId) ? nodeId : null,
