@@ -83,7 +83,7 @@ const sequenceTradeoff = {evidence: null, index: 0};
 const changeNavigation = {candidate: null, page: 0, pageCount: 0};
 const candidatePicks = {full: null, partial: null, rows: new Set(), controls: []};
 const threadingImpact = {source: null, result: null, sha256: ''};
-const repeatSeam = {original: null, rows: null, result: null};
+const repeatSeam = {original: null, rows: null, columns: null, result: null, page: 0};
 const warpWinding = {source: null, planner: null, options: null, plan: null, index: 0, renderedIndex: -1};
 const workspace = createWorkspace({document, onChange: () => {
   renderWorkspaceNext();
@@ -1672,100 +1672,177 @@ function repeatSeamCandidate() {
     && candidate.model?.columns === state.model.columns && !hasUnappliedCandidatePicks() ? candidate : null;
 }
 
-function repeatSeamThresholds() {
-  return {warpFace: Number(byId('warp-face-limit').value), warpBack: Number(byId('warp-back-limit').value)};
+function repeatSeamDirection() {
+  return byId('repeat-seam-direction').value;
+}
+
+function repeatSeamThresholds(direction) {
+  return direction === 'warp-block'
+    ? {weftFace: Number(byId('weft-face-limit').value), weftBack: Number(byId('weft-back-limit').value)}
+    : {warpFace: Number(byId('warp-face-limit').value), warpBack: Number(byId('warp-back-limit').value)};
+}
+
+function repeatSeamKey(direction, span) {
+  return direction === 'warp-block' ? span.line + ':' + span.boundary : String(span.column);
+}
+
+function repeatSeamColumnLabel(direction, span, before, after) {
+  const length = entry => entry ? entry.unbounded ? '无界' : entry.length + ' 格' : '未超限';
+  const location = direction === 'warp-block'
+    ? '第 ' + (span.line + 1) + ' 梭 · 经线 ' + span.boundary + '/' + (span.boundary + 1) + ' 接缝'
+    : '第 ' + (span.column + 1) + ' 根经线';
+  return location + ' · ' + length(before) + (after === undefined ? '' : ' → ' + length(after));
+}
+
+function renderRepeatSeamPage() {
+  const snapshot = repeatSeam.result;
+  const entries = snapshot?.entries ?? [];
+  const pageCount = Math.ceil(entries.length / 100);
+  repeatSeam.page = Math.max(0, Math.min(repeatSeam.page, pageCount - 1));
+  const start = repeatSeam.page * 100;
+  const selector = byId('repeat-seam-column');
+  selector.replaceChildren();
+  for (const entry of entries.slice(start, start + 100)) {
+    selector.add(new Option(repeatSeamColumnLabel(snapshot.direction, entry.span, entry.before, entry.after), entry.key));
+  }
+  selector.value = entries[start]?.key ?? '';
+  const pageStatus = byId('repeat-seam-page-status');
+  pageStatus.hidden = entries.length <= 100;
+  pageStatus.textContent = entries.length > 100 ? '定位项 ' + (start + 1) + '–' + Math.min(start + 100, entries.length)
+    + ' / ' + entries.length + '；定位列表每页 100 条。' : (entries.length ? '共 ' + entries.length + ' 条接缝定位项。' : '');
+  byId('repeat-seam-page-previous').hidden = entries.length <= 100;
+  byId('repeat-seam-page-next').hidden = entries.length <= 100;
+  byId('repeat-seam-page-previous').disabled = state.busy || !entries.length || repeatSeam.page === 0;
+  byId('repeat-seam-page-next').disabled = state.busy || (repeatSeam.page + 1) * 100 >= entries.length;
+  byId('repeat-seam-evidence').hidden = entries.length === 0;
+  if (entries.length) renderRepeatSeamEvidence();
 }
 
 function renderRepeatSeam(idle) {
   const rows = state.model?.rows ?? null;
+  const columns = state.model?.columns ?? null;
+  const direction = repeatSeamDirection();
+  byId('repeat-seam-title').textContent = direction === 'warp-block'
+    ? '重复经线段 · 检查单元间纬向浮线' : '重复梭序 · 检查末梭接回首梭';
   const first = byId('repeat-seam-first'); const last = byId('repeat-seam-last');
-  if (repeatSeam.original !== state.original || repeatSeam.rows !== rows) {
-    repeatSeam.original = state.original; repeatSeam.rows = rows; repeatSeam.result = null;
+  if (repeatSeam.original !== state.original || repeatSeam.rows !== rows || repeatSeam.columns !== columns) {
+    repeatSeam.original = state.original; repeatSeam.rows = rows; repeatSeam.columns = columns; repeatSeam.result = null;
     first.value = ''; last.value = '';
   }
-  first.max = rows ?? 1; last.max = rows ?? 1; last.placeholder = String(rows ?? 1);
+  first.max = direction === 'warp-block' ? columns ?? 1 : rows ?? 1;
+  last.max = first.max; last.placeholder = String(first.max);
+  byId('repeat-seam-first-label').textContent = direction === 'warp-block' ? '重复单元起始经线' : '重复单元起始梭';
+  byId('repeat-seam-last-label').textContent = direction === 'warp-block' ? '重复单元结束经线' : '重复单元结束梭';
   byId('repeat-seam').hidden = !rows;
-  for (const id of ['repeat-seam-first', 'repeat-seam-last', 'repeat-seam-scan', 'repeat-seam-column',
+  for (const id of ['repeat-seam-direction', 'repeat-seam-first', 'repeat-seam-last', 'repeat-seam-scan', 'repeat-seam-column',
     'repeat-seam-tail', 'repeat-seam-head', 'candidate-repeat-seam']) byId(id).disabled = !idle;
-  const {warpFace, warpBack} = repeatSeamThresholds();
-  byId('repeat-seam-limits').textContent = '沿用' + (warpFace && warpBack ? '经面上限 ' + warpFace + ' 格、经背上限 ' + warpBack + ' 格。' : '经面／经背上限。')
+  const limits = repeatSeamThresholds(direction);
+  const firstFace = direction === 'warp-block' ? '纬面' : '经面';
+  const secondFace = direction === 'warp-block' ? '纬背' : '经背';
+  byId('repeat-seam-limits').textContent = '沿用' + (limits[direction === 'warp-block' ? 'weftFace' : 'warpFace']
+    && limits[direction === 'warp-block' ? 'weftBack' : 'warpBack']
+    ? firstFace + '上限 ' + Object.values(limits)[0] + ' 格、' + secondFace + '上限 ' + Object.values(limits)[1] + ' 格。'
+    : firstFace + '／' + secondFace + '上限。')
     + ' 两项均可在「四类浮长上限」修改。';
   const candidate = rows ? repeatSeamCandidate() : null;
   byId('candidate-repeat-seam').hidden = !candidate;
   const snapshot = repeatSeam.result;
   if (snapshot && (snapshot.source !== state.source || snapshot.candidate !== candidate
-    || snapshot.before.warpFace !== warpFace || snapshot.before.warpBack !== warpBack)) repeatSeam.result = null;
+    || snapshot.direction !== direction || Object.keys(limits).some(key => snapshot.before[key] !== limits[key]))) repeatSeam.result = null;
   if (!repeatSeam.result) {
     byId('repeat-seam-evidence').hidden = true;
     byId('repeat-seam-status').textContent = '尚未检查当前稿与范围。'
-      + (state.candidate && !candidate ? ' 当前候选尺寸不同，或选梭待复扫；只检查当前稿。' : '');
-  }
-}
-
-function repeatSeamColumnLabel(column, before, after) {
-  const length = span => span ? span.unbounded ? '无界' : span.length + ' 格' : '未超限';
-  return '第 ' + (column + 1) + ' 根经线 · ' + length(before) + (after === undefined ? '' : ' → ' + length(after));
+      + (state.candidate && !candidate ? ' 当前候选尺寸不同，或逐梭选择待复扫；只检查当前稿。' : '');
+  } else renderRepeatSeamPage();
 }
 
 function renderRepeatSeamEvidence() {
   const snapshot = repeatSeam.result;
   if (!snapshot) return;
-  const column = Number(byId('repeat-seam-column').value);
-  const {firstRow, lastRow} = snapshot.before;
-  const count = Math.min(6, lastRow - firstRow + 1);
-  function strip(side, model, span) {
+  const key = byId('repeat-seam-column').value;
+  const entry = snapshot.entries.find(item => item.key === key);
+  if (!entry) return;
+  const span = entry.before ?? entry.after;
+  const direction = snapshot.direction;
+  const vertical = direction === 'pick-sequence';
+  const count = Math.min(6, vertical ? snapshot.before.lastRow - snapshot.before.firstRow + 1
+    : snapshot.before.period);
+  function strip(side, model, detail) {
     const band = byId('repeat-seam-' + side + '-strip');
     const summary = byId('repeat-seam-' + side + '-span');
     band.replaceChildren();
-    for (const [start, part] of [[lastRow - count + 1, 'tail'], [firstRow, 'head']]) {
+    const ranges = vertical
+      ? [[snapshot.before.lastRow - count + 1, 'tail'], [snapshot.before.firstRow, 'head']]
+      : [[span.boundary - count, 'tail'], [span.boundary, 'head']];
+    for (const [start, part] of ranges) {
       const group = document.createElement('div'); group.className = 'repeat-seam-band';
       group.dataset.part = part;
       for (let offset = 0; offset < count; offset += 1) {
-        const row = start + offset;
+        const position = start + offset;
         const cell = document.createElement('span');
+        const row = vertical ? position : span.line;
+        const column = vertical ? span.column : position;
         cell.dataset.value = String(model.cells[row * model.columns + column]);
-        cell.dataset.over = String(Boolean(span && (span.unbounded || (part === 'tail'
-          ? row > lastRow - span.tailLength : row < firstRow + span.headLength))));
-        cell.textContent = String(row + 1);
+        cell.dataset.over = String(Boolean(detail && (detail.unbounded || (part === 'tail'
+          ? position >= (vertical ? snapshot.before.lastRow + 1 - detail.tailLength : span.boundary - detail.tailLength)
+          : position < (vertical ? snapshot.before.firstRow + detail.headLength : span.boundary + detail.headLength)))));
+        cell.textContent = String(position + 1);
         group.append(cell);
       }
       band.append(group);
     }
-    const name = span?.value === 1 ? '经面' : '经背';
-    summary.textContent = !span ? '这根经线的接缝未超限。'
-      : span.unbounded ? name + '：所选区段的这根经线全为同态，连续重复时无有限上限。'
-      : name + ' ' + span.length + ' 格（末段 ' + span.tailLength + ' + 首段 ' + span.headLength + '；上限 '
-        + span.limit + '）。' + (span.hidden ? '两段分开都不超限。' : '');
+    const face = vertical ? detail?.value === 1 : detail?.value === 0;
+    const name = vertical ? face ? '经面' : '经背' : face ? '纬面' : '纬背';
+    const line = vertical ? '这根经线' : '第 ' + ((detail ?? span).line + 1) + ' 梭的纬线';
+    summary.textContent = !detail ? line + '的接缝未超限。'
+      : detail.unbounded ? name + '：所选重复单元在此线全为同态，重复时无有限上限。'
+      : name + ' ' + detail.length + ' 格（末段 ' + detail.tailLength + ' + 首段 ' + detail.headLength + '；上限 '
+        + detail.limit + '）。' + (detail.hidden ? '两段分开都不超限。' : '');
   }
-  strip('current', state.model, snapshot.beforeByColumn.get(column));
+  strip('current', state.model, entry.before);
   byId('repeat-seam-candidate').hidden = !snapshot.after;
-  if (snapshot.after) strip('candidate', snapshot.candidate.model, snapshot.afterByColumn.get(column));
+  if (snapshot.after) strip('candidate', snapshot.candidate.model, entry.after);
 }
 
 async function analyzeRepeatSeam() {
   if (!state.model || state.busy || state.pending) return;
   const source = state.source; const candidate = repeatSeamCandidate();
-  const firstRow = Number(byId('repeat-seam-first').value || 1) - 1;
-  const lastRow = Number(byId('repeat-seam-last').value || state.model.rows) - 1;
-  const options = {firstRow, lastRow, ...repeatSeamThresholds()};
+  const direction = repeatSeamDirection();
+  const first = Number(byId('repeat-seam-first').value || 1) - 1;
+  const last = Number(byId('repeat-seam-last').value || (direction === 'warp-block' ? state.model.columns : state.model.rows)) - 1;
+  const options = direction === 'warp-block'
+    ? {direction, firstColumn: first, lastColumn: last, ...repeatSeamThresholds(direction)}
+    : {direction, firstRow: first, lastRow: last, ...repeatSeamThresholds(direction)};
   repeatSeam.result = null;
-  const operation = begin('正在检查重复段末梭与下一遍首梭的经向浮长…');
+  const operation = begin(direction === 'warp-block'
+    ? '正在按重复经线段扫描各完整块间的纬向接缝…' : '正在检查重复梭序的经向浮长…');
   try {
     const {before, after} = await request({type: 'repeat-seam', source, candidateSource: candidate?.source, options}, operation);
-    const beforeByColumn = new Map(before.violations.map(span => [span.column, span]));
-    const afterByColumn = new Map((after?.violations ?? []).map(span => [span.column, span]));
-    const columns = [...new Set([...beforeByColumn.keys(), ...afterByColumn.keys()])].sort((left, right) => left - right);
-    repeatSeam.result = {source, candidate, before, after, beforeByColumn, afterByColumn};
-    const selector = byId('repeat-seam-column'); selector.replaceChildren();
-    for (const column of columns) selector.add(new Option(repeatSeamColumnLabel(column, beforeByColumn.get(column),
-      after ? afterByColumn.get(column) ?? null : undefined), String(column)));
-    selector.value = String(columns[0] ?? '');
-    byId('repeat-seam-evidence').hidden = columns.length === 0;
-    if (columns.length) renderRepeatSeamEvidence();
-    const describe = scan => '经面 ' + scan.counts.warpFace + '、经背 ' + scan.counts.warpBack + ' 段超限'
-      + '（其中 ' + scan.hiddenCount + ' 段分开不超限，' + scan.unboundedCount + ' 段无限延续）';
-    byId('repeat-seam-status').textContent = '第 ' + (lastRow + 1) + ' 梭 → 下一遍第 ' + (firstRow + 1) + ' 梭。当前稿：'
-      + describe(before) + (after ? '；未采用候选：' + describe(after) : state.candidate ? '；本次未比较候选' : '') + '。';
+    const beforeByKey = new Map(before.violations.map(span => [repeatSeamKey(direction, span), span]));
+    const afterByKey = new Map((after?.violations ?? []).map(span => [repeatSeamKey(direction, span), span]));
+    const keys = [...new Set([...beforeByKey.keys(), ...afterByKey.keys()])];
+    const entries = keys.map(key => ({key, span: beforeByKey.get(key) ?? afterByKey.get(key),
+      before: beforeByKey.get(key) ?? null, after: afterByKey.get(key) ?? null}));
+    entries.sort((left, right) => direction === 'warp-block'
+      ? left.span.line - right.span.line || left.span.boundary - right.span.boundary
+      : left.span.column - right.span.column);
+    repeatSeam.result = {direction, source, candidate, before, after, entries};
+    repeatSeam.page = 0;
+    renderRepeatSeamPage();
+    const report = scan => direction === 'warp-block'
+      ? '按 ' + (last - first + 1) + ' 根经线为一周期，找到 ' + scan.boundaries.length + ' 条完整周期接缝；纬面 '
+        + scan.counts.weftFace + '、纬背 ' + scan.counts.weftBack + ' 段超限（其中 ' + scan.hiddenCount
+        + ' 段两侧分开不超限，' + scan.unboundedCount + ' 段无限延续）'
+      : '第 ' + (first + 1) + '–' + (last + 1) + ' 梭 → 下一遍第 ' + (first + 1) + ' 梭；经面 '
+        + scan.counts.warpFace + '、经背 ' + scan.counts.warpBack + ' 段超限（其中 ' + scan.hiddenCount
+        + ' 段两侧分开不超限，' + scan.unboundedCount + ' 段无限延续）';
+    byId('repeat-seam-status').textContent = '当前稿：' + report(before)
+      + (after ? '；未采用候选：' + report(after) : state.candidate ? '；本次未比较候选' : '')
+      + (!entries.length ? direction === 'warp-block' && before.boundaries.length === 0
+        ? ' 此稿中没有完整的相邻下一周期，未给出零浮长结论。' : ' 没有超限接缝。' : '。');
+    byId('repeat-seam-strip-help').textContent = direction === 'warp-block'
+      ? '竖线是相邻重复经线单元之间的接缝。每段只显示两侧各最多 6 根经线；橙色下划线标出跨缝超限格。跳转只选择交点，不修改 WIF。'
+      : '竖线是两遍纬梭单元之间的接缝。每段只显示两侧各最多 6 梭；橙色下划线标出跨缝超限格。跳转只选择交点，不修改 WIF。';
     say('重复段接缝检查已完成；没有改动当前 WIF。');
   } catch (error) { finish(operation, error); return; }
   finish(operation);
@@ -1773,12 +1850,25 @@ async function analyzeRepeatSeam() {
 
 function locateRepeatSeam(end) {
   if (state.busy || state.pending || !repeatSeam.result) return;
-  const {before, beforeByColumn, afterByColumn} = repeatSeam.result;
-  state.column = Number(byId('repeat-seam-column').value);
-  state.row = end ? before.lastRow : before.firstRow;
-  state.face = (beforeByColumn.get(state.column) ?? afterByColumn.get(state.column))?.value === 0;
+  const snapshot = repeatSeam.result;
+  const key = byId('repeat-seam-column').value;
+  const entry = snapshot.entries.find(item => item.key === key);
+  if (!entry) return;
+  const span = entry.before ?? entry.after;
+  const detail = entry.before ?? entry.after;
+  if (snapshot.direction === 'warp-block') {
+    state.row = span.line;
+    state.column = end ? span.boundary - 1 : span.boundary;
+    state.face = detail.value === 1;
+    state.axis = 'weft';
+  } else {
+    state.column = span.column;
+    state.row = end ? snapshot.before.lastRow : snapshot.before.firstRow;
+    state.face = detail.value === 0;
+    state.axis = 'warp';
+  }
   state.traceTarget = null; state.detailWindow = null; state.preview = false;
-  state.axis = 'warp'; state.selectedViolation = -1;
+  state.selectedViolation = -1;
   invalidateRaster(); workspace.show('inspect'); render();
   say('已跳到当前稿第 ' + (state.row + 1) + ' 梭、第 ' + (state.column + 1) + ' 根经线；接缝候选未采用。');
   const editor = byId('pick-treadles');
@@ -6811,6 +6901,18 @@ byId('repeat-seam-scan').addEventListener('click', () => { void analyzeRepeatSea
 byId('repeat-seam-column').addEventListener('change', renderRepeatSeamEvidence);
 for (const id of ['repeat-seam-first', 'repeat-seam-last']) byId(id).addEventListener('input', () => {
   repeatSeam.result = null; controls();
+});
+byId('repeat-seam-direction').addEventListener('change', () => {
+  byId('repeat-seam-first').value = ''; byId('repeat-seam-last').value = '';
+  repeatSeam.result = null; repeatSeam.page = 0; controls();
+});
+byId('repeat-seam-page-previous').addEventListener('click', () => {
+  if (state.busy || state.pending || repeatSeam.page === 0) return;
+  repeatSeam.page -= 1; renderRepeatSeamPage();
+});
+byId('repeat-seam-page-next').addEventListener('click', () => {
+  if (state.busy || state.pending || (repeatSeam.page + 1) * 100 >= (repeatSeam.result?.entries.length ?? 0)) return;
+  repeatSeam.page += 1; renderRepeatSeamPage();
 });
 byId('repeat-seam-tail').addEventListener('click', () => locateRepeatSeam(true));
 byId('repeat-seam-head').addEventListener('click', () => locateRepeatSeam(false));

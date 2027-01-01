@@ -71,3 +71,65 @@ export function scanWarpRepeatSeam(draft, options) {
 
   return {firstRow, lastRow, warpFace, warpBack, counts, unboundedCount, hiddenCount, violations};
 }
+
+export function scanWeftRepeatSeams(draft, options) {
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+    throw new TypeError('完整织稿必须是包含 rows、columns、cells 的对象。');
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new TypeError('重复经线设置必须是包含首尾经号和纬面、纬背阈值的对象。');
+  }
+  const {rows, columns, cells} = draft;
+  const {firstColumn, lastColumn, weftFace, weftBack} = options;
+  requireInteger(rows, 1, WHOLE_WIF_LIMITS.dimension, 'rows');
+  requireInteger(columns, 1, WHOLE_WIF_LIMITS.dimension, 'columns');
+  requireInteger(firstColumn, 0, columns - 1, 'firstColumn');
+  requireInteger(lastColumn, firstColumn, columns - 1, 'lastColumn');
+  requireInteger(weftFace, 1, 64, 'weftFace');
+  requireInteger(weftBack, 1, 64, 'weftBack');
+  if (!Array.isArray(cells) || cells.length !== rows * columns) {
+    throw new TypeError('cells 必须是长度匹配完整稿尺寸的二值数组。');
+  }
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = Object.getOwnPropertyDescriptor(cells, index);
+    if (!cell || !Object.hasOwn(cell, 'value') || (cell.value !== 0 && cell.value !== 1)) {
+      throw new TypeError('cells[' + index + '] 必须是值为 0 或 1 的数据项。');
+    }
+  }
+
+  const period = lastColumn - firstColumn + 1;
+  const boundaries = [];
+  const counts = {weftFace: 0, weftBack: 0};
+  let unboundedCount = 0;
+  let hiddenCount = 0;
+  const violations = [];
+  for (let boundary = firstColumn + period; boundary + period <= columns; boundary += period) {
+    boundaries.push(boundary);
+    const previousStart = boundary - period;
+    for (let line = 0; line < rows; line += 1) {
+      const offset = line * columns;
+      const value = cells[offset + boundary - 1];
+      if (value !== cells[offset + boundary]) continue;
+      let tailLength = 1;
+      while (tailLength < period && cells[offset + boundary - tailLength - 1] === value) tailLength += 1;
+      let headLength = 1;
+      while (headLength < period && cells[offset + boundary + headLength] === value) headLength += 1;
+      const unbounded = tailLength === period && headLength === period;
+      const face = value === 0;
+      const profileKey = face ? 'weftFace' : 'weftBack';
+      const limit = face ? weftFace : weftBack;
+      const length = unbounded ? null : tailLength + headLength;
+      if (!unbounded && length <= limit) continue;
+      if (violations.length >= 20_000) {
+        throw new RangeError('重复经线接缝诊断超过 20,000 条定位项；缩小经线区间或检查较小范围后重试。');
+      }
+      const hidden = !unbounded && tailLength <= limit && headLength <= limit;
+      violations.push({line, boundary, periodStart: previousStart, value, profileKey, limit,
+        tailLength, headLength, length, unbounded, hidden});
+      counts[profileKey] += 1;
+      if (unbounded) unboundedCount += 1;
+      if (hidden) hiddenCount += 1;
+    }
+  }
+  return {firstColumn, lastColumn, weftFace, weftBack, period, boundaries, counts, unboundedCount, hiddenCount, violations};
+}

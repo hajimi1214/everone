@@ -183,16 +183,19 @@
     </details>
     <details id="repeat-seam" class="panel threshold-profile repeat-seam" hidden>
       <summary id="repeat-seam-title">重复段接缝 · 检查末梭接回首梭</summary>
-      <p class="muted">织同一段多次时，末梭和下一遍首梭的经浮可能连在一起。填写实际重复的梭号（留空使用原稿首尾）；不把布幅左右边相接，不影响常规全稿诊断。</p>
+      <p class="muted">织同一段多次时，重复边界会延长同向浮线。选择接缝方向与原稿里的重复单元；仅检查组织格，不自动认定稿件有周期。</p>
       <div class="repeat-seam-controls">
-        <label>起始梭<input id="repeat-seam-first" type="number" min="1" step="1" placeholder="1" /></label>
-        <label>结束梭<input id="repeat-seam-last" type="number" min="1" step="1" /></label>
+        <label for="repeat-seam-direction">接缝方向<select id="repeat-seam-direction"><option value="pick-sequence">纬梭序列重复 · 经向浮线</option><option value="warp-block">经线段重复 · 纬向浮线</option></select></label>
+        <label><span id="repeat-seam-first-label">起始梭</span><input id="repeat-seam-first" type="number" min="1" step="1" placeholder="1" /></label>
+        <label><span id="repeat-seam-last-label">结束梭</span><input id="repeat-seam-last" type="number" min="1" step="1" /></label>
         <button id="repeat-seam-scan" class="button secondary" type="button" disabled>检查接缝</button>
       </div>
       <p id="repeat-seam-limits" class="muted"></p>
       <p id="repeat-seam-status" role="status" aria-live="polite">尚未检查。</p>
       <div id="repeat-seam-evidence" hidden>
-        <label class="repeat-seam-choice" for="repeat-seam-column">定位超限经线<select id="repeat-seam-column"></select></label>
+        <label class="repeat-seam-choice" for="repeat-seam-column">定位超限线与接缝<select id="repeat-seam-column"></select></label>
+        <p id="repeat-seam-page-status" class="muted"></p>
+        <div class="file-actions"><button id="repeat-seam-page-previous" class="button ghost" type="button" hidden>上一页</button><button id="repeat-seam-page-next" class="button ghost" type="button" hidden>下一页</button></div>
         <div class="repeat-seam-strips">
           <article><h3>当前稿</h3><div id="repeat-seam-current-strip" class="repeat-seam-strip" aria-hidden="true"></div><p id="repeat-seam-current-span"></p></article>
           <article id="repeat-seam-candidate" hidden><h3>未采用候选</h3><div id="repeat-seam-candidate-strip" class="repeat-seam-strip" aria-hidden="true"></div><p id="repeat-seam-candidate-span"></p></article>
@@ -201,7 +204,7 @@
           <button id="repeat-seam-tail" class="button ghost" type="button">跳到当前稿末梭</button>
           <button id="repeat-seam-head" class="button ghost" type="button">跳到当前稿首梭</button>
         </div>
-        <p class="muted">竖线是两遍之间的接缝。图示两侧各最多 6 梭；橙色下划线标出超限部分。跳转只选择交点，可用原有逐梭编辑先预览、再检查接缝。</p>
+        <p id="repeat-seam-strip-help" class="muted">竖线是两遍之间的接缝。图示两侧各最多 6 梭；橙色下划线标出超限部分。跳转只选择交点，可用原有逐梭编辑先预览、再检查接缝。</p>
       </div>
     </details>
     <div id="workspace-content" class="workspace-content" data-view="inspect">

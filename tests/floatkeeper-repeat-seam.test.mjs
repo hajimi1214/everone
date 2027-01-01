@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {scanWarpRepeatSeam} from '../public/floatkeeper/repeat-seam.mjs';
+import {scanWarpRepeatSeam, scanWeftRepeatSeams} from '../public/floatkeeper/repeat-seam.mjs';
 import { parseWholeWif as parseFixture } from '../public/floatkeeper/whole-wif.mjs';
 
 function fromColumns(traces) {
@@ -9,6 +9,11 @@ function fromColumns(traces) {
   const columns = traces.length;
   const cells = Array.from({length: rows}, (_, row) => traces.map(trace => Number(trace[row]))).flat();
   return {rows, columns, cells};
+}
+
+function fromRows(lines) {
+  const columns = lines[0].length;
+  return {rows: lines.length, columns, cells: lines.flatMap(line => [...line].map(Number))};
 }
 
 test('scans only the selected warp seam with independent face and back limits', () => {
@@ -38,6 +43,39 @@ test('a single selected pick is unbounded on every end even at the maximum limit
       {column: 1, value: 0, limit: 1, tailLength: 1, headLength: 1, length: null, unbounded: true, hidden: false},
     ],
   });
+});
+
+test('scans every complete repeated warp block and preserves pick and source-end witnesses', () => {
+  const draft = fromRows(['011001100110', '001000100010', '111111111111']);
+  const result = scanWeftRepeatSeams(draft, {firstColumn: 0, lastColumn: 3, weftFace: 1, weftBack: 1});
+  assert.deepEqual(result.boundaries, [4, 8]);
+  assert.deepEqual(result.counts, {weftFace: 4, weftBack: 2});
+  assert.equal(result.hiddenCount, 2);
+  assert.equal(result.unboundedCount, 2);
+  assert.deepEqual(result.violations.map(({line, boundary, value, length, unbounded}) =>
+    [line, boundary, value, length, unbounded]), [
+    [0, 4, 0, 2, false], [1, 4, 0, 3, false], [2, 4, 1, null, true],
+    [0, 8, 0, 2, false], [1, 8, 0, 3, false], [2, 8, 1, null, true],
+  ]);
+});
+
+test('warp-block scans do not infer an incomplete neighboring repeat or omit source dimensions', () => {
+  const draft = fromRows(['0110011001']);
+  const result = scanWeftRepeatSeams(draft, {firstColumn: 0, lastColumn: 3, weftFace: 1, weftBack: 1});
+  assert.deepEqual(result.boundaries, [4]);
+  assert.equal(result.violations[0].boundary, 4);
+  for (const [key, value] of [['firstColumn', -1], ['lastColumn', 10], ['weftFace', 0], ['weftBack', 65]]) {
+    assert.throws(() => scanWeftRepeatSeams(draft, {firstColumn: 0, lastColumn: 3,
+      weftFace: 1, weftBack: 1, [key]: value}), RangeError);
+  }
+});
+
+test('warp-block rejects an oversized witness list instead of silently truncating it', () => {
+  const line = '1'.repeat(1024);
+  const draft = fromRows(Array.from({length: 20}, () => line));
+  assert.throws(() => scanWeftRepeatSeams(draft, {
+    firstColumn: 0, lastColumn: 0, weftFace: 1, weftBack: 1,
+  }), /超过 20,000 条定位项/u);
 });
 
 test('accepts the full WIF dimension boundary and keeps original row and column indices', () => {

@@ -463,14 +463,39 @@ test('repeat-seam workbench scans selected Pankratz picks against both warp-face
   await ui.dispatch('repeat-seam-first', 'input');
   await ui.dispatch('repeat-seam-last', 'input');
   await ui.click('repeat-seam-scan');
-  assert.match(ui.get('repeat-seam-status').textContent, /第 8 梭 → 下一遍第 3 梭/u);
-  assert.match(ui.get('repeat-seam-status').textContent, /当前稿：经面 12、经背 12 段超限/u);
-  assert.match(ui.get('repeat-seam-status').textContent, /其中 24 段分开不超限/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /第 3–8 梭 → 下一遍第 3 梭/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /当前稿：/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /经面 12、经背 12 段超限/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /其中 24 段两侧分开不超限/u);
   assert.equal(ui.get('repeat-seam-evidence').hidden, false);
   assert.equal(ui.get('repeat-seam-column').options.length, 24);
   await ui.click('repeat-seam-tail');
   assert.equal(ui.get('workspace-content').dataset.view, 'inspect');
   assert.match(ui.get('task-status').textContent, /当前稿第 8 梭/u);
+});
+
+test('repeat-seam workbench checks each complete periodic warp-block join in the full source', async () => {
+  const ui = createUI();
+  await ui.open('pankratz-herringbone.wif', openSampleWif);
+  ui.get('weft-face-limit').value = '1';
+  ui.get('weft-back-limit').value = '1';
+  await ui.dispatch('weft-face-limit', 'input');
+  await ui.dispatch('weft-back-limit', 'input');
+  ui.get('repeat-seam-direction').value = 'warp-block';
+  await ui.dispatch('repeat-seam-direction', 'change');
+  assert.equal(ui.get('repeat-seam-title').textContent, '重复经线段 · 检查单元间纬向浮线');
+  ui.get('repeat-seam-first').value = '1';
+  ui.get('repeat-seam-last').value = '9';
+  await ui.dispatch('repeat-seam-first', 'input');
+  await ui.dispatch('repeat-seam-last', 'input');
+  await ui.click('repeat-seam-scan');
+  assert.match(ui.get('task-status').textContent, /重复段接缝检查已完成/u, ui.get('task-status').textContent);
+  assert.match(ui.get('repeat-seam-status').textContent, /按 9 根经线为一周期，找到 4 条完整周期接缝/u);
+  assert.match(ui.get('repeat-seam-status').textContent, /纬面 24、纬背 24 段超限/u);
+  assert.equal(ui.get('repeat-seam-evidence').hidden, false);
+  await ui.click('repeat-seam-tail');
+  assert.equal(ui.get('workspace-content').dataset.view, 'inspect');
+  assert.match(ui.get('task-status').textContent, /当前稿第 [0-9]+ 梭、第 [0-9]+ 根经线/u);
 });
 
 test('the whole-draft workbench imports and saves a 1024-square WIF', async () => {
