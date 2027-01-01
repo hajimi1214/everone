@@ -934,6 +934,25 @@ test('an unavailable portal sample leaves ordinary WIF import available at its d
   assert.equal(ui.get('violation-count').textContent, '0');
 });
 
+test('the workbench next step recomputes a changed limit before suggesting repair or export', async () => {
+  const sample = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
+  const ui = createUI(new Map(), {fetchSample: async () => new Response(sample)});
+  assert.equal(ui.get('workspace-next').hidden, true);
+  await ui.click('open-weavedraft-sample');
+  assert.match(ui.get('workspace-next-text').textContent, /发现 213 段/u);
+  await ui.click('workspace-next-action');
+  assert.equal(ui.get('workspace-content').dataset.view, 'repair');
+  await ui.click('workspace-inspect');
+  ui.get('float-limit').value = '3';
+  await ui.dispatch('float-limit', 'input');
+  assert.equal(ui.get('workspace-next-action').textContent, '按新上限分析');
+  await ui.click('workspace-next-action');
+  assert.match(ui.get('workspace-next-text').textContent, /没有超限浮线/u);
+  await ui.click('workspace-next-action');
+  assert.equal(ui.get('workspace-content').dataset.view, 'deliver');
+  assert.equal(await ui.download('download-current'), sample);
+});
+
 test('manual repeat editing preserves verified full-draft copies through preview, adoption and undo', async () => {
   const sampleWif = readFileSync(new URL('../public/floatkeeper/samples/weavedraft-diamond-liftplan.wif', import.meta.url), 'utf8');
   const ui = createUI(new Map(), {fetchSample: async () => new Response(sampleWif)});

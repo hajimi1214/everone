@@ -84,6 +84,7 @@ const changeNavigation = {candidate: null, page: 0, pageCount: 0};
 const threadingImpact = {source: null, result: null, sha256: ''};
 const warpWinding = {source: null, planner: null, options: null, plan: null, index: 0, renderedIndex: -1};
 const workspace = createWorkspace({document, onChange: () => {
+  renderWorkspaceNext();
   scheduleDraw();
 }});
 const pickReader = createPickReader({document, storage: () => window.localStorage,
@@ -520,9 +521,14 @@ function renderAdaCadRecovery() {
     : '';
 }
 
+function revealAdaCadRecovery() {
+  byId('source-tools').open = true;
+  byId('adacad-recovery').open = true;
+}
+
 async function readAdaCadRecoveryFile(file) {
   if (!file || state.busy || state.pending) return;
-  byId('adacad-recovery').open = true;
+  revealAdaCadRecovery();
   const revision = ++adacadRecoveryRevision;
   try {
     if (!Number.isSafeInteger(file.size) || file.size > ADACAD_RECOVERY_LIMITS.bytes) {
@@ -548,7 +554,7 @@ async function readAdaCadRecoveryFile(file) {
 
 async function readAdaCadRecoveryPackageFile(file) {
   if (!file || state.busy || state.pending) return;
-  byId('adacad-recovery').open = true;
+  revealAdaCadRecovery();
   const revision = ++adacadRecoveryRevision;
   try {
     if (!Number.isSafeInteger(file.size) || file.size > MAX_HANDOFF_BYTES) {
@@ -982,7 +988,7 @@ async function auditBitmapTarget({model, analysis, name, bytes, detached, wifSou
 
 function showAdaCadBitmapAudit() {
   if (!state.bitmapReference || state.busy || state.pending) return;
-  byId('adacad-recovery').open = true;
+  revealAdaCadRecovery();
   byId('adacad-recovery-file').focus();
 }
 
@@ -1843,6 +1849,42 @@ function downloadCandidate() {
   say('已另存未采用候选 WIF；当前稿、候选状态、工程保存状态和撤销历史均未改变。请在目标软件核对后再决定是否采用。');
 }
 
+function getWorkspaceNext() {
+  if (!state.analysis || !['inspect', 'protect'].includes(workspace.view)) return null;
+  const {limit, violationCount} = state.analysis;
+  if (limit !== state.limit) return {
+    text: '上限已改为 ' + state.limit + ' 格；先重新分析，再根据新的超限结果决定是否修补。',
+    label: '按新上限分析', control: 'analyze'};
+  if (state.candidate?.model) return {
+    text: '有一份未采用的候选。先核对改了哪些梭、哪些浮线，再决定要不要采用。',
+    label: '继续对照候选', view: 'compare'};
+  if (!violationCount) return {
+    text: '按统一上限 ' + limit + ' 格，全稿没有超限浮线。无需为了这次检查修改织稿。',
+    label: '去导出与核对', view: 'deliver'};
+  if (!repairable()) return {
+    text: '发现 ' + violationCount + ' 段超限浮线。本稿没有可供修补的动作表示，可以保留原稿并核对回导。',
+    label: '去导出与核对', view: 'deliver'};
+  return {
+    text: '按统一上限 ' + limit + ' 格，发现 ' + violationCount + ' 段超限浮线。重要纹样可先加保护；试修不会改写当前稿。',
+    label: '去设置修补', view: 'repair'};
+}
+
+function renderWorkspaceNext() {
+  const next = getWorkspaceNext();
+  byId('workspace-next').hidden = !next;
+  const button = byId('workspace-next-action');
+  button.disabled = !next || state.busy || Boolean(state.pending);
+  byId('workspace-next-text').textContent = next?.text ?? '';
+  button.textContent = next?.label ?? '';
+}
+
+byId('workspace-next-action').addEventListener('click', () => {
+  const next = getWorkspaceNext();
+  if (!next || state.busy || state.pending) return;
+  if (next.control) byId(next.control).click();
+  else workspace.show(next.view, {focus: true});
+});
+
 function controls() {
   if (state.nearestPeriodDiagnostic
     && !periodProfileContextMatches(state.nearestPeriodDiagnostic.context, periodProfileContext())) {
@@ -2072,6 +2114,7 @@ function controls() {
   renderRecovery();
   document.body.dataset.loaded = String(loaded);
   workspace.render({candidateAvailable: Boolean(state.candidate?.model)});
+  renderWorkspaceNext();
   const sessionState = byId('workspace-state');
   sessionState.dataset.tone = state.candidate?.model ? 'candidate' : hasUnexportedWork() ? 'unsaved' : 'normal';
   sessionState.textContent = !loaded ? '文件仅在本机处理，不自动保存。'
@@ -6424,7 +6467,7 @@ byId('open-profile-controls').addEventListener('click', () => {
 byId('solve-sequence-profile').addEventListener('click', () => { void repair(null, null, true, false, true, true); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
 byId('open-direct-tie-sample-entry').addEventListener('click', () => { void openSample(); });
-byId('open-weavedraft-sample').addEventListener('click', () => { void openWeaveDraftSample(); });
+byId('open-weavedraft-sample').addEventListener('click', () => { void openWeaveDraftSample({focusInspect: true}); });
 byId('open-atwater-sample').addEventListener('click', () => { void openAtwaterSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
 byId('workspace-undo').addEventListener('click', undoAdoption);
@@ -8179,7 +8222,7 @@ render();
 void readRecoverySlot();
 if (window.location?.hash === '#sample-diamond') void openWeaveDraftSample({focusInspect: true});
 function showAdaCadRecoveryLink() {
-  if (window.location?.hash === '#adacad-recovery') byId('adacad-recovery').open = true;
+  if (window.location?.hash === '#adacad-recovery') revealAdaCadRecovery();
 }
 window.addEventListener('hashchange', showAdaCadRecoveryLink);
 showAdaCadRecoveryLink();
