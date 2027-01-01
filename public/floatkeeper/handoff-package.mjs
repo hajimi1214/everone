@@ -549,7 +549,7 @@ export async function createHandoffReviewPackage({currentWif, returnedWif, revie
   const recordBytes = encoder.encode(recordText);
   const record = await verifyHandoffReviewRecord({currentWif, returnedWif, recordText});
   const review = createWifHandoffReview(currentWif, returnedWif, record.record.scope.floatLimit,
-    {returnedShaftOrder: order});
+    {returnedShaftOrder: order, floatProfile: record.record.scope.floatProfile});
   if (order && review.before.shafts !== review.after.shafts) {
     throw new RangeError('综号映射交接包要求当前稿与回导稿综片数量相同。');
   }
@@ -610,8 +610,8 @@ export async function readHandoffReviewPackage(input) {
     throw new TypeError('manifest 与 JSON 声明的回导综号映射不一致。');
   }
   const review = createWifHandoffReview(currentWif, returnedWif, verified.record.scope.floatLimit,
-    {returnedShaftOrder: order});
-  if (review.html !== reviewHtml && renderLegacyHandoffHtml(review, order) !== reviewHtml) {
+    {returnedShaftOrder: order, floatProfile: verified.record.scope.floatProfile});
+  if (review.html !== reviewHtml && (verified.record.version === 4 || renderLegacyHandoffHtml(review, order) !== reviewHtml)) {
     throw new TypeError('复核包中的 HTML 与两份 WIF 重算报告不一致。');
   }
   return {currentWif, returnedWif, reviewHtml, recordText, returnedShaftOrder: order, review, record: verified.record, manifest};

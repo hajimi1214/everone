@@ -212,6 +212,9 @@ footer{padding:1rem 0 1.45rem;border-top:1px solid var(--line);display:flex;just
 .handoff-treadle-map summary{cursor:pointer;color:var(--accent)}.handoff-treadle-map .change-table{max-height:min(18rem,45vh);overscroll-behavior:contain}
 #handoff-merge-mapping .change-table{max-height:min(18rem,45vh);overscroll-behavior:contain}
 .handoff-three-way td label{display:flex;align-items:center;gap:.4rem;white-space:nowrap}
+.handoff-profile-options,.handoff-profile-result{display:grid;gap:.5rem;padding:.75rem .85rem;border:1px solid var(--line);border-radius:5px;background:#f3f6ee}
+.handoff-profile-options label{display:flex;align-items:center;gap:.5rem;font-size:.85rem;font-weight:650}.handoff-profile-options input{width:1.05rem;height:1.05rem;accent-color:var(--accent)}
+.handoff-profile-result{margin:.9rem 0}.handoff-profile-result [data-match="false"]{color:#842d23}.handoff-profile-result small{display:block;color:var(--muted)}
 .source-link summary{cursor:pointer;font-weight:650;color:var(--accent)}.source-link details p{margin:.55rem 0 0}.source-link details p+p{margin-top:.35rem}
 .workspace-nav{position:sticky;top:0;z-index:5;margin:1rem 0 .9rem;padding:.6rem .7rem;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid #b9c9b8;border-radius:7px;box-shadow:0 8px 24px #233b2d12;backdrop-filter:blur(8px)}
 .update-notice{margin:.65rem 0;padding:.65rem .8rem;border-left:3px solid #98632a;background:#fff3df;color:#70491f;font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}

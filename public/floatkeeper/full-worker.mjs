@@ -256,7 +256,7 @@ self.addEventListener('message', ({data}) => {
         throw new Error('显式综号重排改变了回导稿交点或尺寸；未生成归一结果。');
       }
       const handoff = createWifHandoffReview(data.source, normalized.source, data.limit ?? 3,
-        {returnedShaftOrder: normalized.sourceShaftOrder});
+        {returnedShaftOrder: normalized.sourceShaftOrder, floatProfile: data.floatProfile});
       self.postMessage({id: data.id, handoff, handoffShaftNormalization: {source: normalized.source,
         sourceShaftOrder: [...normalized.sourceShaftOrder]}});
       return;
@@ -361,7 +361,8 @@ self.addEventListener('message', ({data}) => {
       return;
     }
     if (data.type === 'handoff') {
-      self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource, data.limit ?? 3)});
+      self.postMessage({id: data.id, handoff: createWifHandoffReview(data.source, data.returnedSource, data.limit ?? 3,
+        {floatProfile: data.floatProfile, returnedShaftOrder: data.returnedShaftOrder ?? null})});
       return;
     }
     if (data.type === 'review-three-way-handoff') {

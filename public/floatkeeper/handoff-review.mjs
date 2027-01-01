@@ -1,7 +1,7 @@
 import {readWifColors} from './source-colors.mjs';
 import {repairMissingPaletteEntries} from './palette-entries-repair.mjs';
 import {compareWifThreadSettings, WIF_THREAD_SETTINGS_EXAMPLE_LIMIT} from './wif-thread-settings.mjs';
-import {scanWholeDraft} from './whole-analysis.mjs';
+import {compareWholeDraftProfile, scanWholeDraft, scanWholeDraftProfile, summarizeFloatProfile} from './whole-analysis.mjs';
 import {parseWholeWif} from './whole-wif.mjs';
 
 const reportRowLimit = 200;
@@ -174,14 +174,37 @@ function compareOrientationHypotheses(before, after) {
   });
 }
 
+function drawdown({columns, rows, cells}) {
+  return {columns, rows, cells};
+}
+
 function summarizeFloats(model, limit) {
-  const result = scanWholeDraft({columns: model.columns, rows: model.rows, cells: model.cells}, limit);
+  const result = scanWholeDraft(drawdown(model), limit);
   const warp = result.violations.filter(span => span.axis === 'warp');
   const weft = result.violations.filter(span => span.axis === 'weft');
   const excessLengthSum = result.violations.reduce((sum, span) => sum + span.length - limit, 0);
   return {valid: result.valid, violationCount: result.violationCount,
     longestWarp: result.longestWarp, longestWeft: result.longestWeft, excessLengthSum,
     warpViolationCount: warp.length, weftViolationCount: weft.length};
+}
+
+function summarizeProfile(analysis) {
+  const firstViolations = Object.fromEntries(Object.keys(analysis.limits).map(key => [key, null]));
+  for (const {profileKey, line, start, length} of analysis.violations) {
+    if (firstViolations[profileKey] === null) firstViolations[profileKey] = {line: line + 1, start: start + 1, length};
+  }
+  return {...summarizeFloatProfile(analysis), firstViolations};
+}
+
+function compareFloatProfile(before, after, sameDimensions, profile) {
+  const options = {periodic: false};
+  if (sameDimensions) {
+    const result = compareWholeDraftProfile(drawdown(before), drawdown(after), profile, options);
+    return {limits: result.limits, before: summarizeProfile(result.before), returned: summarizeProfile(result.after)};
+  }
+  const current = scanWholeDraftProfile(drawdown(before), profile, options);
+  const returned = scanWholeDraftProfile(drawdown(after), current.limits, options);
+  return {limits: current.limits, before: summarizeProfile(current), returned: summarizeProfile(returned)};
 }
 
 function formatRange({start, end}) {
@@ -380,13 +403,31 @@ function renderOrientationHypotheses(review) {
     + rows + '</tbody></table></section>';
 }
 
+function renderFloatProfileComparison({limits, before, returned}) {
+  const sides = {warpFace: '经线正面', warpBack: '经线反面', weftFace: '纬线正面', weftBack: '纬线反面'};
+  function describe(summary, key) {
+    const witness = summary.firstViolations[key];
+    const where = witness === null ? '无超限' : (key.startsWith('warp')
+      ? '经线 ' + witness.line + '，起于第 ' + witness.start + ' 梭'
+      : '第 ' + witness.line + ' 梭，起于经线 ' + witness.start) + '，长 ' + witness.length + ' 格';
+    return '最长 ' + summary.longest[key] + ' 格；超限 ' + summary.counts[key] + ' 段；首段：' + where;
+  }
+  const rows = Object.entries(sides).map(([key, label]) => '<tr><th scope="row">' + label + '</th><td>'
+    + limits[key] + ' 格</td><td>' + describe(before, key) + '</td><td>' + describe(returned, key) + '</td></tr>').join('');
+  return '<section><h2>四类独立浮长限值 · 全稿核对</h2>'
+    + '<p>按四类独立限值分别扫描两份完整组织，连续段不跨文件首尾；线号和起点均用各自的原 WIF 编号（从 1 起）。</p>'
+    + '<table><thead><tr><th scope="col">类别</th><th scope="col">限值</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody></table><p>超限段总数：' + before.violationCount + ' → ' + returned.violationCount
+    + '；逐段超出各自限值的格数之和：' + before.penalty + ' → ' + returned.penalty + '。</p></section>';
+}
+
 export function renderLegacyHandoffHtml(review, returnedShaftOrder) {
   return renderBaseReport(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
     renderFloatComparison(review.floatComparison) + renderOrientationHypotheses(review) + '<section><h2>变化梭</h2>');
 }
 
-/** Review two complete WIF texts in source order; data coordinates are zero-based and inclusive. */
-export function createWifHandoffReview(source, returnedSource, limit = 3, {returnedShaftOrder = null} = {}) {
+/** Review two complete WIF texts in source order; unlike zero-based changed ranges, profile witnesses use WIF's one-based numbering. */
+export function createWifHandoffReview(source, returnedSource, limit = 3, {returnedShaftOrder = null, floatProfile} = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new RangeError('浮长上限须为 1–64 格。');
   const before = parseWholeWif(source);
   const after = parseWholeWif(returnedSource);
@@ -404,13 +445,15 @@ export function createWifHandoffReview(source, returnedSource, limit = 3, {retur
     orientationHypotheses: compareOrientationHypotheses(before, after),
     floatComparison: {limit, before: summarizeFloats(before, limit), returned: summarizeFloats(after, limit)},
   };
+  if (floatProfile !== undefined) review.profileComparison = compareFloatProfile(before, after, review.sameDimensions, floatProfile);
   review.physicalSettings = compareWifThreadSettings(source, returnedSource, before, after);
   if (review.physicalSettings.status !== 'unavailable') {
     review.structure.push({id: 'thread-settings', label: '逐线间距、厚度与缩放声明',
       same: review.physicalSettings.status === 'same', detail: review.physicalSettings.detail});
   }
   const html = renderLegacyHandoffHtml(review, returnedShaftOrder).replace('<section><h2>变化梭</h2>',
-    renderWifThreadSettings(review.physicalSettings) + renderColorComparison(review.colorComparison) + '<section><h2>变化梭</h2>');
+    renderWifThreadSettings(review.physicalSettings) + renderColorComparison(review.colorComparison)
+    + (review.profileComparison ? renderFloatProfileComparison(review.profileComparison) : '') + '<section><h2>变化梭</h2>');
   review.paletteRepair = inspectPaletteEntriesRepair(source, returnedSource, beforeColors, afterColors,
     review.colorComparison);
   return {...review, html};

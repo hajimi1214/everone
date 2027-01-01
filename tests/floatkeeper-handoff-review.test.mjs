@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {applyHandoffPickPatch} from '../public/floatkeeper/handoff-patch.mjs';
-import {createWifHandoffReview} from '../public/floatkeeper/handoff-review.mjs';
+import {createWifHandoffReview, renderLegacyHandoffHtml} from '../public/floatkeeper/handoff-review.mjs';
 import {convertToLiftplan} from '../public/floatkeeper/liftplan-export.mjs';
 
 const lineBreak = '\n';
+const pankratzWif = readFileSync(new URL('../public/floatkeeper/samples/pankratz-herringbone.wif', import.meta.url), 'utf8');
+const floatProfile = {warpFace: 2, warpBack: 3, weftFace: 1, weftBack: 4};
 
 function makeWif({threading = [1, 1, 2, 2], tieup = [[1], [2]], treadling = [[1], [2], [], [1, 2]],
   liftplan = null, both = false, shafts = 2, risingShed = true,
@@ -485,6 +488,55 @@ test('逐线颜色 HTML 在经纬各列首 64 个位置，结构化结果不截�
   for (const axis of ['warp', 'weft']) {
     assert.deepEqual(positions.filter(position => position.axis === axis).map(position => position.number),
       Array.from({length: 64}, (_unused, index) => index + 1), axis);
+  }
+});
+
+test('四类限值独立扫描完整 Pankratz 样稿与回导稿，保留原 WIF 编号的首个见证', () => {
+  const returnedWif = pankratzWif.replace(/\[TREADLING\][\s\S]*?(?=\[NOTES\])/u,
+    block => block.replace(/^1=1$/mu, '1=2').replace(/^24=4$/mu, '24=1,3'));
+  const globalOnly = createWifHandoffReview(pankratzWif, returnedWif, 3);
+  const result = createWifHandoffReview(pankratzWif, returnedWif, 3, {floatProfile});
+  assert.deepEqual(result.floatComparison, globalOnly.floatComparison);
+  assert.equal(result.floatComparison.before.violationCount, 0);
+  assert.equal(result.floatComparison.returned.violationCount, 1);
+  assert.ok(!Object.hasOwn(globalOnly, 'profileComparison'));
+  assert.deepEqual(result.profileComparison, {limits: floatProfile,
+    before: {counts: {warpFace: 0, warpBack: 0, weftFace: 252, weftBack: 0},
+      longest: {warpFace: 2, warpBack: 2, weftFace: 2, weftBack: 2}, violationCount: 252, penalty: 252,
+      firstViolations: {warpFace: null, warpBack: null, weftFace: {line: 1, start: 3, length: 2}, weftBack: null}},
+    returned: {counts: {warpFace: 24, warpBack: 0, weftFace: 240, weftBack: 1},
+      longest: {warpFace: 3, warpBack: 3, weftFace: 2, weftBack: 48}, violationCount: 265, penalty: 308,
+      firstViolations: {warpFace: {line: 3, start: 1, length: 3}, warpBack: null,
+        weftFace: {line: 1, start: 4, length: 2}, weftBack: {line: 24, start: 1, length: 48}}}});
+  const section = /<section><h2>四类独立浮长限值 · 全稿核对<\/h2>[\s\S]*?<\/section>/u.exec(result.html);
+  assert.ok(section);
+  assert.match(section[0], /经线 3，起于第 1 梭/u);
+  assert.match(section[0], /第 24 梭，起于经线 1，长 48 格/u);
+  assert.match(section[0], /首段：无超限/u);
+  assert.equal(result.html.replace(section[0], ''), globalOnly.html);
+  assert.equal(renderLegacyHandoffHtml(result), renderLegacyHandoffHtml(globalOnly));
+});
+
+test('两稿尺寸不同仍完整扫描各自范围，且浮线不跨首尾', () => {
+  const result = createWifHandoffReview(pankratzWif, matrixWif([[0, 0, 1, 0]]), 3, {floatProfile});
+  assert.equal(result.sameCrossings, null);
+  assert.equal(result.profileComparison.before.counts.weftFace, 252);
+  assert.deepEqual(result.profileComparison.returned, {
+    counts: {warpFace: 0, warpBack: 0, weftFace: 1, weftBack: 0},
+    longest: {warpFace: 1, warpBack: 1, weftFace: 2, weftBack: 1}, violationCount: 1, penalty: 1,
+    firstViolations: {warpFace: null, warpBack: null, weftFace: {line: 1, start: 1, length: 2}, weftBack: null},
+  });
+});
+
+test('四类限值沿用完整字段、数据属性及 1–64 整数规则', () => {
+  const source = matrixWif([[1, 0]]);
+  for (const invalid of [null, {warpFace: 2, warpBack: 3, weftFace: 1}, {...floatProfile, extra: 1},
+    {...floatProfile, get warpFace() { throw new Error('不得读取访问器'); }}, Object.create(floatProfile)]) {
+    assert.throws(() => createWifHandoffReview(source, source, 3, {floatProfile: invalid}), /浮线阈值剖面/u);
+  }
+  for (const invalid of [0, 65, 1.5, '3']) {
+    assert.throws(() => createWifHandoffReview(source, source, 3,
+      {floatProfile: {...floatProfile, warpFace: invalid}}), /warpFace 须为 1–64 格/u);
   }
 });
 

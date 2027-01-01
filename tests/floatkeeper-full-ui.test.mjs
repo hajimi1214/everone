@@ -3529,6 +3529,39 @@ test('different-size handoff scans remain exportable but cannot be adopted as a 
   assert.equal(await ui.download('download-current'), makeWif('Base'));
 });
 
+test('adopted four-class repair carries its limits through CAD review rescan and package reopening', async () => {
+  const sender = createUI();
+  await sender.open('pankratz.wif', openSampleWif);
+  for (const [id, value] of [['warp-face-limit', 1], ['warp-back-limit', 2],
+    ['weft-face-limit', 2], ['weft-back-limit', 2]]) sender.get(id).value = String(value);
+  await sender.click('solve-sequence-profile');
+  await sender.click('accept-candidate');
+  const adopted = await sender.download('download-current');
+  assert.notEqual(adopted, openSampleWif);
+  assert.equal(sender.get('handoff-use-profile').checked, true);
+  await sender.open('simulated-return.wif', openSampleWif, 'handoff-file');
+  assert.match(sender.get('handoff-profile-verdict').textContent, /当前稿 全部达标 → 回导稿 [1-9][0-9]* 段超限/u);
+  assert.equal(sender.get('handoff-float-rows').children.at(-1).textContent, '达到本次 F 上限是是');
+  assert.match(sender.get('handoff-profile-rows').children[0].textContent, /首段起点：第 [1-9]/u);
+  sender.get('handoff-use-profile').checked = false;
+  await sender.dispatch('handoff-use-profile', 'change');
+  assert.equal(sender.get('handoff-rescan').hidden, false);
+  assert.match(sender.get('handoff-profile-settings').textContent, /上次实际判据/u);
+  await sender.click('handoff-rescan');
+  assert.equal(sender.get('handoff-profile-result').hidden, true);
+  sender.get('handoff-use-profile').checked = true;
+  await sender.dispatch('handoff-use-profile', 'change');
+  await sender.click('handoff-rescan');
+  const archive = await downloadAfterAsyncAction(sender, 'download-handoff-review-package', true);
+  const receiver = createUI();
+  await receiver.open('review.zip', archive);
+  await waitForUI(receiver, () => !receiver.get('handoff-profile-result').hidden);
+  assert.equal(receiver.get('workspace-content').dataset.view, 'deliver');
+  assert.equal(receiver.get('handoff-use-profile').checked, true);
+  assert.equal(receiver.get('handoff-profile-verdict').textContent, sender.get('handoff-profile-verdict').textContent);
+  assert.equal(await receiver.download('download-current'), adopted);
+});
+
 test('reversed CAD drawdown gets a read-only orientation clue without making transformed adoption possible', async () => {
   const ui = createUI();
   const source = makeWif('Orientation warning', 24);

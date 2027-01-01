@@ -1185,6 +1185,7 @@ function commit(result, source, name, settings) {
     ?? (settings.previousSource && settings.previousSource !== source ? settings.previousSource : '');
   if (state.structuralPrevious) state.previous = '';
   state.name = name;
+  byId('handoff-use-profile').checked = false;
   byId('profile-max-changed-cells').value = '';
   byId('profile-preserve-period').checked = false;
   state.checkpoints = Array.isArray(settings.checkpoints) ? settings.checkpoints.map(checkpoint => ({...checkpoint})) : [];
@@ -1237,9 +1238,12 @@ function restoreImportedHandoffReview(settings) {
   state.handoff = {review: bundle.review, source: state.source, returnedSource: bundle.returnedWif,
     rawReturnedSource: bundle.returnedWif, returnedName: 'returned.wif', visible: 25,
     selectedRows: new Set(), mappedOrder: bundle.returnedShaftOrder ?? null};
+  useHandoffProfile(bundle.review.profileComparison?.limits);
   byId('handoff-status').textContent = '已从复核包载入当前稿与回导稿；两份 WIF 均已在本机重算。';
   byId('handoff-record-status').textContent = '复核包中的 JSON 已随两份 WIF 重新核验。';
   renderHandoff(); controls();
+  workspace.show('deliver');
+  byId('handoff-title').focus();
 }
 
 async function openFile(file, defaultFloatLimit = 3, {atwaterSample = false, recoveryVersion = null, focusInspect = false} = {}) {
@@ -1552,6 +1556,41 @@ function readProfile() {
     profile[profileKeyFromId(id)] = value;
   }
   return profile;
+}
+
+function useHandoffProfile(profile) {
+  if (!profile) return;
+  for (const [id] of profileFields) byId(id).value = profile[profileKeyFromId(id)];
+  byId('handoff-use-profile').checked = true;
+}
+
+function selectedHandoffProfile() {
+  return byId('handoff-use-profile').checked ? readProfile() : undefined;
+}
+
+function sameHandoffProfile(left, right) {
+  if (!left || !right) return !left && !right;
+  return profileFields.every(([id]) => left[profileKeyFromId(id)] === right[profileKeyFromId(id)]);
+}
+
+function updateHandoffProfileControls(idle) {
+  const selected = byId('handoff-use-profile');
+  selected.disabled = !idle;
+  byId('handoff-edit-profile').disabled = !idle;
+  let limits;
+  let error = '';
+  try { limits = selectedHandoffProfile(); } catch (invalid) { error = invalid.message; }
+  const review = state.handoff?.review;
+  const needsRescan = Boolean(review && (error || review.floatComparison.limit !== state.limit
+    || !sameHandoffProfile(limits, review.profileComparison?.limits)));
+  const rescan = byId('handoff-rescan');
+  rescan.hidden = !needsRescan;
+  rescan.disabled = !idle || !needsRescan || Boolean(error);
+  const description = error || (limits ? '将按修补面板中的同一组上限：'
+    + profileFields.map(([id, label]) => label + ' ' + limits[profileKeyFromId(id)] + ' 格').join(' · ') + '。'
+    : '将按统一上限 F=' + state.limit + ' 核对。');
+  byId('handoff-profile-settings').textContent = description + (needsRescan
+    ? ' 当前仍显示上次核对和上次实际判据。' : '');
 }
 
 function profileCounts(analysis) {
@@ -2082,6 +2121,7 @@ function controls() {
   byId('adopt-handoff-picks').disabled = !idle || patchSelection === 0 || includesLockedPick || !canAdoptHandoffPicks(state.handoff);
   byId('adopt-handoff-picks').textContent = '采用所选 ' + patchSelection + ' 梭';
   byId('download-handoff').disabled = !idle || !state.handoff;
+  updateHandoffProfileControls(idle);
   byId('download-handoff-record').disabled = !idle || !state.handoff;
   byId('download-handoff-review-package').disabled = !idle || !state.handoff;
   byId('verify-handoff-record-file').disabled = !idle || !state.handoff;
@@ -2866,6 +2906,41 @@ function drawHandoffCompare(canvasId, cells, columns, rows, windowRow, windowCol
     + ' 根经线；琥珀框标出第 ' + (focusRow + 1) + ' 梭、第 ' + (focusColumn + 1) + ' 根经线。行从上向下为梭，列从左向右为经线。');
 }
 
+function renderHandoffProfile(profile) {
+  byId('handoff-profile-result').hidden = !profile;
+  const table = byId('handoff-profile-rows');
+  table.replaceChildren();
+  if (!profile) return;
+  const {limits, before, returned} = profile;
+  const verdict = byId('handoff-profile-verdict');
+  verdict.dataset.match = String(returned.violationCount === 0);
+  verdict.textContent = '四类上限：当前稿 ' + (before.violationCount ? before.violationCount + ' 段超限' : '全部达标')
+    + ' → 回导稿 ' + (returned.violationCount ? returned.violationCount + ' 段超限' : '全部达标') + '。';
+  for (const [id, label] of profileFields) {
+    const key = profileKeyFromId(id);
+    const row = document.createElement('tr');
+    const heading = document.createElement('th'); heading.setAttribute('scope', 'row'); heading.textContent = label;
+    row.append(heading);
+    const cap = document.createElement('td'); cap.textContent = limits[key] + ' 格'; row.append(cap);
+    for (const scan of [before, returned]) {
+      const cell = document.createElement('td');
+      cell.textContent = '最长 ' + scan.longest[key] + ' 格 · ' + scan.counts[key] + ' 段超限';
+      const witness = scan.firstViolations[key];
+      if (witness) {
+        const detail = document.createElement('small');
+        const warp = key.startsWith('warp');
+        const rowNumber = warp ? witness.start : witness.line;
+        const columnNumber = warp ? witness.line : witness.start;
+        detail.textContent = '首段起点：第 ' + rowNumber + ' 梭、第 ' + columnNumber
+          + ' 根经线 · ' + witness.length + ' 格';
+        cell.append(detail);
+      }
+      row.append(cell);
+    }
+    table.append(row);
+  }
+}
+
 function renderHandoff() {
   if (state.handoff && state.handoff.source !== state.source) {
     state.handoff = null;
@@ -2882,6 +2957,7 @@ function renderHandoff() {
       byId('handoff-summary').textContent = ''; byId('handoff-orientation').textContent = '';
       byId('handoff-orientation-rows').replaceChildren();
       byId('handoff-float-rows').replaceChildren(); byId('handoff-count').textContent = '';
+      renderHandoffProfile(null);
       byId('handoff-visual').hidden = true;
     }
     renderThreeWayHandoff();
@@ -2950,6 +3026,7 @@ function renderHandoff() {
     orientationRows.append(row);
   }
   const floatComparison = review.floatComparison;
+  renderHandoffProfile(review.profileComparison);
   byId('handoff-float-heading').textContent = '同一浮长上限下的全稿对照 · F = ' + floatComparison.limit;
   const floatTable = byId('handoff-float-rows'); floatTable.replaceChildren();
   const floatMetrics = [
@@ -3416,7 +3493,8 @@ async function normalizeHandoffShafts() {
   const operation = begin('正在按显式综号映射重排回导副本，并复核格纹不变…');
   try {
     const {handoffShaftNormalization: normalized, handoff: review} = await request({type: 'normalize-handoff-shafts',
-      source: handoff.source, returnedSource: rawReturnedSource, shaftOrder, limit: state.limit}, operation);
+      source: handoff.source, returnedSource: rawReturnedSource, shaftOrder, limit: handoff.review.floatComparison.limit,
+      floatProfile: handoff.review.profileComparison?.limits}, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.source !== handoff.source) return;
     if (typeof normalized?.source !== 'string' || !Array.isArray(normalized.sourceShaftOrder)
       || normalized.sourceShaftOrder.length !== shaftOrder.length
@@ -3443,6 +3521,9 @@ async function normalizeHandoffShafts() {
 
 async function checkHandoff(file) {
   if (!file || !state.model || state.busy || state.pending) return;
+  let floatProfile;
+  try { floatProfile = selectedHandoffProfile(); }
+  catch (error) { byId('handoff-status').textContent = '未核对新文件：' + error.message; say(error.message, true); return; }
   byId('handoff-record-status').textContent = '';
   byId('handoff-palette-repair-summary').textContent = '';
   byId('handoff-palette-repair-status').textContent = '';
@@ -3454,10 +3535,12 @@ async function checkHandoff(file) {
     const returnedSource = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
     if (operation !== state.operation) return;
     sourceSize(returnedSource);
-    const {handoff} = await request({type: 'handoff', source: state.source, returnedSource, limit: state.limit}, operation);
+    const {handoff} = await request({type: 'handoff', source: state.source, returnedSource, limit: state.limit, floatProfile}, operation);
     if (operation !== state.operation) return;
     if (!handoff || !Array.isArray(handoff.changedRows) || !Array.isArray(handoff.structure)
-      || typeof handoff.html !== 'string') throw new Error('回导核对结果不完整。');
+      || typeof handoff.html !== 'string' || !sameHandoffProfile(floatProfile, handoff.profileComparison?.limits)) {
+      throw new Error('回导核对结果不完整或未按所选浮长上限返回。');
+    }
     state.handoffMerge = null;
     state.handoff = {review: handoff, source: state.source, returnedSource, rawReturnedSource: returnedSource,
       returnedName: file.name, visible: 25, selectedRows: new Set()};
@@ -3471,6 +3554,28 @@ async function checkHandoff(file) {
   } finally {
     if (handoffOperation === operation) handoffOperation = null;
   }
+  finish(operation);
+}
+
+async function rescanHandoffThresholds() {
+  const handoff = state.handoff;
+  if (!handoff || state.busy || state.pending || handoff.source !== state.source) return;
+  let floatProfile;
+  try { floatProfile = selectedHandoffProfile(); } catch (error) { say(error.message, true); return; }
+  const operation = begin('正在按新阈值复核两份完整 WIF；任何稿件都不会改变…');
+  try {
+    const {handoff: review} = await request({type: 'handoff', source: handoff.source, returnedSource: handoff.returnedSource,
+      limit: state.limit, floatProfile, returnedShaftOrder: handoff.shaftOrder ?? handoff.mappedOrder ?? null}, operation);
+    if (operation !== state.operation || state.handoff !== handoff) return;
+    if (typeof review?.html !== 'string' || !sameHandoffProfile(floatProfile, review.profileComparison?.limits)) {
+      throw new Error('核对结果未按所选浮长上限返回。');
+    }
+    state.handoff = {...handoff, review};
+    byId('handoff-record-status').textContent = '';
+    byId('handoff-status').textContent = '已按当前浮长判据重新核对两份稿；未替换当前稿。';
+    render();
+    say('已完成浮长复核；当前稿与回导文件保持不变。');
+  } catch (error) { finish(operation, error); return; }
   finish(operation);
 }
 
@@ -6213,6 +6318,7 @@ async function acceptCandidate() {
       state.checkpoints = [];
     }
     state.model = result.model; state.analysis = result.analysis; markProjectEdited(); state.review = null; state.handoff = null; state.handoffMerge = null; state.checkpointReview = null; state.targetSearch = null;
+    useHandoffProfile(candidate.sequence?.profile?.limits);
     state.candidate = null; state.preview = false;
     if (state.motifs) state.motifs.stale = true;
     invalidateRaster(); render(); workspace.show('deliver', {focus: true});
@@ -7488,6 +7594,12 @@ byId('tabby-placement')?.addEventListener('change', invalidateTabbyPlan);
 byId('handoff-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoff(file);
 });
+byId('handoff-use-profile').addEventListener('change', controls);
+byId('handoff-edit-profile').addEventListener('click', () => {
+  byId('float-profile-controls').open = true;
+  byId('float-profile-summary').focus();
+});
+byId('handoff-rescan').addEventListener('click', () => { void rescanHandoffThresholds(); });
 byId('handoff-merge-base-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void checkHandoffMergeBase(file);
 });
@@ -7932,7 +8044,8 @@ async function repairHandoffPaletteEntries() {
       || result.restoredColors?.weft !== handoff.review.after.rows) {
       throw new Error('未通过完整重解析和全量逐线颜色核验。');
     }
-    const verified = await request({type: 'handoff', source: handoff.source, returnedSource: result.source, limit: state.limit}, operation);
+    const verified = await request({type: 'handoff', source: handoff.source, returnedSource: result.source,
+      limit: handoff.review.floatComparison.limit, floatProfile: handoff.review.profileComparison?.limits}, operation);
     if (operation !== state.operation || state.handoff !== handoff || state.source !== source
       || handoff.returnedSource !== returnedSource) return;
     if (verified.handoff?.sameDimensions !== handoff.review.sameDimensions
@@ -8012,6 +8125,7 @@ async function downloadHandoffRecord() {
   try {
     const record = await createHandoffReviewRecord({currentWif: source, returnedWif: returned,
       floatLimit: handoff.review.floatComparison.limit,
+      floatProfile: handoff.review.profileComparison?.limits,
       returnedShaftOrder: handoff.shaftOrder ?? handoff.mappedOrder ?? null});
     if (state.handoff !== handoff || state.source !== source) {
       say('回导核对已改变，未导出旧记录。', true); return;
@@ -8029,6 +8143,7 @@ async function downloadHandoffReviewPackage() {
   try {
     const record = await createHandoffReviewRecord({currentWif: source, returnedWif: returned,
       floatLimit: handoff.review.floatComparison.limit,
+      floatProfile: handoff.review.profileComparison?.limits,
       returnedShaftOrder: handoff.shaftOrder ?? handoff.mappedOrder ?? null});
     const recordText = JSON.stringify(record, null, 2) + String.fromCharCode(10);
     const archive = await createHandoffReviewPackage({currentWif: source, returnedWif: returned,
@@ -8061,7 +8176,8 @@ async function verifyHandoffRecordFile(file) {
     if (state.handoff !== handoff || state.source !== source || result?.verified !== true) {
       throw new Error('稿件或成功回导结果已改变；核对记录无效。');
     }
-    byId('handoff-record-status').textContent = '核对通过：两个 WIF 哈希、结构字段、坐标变化、八种有限方向假设与浮长摘要均与当前本机复算一致。';
+    byId('handoff-record-status').textContent = '核对通过：两个 WIF 哈希、结构字段、坐标变化、八种有限方向假设与浮长摘要均按记录复算一致。'
+      + (result.record?.scope?.floatProfile ? ' 四类阈值与首段坐标也通过核对。' : '');
     byId('handoff-record-status').dataset.tone = 'normal';
     say('回导 JSON 与当前稿、已选回导稿的完整本机复算一致；未采用或改动任何稿件。');
   } catch (error) {

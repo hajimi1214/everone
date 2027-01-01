@@ -519,8 +519,13 @@
     </section>
 
     <section id="handoff" class="panel handoff-workbench" aria-labelledby="handoff-title">
-      <div class="panel-heading"><div><p class="eyebrow">08 / 往返核对</p><h2 id="handoff-title">目标 CAD 有没有改动织稿？</h2></div></div>
+      <div class="panel-heading"><div><p class="eyebrow">08 / 往返核对</p><h2 id="handoff-title" tabindex="-1">目标 CAD 有没有改动织稿？</h2></div></div>
       <p class="muted">先下载当前 WIF，或另存为提综 WIF。在目标 CAD 中打开并重新导出 WIF，再把导出件选到这里。补纬只在本机与当前已采用稿对照，不上传、不替换稿件，不计入预览候选。另存提综造成的表示差异也会列出。</p>
+      <div class="handoff-profile-options">
+        <label for="handoff-use-profile"><input id="handoff-use-profile" type="checkbox" disabled> 用四类浮长上限核对两份稿</label>
+        <p id="handoff-profile-settings" class="muted"></p>
+        <div class="file-actions"><button id="handoff-edit-profile" class="button ghost" type="button" disabled>查看或修改四类上限</button><button id="handoff-rescan" class="button secondary" type="button" hidden disabled>按新上限复核已选回导稿</button></div>
+      </div>
       <div class="file-actions"><input id="handoff-file" class="file-input" type="file" accept=".wif,text/plain" aria-describedby="handoff-status" disabled><label id="handoff-file-label" class="button primary" for="handoff-file" aria-disabled="true">选择回导 WIF</label><button id="download-handoff" class="button secondary" type="button" disabled>下载核对清单 HTML</button><button id="download-handoff-record" class="button ghost" type="button" disabled>下载核对记录 JSON</button><button id="download-handoff-review-package" class="button ghost" type="button" disabled>打包两份 WIF 与复核证据</button><input id="verify-handoff-record-file" class="file-input" type="file" accept=".json,application/json" disabled><label id="verify-handoff-record-label" class="button ghost" for="verify-handoff-record-file" aria-disabled="true">核对导出 JSON</label><button id="handoff-clear" class="button ghost" type="button" disabled>清除核对</button></div>
       <p class="muted">交给协作者时可直接打包两份 WIF、HTML 清单、JSON 记录和 SHA-256 manifest。接收方从顶部打开 ZIP，五份固定文件会先验哈希，再以两份 WIF 重算；不执行包内 HTML，不采用回导稿，也不认证来源身份。单独 JSON 仍可跨文件复核。</p>
       <p id="handoff-record-status" class="muted" role="status" aria-live="polite"></p>
@@ -536,6 +541,11 @@
           <p id="handoff-shaft-suggestion" class="muted" role="status" hidden></p>
           <div class="file-actions"><label for="handoff-shaft-order">回导综号置换</label><input id="handoff-shaft-order" type="text" autocomplete="off" placeholder="2,1,3,4" aria-describedby="handoff-shaft-normalizer-title handoff-shaft-suggestion"><button id="fill-handoff-shaft-order" class="button ghost" type="button" hidden disabled>填入唯一对应</button><button id="normalize-handoff-shafts" class="button secondary" type="button" disabled>按映射重排回导副本</button><button id="download-normalized-handoff" class="button ghost" type="button" hidden disabled>下载归一副本 WIF</button></div>
           <p id="handoff-shaft-applied" class="muted" role="status" hidden></p>
+        </section>
+        <section id="handoff-profile-result" class="handoff-profile-result" aria-labelledby="handoff-profile-title" hidden>
+          <h3 id="handoff-profile-title">修补判据 · 四类浮长复核</h3><p id="handoff-profile-verdict" role="status"></p>
+          <div class="change-table" role="region" aria-label="四类浮长指标和首处超限" tabindex="0"><table><thead><tr><th scope="col">浮线类别</th><th scope="col">上限</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead><tbody id="handoff-profile-rows"></tbody></table></div>
+          <p class="muted">按各稿原有梭／经号、正反面独立扫描，不应用方向假设。组织、颜色和浮长须分别核对。</p>
         </section>
         <h3 id="handoff-float-heading">同一浮长上限下的全稿对照</h3>
         <div class="change-table handoff-table" role="region" aria-label="回导前后浮长指标" tabindex="0"><table><thead><tr><th scope="col">指标</th><th scope="col">当前稿</th><th scope="col">回导稿</th></tr></thead><tbody id="handoff-float-rows"></tbody></table></div>
