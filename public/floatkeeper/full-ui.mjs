@@ -1846,6 +1846,7 @@ function controls() {
   for (const id of ['sheet-shaft-order', 'sheet-order-forward', 'sheet-order-reverse', 'sheet-order-clear']) {
     byId(id).disabled = !idle;
   }
+  byId('open-direct-tie-sample-entry').disabled = state.busy || Boolean(state.pending);
   byId('open-direct-tie-sample').disabled = state.busy || Boolean(state.pending);
   byId('export-shaft-order-trials').disabled = !idle || !state.model || state.model.shafts < 2;
   for (const id of ['threading-impact-column', 'threading-impact-observed', 'threading-impact-preview']) byId(id).disabled = !idle;
@@ -5743,6 +5744,7 @@ async function reviewChanges() {
 }
 
 function render() {
+  renderDirectTieSampleEntry();
   if (state.nearestPeriodDiagnostic
     && !periodProfileContextMatches(state.nearestPeriodDiagnostic.context, periodProfileContext())) {
     clearNearestPeriodDiagnostic();
@@ -6358,6 +6360,7 @@ byId('open-profile-controls').addEventListener('click', () => {
 });
 byId('solve-sequence-profile').addEventListener('click', () => { void repair(null, null, true, false, true, true); });
 byId('open-sample').addEventListener('click', () => { void openSample(); });
+byId('open-direct-tie-sample-entry').addEventListener('click', () => { void openSample(); });
 byId('open-weavedraft-sample').addEventListener('click', () => { void openWeaveDraftSample(); });
 byId('open-atwater-sample').addEventListener('click', () => { void openAtwaterSample(); });
 byId('workspace-save').addEventListener('click', downloadProject);
@@ -8085,6 +8088,12 @@ window.addEventListener('hashchange', showAdaCadRecoveryLink);
 showAdaCadRecoveryLink();
 function showDirectTieOrderLink() {
   if (window.location?.hash === '#direct-tie-order') byId('direct-tie-order').open = true;
+  renderDirectTieSampleEntry();
+}
+function renderDirectTieSampleEntry() {
+  const show = window.location?.hash === '#direct-tie-order' && !state.model;
+  byId('direct-tie-sample-note').hidden = !show;
+  byId('open-direct-tie-sample-entry').hidden = !show;
 }
 window.addEventListener('hashchange', showDirectTieOrderLink);
 showDirectTieOrderLink();
