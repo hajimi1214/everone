@@ -822,6 +822,46 @@ test('direct bitmap import applies a chosen quarter-turn before WIF round-trip',
   }
 });
 
+test('a portable image baseline keeps its mirror setting for a read-only CAD WIF return check', async () => {
+  const original = parseWholeWifForSequenceRecord(openSampleWif);
+  const bitmapPixels = Uint8ClampedArray.from(original.cells.flatMap(cell => cell ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+  const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({
+    width: original.columns, height: original.rows, bitmapPixels, close() {}
+  })});
+  try {
+    const author = createUI();
+    await author.open('image-start.png', new Uint8Array([1]), 'bitmap-file');
+    await waitForUI(author, () => !author.get('bitmap-draft-controls').hidden);
+    author.get('bitmap-mirror').checked = true;
+    await author.dispatch('bitmap-mirror', 'change');
+    await author.click('bitmap-use-reference');
+    assert.equal(author.get('bitmap-reference-download').disabled, false);
+    assert.match(author.get('bitmap-audit-reference').textContent, /水平镜像/u);
+    const referenceText = await author.download('bitmap-reference-download');
+    const reference = JSON.parse(referenceText);
+    assert.equal(reference.reference.conversion.mirrorHorizontal, true);
+    assert.equal(Object.hasOwn(reference, 'audit'), false);
+    assert.equal(Object.hasOwn(reference, 'currentWifSha256'), false);
+    assert.equal(referenceText.includes(openSampleWif), false);
+
+    const receiver = createUI();
+    const originalWorkbenchName = receiver.get('source-name').textContent;
+    await receiver.open('image-reference.json', referenceText, 'bitmap-audit-file');
+    assert.match(receiver.get('task-status').textContent, /可复用二值基准.*转换设置.*不含原图或 WIF/u);
+    assert.equal(receiver.get('bitmap-audit-reference').textContent.includes('水平镜像'), true);
+    assert.equal(receiver.get('bitmap-audit-wif').disabled, false);
+    await receiver.open('adaCAD-return.wif', openSampleWif, 'bitmap-audit-wif');
+    await waitForUI(receiver, () => !receiver.get('bitmap-audit-download').disabled);
+    assert.match(receiver.get('bitmap-audit-status').textContent, /水平镜像.*可以逐格对齐/u);
+    assert.notEqual(receiver.get('bitmap-audit-status').textContent.includes('原方向逐格一致'), true);
+    assert.equal(receiver.get('source-name').textContent, originalWorkbenchName);
+  } finally {
+    if (previousDecoder) Object.defineProperty(globalThis, 'createImageBitmap', previousDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
 test('bitmap import targets a declared loom grid with area-majority and records the resampling witness', async () => {
   const previousDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
   Object.defineProperty(globalThis, 'createImageBitmap', {configurable: true, value: async () => ({width: 2, height: 2,

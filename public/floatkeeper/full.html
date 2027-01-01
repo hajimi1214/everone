@@ -33,7 +33,7 @@
       <details class="source-tools" id="source-tools"><summary>其他来源 · AdaCAD、位图、文本及核验文件</summary><div class="source-tools-body">
       <div class="file-actions">
         <label id="bitmap-import" for="bitmap-file" class="button secondary">导入黑白位图</label><input id="bitmap-file" class="file-input" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,.png,.jpg,.jpeg,.bmp,.gif" aria-label="在本机读取黑白位图，核验或生成 WIF" />
-        <label for="bitmap-audit-file" class="button ghost">载入二值核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入二值图回读核验 JSON" />
+        <label for="bitmap-audit-file" class="button ghost">载入二值基准／核验 JSON</label><input id="bitmap-audit-file" class="file-input" type="file" accept=".json,application/json" aria-label="载入可复用二值基准或 WIF 回读核验 JSON" />
       </div>
       <details class="source-link adacad-recovery" id="adacad-recovery">
         <summary>恢复 AdaCAD 已保存织稿 · 本机 .ada / 分享链接</summary>
@@ -91,9 +91,9 @@
       </section>
       <section id="bitmap-audit" class="bitmap-audit" aria-labelledby="bitmap-audit-title" hidden>
         <div class="panel-heading"><div><p class="eyebrow">ROUND-TRIP WITNESS / 二值图回读核验</p><h3 id="bitmap-audit-title" tabindex="-1">回读稿与二值基准一致吗？</h3></div><span class="delivery-tag">只读诊断</span></div>
-        <p>比较目标 CAD 回导的 WIF，或 AdaCAD .ada 中完整保存的稿格。先看原方向差多少格，再看镜像或反色能否解释差异。不会自动改稿、重放运算图或断定差异的成因。核验 JSON 仅供 WIF 重算。</p>
+        <p>比较目标 CAD 回导的 WIF，或 AdaCAD .ada 中完整保存的稿格。先看原方向差多少格，再看镜像或反色能否解释差异。不会自动改稿、重放运算图或断定差异的成因。可另存不含图像／WIF 的二值基准 JSON，与校正 PNG 一起交接；实际 WIF 回读后再做逐格复核。</p>
         <p id="bitmap-audit-reference" class="muted"></p>
-        <div class="bitmap-audit-actions"><label for="bitmap-audit-wif" class="button primary">选择回导 WIF（不替换）</label><input id="bitmap-audit-wif" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择回导 WIF，只读核验，不替换当前工程" disabled /><button id="bitmap-audit-ada" class="button secondary" type="button" disabled>前往 .ada 已存稿面板 ↑</button><button id="bitmap-audit-run" class="button secondary" type="button" disabled>核验工作台当前稿</button><button id="bitmap-audit-download" class="button ghost" type="button" disabled>下载核验 JSON</button><button id="bitmap-audit-clear" class="button ghost" type="button">清除二值基准</button></div>
+        <div class="bitmap-audit-actions"><label for="bitmap-audit-wif" class="button primary">选择回导 WIF（不替换）</label><input id="bitmap-audit-wif" class="file-input" type="file" accept=".wif,text/plain" aria-label="选择回导 WIF，只读核验，不替换当前工程" disabled /><button id="bitmap-audit-ada" class="button secondary" type="button" disabled>前往 .ada 已存稿面板 ↑</button><button id="bitmap-audit-run" class="button secondary" type="button" disabled>核验工作台当前稿</button><button id="bitmap-reference-download" class="button ghost" type="button" disabled>另存可复用二值基准 JSON</button><button id="bitmap-audit-download" class="button ghost" type="button" disabled>另存本次 WIF 核验记录</button><button id="bitmap-audit-clear" class="button ghost" type="button">清除二值基准</button></div>
         <p id="bitmap-audit-target" class="muted"></p>
         <p id="bitmap-audit-status" class="bitmap-audit-status" role="status" aria-live="polite"></p>
         <figure id="bitmap-audit-figure" class="bitmap-audit-map" hidden><figcaption>原方向差异热图：黑／白为被核验的稿格，橙色为与二值基准不同的交点</figcaption><canvas id="bitmap-audit-preview" aria-label="二值基准回读原方向差异热图" hidden></canvas></figure>

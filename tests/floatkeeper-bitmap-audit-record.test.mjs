@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createBitmapAuditRecord, readBitmapAuditRecord} from '../public/floatkeeper/bitmap-audit-record.mjs';
+import {createBitmapAuditRecord, createBitmapReferenceRecord, readBitmapAuditRecord} from '../public/floatkeeper/bitmap-audit-record.mjs';
 
 const audit = {columns: 2, rows: 2, exact: true, identityMismatchCount: 0, bestMismatchCount: 0,
   bestTransforms: ['identity'], transforms: [{key: 'identity', mismatchCount: 0, mismatches: []}]};
@@ -18,6 +18,33 @@ test('bitmap audit record round-trips binary baseline, conversion and audit resu
     resampling: {sourceColumns: 2, sourceRows: 3, outputColumns: 2, outputRows: 2, method: 'area-majority'}});
   assert.equal(parsed.currentWifSha256, 'a'.repeat(64));
   assert.deepEqual(parsed.audit.bestTransforms, ['identity']);
+});
+
+test('portable preflight reference preserves the final grid and exact image conversion without a prior WIF', () => {
+  const record = createBitmapReferenceRecord({reference: {name: 'draft.png', columns: 3, rows: 2,
+    cells: Uint8Array.from([0, 1, 1, 1, 0, 0]), conversion: {threshold: 112, invert: false,
+      mirrorHorizontal: true, flipVertical: false, orientation: 'original',
+      resampling: {sourceColumns: 3, sourceRows: 2, outputColumns: 3, outputRows: 2, method: 'none'}}}});
+  assert.equal(record.format, 'everday-floatkeeper-bitmap-reference');
+  assert.equal(record.version, 1);
+  assert.equal(Object.hasOwn(record, 'audit'), false);
+  assert.equal(Object.hasOwn(record, 'currentWifSha256'), false);
+  assert.match(JSON.stringify(record), /mirrorHorizontal/);
+  const loaded = readBitmapAuditRecord(JSON.stringify(record));
+  assert.equal(loaded.referenceOnly, true);
+  assert.equal(loaded.currentWifSha256, null);
+  assert.equal(loaded.audit, null);
+  assert.deepEqual([...loaded.reference.cells], [0, 1, 1, 1, 0, 0]);
+  assert.deepEqual(loaded.reference.conversion.resampling, {sourceColumns: 3, sourceRows: 2,
+    outputColumns: 3, outputRows: 2, method: 'none'});
+});
+
+test('portable preflight references reject invalid grids and unexpected top-level fields', () => {
+  const record = createBitmapReferenceRecord({reference: {name: 'draft.png', columns: 2, rows: 2,
+    cells: [0, 1, 1, 0], conversion: null}});
+  assert.throws(() => readBitmapAuditRecord({...record, extra: true}));
+  assert.throws(() => readBitmapAuditRecord({...record, reference: {...record.reference, grid: ['02', '11']}}));
+  assert.throws(() => readBitmapAuditRecord({...record, claims: [null]}));
 });
 
 test('version-one bitmap audit records without an orientation retain their original-axis meaning', () => {

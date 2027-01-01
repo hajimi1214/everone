@@ -31,7 +31,7 @@ import {createBitmapWif, createTc2BitmapTiff, createTc2HandoffPackage, minimumSh
   transformBinaryDrawdown} from './bitmap-wif.mjs';
 import {createBinaryBitmapPng} from './bitmap-png.mjs';
 import {compareBitmapCells} from './bitmap-audit.mjs';
-import {createBitmapAuditRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
+import {createBitmapAuditRecord, createBitmapReferenceRecord, readBitmapAuditRecord} from './bitmap-audit-record.mjs';
 import {ADACAD_RECOVERY_LIMITS, createAdaCadRecoveredWif, createAdaCadRecoveryPackage, estimateAdaCadRecoveryPackageBytes, inspectAdaCadRestoration, readAdaCadDraftRecovery, readAdaCadRecoveryPackage, readAdaCadShare} from './adacad-recovery.mjs';
 import {compareThreadingImpact, createThreadingImpactHtml} from './threading-impact.mjs';
 import {createWarpWindingPlanner} from './warp-winding.mjs';
@@ -813,12 +813,15 @@ function renderBitmapAudit() {
   byId('bitmap-audit-wif').disabled = !idle || !reference;
   byId('bitmap-audit-ada').disabled = !idle || !reference;
   byId('adacad-recovery-audit').disabled = !idle || !reference || !selectedAdaCadRecoveryDraft();
+  byId('bitmap-reference-download').disabled = !idle || !reference;
   byId('bitmap-audit-clear').disabled = !idle;
   byId('bitmap-audit-run').disabled = !idle || !reference || !state.model;
   byId('bitmap-audit-download').disabled = !idle || !state.bitmapAudit?.result || !state.bitmapAudit?.sha256;
   renderBitmapReconciliation(idle);
   if (!reference) return;
-  byId('bitmap-audit-reference').textContent = '二值基准：' + reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭';
+  byId('bitmap-audit-reference').textContent = '二值基准：' + reference.name + ' · ' + reference.columns + ' 经 × ' + reference.rows + ' 梭'
+    + (reference.conversion ? ' · ' + bitmapReferenceConversionLabel(reference.conversion) : ' · 未记录图像转换')
+    + (state.bitmapAuditRecordSha256 ? ' · 已有关联回读 WIF 指纹' : '');
   const audit = state.bitmapAudit;
   byId('bitmap-audit-target').textContent = audit
     ? (audit.kind === 'ada' ? '核验对象（AdaCAD 已保存稿格）：'
@@ -1038,6 +1041,26 @@ function downloadBitmapAuditRecord() {
   } catch (error) { say('二值核验记录未导出：' + error.message, true); }
 }
 
+function bitmapReferenceConversionLabel(conversion) {
+  return ['阈值 ' + conversion.threshold,
+    conversion.invert ? '反色' : '',
+    conversion.mirrorHorizontal ? '水平镜像' : '',
+    conversion.flipVertical ? '垂直翻转' : '',
+    conversion.orientation !== 'original' ? DRAWDOWN_ORIENTATION_LABELS[conversion.orientation] : '原方向',
+    conversion.resampling && conversion.resampling.method !== 'none'
+      ? (conversion.resampling.method === 'nearest' ? '最近邻' : '面积多数') + '重采样' : '未重采样']
+    .filter(Boolean).join(' · ');
+}
+
+function downloadBitmapReference() {
+  if (!state.bitmapReference || state.busy || state.pending) return;
+  try {
+    const record = createBitmapReferenceRecord({reference: state.bitmapReference});
+    download(JSON.stringify(record, null, 2) + '\n', 'application/json;charset=utf-8', '', 'floatkeeper-bitmap-reference.json');
+    say('已导出可复用二值基准 JSON；可随校正 PNG 交给上传后的回导核验。只包含组织网格和转换设置，不含原图或 WIF；不判定差异来源。');
+  } catch (error) { say('可复用二值基准未导出：' + error.message, true); }
+}
+
 async function loadBitmapAuditRecord(file) {
   if (!file || state.busy || state.pending) return;
   const operation = begin('正在读取二值核验 JSON…');
@@ -1049,7 +1072,10 @@ async function loadBitmapAuditRecord(file) {
     state.bitmapReference = record.reference;
     state.bitmapAudit = null;
     state.bitmapAuditRecordSha256 = record.currentWifSha256;
-    say('已载入二值基准；请选择要核验的 WIF，结果会从文件重新计算。');
+    say(record.referenceOnly
+      ? '已载入可复用二值基准 ' + record.reference.columns + ' 经 × ' + record.reference.rows
+        + ' 梭及转换设置；不含原图或 WIF。请选入 CAD 回导 WIF 复核。'
+      : '已载入 WIF 回读二值基准记录；请选择要重新核验的 WIF。');
   } catch (error) {
     if (operation === state.operation) say('二值核验记录未载入：' + error.message + ' 当前稿未改变。', true);
   } finally { finish(operation); }
@@ -7178,6 +7204,7 @@ byId('bitmap-reconcile-pairs').addEventListener('click', () => { void reconcileA
 byId('bitmap-reconcile-download').addEventListener('click', downloadReconciledBitmapWif);
 byId('bitmap-audit-ada').addEventListener('click', showAdaCadBitmapAudit);
 byId('bitmap-audit-download').addEventListener('click', () => { void downloadBitmapAuditRecord(); });
+byId('bitmap-reference-download').addEventListener('click', downloadBitmapReference);
 byId('bitmap-audit-file').addEventListener('change', event => {
   const file = event.target.files?.[0]; event.target.value = ''; void loadBitmapAuditRecord(file);
 });
